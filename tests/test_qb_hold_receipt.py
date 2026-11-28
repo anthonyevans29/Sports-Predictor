@@ -42,6 +42,9 @@ KO_1011 = datetime(2026, 10, 11, 17, 0)        # 13:00 ET
 KO_1018 = datetime(2026, 10, 18, 20, 5)        # 16:05 ET
 KO_1109 = datetime(2026, 11, 9, 18, 0)         # 13:00 ET, after addendum 214
 WOULD = "would-be PLAY (uncertified, unstaked)"
+# the LEDGER line's last count (ARCHITECT 2026-11-28, addendum 590 item 5; 583 item 2(e)): the rows' games holding a
+# fill that is not the Desk's fill of the row's call, counted apart and never listed
+OUTSIDE = "games with a fill outside the Desk (counted, never listed; 583 item 2(e), 590 item 5):"
 UNBOUNDED = "unbounded run (no --from, no --through: no era; not an era's count)"
 COUNT_HEAD = ("COUNT toward thirty, THIS RUN'S (#446; addendum 44 item 9, 209 item 3; would-be rows counted too, labelled, "
               "217 item 4; unscored rows counted too, labelled, outside the W-L-P, 225 item 3; one run's count, 232 item "
@@ -159,8 +162,23 @@ def _fill(fid, ticker, side, title, closed=True):
             "opened": "2026-10-18T19:31:00Z", "closed": "2026-10-19T00:10:00Z" if closed else None, "title": title}
 
 
+def _desk_call(cid, mid, home, away, ko, pick):
+    """A logged Desk call (590 item 5(a): a straight with units, not a shadow) that is the row's game by call_is_row:
+    the row's match id, home and away, and its start `ko` (a naive UTC datetime or an ISO string) as the kickoff;
+    `pick` the side the fill backs, so the Cockpit's classifier books the fill system_matched under it."""
+    k = ko.strftime("%Y-%m-%dT%H:%M:%S") if isinstance(ko, datetime) else str(ko).rstrip("Z")
+    return {"id": cid, "sport": "NFL", "match_id": mid, "home": home, "away": away, "kickoff": k + "Z",
+            "log_date": k[:10], "call_type": "straight", "engine": "model_edge", "tier": "lean", "units": 0.5,
+            "pick": pick, "status": "graded"}
+
+
+# ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): "what was done" lists only the Desk's fill of the row's
+# call, so the KC @ LV PLAY row's call is a logged Desk call (a straight of model_edge with units, the row's match id,
+# teams and kickoff); the Seattle would-be row has no call, so its fill is outside the Desk and counted apart.
 LEDGER = {"calls": [{"id": "c1", "sport": "NFL", "home": "Las Vegas Raiders", "away": "Kansas City Chiefs",
-                     "pick": "HOME", "match_id": 104, "units": 0.5, "status": "graded"}],
+                     "pick": "HOME", "match_id": 104, "units": 0.5, "status": "graded", "call_type": "straight",
+                     "engine": "model_edge", "tier": "lean", "game": "Kansas City Chiefs @ Las Vegas Raiders",
+                     "kickoff": KO_1018.strftime("%Y-%m-%dT%H:%M:%SZ"), "log_date": KO_1018.strftime("%Y-%m-%d")}],
           "fills": [_fill("f-lv", "KXNFLGAME-26OCT18KCLV-LV", "yes", "Las Vegas wins — Kansas City"),
                     _fill("f-sea", "KXNFLGAME-26NOV09SEALAR-SEA", "no", "Seattle wins — Los Angeles R", closed=False),
                     _fill("f-mlb", "KXMLBGAME-26OCT18NYYBOS-BOS", "yes", "Boston wins — New York Y")],
@@ -243,10 +261,13 @@ def test_446s_first_two_rows_reproduced_in_shape(world, capsys):
 
 
 def test_what_was_done_is_what_the_ledger_holds_under_its_own_label(world, capsys):
-    """223 item 5(a): "what was done" prints what the LEDGER holds, under the ledger's own label for it (the export's
+    """223 item 5(a): "what was done" prints the ledger's entries under the ledger's own label for them (the export's
     "fills", each entry's own field names and values as held); the script reports and never relabels (no "position",
-    no "operator's own fill", no side resolved to the page's); the same rule on a would-be row; a row with no entry
-    is blank ("not established", 46 item 4)."""
+    no "operator's own fill", no side resolved to the page's); a row with no entry listed is blank ("not established",
+    46 item 4). Which entries are listed is 590 item 5's (583 item 2(e)), superseding 223 item 5(a)'s "what the ledger
+    holds on the game" for the listing: only the fill the Cockpit's classifier books as the Desk's, its call the row's
+    game (KC @ LV here); the would-be row's fill has no Desk call, so that row reads "not established" and its game is
+    counted apart on the LEDGER line and in the JSON, never listed."""
     rc, out = _run(capsys, "--db", world["copy"], "--exports", world["ex"], "--ledger", world["ledger"])
     assert rc == 0
     kc = _line(out, "Kansas City Chiefs @ Las Vegas Raiders")
@@ -262,17 +283,18 @@ def test_what_was_done_is_what_the_ledger_holds_under_its_own_label(world, capsy
     assert (f"page: PASS (market-only, addendum 214); {WOULD}: AWAY (Seattle Seahawks) · QB: QB-flagged half units — "
             "QB-flagged (Sam Darnold) → half units") in sea
     assert " · price named: none (PASS on the page) · close " in sea                  # no other price (223 item 5)
-    assert sea.endswith('result: open (not final) · what was done: fills: {"ticker": "KXNFLGAME-26NOV09SEALAR-SEA", '
-                        '"side": "no", "title": "Seattle wins — Los Angeles R", "opened": "2026-10-18T19:31:00Z", '
-                        '"closed": null}'), sea
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): the would-be row's fill (no Desk call): not listed
+    assert sea.endswith("result: open (not final) · what was done: not established"), sea
     for ln in out:                                                     # never relabelled (223 item 5(a))
         if not ln.startswith(("- ", "LEDGER:")):
             continue
         for word in ("position", "operator's own", "the page's side", "the other side", "holds "):
             assert word not in ln, (word, ln)
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): would-be rows with fills 1 of 2 -> 0 of 2;
+    # Seattle's game counted outside the Desk (1)
     assert ("LEDGER: NFL game fills entries read 2 · fitting more than one row (ambiguous, given to none) 0 · PLAY rows "
             f"(scored + unscored) with fills on the game 1 of 4 · {WOULD} rows (scored + unscored) with fills on the "
-            "game 1 of 2") in out
+            f"game 0 of 2 · {OUTSIDE} PLAY rows 0 · {WOULD} rows 1") in out
     assert not [ln for ln in out if ln.startswith("LEDGER:") and "not matched to" in ln]   # 231 item 2(c): dropped
     count = [ln for ln in out if ln.startswith("COUNT toward thirty")]
     assert count == [f"{COUNT_HEAD}{UNBOUNDED}: 6 of 30 (PLAY 4 + {WOULD} 2) — {BELOW} · "
@@ -283,8 +305,11 @@ def test_what_was_done_is_what_the_ledger_holds_under_its_own_label(world, capsy
     j = json.loads(out[-1][len("QB-HOLD-RECEIPT "):])
     assert (j["play_rows"], j["would_be_rows"], j["toward_thirty"], j["this_run_thirty_reached"]) == (3, 1, 6, False)
     assert j["counted"] == {"play": 4, "would_be": 2}
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): would_be fills 1 -> 0, not_established 1 -> 2,
+    # outside 1
     assert j["what_was_done"] == {"play": {"fills": 1, "not_established": 3},          # every row: 3 scored + 1
-                                  "would_be": {"fills": 1, "not_established": 1}}      # 1 scored + 1 unscored
+                                  "would_be": {"fills": 0, "not_established": 2}}      # 1 scored + 1 unscored
+    assert j["outside_desk_games"] == {"play": 0, "would_be": 1}
 
 
 def test_a_would_be_row_with_no_ledger_entry_stays_blank(world, capsys, tmp_path):
@@ -342,9 +367,10 @@ def _numbers(j, path=()):
 def test_play_and_would_be_are_never_pooled_but_in_the_count_toward_thirty(world, capsys):
     """217 item 4: the would-be rows are "never pooled with PLAY"; "#446's read at thirty rows counts those rows too,
     labelled". The count toward thirty is the one figure that adds the two kinds: every other row count, printed or in
-    the JSON, is per kind. The world has PLAY 3 scored (one with fills) + 1 unscored, and would-be 1 scored (with
-    fills) + 1 unscored (225 item 3: counted): a pooled figure would read 6 counted (the LEDGER line's "of", every row
-    of a kind since 231 item 2(c)), 2 with fills, 2 with no result in this copy."""
+    the JSON, is per kind. The world has PLAY 3 scored (one with fills) + 1 unscored, and would-be 1 scored (its fill
+    not the Desk's since 590 item 5, so none listed) + 1 unscored (225 item 3: counted): a pooled figure would read 6
+    counted (the LEDGER line's "of", every row of a kind since 231 item 2(c)), 2 with no result in this copy. 590 item
+    5's count of the games with a fill outside the Desk is per kind too ("outside_desk_games": play, would_be)."""
     rc, out = _run(capsys, "--db", world["copy"], "--exports", world["ex"], "--ledger", world["ledger"])
     assert rc == 0
     count = [ln for ln in out if ln.startswith("COUNT toward thirty")]
@@ -391,7 +417,8 @@ def test_no_quantity_price_fee_or_pnl_of_the_ledger_and_no_unit_is_ever_printed(
                 "units", "price"):
         assert f'"{key}"' not in body, key
     held = [json.loads(m) for ln in out if ln.startswith("- ") for m in re.findall(r"\{[^{}]*\}", ln)]
-    assert len(held) == 2 and all(list(h) == ["ticker", "side", "title", "opened", "closed"] for h in held), held
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): 2 listed -> 1 (KC @ LV's; Seattle's is not the Desk's)
+    assert len(held) == 1 and all(list(h) == ["ticker", "side", "title", "opened", "closed"] for h in held), held
     sea = _line(out, "Seattle Seahawks @ Los Angeles Rams")
     cost = annotated([sea_lar()], KO_1109, market_only=True)[0]["desk"]["exec"]["cost"]
     assert f"{cost:.3f}" not in sea and "price named: none (PASS on the page) · " in sea, (cost, sea)
@@ -433,13 +460,16 @@ def test_an_ambiguous_fill_is_given_to_no_row(world, capsys, tmp_path):
     eng.dispose()
     copy = _backup(tmp_path / "w2.db", tmp_path / "c2" / "nfl.db")
     led = tmp_path / "led2.json"
-    led.write_text(json.dumps({"calls": [], "fills": [_fill("f", "KXNFLGAME-26OCT11CLENYJX-CLE", "yes",
-                                                            "Cleveland wins — New York J")]}))
+    # 590 item 5: the fill is the Desk's (match 101's call), so only the ambiguity keeps it off every row
+    call = _desk_call("c-cle", 101, "New York Jets", "Cleveland Browns", KO_1011, "AWAY")
+    led.write_text(json.dumps({"calls": [call], "fills": [_fill("f", "KXNFLGAME-26OCT11CLENYJX-CLE", "yes",
+                                                                "Cleveland wins — New York J")]}))
     rc, out = _run(capsys, "--db", copy, "--exports", tmp_path / "ex2", "--ledger", led)
     assert rc == 0, out
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): the line gains the outside count (0: given to none)
     assert ("LEDGER: NFL game fills entries read 1 · fitting more than one row (ambiguous, given to none) 1 · PLAY rows "
             f"(scored + unscored) with fills on the game 0 of 2 · {WOULD} rows (scored + unscored) with fills on the game "
-            "0 of 0") in out
+            f"0 of 0 · {OUTSIDE} PLAY rows 0 · {WOULD} rows 0") in out
 
 
 def test_a_re_dated_row_is_void_named_unscored_and_counted(world, capsys, tmp_path):
@@ -743,8 +773,11 @@ def test_an_unscored_row_of_each_cause_carries_what_was_done_and_the_ledger_coun
     test (PLAY 101 scored; 999 the copy lacks, 103 teams differ, 102 re-dated; would-be 105 scored, 998 the copy lacks,
     104 teams differ), with a fill on the game of each unscored row of every cause: one by event ticker (999), one by
     the Cockpit's game matcher on the closing row's own teams and start (103: the copy's match 103 is another game),
-    one on the re-dated game (102), one on a would-be row (998); 104 holds none. Each prints under the ledger's label,
-    its five fields as held; the LEDGER line and the JSON count every row of a kind; no figure is printed."""
+    one on the re-dated game (102), one on a would-be row (998); 104 holds none. Each PLAY row's fill is the Desk's (a
+    logged Desk call on the row's game) and prints under the ledger's label, its five fields as held; the would-be
+    row's fill has no Desk call, so since 590 item 5 (superseding 223 item 5(a)'s "what the ledger holds on the game"
+    for the listing) that row reads "not established" and its game is counted apart, never listed; the LEDGER line
+    and the JSON count every row of a kind; no figure is printed."""
     ex = tmp_path / "ex7"
     other = nfl_row(103, "Green Bay Packers", "Minnesota Vikings", "GB", "MIN", 0.45, 0.58, 0.56, 0.57, KO_1011,
                     qb_side="away", qb=["Jordan Love"])
@@ -762,7 +795,10 @@ def test_an_unscored_row_of_each_cause_carries_what_was_done_and_the_ledger_coun
              _fill("f-bal", "KXNFLGAME-26OCT11BALATL-BAL", "no", "Baltimore wins — Atlanta"),
              _fill("f-nyg", "KXNFLGAME-26NOV09NYGPHI-PHI", "yes", "Philadelphia wins — New York G", closed=False)]
     led = tmp_path / "led7.json"
-    led.write_text(json.dumps({"calls": [], "fills": fills}))
+    calls = [_desk_call("c-mia", 999, "Buffalo Bills", "Miami Dolphins", KO_1018, "AWAY"),    # 590 item 5: the Desk's
+             _desk_call("c-gb", 103, "Minnesota Vikings", "Green Bay Packers", KO_1011, "AWAY"),
+             _desk_call("c-bal", 102, "Atlanta Falcons", "Baltimore Ravens", KO_1011, "HOME")]    # NO on BAL: HOME
+    led.write_text(json.dumps({"calls": calls, "fills": fills}))
     rc, out = _run(capsys, "--db", copy, "--exports", ex, "--ledger", led)
     assert rc == 0, out
 
@@ -776,18 +812,23 @@ def test_an_unscored_row_of_each_cause_carries_what_was_done_and_the_ledger_coun
         f"match 103 is Detroit Lions @ Chicago Bears) · what was done: {held(fills[1])}",
         "  re-dated void (unscored, counted): match 102 Baltimore Ravens @ Atlanta Falcons (PLAY): void: re-dated "
         f"2026-10-11 17:00Z → 2026-10-12 17:00Z · what was done: {held(fills[2])}",
+        # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): 998's fill (no Desk call) -> not established
         f"  no result in this copy (unscored, counted): match 998 New York Giants @ Philadelphia Eagles ({WOULD}) · "
-        f"what was done: {held(fills[3])}",
+        "what was done: not established",
         f"  teams differ (unscored, counted): match 104 Denver Broncos @ Houston Texans ({WOULD}; this database's "
         "match 104 is Kansas City Chiefs @ Las Vegas Raiders) · what was done: not established"}
     assert want <= set(out), sorted(want - set(out))
     assert _line(out, "Cleveland Browns @ New York Jets").endswith("what was done: not established")
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): would-be rows with fills 1 of 3 -> 0 of 3; outside 1
     assert ("LEDGER: NFL game fills entries read 4 · fitting more than one row (ambiguous, given to none) 0 · PLAY rows "
             f"(scored + unscored) with fills on the game 3 of 4 · {WOULD} rows (scored + unscored) with fills on the game "
-            "1 of 3") in out
+            f"0 of 3 · {OUTSIDE} PLAY rows 0 · {WOULD} rows 1") in out
     j = json.loads(out[-1][len("QB-HOLD-RECEIPT "):])
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): would_be fills 1 -> 0, not_established 2 -> 3,
+    # outside 1
     assert j["what_was_done"] == {"play": {"fills": 3, "not_established": 1},
-                                  "would_be": {"fills": 1, "not_established": 2}}
+                                  "would_be": {"fills": 0, "not_established": 3}}
+    assert j["outside_desk_games"] == {"play": 0, "would_be": 1}
     for k in ("play", "would_be"):                         # the LEDGER denominators are the kind's count toward thirty
         assert sum(j["what_was_done"][k].values()) == j["counted"][k]
     assert j["play_record"] == {"win": 0, "loss": 1, "push": 0, "void": 0, "open": 0}     # the W-L-P is unchanged
@@ -807,14 +848,42 @@ def test_a_fill_fitting_a_scored_and_an_unscored_row_is_ambiguous(world, capsys,
     twin["match_id"] = 997                                                  # the copy lacks it: unscored
     write_closing(tmp_path / "ex8", KO_1011 - timedelta(minutes=35), rows + [twin], fam="NFL")
     led = tmp_path / "led8.json"
-    led.write_text(json.dumps({"calls": [], "fills": [_fill("f", "KXNFLGAME-26OCT11CLENYJX-CLE", "yes",
-                                                            "Cleveland wins — New York J")]}))
+    # 590 item 5: the fill is the Desk's (the scored row's call), so only the ambiguity keeps it off the scored row
+    call = _desk_call("c-cle", 101, "New York Jets", "Cleveland Browns", KO_1011, "AWAY")
+    led.write_text(json.dumps({"calls": [call], "fills": [_fill("f", "KXNFLGAME-26OCT11CLENYJX-CLE", "yes",
+                                                                "Cleveland wins — New York J")]}))
     rc, out = _run(capsys, "--db", world["copy"], "--exports", tmp_path / "ex8", "--ledger", led)
     assert rc == 0, out
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): the line gains the outside count (0: given to none)
     assert ("LEDGER: NFL game fills entries read 1 · fitting more than one row (ambiguous, given to none) 1 · PLAY rows "
             f"(scored + unscored) with fills on the game 0 of 2 · {WOULD} rows (scored + unscored) with fills on the game "
-            "0 of 0") in out
+            f"0 of 0 · {OUTSIDE} PLAY rows 0 · {WOULD} rows 0") in out
     assert "match 997 Cleveland Browns @ New York Jets (PLAY) · what was done: not established" in "\n".join(out)
+
+
+# ---- 590 item 5: the classifier's figures are numbers or null; anything else is refused, never coerced ---------------
+
+@pytest.mark.parametrize("field,value", [("entry", "0.4321"), ("qty", "137"), ("open_fee", True), ("exit", [1]),
+                                         ("close_fee", {"v": 0}), ("fees", "1.23")])
+def test_a_fill_whose_classifier_figure_is_not_a_number_is_refused_never_echoed(world, capsys, tmp_path, field,
+                                                                                value):
+    """ARCHITECT 2026-11-28, addendum 590 item 5: positions() reads the Cockpit's classifier, which compares a fill's
+    entry, exit, qty and fees; a value it cannot compare refuses the ledger (law 4), the field named, never echoed."""
+    bad = _fill("f-lv", "KXNFLGAME-26OCT18KCLV-LV", "yes", "Las Vegas wins — Kansas City")
+    bad[field] = value
+    led = tmp_path / "led-fig.json"
+    led.write_text(json.dumps({**LEDGER, "fills": [bad]}))
+    rc, out = _run(capsys, "--db", world["copy"], "--exports", world["ex"], "--ledger", led)
+    assert rc == 2 and out == [f"REFUSED: --ledger {led}: a fill's {field} is not a number or null (the value is not "
+                               "printed); nothing read"], out
+
+
+def test_a_call_whose_units_is_not_a_number_is_refused(world, capsys, tmp_path):
+    led = tmp_path / "led-units.json"
+    led.write_text(json.dumps({**LEDGER, "calls": [{**LEDGER["calls"][0], "units": "0.5"}]}))
+    rc, out = _run(capsys, "--db", world["copy"], "--exports", world["ex"], "--ledger", led)
+    assert rc == 2 and out == [f"REFUSED: --ledger {led}: a call's units is not a number or null (the value is not "
+                               "printed); nothing read"], out
 
 
 # ---- the review findings (Codex P2s): a figure in a printed field refused, every entry its own ----------------------
@@ -1151,17 +1220,33 @@ def _held(f):
     return {k: f[k] for k in script.LEDGER_FIELDS}
 
 
+def _call_1101(names=("Buffalo Bills", "Baltimore Ravens"), pick="HOME"):
+    """The Desk's logged call on _rows_1101's game (590 item 5): the row's match id, names and start."""
+    return _desk_call("c-buf", 15149, names[0], names[1], "2026-11-01T18:00:00", pick)
+
+
 def test_the_buf_shaped_entry_matches_by_event_ticker():
     """233 item 1: "the BUF-shaped case matches by event ticker". The entry exactly as the export holds it (the market
     ticker KXNFLGAME-26NOV01BALBUF-BUF); its event, the ticker less its side, is the event the closing row's order and
     Kalshi legs name. Matched on the event alone: with teams the game matcher could never fit, it is still the row's;
-    with no event on the row and those teams, it is no row's (so the event did it)."""
+    with no event on the row and those teams, it is no row's (so the event did it). Since 590 item 5 (superseding
+    223 item 5(a)'s "what the ledger holds on the game" for the listing) the row's fill is listed only when the
+    Cockpit's classifier books it as the Desk's fill of the row's call: the classifier fits the fill to the call by
+    the same game matcher on the call's names (the row's), so with teams it could never fit the event still finds
+    the row but the fill is counted outside the Desk, never listed; on the row's real names it is listed."""
     f = _cockpit_entry(BUF_CELLS)
-    L = {"calls": [], "fills": [f]}
-    pos = script.positions(L, _rows_1101(names=("Synthetic Home", "Synthetic Away")))
-    assert pos["by_row"] == {15149: [_held(f)]} and pos["ambiguous"] == 0 and pos["nfl_fills"] == 1
-    pos = script.positions(L, _rows_1101(events=False, names=("Synthetic Home", "Synthetic Away")))
+    synth = ("Synthetic Home", "Synthetic Away")
+    L = {"calls": [_call_1101(synth)], "fills": [f]}
+    pos = script.positions(L, _rows_1101(names=synth))
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): listed -> counted outside (the event found the row)
+    assert pos["by_row"] == {} and len(pos["outside"]) == 1 and pos["unmatched"] == []
+    assert pos["ambiguous"] == 0 and pos["nfl_fills"] == 1
+    pos = script.positions(L, _rows_1101(events=False, names=synth))
     assert pos["by_row"] == {} and pos["ambiguous"] == 0 and pos["nfl_fills"] == 1
+    assert len(pos["outside"]) == 0 and pos["unmatched"] == [{"event": "KXNFLGAME-26NOV01BALBUF",
+                                                                "date": "2026-11-01"}]
+    pos = script.positions({"calls": [_call_1101()], "fills": [f]}, _rows_1101())     # the Desk's, the row's names
+    assert pos["by_row"] == {15149: [_held(f)]} and len(pos["outside"]) == 0 and pos["ambiguous"] == 0
 
 
 def test_a_csv_imported_entry_matches_by_the_cockpits_game_matcher():
@@ -1176,13 +1261,14 @@ def test_a_csv_imported_entry_matches_by_the_cockpits_game_matcher():
     assert hhmm["start"] == "2026-11-01T18:00:00"
     late = _cockpit_entry(_csv_cells("KXNFLGAME-26NOV01BALBUF-BAL", "no", "Baltimore wins — Buffalo",
                                      "2026-10-29T15:00:00Z"))
+    calls = [_call_1101()]              # 590 item 5: the Desk's call on the row's game (every entry backs Buffalo)
     for title in ("Buffalo wins — Baltimore", "Baltimore at Buffalo Winner?", None):
         g = {**f, "title": title, "id": f"{f['id']}|{title}"}
-        pos = script.positions({"calls": [], "fills": [g]}, _rows_1101(events=False))
+        pos = script.positions({"calls": calls, "fills": [g]}, _rows_1101(events=False))
         assert pos["by_row"] == {15149: [_held(g)]}, title
-    pos = script.positions({"calls": [], "fills": [f, hhmm, late]}, _rows_1101(events=False))
+    pos = script.positions({"calls": calls, "fills": [f, hhmm, late]}, _rows_1101(events=False))
     assert pos["by_row"] == {15149: [_held(f), _held(hhmm), _held(late)]} and pos["ambiguous"] == 0
-    pos = script.positions({"calls": [], "fills": [hhmm]}, _rows_1101(events=True))   # event differs: the matcher
+    pos = script.positions({"calls": calls, "fills": [hhmm]}, _rows_1101(events=True))   # event differs: the matcher
     assert pos["by_row"] == {15149: [_held(hhmm)]}
 
 
@@ -1233,7 +1319,8 @@ def test_the_receipt_reads_a_cockpit_export_and_prints_no_figure(capsys, tmp_pat
              _cockpit_entry(_csv_cells("KXNFLSPREAD-26NOV01BALBUF-BUF3", "yes", "Buffalo wins by more than three?",
                                        "2026-11-01T17:24:00Z"))]
     led = tmp_path / "bd_ledger_v1_2026-11-03.json"
-    led.write_text(json.dumps({"meta": {"policy_version": "v1.2"}, "calls": [], "fills": fills}, indent=1,
+    # 590 item 5: the Desk's logged call on match 15149 (PLAY HOME), so its fills are the Desk's and listed
+    led.write_text(json.dumps({"meta": {"policy_version": "v1.2"}, "calls": [_call_1101()], "fills": fills}, indent=1,
                               ensure_ascii=False))
     rc, out = _run(capsys, "--db", copy, "--exports", ex, "--ledger", led)
     assert rc == 0, out
@@ -1241,13 +1328,15 @@ def test_the_receipt_reads_a_cockpit_export_and_prints_no_figure(capsys, tmp_pat
     assert "page: PLAY HOME (Buffalo Bills)" in ln and "QB-flagged half units" in ln, ln
     assert ln.endswith("what was done: fills: " + "; ".join(json.dumps(_held(f), ensure_ascii=False)
                                                             for f in fills[:2])), ln
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): the line gains the outside count (0)
     assert ("LEDGER: NFL game fills entries read 4 · fitting more than one row (ambiguous, given to none) 0 · PLAY rows "
             f"(scored + unscored) with fills on the game 1 of 1 · {WOULD} rows (scored + unscored) with fills on the "
-            "game 0 of 0") in out
+            f"game 0 of 0 · {OUTSIDE} PLAY rows 0 · {WOULD} rows 0") in out
     led_lines = [x for x in out if x.startswith("LEDGER")]
     assert len(led_lines) == 1 and led_lines[0].startswith("LEDGER: "), led_lines
     j = json.loads(out[-1][len("QB-HOLD-RECEIPT "):])
     assert j["ambiguous_fills"] == 0 and "unmatched_nfl_fills" not in j and "not_game_market_fills" not in j
+    assert j["outside_desk_games"] == {"play": 0, "would_be": 0}
     assert j["what_was_done"] == {"play": {"fills": 1, "not_established": 0},
                                   "would_be": {"fills": 0, "not_established": 0}}
     body = _printed(out, tmp_path)                                         # the run's paths out, #1142
@@ -1391,19 +1480,24 @@ def _ruling_rows(events):
 def test_every_ruling_shaped_fill_matches_its_own_row_by_the_game_matcher_and_by_event():
     """Each of the ten entries, in the export's shape on the ruling's CSV forms, matches its own row and no other: by
     the Cockpit's game matcher on the row's full names (no event on the row) and by event ticker; the away or the home
-    side alike. A reversed game (the same two teams, home and away swapped) fits no split. Nothing is ambiguous."""
+    side alike. A reversed game (the same two teams, home and away swapped) fits no split. Nothing is ambiguous. Each
+    row carries the Desk's logged call on its game, backing the entry's side, so each entry is the Desk's and listed
+    (590 item 5)."""
     for side_of in ("given", "other"):
-        entries = []
-        for g in RULING_GAMES:
+        entries, calls = [], []
+        for i, g in enumerate(RULING_GAMES):
             block, side = g[1], g[2]
             other = block[len(side):] if block.startswith(side) else block[:-len(side)]
-            entries.append(_cockpit_entry(_ruling_cells(g, side if side_of == "given" else other)))
+            code = side if side_of == "given" else other
+            entries.append(_cockpit_entry(_ruling_cells(g, code)))
+            calls.append(_desk_call(f"c-{block}", 9000 + i, g[4], g[3], g[6],
+                                    "AWAY" if block.startswith(code) else "HOME"))      # 590 item 5: the Desk's
         for events in (False, True):
-            pos = script.positions({"calls": [], "fills": entries}, _ruling_rows(events))
+            pos = script.positions({"calls": calls, "fills": entries}, _ruling_rows(events))
             assert pos["nfl_fills"] == 10 and pos["ambiguous"] == 0 and pos["unmatched"] == [], (side_of, events)
             assert pos["by_row"] == {9000 + i: [_held(f)] for i, f in enumerate(entries)}, (side_of, events)
         flipped = [{**r, "home": r["away"], "away": r["home"]} for r in _ruling_rows(False)]
-        pos = script.positions({"calls": [], "fills": entries}, flipped)
+        pos = script.positions({"calls": calls, "fills": entries}, flipped)
         assert pos["by_row"] == {} and len(pos["unmatched"]) == 10, side_of
 
 
@@ -1463,7 +1557,11 @@ def test_a_code_that_fits_no_name_matches_by_event_only_under_the_one_team_title
     a code that prefixes no team name matches by the row's event ticker only. The synthetic code here (QQX) is not a
     provider code; Kalshi's real code per team is not enumerated in this repo, so whether any NFL team carries such a
     code is NOT established (law 1). A code that does prefix its name (a JAC-style code for "Jacksonville") fits by
-    code with no event on the row."""
+    code with no event on the row. Since 590 item 5 (superseding 223 item 5(a)'s "what the ledger holds on the game"
+    for the listing) a fill is listed only when the Cockpit's classifier books it as the Desk's fill of the row's
+    call, and the classifier fits the fill to the call by the same game matcher on the call's names (the row's): the
+    QQX entry, found by the event, is counted outside the Desk even beside a logged Desk call on the game, never
+    listed; the JAC entry, with that call, is listed."""
     from src.walters import ledger_fills as lf
     away, home = "Jacksonville Jaguars", "Tennessee Titans"
     assert not lf._codes_fit("QQXTEN", {"away": away, "home": home})
@@ -1473,26 +1571,37 @@ def test_a_code_that_fits_no_name_matches_by_event_only_under_the_one_team_title
     assert f["teams_title"] == ["Jacksonville", "Jacksonville"] and not lf._title_fits_strict(f["teams_title"],
                                                                                             {"away": away, "home": home})
     row = {"key": 15150, "home": home, "away": away, "kickoff_iso": g[6], "events": set()}
-    assert script.positions({"calls": [], "fills": [f]}, [row])["by_row"] == {}
+    calls = [_desk_call("c-jax", 15150, home, away, g[6], "AWAY")]          # 590 item 5: the Desk's call on the game
+    pos = script.positions({"calls": calls, "fills": [f]}, [row])
+    assert pos["by_row"] == {} and len(pos["outside"]) == 0 and len(pos["unmatched"]) == 1
     row["events"] = {"KXNFLGAME-26NOV01QQXTEN"}
-    assert script.positions({"calls": [], "fills": [f]}, [row])["by_row"] == {15150: [_held(f)]}
+    pos = script.positions({"calls": calls, "fills": [f]}, [row])
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): listed -> counted outside (the event found the row)
+    assert pos["by_row"] == {} and len(pos["outside"]) == 1 and pos["unmatched"] == []
     g2 = ("26NOV01", "JACTEN", "JAC", away, home, "Jacksonville", "2026-11-01T18:00:00", "-05:00")
     f2 = _cockpit_entry(_ruling_cells(g2))
     row2 = {"key": 15150, "home": home, "away": away, "kickoff_iso": g2[6], "events": set()}
-    assert script.positions({"calls": [], "fills": [f2]}, [row2])["by_row"] == {15150: [_held(f2)]}
+    assert script.positions({"calls": calls, "fills": [f2]}, [row2])["by_row"] == {15150: [_held(f2)]}
 
 
 def test_the_one_team_title_never_matches_on_its_own():
     """The ruling's title ("Buffalo wins — Buffalo") names one team: the title fallback (two title teams on two
     different sides) can never fit, so the match rests on the ticker's codes or the event. Names the codes cannot fit
-    and no event on the row: no row; the event on the row: matched."""
+    and no event on the row: no row; the event on the row: matched to the row. Since 590 item 5 (superseding 223 item
+    5(a)'s "what the ledger holds on the game" for the listing) the matched fill is listed only as the Desk's fill of
+    the row's call; the Cockpit's classifier cannot fit it to a call of those names either, so even beside a logged
+    Desk call on the game it is counted outside the Desk, never listed."""
     g = RULING_GAMES[8]
     f = _cockpit_entry(_ruling_cells(g))
     assert f["title"] == "Buffalo wins — Buffalo" and f["teams_title"] == ["Buffalo", "Buffalo"]
     row = {"key": 15149, "home": "Synthetic Home", "away": "Synthetic Away", "kickoff_iso": g[6], "events": set()}
-    assert script.positions({"calls": [], "fills": [f]}, [row])["by_row"] == {}
+    calls = [_desk_call("c-buf", 15149, row["home"], row["away"], g[6], "HOME")]   # 590 item 5: a Desk call on the game
+    pos = script.positions({"calls": calls, "fills": [f]}, [row])
+    assert pos["by_row"] == {} and len(pos["outside"]) == 0 and len(pos["unmatched"]) == 1
     row["events"] = {"KXNFLGAME-26NOV01BALBUF"}
-    assert script.positions({"calls": [], "fills": [f]}, [row])["by_row"] == {15149: [_held(f)]}
+    pos = script.positions({"calls": calls, "fills": [f]}, [row])
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): listed -> counted outside (the event found the row)
+    assert pos["by_row"] == {} and len(pos["outside"]) == 1 and pos["unmatched"] == []
 
 
 # ---- 235 item 2(b): a Record-fill on the call, a hand entry; 235 item 2(c): --unmatched -----------------------------

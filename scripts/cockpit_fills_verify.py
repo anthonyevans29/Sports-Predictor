@@ -238,8 +238,12 @@ def main():
         check("Copy P&L block carries the REALIZED section + trailing-30d line",
               "REALIZED (Kalshi fills" in block and "fees =" in block and "trailing 30d:" in block)
         lines = [ln.split("  ")[0].strip() for ln in block.splitlines()]
-        check("Copy P&L block prints every book line + TOTAL (no 'off-book other')",
-              all(b in lines for b in ("system-matched", "system-pick, unlogged", "off-book sports", "fun", "TOTAL"))
+        # addendum 590 item 5(c): two totals, never summed; no account line in the copied block
+        check("Copy P&L block prints every book line + DESK TOTAL + OUTSIDE THE DESK, never one TOTAL (no 'off-book "
+              "other')",
+              all(b in lines for b in ("system-matched", "system-pick, unlogged", "off-book sports", "fun",
+                                       "DESK TOTAL", "OUTSIDE THE DESK"))
+              and "TOTAL" not in lines and "never summed (addendum 590 item 5(c))" in block
               and "off-book other" not in block)
         page.evaluate("document.getElementById('kalshiCsvFile').value='';"
                       "document.getElementById('ledgerNote').textContent=''")
@@ -284,7 +288,9 @@ def main():
         check("no page errors", not errors, "; ".join(errors))
         print("\n----- REALIZED lines in the P&L block -----")
         print("\n".join(line for line in block.splitlines() if line.strip() and
-                        ("REALIZED" in line or line.startswith(("book", "system", "off-book", "fun", "TOTAL", "fees", "unmatched")))))
+                        ("REALIZED" in line or line.startswith(("book", "system", "off-book", "fun", "DESK TOTAL", "OUTSIDE THE DESK",
+                                                                 "the two totals", "the Desk:", "outside the Desk:",
+                                                                 "unmatched")))))
         browser.close()
     srv.shutdown()
     ok = all(CHECKS)

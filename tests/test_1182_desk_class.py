@@ -169,3 +169,72 @@ def test_executed_clv_derives_the_class_for_a_row_built_without_it():
                                                                                           "fills": [FILL]})]
     assert lf.executed_positions({"calls": [c]}, fills=rows)["pos"] == []
     assert len(lf.executed_positions({"calls": [_graded("g1")]}, fills=rows)["pos"]) == 1
+
+
+# ---- the two totals, never summed (590 item 5(c)) -------------------------------------------------------------------
+
+def _books_const(html):
+    i = html.index("const BOOKS=[")
+    return html[i:html.index("]];", i) + 3]
+
+
+def _fx(book, cls, staked, fees, pre, net, fid):
+    return {"id": fid, "book": book, "fill_class": cls, "category": f"{book} cat", "staked": staked, "fees": fees,
+            "pnl_pre": pre, "pnl_net": net, "fee_class_open": "taker", "closed": None, "opened": None}
+
+
+TOTAL_FILLS = [_fx("system_matched", "desk", 10.0, 0.5, 2.0, 1.5, "a"),
+               _fx("system_matched", "outside_the_desk", 4.0, 0.2, -1.0, -1.2, "b"),
+               _fx("off_book_sports", "outside_the_desk", 3.0, 0.1, 0.5, 0.4, "c"),
+               _fx("fun", "outside_the_desk", 1.0, 0.05, -0.5, -0.55, "d")]
+
+
+def _totals(tmp_path):
+    html = _html()
+    stubs = ("function classifyFills(L){ return L.fills; }\nfunction exposureHeadline(){ return 'EXPOSURE'; }\n"
+             "function fillExposure(){ return null; }\nfunction fillOrderIndex(){ return null; }\n"
+             "function exposureHTML(){ return ''; }\nconst rows=[], fileParlays=null;")
+    js = "\n".join([_books_const(html), _const(html, "CLASS_TOTALS"), _const(html, "TOTALS_NOTE"),
+                    _const(html, "ACCOUNT_SUM_LABEL"), stubs]
+                   + [_fn(html, n) for n in ("esc", "fillAgg", "trailing30", "feeClassSummary", "byClass",
+                                             "realizedLines", "realizedHTML")]
+                   + [f"const L={json.dumps({'fills': TOTAL_FILLS})};",
+                      "console.log(JSON.stringify({lines:realizedLines(L), html:realizedHTML(L)}));"])
+    f = tmp_path / "totals.js"
+    f.write_text(js)
+    return json.loads(subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout)
+
+
+@needs_node
+def test_the_copied_block_prints_two_totals_and_never_the_account(tmp_path):
+    got = _totals(tmp_path)
+    lines = got["lines"]
+    desk = next(ln for ln in lines if ln.startswith("DESK TOTAL"))
+    outside = next(ln for ln in lines if ln.startswith("OUTSIDE THE DESK"))
+    assert desk.split()[2:4] == ["1", "$10.00"] and outside.split()[3:5] == ["3", "$8.00"]
+    assert not any("$18.00" in ln for ln in lines)                 # the account's sum is in no line of the block
+    assert not any(ln.startswith("TOTAL") for ln in lines)
+    assert "never summed (addendum 590 item 5(c))" in "\n".join(lines)
+    for who in ("the Desk", "outside the Desk"):
+        assert any(ln.startswith(f"{who}: fees = ") for ln in lines)
+        assert any(ln.startswith(f"{who}: trailing 30d: ") for ln in lines)
+        assert any(ln.startswith(f"{who}: fee class (open legs, fee vs formula): ") for ln in lines)
+    # the book rows stay as built: a system_matched fill outside the Desk is in its book row and in the outside total
+    sm = next(ln for ln in lines if ln.startswith("system-matched"))
+    assert sm.split()[1:3] == ["2", "$14.00"]
+
+
+@needs_node
+def test_the_card_keeps_one_account_row_labelled_and_splits_its_lines_by_class(tmp_path):
+    h = _totals(tmp_path)["html"]
+    assert h.count("<td>ACCOUNT SUM (for reconciling with Kalshi&#39;s own statement; no figure of the record)</td>"
+                   "<td>4</td><td>$18.00</td>") == 1
+    assert "<td>DESK TOTAL</td><td>1</td><td>$10.00</td>" in h
+    assert "<td>OUTSIDE THE DESK</td><td>3</td><td>$8.00</td>" in h
+    assert "$18.00" in h                                            # only on the labelled account row
+    assert h.count("$18.00") == 1
+    assert "<td>TOTAL</td>" not in h
+    for who in ("the Desk", "outside the Desk"):
+        assert f'<div class="summary">{who}: ' in h
+        assert f"{who} · Fee class (open legs, fee vs formula — #93): " in h
+        assert f"{who} · Trailing 30 days (by close time): " in h

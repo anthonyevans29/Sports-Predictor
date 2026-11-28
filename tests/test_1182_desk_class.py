@@ -403,3 +403,42 @@ def test_the_parity_script_compares_the_class():
     from pathlib import Path
     p = Path(__file__).resolve().parents[1] / "scripts" / "ledger_fills_parity_verify.py"
     assert '"fill_class")' in p.read_text() and "590 item 5(a)" in p.read_text()
+
+
+# ---- Codex round 1 on #1188 ----------------------------------------------------------------------------------------
+
+def test_value_shadow_a_date_only_fill_is_one_game_never_a_series():
+    """Codex P1: a ticker with no HHMM gives _start_nearest no start: the fill still goes to ONE game (its date's)."""
+    import scripts.value_shadow_receipt as vsr
+    L = {"calls": [_vs(1, "Boston Red Sox", "New York Yankees", "2026-09-14T23:05:00"),
+                   _vs(2, "Boston Red Sox", "New York Yankees", "2026-09-15T23:05:00"),
+                   _vs(3, "Boston Red Sox", "New York Yankees", "2026-09-16T23:05:00")],
+         "fills": [{"id": "f", "ticker": "KXMLBGAME-26SEP15NYYBOS-BOS", "side": "yes", "qty": 2, "entry": 0.5,
+                    "title": "Boston wins — New York Y"}]}
+    assert vsr.read(L)["games_with_outside_fill"] == 1
+    assert vsr.outside_fill_games(L) == {vsr.game_key(L["calls"][1])}
+
+
+def test_value_shadow_a_doubleheaders_two_games_stay_two():
+    """Codex P2: two games, same teams and date, different kickoffs, each with its own timed fill: two games."""
+    import scripts.value_shadow_receipt as vsr
+    L = {"calls": [_vs(1, "Boston Red Sox", "New York Yankees", "2026-09-27T17:05:00"),
+                   _vs(2, "Boston Red Sox", "New York Yankees", "2026-09-27T23:05:00")],
+         "fills": [{"id": "a", "ticker": "KXMLBGAME-26SEP271305NYYBOS-BOS", "side": "yes", "qty": 2, "entry": 0.5,
+                    "title": "Boston wins — New York Y"},
+                   {"id": "b", "ticker": "KXMLBGAME-26SEP271905NYYBOS-BOS", "side": "yes", "qty": 2, "entry": 0.5,
+                    "title": "Boston wins — New York Y"}]}
+    assert vsr.read(L)["games_with_outside_fill"] == 2
+
+
+def test_the_held_line_reads_a_known_desk_breach_on_the_same_game():
+    """Codex P2: a game with a known breach on a Desk fill and an unread breach on an outside fill is not "resting on
+    an outside fill alone" on the HELD line, as it is not on the breach line."""
+    from src.walters import early_arm as ea
+    from tests.test_early_arm import lot
+    rows = [lot(i) for i in range(30)]
+    rows[0]["arm_breach"], rows[0]["breach_why"] = True, ea.BREACH_OPENED         # the arm's own lot: a Desk fill
+    rows.append(_outside_row(0, breach=False, unread=True))
+    t = ea.arm_table(rows)
+    assert t["read"] == ea.READ_BREACH_UNREAD and t["read_outside_only"] == 0
+    assert t["breach_games_outside_only"] == 0 and t["breach_unread_games_outside_only"] == 0

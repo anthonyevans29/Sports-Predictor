@@ -669,8 +669,10 @@ def arm_games(rows: list[dict]) -> list[dict]:
         # discipline count of a declared read, and this PR does not change it. What changes: the read prints, beside
         # each breach, whether it rests on an outside fill alone, as a count of games." The breach above is unchanged.
         g["breach_outside_only"] = g["breach"] and all(_outside_fill(r) for r in on_ev if r.get("arm_breach"))
-        g["breach_unread_outside_only"] = (g["breach_unread"]
-                                           and all(_outside_fill(r) for r in on_ev if r.get("breach_unread")))
+        # every row that breaches the game, read or not, decides it: a game whose known breach rests on a Desk fill
+        # never reads as resting on an outside fill alone on the HELD line (Codex P2 on #1188)
+        g["breach_unread_outside_only"] = (g["breach_unread"] and all(
+            _outside_fill(r) for r in on_ev if r.get("breach_unread") or r.get("arm_breach")))
         # A game's number for the read: its early CLV where it has early lots, its flip cost where it has exited flip
         # lots (a flip held or exited late is a breach, outside the mean); an exit not established is unpriced (law 4);
         # a held flip whose settlement result is unread is unpriced (286 item 3(3): the denominator holds only numbers).

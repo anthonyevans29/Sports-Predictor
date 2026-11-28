@@ -249,19 +249,24 @@ def outside_fill_games(L: dict) -> set:
             d = (c.get("kickoff") or c.get("log_date") or "")[:10]
             return c.get("sport") in fx["sports"] and lf.day_diff(d, fx["date"]) <= 1
 
-        # the fill's game is the nearest start among the shadows that fit it (the matcher's own rule, as the old
-        # count resolved it): one fill never spreads over a series' or a doubleheader's other games
-        for c in lf._start_nearest(fx, [c for c in shadows if near(c) and lf.game_fits(fx, c)]):
+        # the fill's game is ONE game: the nearest start among the shadows that fit it (the matcher's own rule); a
+        # ticker with no start time (or a tie) takes the nearest date, then the earliest kickoff, then the id, so one
+        # fill never spreads over a series' or a doubleheader's other games (Codex P1 on #1188)
+        cands = lf._start_nearest(fx, [c for c in shadows if near(c) and lf.game_fits(fx, c)])
+        if cands:
+            c = min(cands, key=lambda c: (lf.day_diff((c.get("kickoff") or c.get("log_date") or "")[:10], fx["date"]),
+                                          c.get("kickoff") or "", str(c.get("id"))))
             out.add(game_key(c))
     return out
 
 
 def game_key(c: dict) -> tuple:
     """One game, whatever number of value-shadow calls it holds (a value side that flips between log days is a
-    second call on the same game): sport, teams (ledger_fills.norm_team) and the kickoff's (else the log's) date."""
+    second call on the same game): sport, teams (ledger_fills.norm_team) and the kickoff to the minute, so a
+    doubleheader's two games stay two (Codex P2 on #1188); a call with no kickoff, its log date."""
     from src.walters import ledger_fills as lf
     return (c.get("sport"), lf.norm_team(c.get("home")), lf.norm_team(c.get("away")),
-            (c.get("kickoff") or c.get("log_date") or "")[:10])
+            (c.get("kickoff") or "")[:16] or (c.get("log_date") or "")[:10])
 
 
 def totals(rs: list[dict]) -> dict:

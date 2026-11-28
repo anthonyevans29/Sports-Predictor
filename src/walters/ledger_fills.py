@@ -53,6 +53,39 @@ def is_shadow(c: dict) -> bool:
     return c.get("call_type") in ("quarantine_shadow", "value_shadow")
 
 
+# THE DESK CLASS (ARCHITECT 2026-11-27, addendum 583 item 2(a), as ruled by 2026-11-28 addendum 590 item 5(a); plan
+# #1182): "A fill counts only as the execution of a logged PLAY or LADDER. Every other fill is OUTSIDE THE DESK" and
+# "a logged VENUE call with units is a Desk call. The class is a fill matched to a logged straight or ladder with
+# units, of either engine." One derived field, worked out at every read the way the book is (the export stores
+# neither); its page twin is tools/cockpit.html deskCall/fillClass (tests/test_1182_desk_class.py holds the two equal).
+# The bare word "outside" is never the class's text: the K-receipt uses it for its window.
+DESK = "desk"
+OUTSIDE_THE_DESK = "outside_the_desk"
+FILL_CLASSES = (DESK, OUTSIDE_THE_DESK)
+
+
+def desk_call(c) -> bool:
+    """A Desk call (590 item 5(a)): a logged straight or ladder (never a parlay leg), units > 0, not a shadow, of
+    either engine. The K-receipt's real call is this one (k_receipt._real_call)."""
+    return (isinstance(c, dict) and c.get("call_type") in ("straight", "ladder") and (c.get("units") or 0) > 0
+            and not is_shadow(c))
+
+
+def fill_class(cls: dict, by_id: dict) -> str:
+    """DESK where the matcher booked the fill system_matched under the id of a Desk call; OUTSIDE_THE_DESK else."""
+    return DESK if (cls.get("book") == "system_matched" and cls.get("call_id") is not None
+                    and desk_call(by_id.get(cls["call_id"]))) else OUTSIDE_THE_DESK
+
+
+def calls_by_id(calls) -> dict:
+    """{call id: call}, the first call of an id winning (as early_arm.attribute and the page's Map do)."""
+    by: dict = {}
+    for c in calls or []:
+        if isinstance(c, dict) and c.get("id") is not None:
+            by.setdefault(c["id"], c)
+    return by
+
+
 def parse_ticker(t) -> dict:
     t = str(t or "").strip().upper()
     if t.startswith("KXMVE"):
@@ -425,8 +458,10 @@ def fee_leg_class(fee, price, qty, fam, combo):
 
 
 def classify_fills(L: dict) -> list[dict]:
-    """classifyFills: every fill re-derived (ticker + side) and booked; parlays are 'fun'."""
+    """classifyFills: every fill re-derived (ticker + side) and booked; parlays are 'fun'. Each row carries its
+    fill_class (DESK or OUTSIDE_THE_DESK, 590 item 5(a)), derived after the book, over any stored key."""
     calls, picks = L.get("calls") or [], L.get("system_picks") or []
+    by_id = calls_by_id(calls)
     out = []
     for f in L.get("fills") or []:
         fx = {**f, **parse_ticker(f.get("ticker"))}
@@ -438,7 +473,7 @@ def classify_fills(L: dict) -> list[dict]:
             match_fill(fx, calls, picks)
         combo = fx["kind"] == "parlay"
         fam = None if combo else fx.get("family")
-        out.append({**fx, **cls,
+        out.append({**fx, **cls, "fill_class": fill_class(cls, by_id),     # 590 item 5(a): derived, never stored
                     "fee_class_open": fee_leg_class(fx.get("open_fee"), fx.get("entry"), fx.get("qty"), fam, combo),
                     "fee_class_close": (fee_leg_class(fx.get("close_fee"), fx.get("exit"), fx.get("qty"), fam, combo)
                                         if (fx.get("close_fee") or 0) > 0 else None)})

@@ -2316,12 +2316,22 @@ function mveClass(fx,calls){
   if(nS) return {book:"fun",category:`MVE combo, mixed legs (${nS}/${legs.length} sports)`};
   return {book:"fun",category:legs.length?`MVE combo, non-sport legs (${legs.length})`:"MVE combo, legs not identified"};
 }
+// THE DESK CLASS (ARCHITECT 2026-11-27, addendum 583 item 2(a), as ruled by 2026-11-28 addendum 590 item 5(a); plan
+// #1182): a fill is the Desk's when the matcher booked it system_matched under the id of a logged straight or ladder
+// with units, not a shadow, of either engine (a VENUE call with units is a Desk call); every other fill is outside the
+// Desk: kept, its own class, in no figure the record cites. Derived at every read, like the book (the export stores
+// neither); the port is ledger_fills.desk_call / fill_class, and tests/test_1182_desk_class.py holds the two equal.
+const FILL_CLASSES=["desk","outside_the_desk"];
+function deskCall(c){ return !!c&&(c.call_type==="straight"||c.call_type==="ladder")&&(c.units||0)>0&&!isShadow(c); }
+function fillClass(m,byId){ return m.book==="system_matched"&&m.call_id!=null&&deskCall(byId.get(m.call_id))?"desk":"outside_the_desk"; }
+function callsById(calls){ const by=new Map(); for(const c of calls||[]) if(c&&c.id!=null&&!by.has(c.id)) by.set(c.id,c); return by; }   // first wins
 function classifyFills(L){
-  const calls=L.calls||[], picks=(L.system_picks||[]).concat(deskPicks());
+  const calls=L.calls||[], picks=(L.system_picks||[]).concat(deskPicks()), byId=callsById(calls);
   return (L.fills||[]).map(f=>{
     const g=f.ticker?{...f,...parseTicker(f.ticker)}:f;                    // ticker re-parsed: old imports gain `start`
     const fx=g.kind==="sport"?{...g,...sideFields(g,g.title,g.side)}:g;   // re-derived: old imports re-classify
-    return {...fx,...(fx.kind==="parlay"?mveClass(fx,calls):matchFill(fx,calls,picks)),...fillFeeClass(fx)};});
+    const m=fx.kind==="parlay"?mveClass(fx,calls):matchFill(fx,calls,picks);
+    return {...fx,...m,fill_class:fillClass(m,byId),...fillFeeClass(fx)};});   // 590 item 5(a): derived, never stored
 }
 // MAKER / TAKER PER FILL (#93 ruling (3), architect 2026-09-30): the CSV's fee
 // amount vs the schedule's formula at the fill's price and quantity:

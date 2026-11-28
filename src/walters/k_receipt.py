@@ -285,9 +285,10 @@ def _in_window(c: dict, since: datetime, until: datetime) -> bool:
 
 
 def _real_call(c: dict) -> bool:
-    """A real system call: a straight or ladder (never a parlay leg), units > 0, not a shadow."""
-    from src.walters.ledger_fills import is_shadow
-    return c.get("call_type") in ("straight", "ladder") and (c.get("units") or 0) > 0 and not is_shadow(c)
+    """A real system call: a straight or ladder (never a parlay leg), units > 0, not a shadow. It is the Desk call of
+    the fill class (ledger_fills.desk_call; addendum 590 item 5(a)), one predicate."""
+    from src.walters.ledger_fills import desk_call
+    return desk_call(c)
 
 
 def eligible_calls(L: dict, since: datetime = K_WINDOW_FROM, until: datetime = K_WINDOW_TO) -> list[dict]:

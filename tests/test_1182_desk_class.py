@@ -1,0 +1,131 @@
+"""#1182 (ARCHITECT 2026-11-27, addendum 583 item 2(a); ruled 2026-11-28, addendum 590 item 5(a)): THE DESK CLASS.
+
+590 item 5(a), verbatim: "Q1, VENUE: a logged VENUE call with units is a Desk call. The class is a fill matched to a
+logged straight or ladder with units, of either engine. 583's "PLAY or LADDER" named what the Desk writes today and is
+read so." One derived field, worked out at every read like the book: the port (src/walters/ledger_fills.py desk_call,
+fill_class, calls_by_id, classify_fills) and the page (tools/cockpit.html deskCall, fillClass, callsById,
+classifyFills). The page's own functions run under node on the same synthetic cases and must give the same class.
+
+Synthetic only: invented teams, tickers and ids; no ledger export is read."""
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from src.walters import ledger_fills as lf
+from src.walters.k_receipt import _real_call
+from tests.test_cockpit_fill_units import _const, _fn, _html
+
+CALLS = {
+    "play": {"id": "c-play", "call_type": "straight", "engine": "model_edge", "units": 1},
+    "venue": {"id": "c-venue", "call_type": "straight", "engine": "venue_edge", "units": 0.25},
+    "ladder": {"id": "c-ladder", "call_type": "ladder", "engine": "model_edge", "units": 0.5},
+    "void": {"id": "c-void", "call_type": "straight", "engine": "model_edge", "units": 1, "void_redated": True},
+    "zero": {"id": "c-zero", "call_type": "straight", "engine": "model_edge", "units": 0},
+    "none_units": {"id": "c-none", "call_type": "straight", "engine": "model_edge"},
+    "quarantine": {"id": "c-quar", "call_type": "quarantine_shadow", "engine": "model_edge", "units": 0.5},
+    "value": {"id": "c-value", "call_type": "value_shadow", "engine": "model_edge", "units": 0},
+    "parlay_leg": {"id": "c-leg", "call_type": "parlay_leg", "engine": "model_edge", "units": 1},
+    "no_type": {"id": "c-notype", "engine": "model_edge", "units": 1},
+    "other_engine": {"id": "c-other", "call_type": "straight", "engine": "something_else", "units": 1},
+}
+DESK_CALLS = {"play", "venue", "ladder", "void", "other_engine"}
+
+BOOKS = ("system_matched", "system_pick_unlogged", "off_book_sports", "fun")
+
+
+def cases():
+    out = []
+    for k, c in CALLS.items():
+        for b in BOOKS:
+            out.append({"name": f"{k}/{b}", "m": {"book": b, "call_id": c["id"]}})
+    out += [{"name": "matched, no call id", "m": {"book": "system_matched", "call_id": None}},
+            {"name": "matched, unknown id", "m": {"book": "system_matched", "call_id": "nobody"}},
+            {"name": "matched, id absent", "m": {"book": "system_matched"}}]
+    return out
+
+
+def py_class(m):
+    return lf.fill_class(m, lf.calls_by_id(list(CALLS.values())))
+
+
+@pytest.mark.parametrize("key", sorted(CALLS))
+def test_the_desk_call_is_a_logged_straight_or_ladder_with_units_of_either_engine(key):
+    assert lf.desk_call(CALLS[key]) is (key in DESK_CALLS)
+
+
+@pytest.mark.parametrize("key", sorted(CALLS))
+def test_the_k_receipts_real_call_is_the_desk_call(key):
+    """One predicate: the K-receipt's eligibility reads the same set the class reads."""
+    assert _real_call(CALLS[key]) is lf.desk_call(CALLS[key])
+
+
+@pytest.mark.parametrize("case", cases(), ids=lambda c: c["name"])
+def test_a_fill_is_the_desks_only_when_system_matched_to_a_desk_call(case):
+    m = case["m"]
+    want = (m.get("book") == "system_matched" and m.get("call_id") is not None
+            and any(c["id"] == m["call_id"] for k, c in CALLS.items() if k in DESK_CALLS))
+    assert py_class(m) == (lf.DESK if want else lf.OUTSIDE_THE_DESK)
+
+
+def test_the_first_call_of_an_id_wins():
+    first = {"id": "dup", "call_type": "straight", "engine": "model_edge", "units": 1}
+    later = {"id": "dup", "call_type": "value_shadow", "engine": "model_edge", "units": 0}
+    assert lf.fill_class({"book": "system_matched", "call_id": "dup"}, lf.calls_by_id([first, later])) == lf.DESK
+    assert lf.fill_class({"book": "system_matched", "call_id": "dup"}, lf.calls_by_id([later, first])) == \
+        lf.OUTSIDE_THE_DESK
+
+
+def test_the_class_text_never_uses_the_bare_word_outside():
+    assert lf.FILL_CLASSES == ("desk", "outside_the_desk")
+    assert all(c != "outside" for c in lf.FILL_CLASSES)
+
+
+def test_classify_fills_derives_the_class_over_any_stored_key():
+    """The export stores no class: a stored fill_class is overwritten at the read, as the book is."""
+    L = {"calls": [], "fills": [{"ticker": "KXMVESPORTS-26OCT04-ABC", "fill_class": "desk", "book": "system_matched"}]}
+    row = lf.classify_fills(L)[0]
+    assert row["book"] == "fun" and row["fill_class"] == lf.OUTSIDE_THE_DESK
+
+
+# ---- the page twin, under node ------------------------------------------------------------------------------------
+
+def _page(tmp_path, body):
+    html = _html()
+    js = "\n".join([_const(html, "FILL_CLASSES"), _fn(html, "isShadow"), _fn(html, "deskCall"),
+                    _fn(html, "fillClass"), _fn(html, "callsById"), body])
+    f = tmp_path / "desk_class.js"
+    f.write_text(js)
+    return json.loads(subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout)
+
+
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+
+
+@needs_node
+def test_the_page_and_the_port_give_the_same_class_on_every_case(tmp_path):
+    got = _page(tmp_path, "\n".join([
+        f"const calls={json.dumps(list(CALLS.values()))}, cs={json.dumps(cases())};",
+        "const byId=callsById(calls);",
+        "const desk=Object.fromEntries(calls.map(c=>[c.id,deskCall(c)]));",
+        "console.log(JSON.stringify({classes:FILL_CLASSES, desk, out:cs.map(c=>[c.name, fillClass(c.m,byId)])}));"]))
+    assert got["classes"] == list(lf.FILL_CLASSES)
+    assert got["desk"] == {c["id"]: lf.desk_call(c) for c in CALLS.values()}
+    assert dict(got["out"]) == {c["name"]: py_class(c["m"]) for c in cases()}
+
+
+@needs_node
+def test_the_page_keeps_the_first_call_of_an_id_too(tmp_path):
+    first = {"id": "dup", "call_type": "straight", "engine": "model_edge", "units": 1}
+    later = {"id": "dup", "call_type": "value_shadow", "engine": "model_edge", "units": 0}
+    got = _page(tmp_path, "\n".join([
+        f"const a={json.dumps([first, later])}, b={json.dumps([later, first])}, m={{book:'system_matched',call_id:'dup'}};",
+        "console.log(JSON.stringify([fillClass(m,callsById(a)), fillClass(m,callsById(b))]));"]))
+    assert got == [lf.DESK, lf.OUTSIDE_THE_DESK]
+
+
+def test_the_page_derives_the_class_in_classify_fills_after_the_book():
+    src = _fn(_html(), "classifyFills")
+    assert "fill_class:fillClass(m,byId)" in src and "byId=callsById(calls)" in src
+    assert src.index("...m,") < src.index("fill_class:")

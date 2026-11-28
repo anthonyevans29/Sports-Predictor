@@ -238,3 +238,42 @@ def test_the_card_keeps_one_account_row_labelled_and_splits_its_lines_by_class(t
         assert f'<div class="summary">{who}: ' in h
         assert f"{who} · Fee class (open legs, fee vs formula — #93): " in h
         assert f"{who} · Trailing 30 days (by close time): " in h
+
+
+# ---- the K-receipt (590 item 5; 583 item 2(d) as 590 item 5(e)) ---------------------------------------------------
+
+def test_the_k_receipt_reads_the_desks_fills_and_counts_the_classes_and_the_named_calls():
+    from datetime import datetime
+
+    from src.walters import k_receipt as K
+    lo, hi = datetime(2026, 9, 1), datetime(2026, 10, 30)
+    desk_c = _graded("g1")
+    odd = _graded("g2", call_type=None, kickoff="2026-09-27T23:05:00")          # units, no type: not a Desk call
+    void = _graded("g3", void_redated="re-dated 2026-09-28", kickoff="2026-09-27T17:05:00", pick="AWAY")
+    f_desk = dict(FILL, id="f1")
+    f_odd = dict(FILL, id="f2", ticker="KXMLBGAME-26SEP271905NYYBOS-BOS")
+    L = {"calls": [desk_c, odd, void], "fills": [f_desk, f_odd]}
+    rec = K.reconcile(L, lo, hi)
+    lg = rec["ledger"]
+    assert lg["classes"] == {"desk": 1, "outside_the_desk": 1}
+    assert lg["matched_not_desk"] == 1 and lg["system_matched"] == 1
+    assert lg["named_calls"] == 1                                   # g1 alone: g2 is not a Desk call
+    assert [r["call_id"] for r in rec["rows"] if r["disposition"] == "MATCHED"] == ["g1"]
+    txt = "\n".join(K.format_fills(L, lo, hi))
+    assert "classes (addendum 590 item 5): the Desk 1 · outside the Desk 1" in txt
+    assert ("583 item 2(d), the whole ledger: logged Desk calls (units, not void) that at least one Desk fill "
+            "names 1") in txt
+    assert "system_matched fills whose call is not a Desk call: 1 (outside the Desk" in txt
+
+
+def test_the_named_count_leaves_a_void_call_out_and_reads_the_whole_ledger():
+    from datetime import datetime
+
+    from src.walters import k_receipt as K
+    c = _graded("g1", void_redated="re-dated 2026-09-28")
+    L = {"calls": [c], "fills": [FILL]}
+    assert lf.classify_fills(L)[0]["fill_class"] == lf.DESK          # 590 names no void rule: still the Desk's fill
+    assert K.reconcile(L, datetime(2026, 9, 1), datetime(2026, 10, 30))["ledger"]["named_calls"] == 0
+    # outside the window, the call still counts in the whole-ledger line
+    L2 = {"calls": [_graded("g1")], "fills": [FILL]}
+    assert K.reconcile(L2, datetime(2030, 1, 1), datetime(2030, 2, 1))["ledger"]["named_calls"] == 1

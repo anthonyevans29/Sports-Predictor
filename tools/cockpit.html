@@ -1652,9 +1652,11 @@ function seriesStats(label,pts){
 function executedPositions(L){
   const graded=new Map(L.calls.filter(c=>c.status==="graded"&&c.close_ref&&!isShadow(c)
     &&c.call_type!=="parlay_leg"&&!c.void_redated).map(c=>[c.id,c]));
-  const by=new Map(), unpriced=new Set();
+  const by=new Map(), unpriced=new Set(), byId=callsById(L.calls);
   for(const f of classifyFills(L)){
-    if(f.fill_class!=="desk"||!f.call_id||!(f.qty>0)||f.entry==null) continue;   // 590 item 5: the Desk's fills
+    // 590 item 5: the Desk's fills; a row built without the class has it derived here (the port's rule)
+    const cls=FILL_CLASSES.includes(f.fill_class)?f.fill_class:fillClass(f,byId);
+    if(cls!=="desk"||!f.call_id||!(f.qty>0)||f.entry==null) continue;
     const c=graded.get(f.call_id); if(!c) continue;
     const qf=heldContractFair(f,c,c.close_ref.fair||{});
     if(qf==null){ unpriced.add(c.id); continue; }
@@ -2634,7 +2636,7 @@ function realizedLines(L){
     ...BOOKS.map(([k,lab])=>ln(lab,fillAgg(fs.filter(x=>x.book===k)))), ...cls.map(({lab,fs:cf})=>ln(lab,fillAgg(cf))),
     TOTALS_NOTE,
     ...cls.flatMap(({who,fs:cf})=>{const a=fillAgg(cf), t=fillAgg(trailing30(cf)), fc=feeClassSummary(cf); return [
-      `${who}: fees = ${a.feePct==null?"n/a (not a loss)":a.feePct.toFixed(0)+"% of the loss"} · avg fill $${(a.avg||0).toFixed(2)} · fee per $ staked ${((a.feePerDollar||0)*100).toFixed(1)}c`,
+      `${who}: fees = ${a.feePct==null?"n/a (not a loss)":a.feePct.toFixed(0)+"% of the loss"} · avg fill ${a.avg==null?"n/a":"$"+a.avg.toFixed(2)} · fee per $ staked ${a.feePerDollar==null?"n/a":(a.feePerDollar*100).toFixed(1)+"c"}`,
       `${who}: trailing 30d: ${t.n} fills · avg fill ${t.avg==null?"n/a":"$"+t.avg.toFixed(2)} · fee per $ staked ${t.feePerDollar==null?"n/a":(t.feePerDollar*100).toFixed(1)+"c"}`,
       `${who}: fee class (open legs, fee vs formula): ${fc.txt}`
         +(fc.live?` · ${fc.live} MLB fill(s) at the LIVE rate (doctrine: MLB is never executed live)`:"")];}),

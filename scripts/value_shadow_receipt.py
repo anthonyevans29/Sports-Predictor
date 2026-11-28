@@ -232,8 +232,9 @@ def row(c: dict) -> dict:
 
 
 def outside_fill_games(L: dict) -> set:
-    """590 item 5 (583 item 2(e)): the ids of the value shadows (not void) whose game holds at least one ledger fill
-    outside the Desk, any side. A set of games: no fill counts as a shadow's, and no side is read. The fills' prices
+    """590 item 5 (583 item 2(e)): the value-shadow games (not void; game_key) holding at least one ledger fill
+    outside the Desk, any side, each fill given to its nearest game. A set of games: no fill counts as a shadow's, and
+    no side is read. The fills' prices
     and sizes are never read past the matcher."""
     from src.walters import ledger_fills as lf
     shadows = [c for c in L["calls"] if c.get("call_type") == VALUE_SHADOW and not c.get("void_redated")]
@@ -243,11 +244,24 @@ def outside_fill_games(L: dict) -> set:
     for fx in lf.classify_fills(L):
         if fx.get("kind") != "sport" or fx.get("fill_class") == lf.DESK:
             continue
-        for c in shadows:
+
+        def near(c, fx=fx):
             d = (c.get("kickoff") or c.get("log_date") or "")[:10]
-            if c.get("sport") in fx["sports"] and lf.day_diff(d, fx["date"]) <= 1 and lf.game_fits(fx, c):
-                out.add(c.get("id"))
+            return c.get("sport") in fx["sports"] and lf.day_diff(d, fx["date"]) <= 1
+
+        # the fill's game is the nearest start among the shadows that fit it (the matcher's own rule, as the old
+        # count resolved it): one fill never spreads over a series' or a doubleheader's other games
+        for c in lf._start_nearest(fx, [c for c in shadows if near(c) and lf.game_fits(fx, c)]):
+            out.add(game_key(c))
     return out
+
+
+def game_key(c: dict) -> tuple:
+    """One game, whatever number of value-shadow calls it holds (a value side that flips between log days is a
+    second call on the same game): sport, teams (ledger_fills.norm_team) and the kickoff's (else the log's) date."""
+    from src.walters import ledger_fills as lf
+    return (c.get("sport"), lf.norm_team(c.get("home")), lf.norm_team(c.get("away")),
+            (c.get("kickoff") or c.get("log_date") or "")[:10])
 
 
 def totals(rs: list[dict]) -> dict:

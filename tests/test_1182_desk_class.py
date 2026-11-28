@@ -335,3 +335,71 @@ def test_an_interest_row_is_outside_the_desk():
     rows = ea.attribute(L, None, pages={"by_event": {}}, prematch={"by_event": {}, "untimed": set()})
     interest = [r for r in rows if r.get("kind") == ea.INTEREST_KIND]
     assert len(interest) == 1 and interest[0]["fill_class"] == lf.OUTSIDE_THE_DESK
+
+
+# ---- the review findings, each pinned ------------------------------------------------------------------------------
+
+def test_qb_hold_a_desk_fill_whose_call_the_row_cannot_identify_is_never_outside_the_desk():
+    """Review P1: a Desk fill whose call has no match id (or a kickoff past the drift) is counted apart as untied,
+    never as a fill outside the Desk, and never listed."""
+    import scripts.qb_hold_receipt as qb
+    from tests.test_qb_hold_receipt import BUF_CELLS, _call_1101, _cockpit_entry, _rows_1101
+    f = _cockpit_entry(BUF_CELLS)
+    c = {k: v for k, v in _call_1101().items() if k != "match_id"}
+    L = {"calls": [c], "fills": [f]}
+    assert lf.classify_fills(L)[0]["fill_class"] == lf.DESK
+    pos = qb.positions(L, _rows_1101())
+    assert pos["by_row"] == {} and pos["outside"] == set() and pos["untied"] == {15149}
+    pos = qb.positions({"calls": [_call_1101()], "fills": [f]}, _rows_1101())
+    assert pos["by_row"] and pos["untied"] == set() and pos["outside"] == set()
+
+
+def _vs(i, home, away, kickoff, pick="HOME", sport="MLB"):
+    return {"id": f"vs{i}", "call_type": "value_shadow", "sport": sport, "home": home, "away": away, "pick": pick,
+            "kickoff": kickoff, "log_date": kickoff[:10], "game": f"{away} @ {home}", "units": 0,
+            "shadow_units": 0.25, "status": "open"}
+
+
+def test_value_shadow_one_fill_is_one_game_never_a_series():
+    """Review P1: one outside fill on the middle game of a three-game series counts one game, not three."""
+    import scripts.value_shadow_receipt as vsr
+    L = {"calls": [_vs(1, "Boston Red Sox", "New York Yankees", "2026-09-14T23:05:00"),
+                   _vs(2, "Boston Red Sox", "New York Yankees", "2026-09-15T23:05:00"),
+                   _vs(3, "Boston Red Sox", "New York Yankees", "2026-09-16T23:05:00")],
+         "fills": [{"id": "f", "ticker": "KXMLBGAME-26SEP151905NYYBOS-BOS", "side": "yes", "qty": 2, "entry": 0.5,
+                    "title": "Boston wins — New York Y"}]}
+    assert vsr.read(L)["games_with_outside_fill"] == 1
+
+
+def test_value_shadow_two_calls_on_one_game_count_one_game():
+    """Review P2: a value side that flips between log days is a second call on the same game: one game."""
+    import scripts.value_shadow_receipt as vsr
+    a = _vs(1, "Boston Red Sox", "New York Yankees", "2026-09-15T23:05:00", pick="HOME")
+    b = dict(_vs(2, "Boston Red Sox", "New York Yankees", "2026-09-15T23:05:00", pick="AWAY"), log_date="2026-09-14")
+    L = {"calls": [a, b], "fills": [{"id": "f", "ticker": "KXMLBGAME-26SEP151905NYYBOS-BOS", "side": "yes",
+                                     "qty": 2, "entry": 0.5, "title": "Boston wins — New York Y"}]}
+    assert vsr.read(L)["games_with_outside_fill"] == 1
+
+
+def test_the_page_derives_a_missing_class_in_executed_positions_as_the_port_does():
+    src = _fn(_html(), "executedPositions")
+    assert "FILL_CLASSES.includes(f.fill_class)?f.fill_class:fillClass(f,byId)" in src and "callsById(L.calls)" in src
+
+
+@needs_node
+def test_an_empty_class_prints_n_a_never_a_made_up_zero(tmp_path):
+    global TOTAL_FILLS
+    keep = TOTAL_FILLS
+    try:
+        TOTAL_FILLS = [f for f in keep if f["fill_class"] != "desk"]
+        lines = _totals(tmp_path)["lines"]
+    finally:
+        TOTAL_FILLS = keep
+    fee = next(ln for ln in lines if ln.startswith("the Desk: fees = "))
+    assert fee == "the Desk: fees = n/a (not a loss) · avg fill n/a · fee per $ staked n/a"
+
+
+def test_the_parity_script_compares_the_class():
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "scripts" / "ledger_fills_parity_verify.py"
+    assert '"fill_class")' in p.read_text() and "590 item 5(a)" in p.read_text()

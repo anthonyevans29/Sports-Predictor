@@ -491,7 +491,9 @@ def positions(L: dict, rows: list[dict]) -> dict:
     more than one row, "nfl_fills": the NFL game entries read, "unmatched": [{event, date}] per NFL game entry that
     fits no row (235 item 2(c): its event ticker and the ticker's date only; printed only with --unmatched),
     "outside": the keys of the rows' games holding a fill that is not the Desk's fill of the row's call (590 item 5:
-    counted apart per kind, never listed). A fill is listed only when the Cockpit's classifier books it as the Desk's
+    counted apart per kind, never listed), "untied": the keys of the rows' games holding a Desk fill whose call
+    call_is_row cannot identify to the row (no int match id, no kickoff, or a kickoff past the Desk's clock drift):
+    counted apart per kind, never listed and never called outside the Desk. A fill is listed only when the Cockpit's classifier books it as the Desk's
     and its call is the row's game (call_is_row). Every entry stays its own (a split or partial fill whose printed
     fields match another's is still two entries); only the same entry (the same non-empty string id) is read
     once, and an entry with no id is never deduped. The id is read for that and printed nowhere. The matcher reads the
@@ -511,7 +513,8 @@ def positions(L: dict, rows: list[dict]) -> dict:
     first = {}
     for r in rows:
         first.setdefault(r["key"], r)
-    outside: set = set()                       # 590 item 5: the rows' games holding a fill that is not listed
+    outside: set = set()                       # 590 item 5: the rows' games holding a fill outside the Desk
+    untied: set = set()                        # ... and those holding a Desk fill whose call the row cannot identify
     for f, cl in zip(L["fills"], classed):
         fid = f.get("id")
         if isinstance(fid, str) and fid:
@@ -536,12 +539,14 @@ def positions(L: dict, rows: list[dict]) -> dict:
         if not keys:
             unmatched.append({"event": ev, "date": fx.get("date")})       # 235 item 2(c): these two fields only
             continue
-        if cl.get("fill_class") == lf.DESK and call_is_row(by_id.get(cl.get("call_id")), first[keys[0]]):
-            found.setdefault(keys[0], []).append({k: f.get(k) for k in LEDGER_FIELDS})
-        else:
+        if cl.get("fill_class") != lf.DESK:
             outside.add(keys[0])
+        elif call_is_row(by_id.get(cl.get("call_id")), first[keys[0]]):
+            found.setdefault(keys[0], []).append({k: f.get(k) for k in LEDGER_FIELDS})
+        else:          # the Desk's fill, its call not identified to the row (no match id, kickoff drift): never outside
+            untied.add(keys[0])
     return {"by_row": found, "ambiguous": amb, "nfl_fills": nfl, "unmatched": unmatched,
-            "outside": outside}
+            "outside": outside, "untied": untied}
 
 
 def hand_entries(L: dict, rows: list[dict]) -> dict:
@@ -911,7 +916,7 @@ def report(s, exports_dir, ledger: dict | None, db_text: str, ledger_text: str, 
     uo = out["unscored"]
     every = rows + [x for k in ("play", "would") for key, _ in UNSCORED_HEADS for x in uo[k][key]]  # 231 item 2(c)
     pos = (positions(ledger, every) if ledger is not None
-           else {"by_row": {}, "ambiguous": 0, "nfl_fills": 0, "unmatched": [], "outside": set()})
+           else {"by_row": {}, "ambiguous": 0, "nfl_fills": 0, "unmatched": [], "outside": set(), "untied": set()})
     hands = hand_entries(ledger, every) if ledger is not None else {}       # 235 item 2(b): names only, never fills
     d = str(exports_dir).rstrip("/")
     resolved = Path(exports_dir).resolve()
@@ -965,15 +970,19 @@ def report(s, exports_dir, ledger: dict | None, db_text: str, ledger_text: str, 
             for k in ("play", "would")}
     held_play, held_would = held["play"], held["would"]
     # 590 item 5: the games with a fill outside the Desk, per kind (217 item 4: never pooled), every row of the kind
-    outside = {k: sum(1 for r in rows if r["kind"] == k and r["key"] in pos["outside"])
-               + sum(1 for key, _ in UNSCORED_HEADS for x in uo[k][key] if x["key"] in pos["outside"])
-               for k in ("play", "would")}
+    def per_kind(keys):
+        return {k: sum(1 for r in rows if r["kind"] == k and r["key"] in keys)
+                + sum(1 for key, _ in UNSCORED_HEADS for x in uo[k][key] if x["key"] in keys) for k in ("play", "would")}
+    outside, untied = per_kind(pos["outside"]), per_kind(pos["untied"])
     if ledger_read:
         echo(f"LEDGER: NFL game {LEDGER_LABEL} entries read {pos['nfl_fills']} · fitting more than one row (ambiguous, "
              f"given to none) {pos['ambiguous']} · PLAY rows (scored + unscored) with {LEDGER_LABEL} on the game "
              f"{held_play} of {tw['play']} · {WOULD_LABEL} rows (scored + unscored) with {LEDGER_LABEL} on the game "
              f"{held_would} of {tw['would']} · games with a fill outside the Desk (counted, never listed; 583 item "
-             f"2(e), 590 item 5): PLAY rows {outside['play']} · {WOULD_LABEL} rows {outside['would']}")
+             f"2(e), 590 item 5): PLAY rows {outside['play']} · {WOULD_LABEL} rows {outside['would']}"
+             + (f" · games with a Desk fill whose call the row cannot identify (its match id, teams or kickoff; not "
+                f"listed): PLAY rows {untied['play']} · {WOULD_LABEL} rows {untied['would']}"
+                if untied["play"] or untied["would"] else ""))
     if unmatched:     # 235 item 2(c): console only, never in the JSON; the event ticker and the ticker's date only
         um = pos["unmatched"]
         echo(f"{UNMATCHED_HEAD}: " + (f"NFL game {LEDGER_LABEL} entries read that matched no row {len(um)}"
@@ -994,6 +1003,8 @@ def report(s, exports_dir, ledger: dict | None, db_text: str, ledger_text: str, 
                "ambiguous_fills": pos["ambiguous"] if ledger_read else None,
                "outside_desk_games": ({"play": outside["play"], "would_be": outside["would"]}    # 590 item 5
                                       if ledger_read else None),
+               "desk_fill_untied_games": ({"play": untied["play"], "would_be": untied["would"]}
+                                          if ledger_read else None),
                "unscored": {"play": u_n["play"], "would_be": u_n["would"]},
                "run": {"era": era, "label": this_run, "from": _z(lo) if lo else None, "through": _z(hi) if hi else None},
                "excluded_by_bound": _bx_json(out["bound"]["outside"]) if (lo or hi) else None,

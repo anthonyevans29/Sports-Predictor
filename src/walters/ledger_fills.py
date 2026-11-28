@@ -498,16 +498,19 @@ def held_contract_fair(f: dict, c: dict, fair: dict):
 
 def executed_positions(L: dict, fills: list[dict] | None = None) -> dict:
     """executedPositions: per graded, non-shadow, non-parlay call with a close, qty-weighted over its
-    system_matched fills: clv = close fair of the held contract − entry; fee_adj = clv − open fee/contract.
+    Desk fills (fill_class DESK, 590 item 5: system_matched to a Desk call): clv = close fair of the held contract
+    − entry; fee_adj = clv − open fee/contract.
     A call the Cockpit voided as re-dated (void_redated, ARCHITECT 2026-10-17, addendum 106 item 4) is never one."""
     graded = {c.get("id"): c for c in (L.get("calls") or [])
               if c.get("status") == "graded" and c.get("close_ref") and not is_shadow(c)
               and c.get("call_type") != "parlay_leg" and not c.get("void_redated")}
     by: dict = {}
     unpriced = set()
+    by_id = calls_by_id(L.get("calls"))
     for f in (fills if fills is not None else classify_fills(L)):
-        if f.get("book") != "system_matched" or not f.get("call_id") or not (f.get("qty") or 0) > 0 \
-                or f.get("entry") is None:
+        # 590 item 5: the Desk's fills alone; a row a caller built without the class has it derived here, the same way
+        cls = f.get("fill_class") if f.get("fill_class") in FILL_CLASSES else fill_class(f, by_id)
+        if cls != DESK or not f.get("call_id") or not (f.get("qty") or 0) > 0 or f.get("entry") is None:
             continue
         c = graded.get(f["call_id"])
         if c is None:

@@ -120,7 +120,8 @@ def test_the_page_keeps_the_first_call_of_an_id_too(tmp_path):
     first = {"id": "dup", "call_type": "straight", "engine": "model_edge", "units": 1}
     later = {"id": "dup", "call_type": "value_shadow", "engine": "model_edge", "units": 0}
     got = _page(tmp_path, "\n".join([
-        f"const a={json.dumps([first, later])}, b={json.dumps([later, first])}, m={{book:'system_matched',call_id:'dup'}};",
+        f"const a={json.dumps([first, later])}, b={json.dumps([later, first])};",
+        "const m={book:'system_matched',call_id:'dup'};",
         "console.log(JSON.stringify([fillClass(m,callsById(a)), fillClass(m,callsById(b))]));"]))
     assert got == [lf.DESK, lf.OUTSIDE_THE_DESK]
 
@@ -129,3 +130,42 @@ def test_the_page_derives_the_class_in_classify_fills_after_the_book():
     src = _fn(_html(), "classifyFills")
     assert "fill_class:fillClass(m,byId)" in src and "byId=callsById(calls)" in src
     assert src.index("...m,") < src.index("fill_class:")
+
+
+# ---- executed CLV reads the Desk's fills -----------------------------------------------------------------------------
+
+def _graded(cid, **kw):
+    c = {"id": cid, "log_date": "2026-09-27", "sport": "MLB", "game": "New York Yankees @ Boston Red Sox",
+         "home": "Boston Red Sox", "away": "New York Yankees", "kickoff": "2026-09-27T17:05:00", "status": "graded",
+         "pick": "HOME", "tier": "lean", "engine": "model_edge", "call_type": "straight", "units": 1,
+         "close_ref": {"fair": {"HOME": 0.6, "AWAY": 0.4}}}
+    c.update(kw)
+    return c
+
+
+FILL = {"id": "f1", "ticker": "KXMLBGAME-26SEP271305NYYBOS-BOS", "side": "yes", "qty": 2, "entry": 0.5,
+        "title": "Boston wins — New York Y"}
+
+
+@pytest.mark.parametrize("kw, counted", [({}, True), ({"engine": "venue_edge", "units": 0.25}, True),
+                                         ({"call_type": None}, False)])
+def test_executed_clv_reads_the_desks_fills_alone(kw, counted):
+    """A system_matched fill counts in executed CLV only where its call is a Desk call. A call with units but no
+    straight or ladder type is matched by the matcher (book system_matched) and is not a Desk call: its fill is
+    outside the Desk and moves no position (590 item 5(a); the plan's (a) 2)."""
+    c = _graded("g1", **kw)
+    (f,) = lf.classify_fills({"calls": [c], "fills": [FILL]})
+    assert f["book"] == "system_matched"
+    assert f["fill_class"] == (lf.DESK if counted else lf.OUTSIDE_THE_DESK)
+    pos = lf.executed_positions({"calls": [c], "fills": [FILL]})["pos"]
+    assert len(pos) == (1 if counted else 0)
+    if counted:
+        assert abs(pos[0]["clv"] - (0.6 - 0.5)) < 1e-12
+
+
+def test_executed_clv_derives_the_class_for_a_row_built_without_it():
+    c = _graded("g1", call_type=None)
+    rows = [{k: v for k, v in r.items() if k != "fill_class"} for r in lf.classify_fills({"calls": [c],
+                                                                                          "fills": [FILL]})]
+    assert lf.executed_positions({"calls": [c]}, fills=rows)["pos"] == []
+    assert len(lf.executed_positions({"calls": [_graded("g1")]}, fills=rows)["pos"]) == 1

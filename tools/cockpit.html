@@ -1654,7 +1654,7 @@ function executedPositions(L){
     &&c.call_type!=="parlay_leg"&&!c.void_redated).map(c=>[c.id,c]));
   const by=new Map(), unpriced=new Set();
   for(const f of classifyFills(L)){
-    if(f.book!=="system_matched"||!f.call_id||!(f.qty>0)||f.entry==null) continue;
+    if(f.fill_class!=="desk"||!f.call_id||!(f.qty>0)||f.entry==null) continue;   // 590 item 5: the Desk's fills
     const c=graded.get(f.call_id); if(!c) continue;
     const qf=heldContractFair(f,c,c.close_ref.fair||{});
     if(qf==null){ unpriced.add(c.id); continue; }

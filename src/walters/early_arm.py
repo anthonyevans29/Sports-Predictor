@@ -492,7 +492,7 @@ def attribute(L: dict, exports_dir=None, pages: dict | None = None, prematch: di
         out.append(a)
         if is_interest(fx):
             a.update(kind=INTEREST_KIND, book=INTEREST_KIND, category="interest (a ledger line of its own, 2(f))",
-                     call_id=None, engine=None, tier=None)
+                     call_id=None, engine=None, tier=None, fill_class=lf.OUTSIDE_THE_DESK)
             a.pop("ambiguous_calls", None)
             continue
         if fx.get("kind") != "sport":
@@ -630,6 +630,13 @@ def _settle_units(lots: list, units) -> float | None:
     return round(u * sum(q * (x - e) for q, e, x in trip) / sum(q * e for q, e, _ in trip), 4)
 
 
+def _outside_fill(r: dict) -> bool:
+    """590 item 5(d): a fill outside the Desk that is not one of the arm's own lots (an arm lot, early or flip, is a
+    Desk fill booked to the arm)."""
+    from src.walters.ledger_fills import DESK
+    return r.get("arm") not in (ARM_EARLY, ARM_FLIP) and r.get("fill_class") != DESK
+
+
 def arm_games(rows: list[dict]) -> list[dict]:
     """The arm's games (285 item 2(2)), by the time of their first arm fill: per event its early CLV, flip cost and
     settlement result (the module docstring), whether a breach or a breach not read falls on it, and its lots."""
@@ -658,6 +665,12 @@ def arm_games(rows: list[dict]) -> list[dict]:
              "closing_units": (early[0].get("closing_call") or {}).get("units") if early else None,
              "breach": any(r.get("arm_breach") for r in on_ev),
              "breach_unread": any(r.get("breach_unread") for r in on_ev)}
+        # ARCHITECT 2026-11-28, addendum 590 item 5(d), verbatim: "The arm's breach is 283 item 4's, "any fill", a
+        # discipline count of a declared read, and this PR does not change it. What changes: the read prints, beside
+        # each breach, whether it rests on an outside fill alone, as a count of games." The breach above is unchanged.
+        g["breach_outside_only"] = g["breach"] and all(_outside_fill(r) for r in on_ev if r.get("arm_breach"))
+        g["breach_unread_outside_only"] = (g["breach_unread"]
+                                           and all(_outside_fill(r) for r in on_ev if r.get("breach_unread")))
         # A game's number for the read: its early CLV where it has early lots, its flip cost where it has exited flip
         # lots (a flip held or exited late is a breach, outside the mean); an exit not established is unpriced (law 4);
         # a held flip whose settlement result is unread is unpriced (286 item 3(3): the denominator holds only numbers).
@@ -683,7 +696,8 @@ def the_read(games: list[dict], unclassified: int) -> dict:
     # a guess), ahead of a breach: a breach count beside an unread one is not a count.
     n = sum(1 for g in thirty if g["breach_unread"])
     if n:
-        return {"read": READ_BREACH_UNREAD, "net": None, "blocking": n}
+        return {"read": READ_BREACH_UNREAD, "net": None, "blocking": n,
+                "outside_only": sum(1 for g in thirty if g.get("breach_unread_outside_only"))}
     # 286 item 3(3): HELD while any game of the thirty is unpriced (the denominator holds only numbers), ahead of a
     # breach: a held flip is a breach, so a breach first would never hold.
     unpriced = sum(1 for g in thirty if not g["priced"])
@@ -694,7 +708,8 @@ def the_read(games: list[dict], unclassified: int) -> dict:
     net = round((clv - cost) / len(thirty), 4)
     n = sum(1 for g in thirty if g["breach"])
     if n:
-        return {"read": READ_BREACH, "net": net, "blocking": n}
+        return {"read": READ_BREACH, "net": net, "blocking": n,
+                "outside_only": sum(1 for g in thirty if g.get("breach_outside_only"))}
     return {"read": READ_CONTINUE if net > 0 else READ_STOP, "net": net, "blocking": None}
 
 
@@ -759,12 +774,16 @@ def arm_table(rows: list[dict]) -> dict:
             "flip_held_unpriced_games": len(held) - len(su),
             "breaches": len(breach_rows), "breaches_by_cause": by_cause,
             "breach_games": sum(1 for g in games if g["breach"]),
+            # 590 item 5(d): beside the breach, the games whose breach rests on an outside fill alone (a count)
+            "breach_games_outside_only": sum(1 for g in games if g.get("breach_outside_only")),
+            "breach_unread_games_outside_only": sum(1 for g in games if g.get("breach_unread_outside_only")),
             "breaches_not_read": sum(1 for r in rows if r.get("breach_unread")),
             "interest_carried": carried,
             "interest_rows": sum(1 for r in rows if r.get("kind") == INTEREST_KIND) if carried else None,
             "ordinary": ordinary, "not_the_arms": not_the_arms, "unestablished": unest, "not_ruled": not_ruled,
             "not_classified": nc, "toward_thirty": len(games), "read_at": READ_AT,
-            "read": read["read"], "read_net_cents_per_game": read["net"], "read_blocking": read["blocking"]}
+            "read": read["read"], "read_net_cents_per_game": read["net"], "read_blocking": read["blocking"],
+            "read_outside_only": read.get("outside_only")}
 
 
 def _c(x) -> str:
@@ -777,6 +796,12 @@ def _u(x) -> str:
 
 def _kv(d: dict) -> str:
     return " · ".join(f"{k} {v}" for k, v in d.items()) or "none"
+
+
+def _outside_only_text(n) -> str:
+    """590 item 5(d): beside a breach, the games whose breach rests on an outside fill alone; the breach stands."""
+    return "" if n is None else (f" · of these, resting on a fill outside the Desk alone: {n} games (590 item 5(d); "
+                                 "the breach stands, \"any fill\", 283 item 4)")
 
 
 def read_line(t: dict) -> str:
@@ -792,11 +817,12 @@ def read_line(t: dict) -> str:
         net = (f"mean early CLV net of flip costs {_c(t['read_net_cents_per_game'])} per game over the first "
                f"{t['read_at']}")             # 286 item 3(3): a breach is read only when every game is priced
         return head + (f"breach in the thirty: {t['read_blocking']} games · {net} (reported with the read, 285 item "
-                       "2(3)) — no verdict: the continuation is the architect's ruling on the record")
+                       "2(3))" + _outside_only_text(t.get("read_outside_only"))
+                       + " — no verdict: the continuation is the architect's ruling on the record")
     if rd == READ_BREACH_UNREAD:
         return head + (f"HELD: breach not read in the thirty: {t['read_blocking']} games (a sale or kickoff clock not "
                        "read) — no mean, no verdict (law 4; 286 item 3(2): the discipline count is a count, never a "
-                       "guess)")
+                       "guess)" + _outside_only_text(t.get("read_outside_only")))
     if rd == READ_UNPRICED:
         return head + (f"HELD: unpriced in the thirty: {t['read_blocking']} games — no net, no verdict (law 4; 286 "
                        "item 3(3): the denominator holds only numbers)")
@@ -829,7 +855,9 @@ def table_lines(t: dict) -> list[str]:
         f"{t['flip_held_unpriced_games']}",
         f"ARM BREACH (2(d), 2(3)): fills {t['breaches']} ({_kv(t['breaches_by_cause'])}) · games "
         f"{t['breach_games']} · not read (closed at or after kickoff, its sale not read; a sale whose clock is not "
-        f"read; a closing page without a kickoff, 286 item 3(2)): {t['breaches_not_read']}",
+        f"read; a closing page without a kickoff, 286 item 3(2)): {t['breaches_not_read']} · games whose breach rests "
+        f"on a fill outside the Desk alone {t['breach_games_outside_only']}, not read "
+        f"{t['breach_unread_games_outside_only']} (590 item 5(d): counted beside the breach, which stands)",
         f"ABOVE THE PREMATCH PAGE'S ASK (283 item 2(b) \"never above it\": counted, never excluded, not a breach; not "
         f"ruled): above the prematch page's ask: {t['arm_lots_above_prematch_ask']} lots · not compared (the page's "
         f"ask or the entry not read) {t['arm_lots_prematch_ask_unread']} · entry price not read (outside 0 to 1) "

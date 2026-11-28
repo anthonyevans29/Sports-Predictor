@@ -277,3 +277,61 @@ def test_the_named_count_leaves_a_void_call_out_and_reads_the_whole_ledger():
     # outside the window, the call still counts in the whole-ledger line
     L2 = {"calls": [_graded("g1")], "fills": [FILL]}
     assert K.reconcile(L2, datetime(2030, 1, 1), datetime(2030, 2, 1))["ledger"]["named_calls"] == 1
+
+
+# ---- the early arm (590 item 5(d)) ------------------------------------------------------------------------------------
+
+def _outside_row(i, breach=True, unread=False, cls="outside_the_desk"):
+    from tests.test_early_arm import lot
+    r = lot(i, breach=breach, unread=unread)
+    r.update(arm=None, fill_class=cls, ticker=r["ticker"].rsplit("-", 1)[0] + "-ZZZ")    # same event, not a lot
+    return r
+
+
+def test_the_arm_counts_beside_each_breach_the_games_resting_on_an_outside_fill_alone():
+    """The breach stands ("any fill", 283 item 4): game 0's breach rests on an outside fill alone; game 1's on the
+    arm's own lot; game 2's on both. The read prints the breach count unchanged, and beside it the one game."""
+    from src.walters import early_arm as ea
+    from tests.test_early_arm import lot
+    rows = [lot(i) for i in range(30)]
+    rows.append(_outside_row(0))
+    rows[1]["arm_breach"], rows[1]["breach_why"] = True, ea.BREACH_OPENED
+    rows[2]["arm_breach"], rows[2]["breach_why"] = True, ea.BREACH_OPENED
+    rows.append(_outside_row(2))
+    t = ea.arm_table(rows)
+    assert t["read"] == ea.READ_BREACH and t["read_blocking"] == 3 and t["breach_games"] == 3
+    assert t["breach_games_outside_only"] == 1 and t["read_outside_only"] == 1
+    ln = next(x for x in ea.table_lines(t) if x.startswith("THE READ"))
+    assert "breach in the thirty: 3 games" in ln
+    assert "of these, resting on a fill outside the Desk alone: 1 games (590 item 5(d)" in ln
+    assert ln.endswith("no verdict: the continuation is the architect's ruling on the record")
+    arm = next(x for x in ea.table_lines(t) if x.startswith("ARM BREACH"))
+    assert "games whose breach rests on a fill outside the Desk alone 1, not read 0" in arm
+
+
+def test_a_desk_fill_outside_the_arm_is_not_an_outside_fill():
+    """A Desk fill on the arm's event that is not one of its lots (an ordinary row) is the Desk's, never outside."""
+    from src.walters import early_arm as ea
+    from tests.test_early_arm import lot
+    rows = [lot(i) for i in range(30)] + [_outside_row(0, cls="desk")]
+    t = ea.arm_table(rows)
+    assert t["breach_games"] == 1 and t["breach_games_outside_only"] == 0 and t["read_outside_only"] == 0
+
+
+def test_the_held_line_of_a_breach_not_read_carries_the_count_too():
+    from src.walters import early_arm as ea
+    from tests.test_early_arm import lot
+    rows = [lot(i) for i in range(30)] + [_outside_row(0, breach=False, unread=True)]
+    t = ea.arm_table(rows)
+    assert t["read"] == ea.READ_BREACH_UNREAD and t["read_outside_only"] == 1
+    ln = next(x for x in ea.table_lines(t) if x.startswith("THE READ"))
+    assert "HELD: breach not read in the thirty: 1 games" in ln and "¢" not in ln
+    assert "resting on a fill outside the Desk alone: 1 games" in ln
+
+
+def test_an_interest_row_is_outside_the_desk():
+    from src.walters import early_arm as ea
+    L = {"calls": [], "fills": [{"id": "i1", "ticker": "", "title": "Interest", "type": "interest", "pnl_net": 0.01}]}
+    rows = ea.attribute(L, None, pages={"by_event": {}}, prematch={"by_event": {}, "untimed": set()})
+    interest = [r for r in rows if r.get("kind") == ea.INTEREST_KIND]
+    assert len(interest) == 1 and interest[0]["fill_class"] == lf.OUTSIDE_THE_DESK

@@ -761,6 +761,8 @@ def test_285_2_2_the_receipt_json_keys(tmp_path, capsys):
         "mean_flip_cost_cents_per_game", "total_flip_cost_cents", "flip_games_not_exited",
         "flip_held_to_settlement_games", "flip_held_settlement_units", "flip_held_unpriced_games", "breaches",
         "breaches_by_cause", "breach_games", "breaches_not_read", "interest_carried", "interest_rows", "ordinary",
+        # ARCHITECT 2026-11-28, addendum 590 item 5(d): beside each breach, the games resting on an outside fill alone
+        "breach_games_outside_only", "breach_unread_games_outside_only", "read_outside_only",
         "not_the_arms", "unestablished", "not_ruled", "not_classified", "toward_thirty", "read_at", "read",
         "read_net_cents_per_game", "read_blocking", "closing_files", "unreadable", "prematch_files",
         "prematch_unreadable", "prematch_not_desk"])

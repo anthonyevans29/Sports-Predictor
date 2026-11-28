@@ -1,4 +1,4 @@
-## 2026-11-28 (#0000: 1182-ledger-outside-fills — every cited figure reads only the Desk's fills; fills outside the Desk kept in a class of their own (ARCHITECT 2026-11-27, addendum 583 item 2; ruled 2026-11-28, addendum 590 item 5; plan #1182))
+## 2026-11-28 (#1188: 1182-ledger-outside-fills — every cited figure reads only the Desk's fills; fills outside the Desk kept in a class of their own (ARCHITECT 2026-11-27, addendum 583 item 2; ruled 2026-11-28, addendum 590 item 5; plan #1182))
 - **The class (590 item 5(a)):** one derived field, `fill_class`, computed at every read the way the book is.
   - A fill is the Desk's when the matcher booked it system_matched under the id of a logged straight or ladder with units, not a shadow, of either engine (a VENUE call with units is a Desk call). Every other fill is outside the Desk.
   - The port is `ledger_fills.desk_call` / `fill_class`, and `k_receipt._real_call` is the same predicate. The page twin is `deskCall` / `fillClass`. A node test holds the two equal, and the parity script compares the field.

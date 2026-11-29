@@ -1,0 +1,376 @@
+THE PUBLIC FORWARD RECORD: THE RULES, VERSION 1 (pfr-rule-v1)
+
+Once a record carries this text, it is never edited: a change is a new version with a new
+name.
+
+Every record names this text as rule=pfr-rule-v1/<sha256>, where <sha256> is the SHA-256 of
+this file's exact bytes. If you change one byte of this file, its SHA-256 changes, and it is
+no longer the rule the records name.
+
+1. WHAT A RECORD IS
+
+A record is one forecast of ours for one game. Its exact form is in section 12. Its last
+line is a nonce: 32 random bytes written as 64 lowercase hex digits, a new one for every
+record.
+
+The commitment to a record is the SHA-256 of the record's exact bytes, in lowercase hex.
+
+Before kickoff we publish commitments and nothing else. We publish the record itself, nonce
+included, only after its line is settled and its game is over: played to its result, marked
+cancelled, or unplayed at the end of the scope's season (section 9). Without the nonce, a
+commitment tells nobody what we forecast.
+
+2. WHAT IS FORECAST
+
+The result of a football (soccer) match after 90 minutes plus stoppage time, as the official
+final score states it. H is a home win, D a draw, A an away win. Extra time and penalties do
+not count.
+
+The line outcomes= names the outcomes in order. The line p= gives our probability for each,
+in the same order, each with four decimal places, by the rule in section 12. The
+probabilities add up to exactly 1.0000.
+
+3. WHICH GAMES
+
+Every fixture of the competition and the season that the scope names, whose committed
+kickoff (section 4) is at or after the scope's first slot, is eligible. The scope lists the
+eligible fixtures it knows of. The list is a declaration, not the definition: a fixture the
+league adds later is eligible all the same.
+
+Every eligible fixture gets a line, whatever we think of the game, except as section 4 says,
+and a played game with no line counts against us (section 8). We do not choose games.
+
+Every manifest names its scope by the scope's SHA-256. A scope is stamped, published at its
+own address (section 13) and captured, under the limits of sections 5 and 6, all before its
+first slot (its first_slot line, section 12; before the start of that minute). It is stamped
+when it has at least one stamp (section 5) and every stamp of it shows a time, plus the
+accuracy the stamp states, strictly before its first slot. It is captured when a capture of
+its address, taken before its first slot, holds exactly its bytes, so that their SHA-256 is
+the one its address names. A scope that is not stamped and captured before its first slot
+governs nothing.
+
+A scope can be replaced during a season only by a new scope file, published, stamped and
+captured before the first slot it governs. A new scope never makes an eligible fixture
+ineligible, and never changes the base address or an address pattern of section 13.
+
+4. SLOTS AND MANIFESTS
+
+A slot is one minute of UTC time. The eligible fixtures whose kickoff, as we hold it when
+the slot's manifest is built, falls in that minute form the slot. That kickoff, written on a
+fixture's line, is the line's committed kickoff, a MISSING line's included. A fixture's
+committed kickoff is the one on its first line in a built manifest; a fixture with no such
+line is judged by the time it actually started, by the public source the scope names. The
+address of each slot's manifest follows from the kickoff time alone (section 13).
+
+A manifest is one file per slot, built once. It is built when it has passed our check on
+outbound text and been written out to be sent; a manifest our check refuses, or a build that
+stops before that, is not built. Its header names the slot, the scope's SHA-256,
+and the manifest we built before it: that manifest's slot and its SHA-256. So the manifests
+form one chain, in the order we built them, and a dropped or swapped one shows. The first
+manifest names none as its previous slot and the first scope's SHA-256 as its previous hash.
+
+Every manifest we build is published, late if it must be. A previous slot whose manifest is
+not published, or not with that SHA-256, is a manifest we built and did not publish: every
+eligible game of that slot that is played within one hour of it counts against us as NO-LINE
+publisher, and any other eligible fixture of it is settled as section 7 says.
+
+After the header comes one line per fixture of the slot: the competition, the committed
+kickoff, the home team, the away team, the fixture key, the horizon, and then either the
+record's commitment or MISSING and a reason. A fixture that our source shows as cancelled or
+postponed when the manifest is built has no line in it.
+
+5. BEFORE KICKOFF: THE TIME RULE
+
+For each manifest and each scope we ask three independent time-stamping authorities,
+FreeTSA, DigiCert and Sectigo, to sign its SHA-256, under these limits: one request to each
+authority; never two requests to one authority inside 15 seconds; at most one retry for the
+manifest (or the scope), a minute or more after that authority's first request, and only to
+the first authority that gave no answer at all; a plain client name. An authority that
+refuses, or does not answer, is written down as no stamp for that manifest and is never
+chased.
+
+A stamp is a reply that verifies as an RFC 3161 time-stamp token over that SHA-256. Every
+reply we receive is published beside the manifest (or the scope), with a list that says, for
+each authority, stamp or no stamp and why. A reply that does not verify is no stamp. A reply
+we receive and do not publish, because our check on outbound text refused it, is listed as
+no stamp, withheld, and is read as a stamp after kickoff: every record of that manifest is
+LATE, and a scope with one governs nothing. So keeping a reply back can never help us.
+
+A record counts as made before kickoff only if both of these hold:
+- its manifest has at least one stamp; and
+- every stamp of its manifest shows a time, plus the accuracy the stamp states, strictly
+  before the earlier of two times: the kickoff the record committed, and the time the game
+  actually started by the public source the scope names.
+
+A stamp that states no accuracy is read with an accuracy of zero.
+
+A record that fails the time rule is LATE. It is not a forecast made before kickoff, and it
+counts as a missing forecast.
+
+6. ONE BATCH PER SLOT: THE WITNESS RULE
+
+A time stamp proves that a manifest existed by a time. It does not prove that it was the only
+manifest. So once a manifest is published, we ask the Internet Archive to capture the slot's
+address, once, with one retry at most, before the slot's first kickoff. We ask for a scope's
+address in the same way, once, with one retry at most, before its first slot.
+
+A capture holds a manifest for slot S when its bytes begin with the line pfr-manifest=1 and
+then the line slot=S. A not-found page, a redirect, or anything else holds no manifest and
+witnesses nothing. "Before the first kickoff" means before the earlier of the committed and
+the actual start of the slot's first game.
+
+- A slot is WITNESSED when at least one capture of its address, taken before its first
+  kickoff, holds a manifest for that slot, and every such capture holds exactly the same
+  bytes. Those bytes are the slot's manifest: a commitment counts only if they list it.
+- If captures taken before the first kickoff hold two different manifests for the slot, the
+  slot is VOID, and every line in it is void.
+- A slot is UNWITNESSED when no capture taken before its first kickoff holds a manifest for
+  it, although we published its manifest and asked for its capture in time: the Archive
+  refused or blocked the request, did not answer, or captured something else. An
+  UNWITNESSED slot is not void. Every line of it, whatever its status, is marked UNWITNESSED,
+  counted apart, and left out of every figure for the witnessed slots. For such a slot, a
+  reader cannot rule out that we made a second batch of commitments, stamped it as well, and
+  chose between the batches after the games.
+- A slot is UNASKED when no capture taken before its first kickoff holds a manifest for it,
+  and we did not publish its manifest, or did not ask for its capture, in time. That failure
+  is ours, not the Archive's. Every committed line of it counts against us as a missing
+  forecast.
+
+"In time" means by the latest times the scope declares, counted back from the slot's
+committed kickoff: publish_by for the manifest's publication, and capture_by for the first
+request for its capture (section 12).
+
+The Archive's own list of captures decides whether a slot is WITNESSED, VOID or neither.
+Our settlement's mark for a slot is our claim, never evidence: a slot is in the state its
+listed captures give it, whatever our mark says, and a capture the Archive no longer lists
+witnesses nothing. No list tells an UNWITNESSED slot from an UNASKED one: between those two
+our mark decides, as our claim of what we published and asked for, and when. We never ask
+the Archive to remove a capture.
+
+7. SETTLEMENT AND VOID
+
+Each line is settled from public facts only, by the public source the scope names:
+- SETTLED, with H, D or A and the 90-minute score.
+- VOID cancelled: the public source marks the game cancelled.
+- VOID postponed: the public source marks the game postponed, and it did not start within
+  one hour of its committed kickoff.
+- VOID re-dated: the game, not marked postponed, started more than one hour from its
+  committed kickoff, earlier or later. A game that started exactly one hour from it, or
+  less, is not void.
+- VOID two-versions: every line of a slot that section 6 voids.
+
+A game that is void for being postponed or re-dated gets a new line in the slot of its new
+kickoff, when that slot's manifest is not yet built.
+
+8. MISSING FORECASTS, AND HOW EVERY LINE COUNTS
+
+A manifest line can say MISSING with one of these reasons, and nothing else:
+- no-prediction: the model gave no forecast at the horizon.
+- data: a value the record must carry was not available.
+- guard: the record failed our check on outbound text, or a value it must carry cannot be
+  written in section 12's characters. Its team names may then be shown as a single dash.
+- placeholder-kickoff: the stored kickoff is a placeholder (section 10).
+
+A settlement line can also say:
+- NO-LINE, with one of these reasons: an eligible game was played, and no published
+  manifest gives it a line that is not void. In the reasons publisher and data, its slot is
+  the minute of the last kickoff we held for the game before it started (section 4), or,
+  when our source never listed it, the minute it actually started. Where its line is
+  written is section 12's.
+  - publisher: its slot's manifest was not built, or was built and not published (section
+    4).
+  - placeholder-kickoff: it was played more than one hour from its placeholder, and no
+    manifest gives it a new line (section 10).
+  - moved-late: it needed a line in a slot whose manifest was already built when its new
+    kickoff became known (sections 7 and 10).
+  - data: when its slot's manifest was built, our source did not list the game, or showed it
+    cancelled or postponed (section 4).
+- LATE: the record failed the time rule.
+- UNREVEALED: the record was not published by its deadline.
+- UNREVEALABLE: we lost the record's nonce, so it can never be checked.
+
+None of these reasons depends on what any market did or on any decision to trade.
+
+A settlement file can also carry NOTE lines (section 12). A NOTE changes no count, except as
+said here:
+- nonce-leaked: a record's nonce was known outside before kickoff. The line counts as it
+  stands.
+- authority-revoked: an authority revoked its signing key as compromised. From then on its
+  stamps are no stamps, and the time rule is read on the others.
+- authority-expired: an authority's certificate expired. A stamp of it still counts when it
+  verifies at its own time.
+- guard-refused: a file our check on outbound text refused was held back. The deadline of
+  section 9 decides.
+- capture-removed: we learned that the Archive no longer lists a capture of the slot.
+  Section 6 decides.
+
+The record itself gives no figures; scoring is the reader's. These rules govern every figure
+anyone computes from the record, ours included:
+- Every line belongs to one of two groups: the unwitnessed group, every line of an
+  UNWITNESSED slot; and the main group, every other line. A figure is given for one group,
+  never for both mixed.
+- A void line, and every line of a VOID slot, is in no figure. Every summary lists the void
+  lines, the VOID slots, the UNWITNESSED slots and the slots with a NOTE capture-removed,
+  each as its own count, so none is hidden.
+- In each group, a MISSING, NO-LINE, LATE, UNREVEALED or UNREVEALABLE line, and every
+  committed line of an UNASKED slot, is a missing forecast. It is never dropped from any
+  count. In a score with a worst value, it takes that worst value for its game (for the
+  Brier score over the three outcomes, 2). In the log loss, which has no worst value, it
+  takes the loss of a probability of 0.0001 on the outcome that happened: 9.2103.
+- So leaving a forecast out can never improve a figure, with one exception: the log loss of
+  a record that printed 0.0000 on the outcome that happened.
+
+9. THE REVEAL
+
+Once a day we publish:
+- every record whose game, since the last reveal, was played to its result within one hour
+  of the kickoff its line committed; and
+- every void record whose game has, since the last reveal, been played to its result at its
+  new time, been marked cancelled by the public source, or reached the end of the scope's
+  season unplayed.
+
+A void record whose game has not yet been played to its result is held. No probability of
+ours is public before its game is over.
+
+With them goes each changed settlement file. There is one settlement file for each UTC date
+of a slot; a line is only ever added below, never changed (section 12).
+
+The deadline for a record is 72 hours after its game actually started; for a game marked
+cancelled, 72 hours after the public source marks it so; for a game never played, 72 hours
+after the end of the scope's season, which ends at the end of its season_end date (section
+12). A record not published by its deadline is UNREVEALED, and it stays UNREVEALED even if it
+is published later.
+
+A reader cannot tell a withheld record from a lost one. Both count against us.
+
+10. A PLACEHOLDER KICKOFF
+
+The kickoff we hold for a game is a placeholder when the status we hold for it, from the
+source we take fixtures from, is that source's code for a time not yet fixed, or when the
+time we hold is 04:00:00 UTC. We never make a commitment for a game at a placeholder. Its
+manifest line, in the slot of the placeholder's minute, says MISSING placeholder-kickoff.
+
+The placeholder line is settled as any moved game's line is (section 7), from public facts
+only. If the game is played within one hour of the placeholder, the MISSING line stands and
+counts against us. If it is played more than one hour from it, earlier or later, the line is
+void, and the game gets a new line in the slot of its real time when we hold that time
+before that slot's manifest is built; with no new line, its settlement line is NO-LINE
+placeholder-kickoff, and it counts against us.
+
+11. WHAT A RECORD DOES NOT SAY
+
+The line computed_at is our own clock. It is shown for information and is never evidence.
+Only the stamps and the captures are evidence of time.
+
+A record says nothing about whether we traded, at what price or at what size.
+
+12. THE EXACT FORMS
+
+Every record, scope, manifest, stamp list and settlement file: UTF-8 in Unicode form NFC, no
+byte order mark, a line feed (and never a carriage return) after every line, the last line
+included, and no blank line. No line begins or ends with a space.
+
+The record is exactly sixteen lines of the form key=value, split at the first "=", no value
+empty, the keys in this order:
+pfr, fixture, kalshi_event, sport, competition, home, away, kickoff, rule, model, role,
+horizon, computed_at, outcomes, p, nonce
+- home and away are the team names as our source holds them. They are the only values that
+  may hold characters outside ASCII. They never hold a control character, U+2028, U+2029
+  or "|".
+- Every other value holds only the characters A-Z a-z 0-9 . _ : / , + -
+- pfr is 1. fixture is <source>:<season>:<the source's id for the game>. kalshi_event is
+  Kalshi's event ticker for the game, or none. rule is pfr-rule-v1/ and 64 lowercase hex
+  digits. model is <family>/<version>. kickoff and computed_at are YYYY-MM-DDTHH:MM:SSZ in
+  UTC. outcomes is the outcome letters, joined by ",". nonce is 64 lowercase hex digits.
+- p is one value per outcome, joined by ",", each written d.dddd. We divide our stored
+  probabilities by their sum, write each in whole ten-thousandths rounded down, and then add
+  the ten-thousandths still missing, one at a time, to the values with the largest
+  remainders, a tie going to the earlier outcome. So they add up to exactly 1.0000.
+
+A scope is the line pfr-scope=1, then one line key=value (split at the first "=") for each
+of these keys, once each and in this order, then one fixture line for each fixture it
+declares:
+name, rule, sport, competitions, season, season_end, eligible, role, model, horizon,
+horizon_rule, outcomes, slot_rule, slot_name, base, rule_address, scope_address,
+scope_stamp_address, scope_bad_reply_address, scope_stamp_list_address, slot_address,
+stamp_address, bad_reply_address, stamp_list_address, record_address, settlement_address,
+fixture_key, source_precedence, result_source, placeholder_kickoff, missing, no_line, void,
+marks, witness_marks, notes, redate_limit, reveal, reveal_deadline, authorities,
+authority_ids, stamp_retry, stamp_accuracy_missing, witness, publish_by, capture_by,
+first_slot
+fixture=<fixture> | <home> | <away>
+- rule is as in a record. competitions is the competition codes, joined by ",". season is
+  the season as the fixture key writes it. season_end is YYYY-MM-DD, the season's last UTC
+  date. first_slot is YYYY-MM-DDTHHMMZ. base is the base address of section 13.
+- An address value is section 13's pattern for it, with {base}, {scope-sha256}, {slot},
+  {authority}, {commitment} and {YYYY-MM-DD} written for section 13's <base>, <H>, <slot>,
+  <authority>, <its commitment> and <YYYY-MM-DD>.
+- publish_by and capture_by say how many minutes before a slot's committed kickoff its
+  manifest must be published and its capture first asked for (section 6).
+- sport, model, role and horizon are written as in a record. name is a label in printable
+  ASCII. source_precedence names the fixture sources, in order, joined by ",".
+  result_source names the public source of actual start times and final scores, and its
+  address, in printable ASCII.
+- Every other value restates a part of this text in plain words, in printable ASCII; where
+  the two differ, this text decides.
+- A fixture line's three fields are joined by " | ". home and away follow the record's rules
+  for them, and a name that cannot be written is "-".
+
+A manifest is five header lines, then one line per fixture of the slot:
+pfr-manifest=1
+slot=<YYYY-MM-DDTHHMMZ>
+scope=<64 lowercase hex: the scope's SHA-256>
+prev_slot=<the previous manifest's slot, or none>
+prev=<64 lowercase hex: the previous manifest's SHA-256, or the first scope's>
+<competition> | <kickoff> | <home> | <away> | <fixture> | <horizon> | <status>
+- The seven fields are joined by " | " (space, bar, space). The fixture lines are sorted by
+  the fixture field, byte by byte.
+- competition, kickoff, home, away, fixture and horizon are written as in the record.
+- status is the record's commitment (64 lowercase hex), or MISSING, a space and a reason.
+- A team name that cannot be written is written "-", and its line is MISSING guard.
+
+A stamp list is one line per authority, in the order freetsa, digicert, sectigo:
+<authority>=stamp, or <authority>=no-stamp <why>, where <why> is no-answer, refused,
+bad-reply, withheld or not-asked.
+
+A settlement file is four header lines, then lines added below, never changed:
+pfr-settlement=1
+date=<YYYY-MM-DD: the UTC date of the slots whose lines it holds>
+rule=pfr-rule-v1/<64 lowercase hex>
+scope=<64 lowercase hex>
+<slot> | <fixture> | <witness> | <status> | <actual start> | <commitment>
+NOTE | <slot> | <fixture or -> | <word>
+- witness is WITNESSED, UNWITNESSED, UNASKED, VOID-SLOT (section 6's VOID slot) or NO-SLOT.
+  A NO-LINE line's slot is the minute its game actually started, and its witness is that
+  slot's, or NO-SLOT when no manifest was built for that minute; but a NO-LINE publisher line
+  for a manifest built and not published has that manifest's slot and the witness UNASKED.
+  A NO-LINE line's witness, and so its group (section 8), follow the slot it is written
+  under, not the slot its reason names. Every line is in the file of its slot's date.
+- status is SETTLED, VOID, MISSING, NO-LINE, LATE, UNREVEALED or UNREVEALABLE, then its
+  reason where it has one, then, for a game played within one hour of its line's slot, H, D
+  or A and the 90-minute score as <home goals>-<away goals>.
+- actual start is YYYY-MM-DDTHH:MM:SSZ by the public source, or - for a game not played.
+- commitment is the line's commitment, or - where there is none.
+- word is one of nonce-leaked, authority-revoked, authority-expired, guard-refused,
+  capture-removed. authority-revoked and authority-expired are followed by ":" and the
+  authority's id (section 13), as authority-revoked:digicert; their slot is the first slot
+  built after the revocation or the expiry, and their fixture is -.
+- The lines for one slot and fixture that do not begin with NOTE, read from the top, are its
+  history; the last of them is its current state. A NOTE line is outside every history and
+  may follow any line. A history line marked UNREVEALED is never followed, in that history,
+  by one that is not.
+
+13. THE ADDRESSES
+
+Every file of the record sits under one base address. Every scope names it, it is where a
+reader finds the record, and it never changes. From the base:
+- this text: <base>/rules/pfr-rule-v1.txt
+- a scope: <base>/scopes/<H>.txt, where <H> is the scope's SHA-256; its stamps
+  <base>/scopes/<H>.<authority>.tsr; a reply that did not verify <base>/scopes/<H>.<authority>.bad;
+  its stamp list <base>/scopes/<H>.stamps.txt
+- a slot's manifest: <base>/slots/<slot>.txt; its stamps <base>/slots/<slot>.<authority>.tsr;
+  a reply that did not verify <base>/slots/<slot>.<authority>.bad; its stamp list
+  <base>/slots/<slot>.stamps.txt
+- a record: <base>/records/<its commitment>.txt
+- a settlement file: <base>/settlements/<YYYY-MM-DD>.txt
+<authority> is freetsa, digicert or sectigo, in lowercase. <slot> is YYYY-MM-DDTHHMMZ.

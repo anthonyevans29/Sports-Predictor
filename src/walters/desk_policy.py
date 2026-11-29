@@ -251,6 +251,10 @@ RUN_START_UNREADABLE = object()                    # run_start_reading's answer 
 # law 4. Its own switch and its own desk_meta line, as addendum 36's rule has.
 INJURY_EMPTY_RULE = {"on": True}
 INJURY_EMPTY_TAG = "QB unread half units"
+# ARCHITECT 2026-11-28, addendum 590 item 6(a) (#1177): a three-way HOME pick at the ladder edge. Ruled 592 item 4(a): a
+# row logged before the change keeps "ladder-size on 2-way board" in the Cockpit's stored rules, so one treatment stands
+# under two names there; nothing maps one onto the other.
+LADDER_HOME_TAG = "ladder-size straight on a home pick"
 # A STORED KICKOFF THE MARKET'S CLOCK DISPUTES GETS NO CALL (ARCHITECT 2026-10-15 08:46 ET, addendum 72 item 1, RULED,
 # law 4): "a row whose stored kickoff and Kalshi clock disagree by more than MAX_TICK_DRIFT (2h, kalshi_match.py:79 —
 # the matcher's own threshold, read it, do not add a second one) gets NO Desk call: PASS, units 0, no order, no value
@@ -1633,6 +1637,13 @@ def _desk_call(r, now_ms: float, postseason_graded: int = 0, intl_graded: int = 
                 reasons.append(f"edge ≥ {js_str(e_lad)}pp on away/draw (3-way) → double-chance "
                                f"({'X2' if r['pick'] == 'AWAY' else '1X/X2'}), half units")
                 tags.append("ladder: big away/draw edge → DC")
+            elif three_way and r["pick"] == "HOME":
+                # ARCHITECT 2026-11-28, addendum 590 item 6(a) (#1177): a three-way board's HOME pick is no two-way
+                # board; size, call and class as before. "Three-way" is this branch's own flag (592 item 4(d)).
+                cls = "caution"
+                reasons.append(f"edge ≥ {js_str(e_lad)}pp on home (3-way) → reduced-size straight (the double "
+                               f"chance is for away and draw picks), half units")
+                tags.append(LADDER_HOME_TAG)
             else:
                 cls = "caution"
                 reasons.append(f"edge ≥ {js_str(e_lad)}pp → reduced-size straight (2-way board: no DC instrument),"
@@ -1642,6 +1653,8 @@ def _desk_call(r, now_ms: float, postseason_graded: int = 0, intl_graded: int = 
         # is replaced by the pass text (reason as the Desk gives it); nothing else on those rows changes." A row that is
         # already PASS here is the pre-gate branch (passAll) only: it gets neither the caution's size nor its reason and
         # tag. A row the quarantine turns PASS below is still a PLAY here: its shadow keeps the caution's size and tag.
+        # The class is the row's treatment, not its call: a LADDER under the big-edge caution reads caution, as a PLAY
+        # does (ARCHITECT 2026-11-28, addendum 590 item 6(b), as built).
         if (edge >= e_hair and call != "PASS"
                 and not (MLB_QUARANTINE["on"] and r["sport"] == "MLB")):   # MLB: superseded (2026-10-07)
             units, cls = base / 2, "caution"

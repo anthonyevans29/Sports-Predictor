@@ -9,7 +9,8 @@ and writes tests/golden/desk_js_v1_1.json. After F1c the JS no longer
 exists; this script stays only as the record of how the golden was made.
 The golden carries one amendment by ruling since (#181, addendum 112 item 9 and
 addendum 117 item 2: eight pre-gate PASS rows read units 0 / cls "pass", without
-the big-edge caution reason and tag); a re-capture would undo it.
+the big-edge caution reason and tag), and a second (#1177, addendum 590 item 6(a): 36 three-way HOME rows at
+the ladder edge read the ruled reason and tag); a re-capture would undo both.
 
     git show <pre-F1c commit>:tools/cockpit.html > /tmp/cockpit_pre_f1c.html
     python3 scripts/desk_golden_capture.py --cockpit /tmp/cockpit_pre_f1c.html

@@ -15,16 +15,18 @@ record.
 
 The commitment to a record is the SHA-256 of the record's exact bytes, in lowercase hex.
 
-A revealed record is a forecast only if it has the form of section 12 and agrees with its
+A revealed record is a forecast only if it has the form of section 12, agrees with its
 manifest line (competition, kickoff, home, away, fixture and horizon) and with the scope
 that governs its slot (sport, model, role, horizon, outcomes and rule, and a competition the
-scope names). A record that disagrees with either counts as a missing forecast (section 8),
-whatever its settlement line says.
+scope names), and states a computed_at inside its horizon's window (section 11). A record
+that fails any of these counts as a missing forecast (section 8), whatever its settlement
+line says.
 
 Before kickoff we publish commitments and nothing else. We publish the record itself, nonce
 included, only after its line is settled and its game is over: played to its result, marked
 cancelled, or unplayed at the end of the scope's season (section 9). Without the nonce, a
-commitment tells nobody what we forecast.
+commitment tells nobody what we forecast. A record shown public before its game started is
+EARLY, and counts against us (section 9).
 
 2. WHAT IS FORECAST
 
@@ -57,17 +59,23 @@ governs nothing.
 
 The scopes of a season form one chain. The first names prev_scope=none, and its from_slot is
 its first_slot. A scope can be replaced only by a new scope file that names, as its
-prev_scope, the SHA-256 of the scope it replaces, keeps that scope's season and first_slot,
-and has as its from_slot the first minute (00:00) of a UTC date after the date of that
-scope's from_slot, so that one scope governs every slot of a UTC date. A scope governs every
-slot from its from_slot until the from_slot of the scope that replaces it. A scope that
-governs nothing replaces none, and a scope other than the first governs nothing unless the
-scope it names as its prev_scope governs the minute just before its from_slot. If two scopes
-name the same prev_scope, neither governs anything. A manifest must name the scope that
-governs its slot; a manifest that names any other scope holds no valid line, and every line
-of it counts against us as a missing forecast (section 8). A new scope never makes an
-eligible fixture ineligible, and never changes the base address, an address pattern of
-section 13 or the reveal_witness line (section 9).
+prev_scope, the SHA-256 of the scope it replaces, and has as its from_slot the first minute
+(00:00) of a UTC date after the date of that scope's from_slot, so that one scope governs
+every slot of a UTC date. A replacement keeps every line of the scope it replaces, byte for
+byte and in the same order, except three kinds: its prev_scope line, its from_slot line, and
+its fixture lines, which it may add to, change or drop. So every scope of a chain has the
+first scope's sport, competitions, season, season_end, eligible, role, model, horizon,
+horizon_rule, outcomes, rule, base and every address, reveal_witness, authorities,
+first_slot, and every other line of the first scope but those three kinds. A scope that
+changes any other line governs nothing. A scope governs every slot from its from_slot until
+the from_slot of the scope that replaces it. A scope that governs nothing replaces none, and
+a scope other than the first governs nothing unless the scope it names as its prev_scope
+governs the minute just before its from_slot. If two scopes name the same prev_scope,
+neither governs anything. A manifest must name the scope that governs its slot; a manifest
+that names any other scope, one that governs nothing among them, holds no valid line, and
+every line of it counts against us as a missing forecast (section 8). A new scope never
+makes an eligible fixture ineligible: eligibility is by the rule above, never by the fixture
+lines.
 
 4. SLOTS AND MANIFESTS
 
@@ -233,6 +241,7 @@ A settlement line can also say:
   - data: when its slot's manifest was built, our source did not list the game, or showed it
     cancelled or postponed (section 4).
 - LATE: the record failed the time rule.
+- EARLY: a capture shows the record public before its game started (section 9).
 - UNREVEALED: the record was not published by its deadline.
 - UNREVEALABLE: we lost the record's nonce, so it can never be checked.
 
@@ -241,7 +250,8 @@ None of these reasons depends on what any market did or on any decision to trade
 A settlement file can also carry NOTE lines (section 12). A NOTE changes no count, except as
 said here:
 - nonce-leaked: a record's nonce was known outside before kickoff. The line counts as it
-  stands.
+  stands; where a capture shows the record public before its game started, it is EARLY
+  (section 9).
 - authority-revoked: an authority revoked its signing key as compromised. From then on its
   stamps are no stamps, and the time rule is read on the others.
 - authority-expired: an authority's certificate expired. A stamp of it still counts when it
@@ -257,14 +267,14 @@ anyone computes from the record, ours included:
   UNWITNESSED slot; and the main group, every other line. A slot's state here is the one
   section 6 gives it, never our mark alone. A figure is given for one group, never for both
   mixed.
-- A void line, and every line of a VOID slot, is in no figure. Every summary lists the void
-  lines, the VOID slots, the UNWITNESSED slots and the slots with a NOTE capture-removed,
-  each as its own count, so none is hidden.
-- In each group, a MISSING, NO-LINE, LATE, UNREVEALED or UNREVEALABLE line, every
+- A void line, and every line of a VOID slot, is in no figure, unless its record is EARLY
+  (section 9). Every summary lists the void lines, the VOID slots, the UNWITNESSED slots
+  and the slots with a NOTE capture-removed, each as its own count, so none is hidden.
+- In each group, a MISSING, NO-LINE, LATE, EARLY, UNREVEALED or UNREVEALABLE line, every
   committed line of an UNASKED slot, every line of a manifest that names a scope other than
   the one that governs its slot (section 3), every line that section 4 says holds no
-  forecast, and every line whose revealed record disagrees with it or with its scope
-  (section 1), is a missing forecast. It is never dropped from any
+  forecast, every line whose record is EARLY (section 9), and every line whose revealed
+  record section 1 makes no forecast, is a missing forecast. It is never dropped from any
   count. In a score with a worst value, it takes that worst value for its game (for the
   Brier score over the three outcomes, 2). In the log loss, which has no worst value, it
   takes the loss of a probability of 0.0001 on the outcome that happened: 9.2103.
@@ -291,6 +301,14 @@ cancelled, 72 hours after the public source marks it so; for a game never played
 after the end of the scope's season, which ends at the end of its season_end date (section
 12). A record not published by its deadline is UNREVEALED, and it stays UNREVEALED even if it
 is published later.
+
+A record is EARLY when a capture of its address (section 13) that holds exactly its bytes,
+so that their SHA-256 is its commitment, was taken before its game actually started, by the
+public source the scope names: its probability was public before kickoff. Whoever asked for
+that capture and whatever the scope's reveal_witness line declares, an EARLY record holds no
+forecast, and its line, void or not, counts against us as a missing forecast (section 8),
+whatever its settlement line says. A game that never started gives no such bound. Once we
+learn of it, we add a line marked EARLY to its history, and a NOTE nonce-leaked.
 
 When a record or a settlement line was published is shown as the scope's reveal_witness line
 declares (section 12): none, stamps or captures. The line that decides is that of the scope
@@ -339,8 +357,16 @@ placeholder-kickoff, and it counts against us.
 
 11. WHAT A RECORD DOES NOT SAY
 
-The line computed_at is our own clock. It is shown for information and is never evidence.
-Only the stamps and the captures are evidence of time.
+The line computed_at is our own clock and our own claim. It is shown for information and is
+never evidence of time: only the stamps and the captures are.
+
+A record's horizon has a window, counted back from the committed kickoff on its manifest
+line, and given by the scope's horizon_rule: for the horizon closing, from 45 minutes before
+that kickoff to 20 minutes before it, both included. A record whose computed_at lies outside
+its horizon's window says itself that it is not a forecast at its horizon: it holds no
+forecast, and counts as a missing forecast (sections 1 and 8). Because computed_at is our
+claim, this can catch a breach of the window that a record admits, and can never prove that
+a record was made inside it.
 
 A record says nothing about whether we traded, at what price or at what size.
 
@@ -438,9 +464,9 @@ NOTE | <slot> | <fixture or -> | <word>
   for a manifest built and not published has that manifest's slot and the witness UNASKED.
   A NO-LINE line's witness, and so its group (section 8), follow the slot it is written
   under, not the slot its reason names. Every line is in the file of its slot's date.
-- status is SETTLED, VOID, MISSING, NO-LINE, LATE, UNREVEALED or UNREVEALABLE, then its
-  reason where it has one, then, for a game played within one hour of its line's slot, H, D
-  or A and the 90-minute score as <home goals>-<away goals>.
+- status is SETTLED, VOID, MISSING, NO-LINE, LATE, EARLY, UNREVEALED or UNREVEALABLE,
+  then its reason where it has one, then, for a game played within one hour of its line's
+  slot, H, D or A and the 90-minute score as <home goals>-<away goals>.
 - actual start is YYYY-MM-DDTHH:MM:SSZ by the public source, or - for a game not played.
 - commitment is the line's commitment, or - where there is none.
 - word is one of nonce-leaked, authority-revoked, authority-expired, guard-refused,
@@ -449,8 +475,8 @@ NOTE | <slot> | <fixture or -> | <word>
   built after the revocation or the expiry, and their fixture is -.
 - The lines for one slot and fixture that do not begin with NOTE, read from the top, are its
   history; the last of them is its current state. A NOTE line is outside every history and
-  may follow any line. A history line marked UNREVEALED is never followed, in that history,
-  by one that is not.
+  may follow any line. A history line marked UNREVEALED is followed, in that history, only
+  by lines marked UNREVEALED or EARLY.
 
 13. THE ADDRESSES
 

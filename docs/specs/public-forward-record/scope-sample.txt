@@ -1,6 +1,6 @@
 pfr-scope=1
 name=SAMPLE-every-value-in-this-file-is-made-up
-rule=pfr-rule-v1/ee8aeafa2f29061fb92ad0328ab5cf2a09a79a310f02a4191e59099c70c4a128
+rule=pfr-rule-v1/a65f799b3ffa6854b4ad93f8594355c9f78e7067e5018f8962d9a7356e42fede
 sport=soccer
 competitions=PL
 season=2029/30
@@ -36,7 +36,7 @@ placeholder_kickoff=the status held is the fixture source's code for a time not 
 missing=no-prediction,data,guard,placeholder-kickoff
 no_line=publisher,placeholder-kickoff,moved-late,data
 void=cancelled,postponed,re-dated,two-versions
-marks=SETTLED,LATE,UNREVEALED,UNREVEALABLE
+marks=SETTLED,LATE,EARLY,UNREVEALED,UNREVEALABLE
 witness_marks=WITNESSED,UNWITNESSED,UNASKED,VOID-SLOT,NO-SLOT
 notes=nonce-leaked,authority-revoked,authority-expired,guard-refused,capture-removed
 redate_limit=more than 1 hour from the committed kickoff, earlier or later

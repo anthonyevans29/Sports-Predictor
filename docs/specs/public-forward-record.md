@@ -98,7 +98,7 @@ them.
 | `model` | `soccer_elo_poisson/v22` | the family `MODEL_FAMILIES[Sport.SOCCER]` (src/walters/training.py:71-74) and the bare `mv.version` the row stores (training.py:973-975); a bare version names no model (src/walters/registry.py:302-304) |
 | `role` | `live` | 596 item 4(b) |
 | `horizon` | `closing` | defined by the scope (section B1, B2) |
-| `computed_at` | whole-second Z | the `prediction_history` row's `computed_at` (append-only, src/db/schema.py:863-888; copied at flush, src/db/database.py:432-438). Our own clock: informative, never evidence |
+| `computed_at` | whole-second Z | the `prediction_history` row's `computed_at` (append-only, src/db/schema.py:863-888; copied at flush, src/db/database.py:432-438). Our own clock: informative, never evidence of time; a record whose `computed_at` lies outside its horizon's window (K-45 to K-20, both included) holds no forecast, against us (rule text sections 1 and 11; D30) |
 | `outcomes` | `H,D,A` | Result H/D/A (src/db/schema.py:101-104) |
 | `p` | three `d.dddd` values summing to exactly `1.0000` | integer basis points by largest remainder over the stored `home_win_prob`, `draw_prob`, `away_win_prob` normalised by their sum, ties to the earlier outcome (#1172). The export's per-side `round(v, 4)` has no sum guarantee (src/walters/export.py:397-398). |
 | `nonce` | 64 lowercase hex | A2 |
@@ -183,7 +183,14 @@ fixture the league adds after the scope is out is eligible all the same, and a p
 against us (`NO-LINE`, B6). A replacement scope can never make an eligible fixture ineligible, so a scope change can
 never drop an upcoming game (section D). The scopes form one chain by `prev_scope`, and a replacement governs from
 the first minute of a UTC date, so every slot, and every settlement file, has exactly one governing scope, and a
-manifest that names any other scope holds no valid line (rule text section 3; D26).
+manifest that names any other scope holds no valid line (rule text section 3; D26). **What a replacement may change**
+is its `prev_scope` line, its `from_slot` line and its fixture lines, and nothing else: every other line (the sport,
+the competition, the season and `season_end`, the eligibility rule, the role, the model, the horizon and its rule, the
+outcomes, the rule id and hash, the base and every address, `reveal_witness`, the authorities, `first_slot`, every
+vocabulary and plain-words line) is the first scope's, byte for byte. A scope that changes one of them governs nothing,
+so every manifest that names it holds no valid line, against us, and the scope before it governs on (rule text section
+3; D26(iv)). So phase one's form (596 item 4(b): the PL live model, role live, the closing horizon) is fixed for the
+whole chain: no replacement can add a competition or change the role, the horizon, the outcomes or the model.
 
 The fixed vocabulary, none of it depending on the Desk or the market:
 - **MISSING** (a manifest line): `no-prediction`, `data`, `guard`, `placeholder-kickoff`.
@@ -191,7 +198,7 @@ The fixed vocabulary, none of it depending on the Desk or the market:
   void): `publisher`,
   `placeholder-kickoff`, `moved-late`, `data`.
 - **VOID** (a settlement line): `cancelled`, `postponed`, `re-dated`, `two-versions`.
-- **Other settlement marks:** `SETTLED`, `LATE`, `UNREVEALED`, `UNREVEALABLE`; each line also carries a witness
+- **Other settlement marks:** `SETTLED`, `LATE`, `EARLY` (D29), `UNREVEALED`, `UNREVEALABLE`; each line also carries a witness
   mark, `WITNESSED`, `UNWITNESSED`, `UNASKED`, `VOID-SLOT` or `NO-SLOT`.
 - **Notes** (a settlement `NOTE` line): `nonce-leaked`, `authority-revoked`, `authority-expired`, `guard-refused`,
   `capture-removed`; the two authority words carry the authority's id, as `authority-revoked:digicert` (A6).
@@ -272,8 +279,8 @@ NOTE | <slot> | <fixture or -> | <word>
   - `<actual start>` is the start by the scope's public source, whole-second Z, or `-` for a game not played, so a
     reader can check the time rule's bound and every `VOID re-dated`.
   - The lines for one slot and fixture that do not begin with `NOTE`, read from the top, are its history, and **the
-    last of them is its current state**. A line marked `UNREVEALED` is never followed in its history by one that is
-    not.
+    last of them is its current state**. A line marked `UNREVEALED` is followed in its history only by lines marked
+    `UNREVEALED` or `EARLY` (D29).
   - A `NOTE` line carries one word from a fixed vocabulary (A4), is outside every history, and is never a free
     sentence. What each word does to the counts is in the rule text's section 8. `authority-revoked` and
     `authority-expired` are followed by `:` and the authority's id (`authority-revoked:digicert`); their slot is the
@@ -327,6 +334,10 @@ NOTE | <slot> | <fixture or -> | <word>
 Before kickoff the public sees commitments (in the manifest) and nothing else. No probability of ours is public
 before kickoff, for any game, a postponed or re-dated one included (A6). The record and its nonce are revealed after
 settlement, once its game is over: played to its result, marked cancelled, or unplayed at the season's end (A6, D7).
+A record that a capture of its address, holding its bytes, shows public before its game actually started (by the
+scope's public source) broke this rule: it is `EARLY`, holds no forecast, and its line, void or not, is a missing
+forecast against us, whatever its settlement line says; we add `EARLY` and a `NOTE nonce-leaked` once we learn of it
+(rule text sections 1, 8 and 9; B5 step 10b; D29).
 
 ### A9. Phase one's forecasts: the PL live model alone, role live, at the closing run's horizon (596 item 4(b))
 
@@ -579,7 +590,8 @@ taken is asked for again at the next day's reveal while its deadline has not pas
   forecast is the one the game's own closing page used. A later group's closing can run inside the window (its run
   at T'-35, for a group whose start T' is up to 15 minutes after K), and its freshen reprices every scheduled PL game
   (chains.py:602-608; training.py:537-553); its forecast is then the committed one, made after the game's own page.
-  The record's `computed_at` shows when it was made. *Inference*: a held or retried slate stage
+  The record's `computed_at` shows when it was made, as our own claim: one outside the window makes the record no
+  forecast (D30). *Inference*: a held or retried slate stage
   (SLATE_LEAD_MIN 150 and SLATE_LOCK_WAIT_S, closing.py:2861, :2865; SLATE_GUARD_MIN, :2869) could also fall inside
   the window; that was not traced in full. The alternatives are in D5.
 - **Why K-20:** it leaves the closing 10 minutes past its page target, and the publisher 20 minutes for steps that
@@ -771,7 +783,10 @@ the sample files laid out at section 13's addresses, with `B` a `file://` addres
 pointed for the run at a local folder holding a made-up listing and capture, the authorities were stood in for by a
 local test authority made with `openssl` (its own root, intermediate and signer), step 9 used a made-up next
 manifest, step 9b a made-up later manifest and settlement file, and step 10b's reveal lists and record capture
-made-up ones; no network fetch was made.
+made-up ones; step 6 was run on made-up replacement scopes (one keeping every frozen line, one adding a competition,
+one changing the model), step 8 on made-up records whose `computed_at` sat on, inside and one second outside each end
+of the window, and step 10b's record part on made-up captures before, at and after the game's start and after the
+deadline; no network fetch was made.
 
 ```
 # 1. The rule text. Its hash is the one every record names. Every step removes its output files first, so a fetch
@@ -847,19 +862,29 @@ openssl ts -verify -attime "$E" -data scope.txt -in "$H.freetsa.tsr" -CAfile "$R
 #    expired still verifies at its own time (rule text section 8, authority-expired); without it the check is at
 #    the reader's clock
 
-# 6. The scope chain. Walk back from H by prev_scope to the first scope, each named by its hash.
-G=$H
+# 6. The scope chain. Walk back from H by prev_scope to the first scope, each named by its hash, and compare the
+#    frozen lines (every line but prev_scope, from_slot and the fixture lines) of each with the scope it names.
+G=$H; N=""
+rm -f frozen.prev frozen.txt
 while :; do
   rm -f sc.txt
   curl -fsS -o sc.txt "$B/scopes/$G.txt" && [ "$(sha256sum sc.txt | cut -d' ' -f1)" = "$G" ] ||
     { echo "SCOPE $G NOT FOUND OR NOT ITS HASH"; break; }
   echo "$G from_slot=$(grep '^from_slot=' sc.txt | cut -d= -f2) first_slot=$(grep '^first_slot=' sc.txt | cut -d= -f2)"
+  grep -vE '^(prev_scope|from_slot|fixture)=' sc.txt > frozen.txt
+  [ -e frozen.prev ] && { cmp -s frozen.txt frozen.prev && echo "FROZEN-SAME: $N keeps $G's lines" ||
+    echo "FROZEN DIFFERS: $N changes a line of $G: it governs nothing, nor does any scope after it"; }
+  mv frozen.txt frozen.prev; N=$G
   G=$(grep '^prev_scope=' sc.txt | cut -d= -f2)
   [ "$G" = none ] && { echo CHAIN-START; break; }
 done
 [ "$(printf '%s\n' "$F" "$S" | sort | head -1)" = "$F" ] && echo "FROM-OK: from_slot $F is at or before $S"
 #    the first scope's from_slot is its first_slot; each later one's is a YYYY-MM-DDT0000Z after its prev_scope's,
-#    with the same first_slot, season and reveal_witness. Each scope of the chain must pass steps 4 and 5 itself
+#    and every line but prev_scope, from_slot and the fixture lines is its prev_scope's, byte for byte and in order
+#    (FROZEN-SAME): the sport, competitions, season, season_end, eligible, role, model, horizon, horizon_rule,
+#    outcomes, rule, base, every address, reveal_witness, authorities and first_slot among them, so every scope of
+#    the chain has the first scope's; on a FROZEN DIFFERS line, the scope it names first, and every scope after
+#    it, govern nothing (rule text section 3; D26(iv)). Each scope of the chain must pass steps 4 and 5 itself
 #    (captured and stamped before its from_slot), or it and every scope after it govern nothing (rule text section 3).
 #    H governs S only if, besides FROM-OK, no governing scope the reader has seen (named by any manifest) names H as its
 #    prev_scope with a from_slot at or before S, and no other scope names H's prev_scope.
@@ -901,7 +926,11 @@ if printf '%s\n' "$C" | grep -qE '^[0-9a-f]{64}$'; then
       [ "$(v rule)" = "$(s rule)" ] && [ "$(v rule)" = "pfr-rule-v1/$(sha256sum rule.txt | cut -d' ' -f1)" ] &&
       printf ',%s,' "$(s competitions)" | grep -qF ",$(v competition)," &&
       echo SCOPE-OK || echo "REFUSED: the record disagrees with its scope"
-    #  a REFUSED record counts as a missing forecast, against us, whatever its settlement line says
+    KS=$(date -u -d "$(f 2)" +%s); CS=$(date -u -d "$(v computed_at)" +%s)   # GNU date; BSD, macOS: as in step 5
+    [ "$CS" -ge $((KS - 2700)) ] && [ "$CS" -le $((KS - 1200)) ] && echo WINDOW-OK ||
+      echo "REFUSED: computed_at is outside the closing window, 45 to 20 minutes before the committed kickoff"
+    #  a REFUSED record counts as a missing forecast, against us, whatever its settlement line says (rule text
+    #  sections 1 and 11). computed_at is our own claim: WINDOW-OK proves nothing, a REFUSED is our own admission
   }
 else echo "no record: the line says $C"; fi   # MISSING has none
 
@@ -952,21 +981,31 @@ grep -F "$S | sample:2029/30:900001 |" day.txt | grep -v '^NOTE ' | tail -1
 A=2030-01-05                            # the UTC date the game actually started, from the public schedule
 curl -fsS -o nl.txt "$B/settlements/$A.txt" && grep -F '| sample:2029/30:900001 |' nl.txt | grep -F '| NO-LINE '
 
-# 10b. When it was revealed, where the scope's reveal_witness is captures (D25; rule text section 9). Otherwise the
-#     deadline is our claim alone. First the record: a capture of its address, taken before its deadline, holds it.
+# 10b. When it was revealed (D25, D29; rule text section 9). First the record: its earliest capture that holds its
+#     bytes must be taken at or after its game's actual start (else EARLY, under every reveal_witness) and, where the
+#     scope's reveal_witness is captures, before its deadline; otherwise the deadline is our claim alone.
+AS=20300105150000                       # the game's actual start by the public source, YYYYMMDDhhmmss (a game never
+#                                         started has no such bound: AS=0, so no capture is before it)
 DL=20300108150000                       # the record's deadline (72 hours after its game actually started), YYYYMMDDhhmmss
 rm -f rcdx.txt
 curl -fsS -o rcdx.txt "https://web.archive.org/cdx/search/cdx?url=$B/records/$C.txt&filter=statuscode:200" ||
   echo "LISTING FETCH FAILED: not read; the reveal is undecided until it is"
-for TS in $(awk -v k="$DL" '$(2) < k { print $(2) }' rcdx.txt 2>/dev/null); do
+for TS in $(cut -d' ' -f2 rcdx.txt 2>/dev/null); do   # every capture, the listing in time order
   rm -f "rcap.$TS.txt"
   if curl -fsS -o "rcap.$TS.txt" "https://web.archive.org/web/${TS}id_/$B/records/$C.txt"; then
-    [ "$(sha256sum "rcap.$TS.txt" | cut -d' ' -f1)" = "$C" ] && { echo "REVEALED BY THE DEADLINE: $TS"; break; }
+    if [ "$(sha256sum "rcap.$TS.txt" | cut -d' ' -f1)" = "$C" ]; then
+      if [ "$TS" -lt "$AS" ]; then echo "EARLY: $TS, before its game started"
+      elif [ "$TS" -lt "$DL" ]; then echo "REVEALED BY THE DEADLINE: $TS"
+      else echo "FIRST HELD AFTER THE DEADLINE: $TS"; fi
+      break
+    fi
     echo "$TS does not hold the record"
   else echo "FETCH FAILED for $TS: not read; the reveal is undecided until it is"; fi
 done
-#     no REVEALED line, and every fetch read: not published by its deadline, UNREVEALED, against us, whatever the
-#     settlement says (rule text section 9)
+#     EARLY: its probability was public before kickoff: no forecast, its line, void or not, against us, whatever the
+#     settlement says. Where reveal_witness is captures: no REVEALED line, and every fetch read: not published by its
+#     deadline, UNREVEALED, against us, whatever the settlement says (rule text section 9). A FETCH FAILED line before
+#     the first capture that holds the record leaves EARLY undecided until it is read
 #     Then the settlement file: every reveal list from the game's date on, each as its captures hold it, in date order.
 for R in 2030-01-06 2030-01-07 2030-01-08; do  # every reveal date from the game's to the deadline's, and later ones
   mkdir -p "rv.$R"; rm -f "rv.$R/cdx.txt" "rv.$R/caps.sha" "rv.$R/rv.txt" "rv.$R/first.ts"
@@ -1018,16 +1057,18 @@ openssl ts -verify -attime "$E" -data "rv.$R/rv.txt" -in "rv.$R/$R.freetsa.tsr" 
 ```
 
 The rule text tells the reader how to count (section 8): two groups, the unwitnessed group apart; void lines in no
-figure, listed as their own count; MISSING, NO-LINE, LATE, UNREVEALED, UNREVEALABLE, every committed line of an
-UNASKED slot, every line of a manifest that names the wrong scope (step 6), every line step 9b prints as holding no
-forecast and every line whose record step 8 refuses against us, each at a declared bounded value.
+figure, listed as their own count, except one whose record step 10b prints EARLY; MISSING, NO-LINE, LATE, EARLY,
+UNREVEALED, UNREVEALABLE, every committed line of an UNASKED slot, every line of a manifest that names the wrong scope
+or a scope that governs nothing (step 6), every line step 9b prints as holding no forecast, every line whose record
+step 8 refuses (its window included) and every line whose record step 10b prints EARLY against us, each at a declared
+bounded value.
 
 ### B6. Every way it can fail, and what the public record then shows
 
 **B6's question: how the failures that are ours count. Options:**
 
 1. **Against us, in the group the line belongs to (RECOMMENDED; the rule text's section 8).** MISSING, NO-LINE, LATE,
-   UNREVEALED, UNREVEALABLE and every committed line of an UNASKED slot are missing forecasts, scored at a declared
+   EARLY, UNREVEALED, UNREVEALABLE and every committed line of an UNASKED slot are missing forecasts, scored at a declared
    bounded value. *Why:* "A missing forecast counts against us" (#1172 (c)(iii)), so leaving a forecast out can never
    improve a figure. *Cost:* one host outage on a busy day weighs heavily on a small sample.
 2. **Counted apart, each as its own count, out of every score.** *Cost:* a failure of ours could then lift a figure
@@ -1058,7 +1099,7 @@ recommended reading.
 | The build crashes after the nonce is written, before the manifest is in the outbox | nothing public; the record is in the store | not built: `NO-LINE publisher` if not rebuilt by K-8; the stored record is never published |
 | Closing late (pages after K-20) or failed | the latest forecast in the window, `computed_at` older; or none | committed as stored; none in the window: `MISSING no-prediction`, against us |
 | A later group's closing reprices the game inside the window | the record's `computed_at` is after the game's own closing page | committed as stored (D5) |
-| Host clock wrong | `computed_at` (our clock) is off; the tokens' and captures' times are the authorities' and the Archive's | a clock behind can build too late: `LATE` or `UNASKED`; a clock ahead can build before the closing: `MISSING no-prediction`. *Not found:* any clock-sync claim or check in the repo |
+| Host clock wrong | `computed_at` (our clock) is off; the tokens' and captures' times are the authorities' and the Archive's | a clock behind can build too late: `LATE` or `UNASKED`; a clock ahead can build before the closing: `MISSING no-prediction`; a `computed_at` it writes outside K-45 to K-20 of the committed kickoff makes the record no forecast, against us (D30). *Not found:* any clock-sync claim or check in the repo |
 | Guard refuses a record | the line is `MISSING guard`, names `-` if they tripped it | against us |
 | Guard refuses a whole manifest | not built: no manifest, not in the chain | `NO-LINE publisher`: against us |
 | Guard refuses a team name in the scope | the scope's line for that fixture gives `-` for the name | the fixture stays eligible by rule; its manifest line follows A3 |
@@ -1067,7 +1108,7 @@ recommended reading.
 | Guard refuses an authority's reply | it does not leave; the stamp list says `no-stamp withheld` | read as a stamp after kickoff: every record of the manifest `LATE`, against us (D18); a scope with one governs nothing; a reveal list with one never counts (rule text section 9) |
 | A valid reply received after kickoff (or after a scope's `from_slot`, or a reveal list's earliest capture) and left off the stamp list (written `no-answer`, `refused` or `not-asked`) | nothing a reader can detect: the list shows no stamp from that authority | the time rule is read on the stamps listed (D28): a record whose manifest has a listed stamp before kickoff escapes `LATE`, and likewise a scope governs or a reveal list counts; a manifest made after kickoff has no stamp before it and stays `LATE`, and a WITNESSED slot's manifest is still its pre-kickoff captures' bytes |
 | A publisher unit fails, once or on every tick | nothing public; no line in receipts.jsonl: one line in the publisher's own log per failure, and at most one page in 30 minutes, unit name and exit only, through `pfr-notify@` to the ntfy service the closing's phone page also uses (B3, D13) | nothing apart: what the failure costs a slot is its own row in this table (`NO-LINE publisher`, `UNASKED`, `no-stamp not-asked`) |
-| Model produced no prediction, or another model version is production | `MISSING no-prediction` | against us; a production change is a scope change (below) |
+| Model produced no prediction, or another model version is production | `MISSING no-prediction` | against us; a production change is never a replacement scope: one that names another model governs nothing (D26(iv)), so the scope's model stays the one every record must carry until the next season's chain or a ruled new rule version |
 | Placeholder kickoff | the fixture `MISSING placeholder-kickoff` in its placeholder's slot | against us if played within an hour of the placeholder; void on that line if played more than an hour from it, and then a new line in its real time's slot if that time is stored before that slot is built, else `NO-LINE placeholder-kickoff`: either counts |
 | Placeholder stored at a date after the real game | no line before the game | `NO-LINE placeholder-kickoff`, against us |
 | Moved kickoff, by 1 hour or less | the old line stands | graded; `LATE` if moved earlier past its stamps |
@@ -1078,7 +1119,8 @@ recommended reading.
 | Cancelled | the line `VOID cancelled`; the record revealed at the next reveal | void |
 | A data value missing (no provider key, no team) | `MISSING data` | against us |
 | Nonce lost | the record never appears; the settlement says `UNREVEALABLE` | against us |
-| Nonce leaked before kickoff | nothing at the time; once known, a `NOTE nonce-leaked` | the forecast still counts: a leak is a privacy failure, not a forecast failure |
+| Nonce leaked before kickoff | nothing at the time; once known, a `NOTE nonce-leaked` | the forecast still counts: a leak is a privacy failure, not a forecast failure; but a record that a capture of its address shows public before its game started is `EARLY` (next row) |
+| A record published before its game started (a push of `records/` too soon, by any fault) (D29) | a capture of its address, holding its bytes, taken before the actual start by the public source; once we learn of it, an `EARLY` line and a `NOTE nonce-leaked` | `EARLY`: no forecast; its line, void or not, a missing forecast against us, whatever its settlement line says (B5 step 10b; rule text section 9); 591 item 1's rule is broken in public, and the record says so |
 | Reveal late past the deadline | the settlement says `UNREVEALED`; a later reveal is shown beside it | stays `UNREVEALED`: against us |
 | A record revealed after its deadline, with no `UNREVEALED` line (D25) | under D25(a): no capture of its address taken before the deadline holds its bytes | `UNREVEALED`, against us, whatever the settlement says; under D25(c) or (d): nothing shows it, and the rule text says the deadline is our claim alone |
 | A record's capture refused, blocked or not answered, or a capture of a not-found page (D25(a)) | no capture of its address holds its bytes | asked for again at each later reveal before its deadline, once a day with one retry; none holding it by the deadline: `UNREVEALED`, against us |
@@ -1089,13 +1131,15 @@ recommended reading.
 | A manifest names a scope other than the one governing its slot (D26) | its `scope=` is not the chain's scope for that slot, or names a scope that governs nothing | the manifest holds no valid line: every line of it against us (rule text section 3) |
 | Two scopes name the same `prev_scope` (D26) | both at their hash addresses, named by manifests | neither governs anything; the scope before them still governs, and a manifest naming either holds no valid line |
 | A revealed record disagrees with its manifest line or its scope (B5 step 8) | the record file and the line differ in a shared field | the record is no forecast: a missing forecast, against us, whatever its settlement line says (rule text section 1) |
+| A revealed record's `computed_at` is outside its horizon's window, earlier than K-45 or later than K-20 of its line's committed kickoff (D30) | the record's own `computed_at` line | the record is no forecast: a missing forecast, against us (B5 step 8, WINDOW; rule text sections 1 and 11); `computed_at` is our claim, so a record inside the window proves nothing, and only the stamps bound the time |
 | Two captures differ | two witnessed byte strings at one address | the whole slot `VOID two-versions`, witness `VOID-SLOT`: listed as its own count in every summary |
 | A TSA certificate expires or is revoked later | the token is unchanged; a `NOTE authority-expired` or `NOTE authority-revoked` | after expiry, a token checked at its own `genTime` stays good (B5 steps 5 and 7 pass `-attime`, the epoch of the token's `Time stamp:`; run here on a local test authority); after a revocation for key compromise, that authority's stamps no longer count and the other two decide |
 | The Archive removes a capture later | the listing no longer shows it; a `NOTE capture-removed` once we learn of it (D12) | the listing decides: if no other capture witnesses the slot, it is `UNWITNESSED`, whatever our mark said; every summary counts these slots apart (A13, D23); we never ask for a removal |
 | A stale cached copy of a file that grows (a settlement file after a line is added) | an older version of the file | harmless: the file only grows, and a reader fetches it again; a scope is named by its hash, so it is never replaced at one address |
 | GitHub history rewritten, or the repo removed | the repo is never evidence (#1172 (c)(ii) item 1) | every manifest is still bound by its tokens and captures; a changed file fails its hash; a reader keeps their own copies |
 | The scope not stamped or not captured before its `from_slot` | its stamp list or its capture is missing | it governs nothing: no slot is built under it; for the first scope the record has not started; for a replacement the scope before it still governs |
-| Scope changed mid-season | a new scope file at its own hash address, naming the scope it replaces as `prev_scope`, stamped and captured before its `from_slot`, the first minute of a UTC date; from that date on, manifests carry its hash | the chain shows both; a new scope never makes an eligible fixture ineligible and never changes `reveal_witness`, so the line of the scope governing a record's slot decides its reveal; one settlement file never spans two scopes (D26) |
+| Scope changed mid-season | a new scope file at its own hash address, naming the scope it replaces as `prev_scope`, stamped and captured before its `from_slot`, the first minute of a UTC date; from that date on, manifests carry its hash | the chain shows both; a replacement changes only its `prev_scope`, its `from_slot` and its fixture lines (D26(iv)), so it never makes an eligible fixture ineligible, never changes the competition, role, model, horizon, outcomes or `reveal_witness`, and the line of the scope governing a record's slot decides its reveal; one settlement file never spans two scopes (D26) |
+| A replacement scope changes any other line: a competition added, the role, model, horizon or outcomes changed, an address moved (D26(iv)) | B5 step 6 prints `FROZEN DIFFERS` for it | it governs nothing, nor does any scope after it; the scope before it governs on; every manifest that names it holds no valid line: every line of it against us (rule text section 3) |
 | A replacement scope's only capture holds a not-found page, or none is taken (D26(iii)) | no capture before its `from_slot` holds its bytes | it governs nothing, nor does any scope after it that names it; the scope before it governs on; under D26(iii)(a) the read before its `from_slot` shows this, and the build goes on naming the scope before it |
 | The Archive's Terms of Use say what the operator has not accepted (596 item 2(c)) | no capture is ever asked for | the design goes back to the operator before phase one starts |
 
@@ -1243,8 +1287,9 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
 14. **The samples print phase one's fixed vocabulary** (`PL`, `soccer`, `live`, `closing`, the model id) as is, and
     make up every value that would come from data. **(a) As written (RECOMMENDED);** (b) a made-up vocabulary too: the
     samples would then not show phase one's form.
-15. **A scope change.** **(a) It never makes an eligible fixture ineligible and never changes the base or an address
-    pattern; it governs only from its `from_slot`, after its own stamps and capture (D26); a fixture can leave the record only by a ruled new rule
+15. **A scope change.** **(a) It never makes an eligible fixture ineligible and changes no line but its `prev_scope`,
+    its `from_slot` and its fixture lines, so never the base or an address pattern (D26(iv)); it governs only from its
+    `from_slot`, after its own stamps and capture (D26); a fixture can leave the record only by a ruled new rule
     version (RECOMMENDED);** (b) a replacement may drop a fixture not yet committed: a scope change could then follow
     the Desk's view of a game.
 16. **The read-backs.** **(a) At most two fetches of the slot address before its capture (B2 step 5), to our own file
@@ -1291,7 +1336,9 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
 22. **Every published address is fixed in the rule text** (section 13), under one base the scope names: the rule text
     at `rules/pfr-rule-v1.txt`, each scope at `scopes/<its SHA-256>.txt` with its own stamps, so an older manifest's
     `scope=` always resolves; the authorities' ids in addresses are lowercase. **(a) As written (RECOMMENDED);** (b)
-    the patterns in the scope only: a replacement scope could then move them.
+    the patterns in the scope only: within a chain they are frozen all the same (rule text section 3; D26(iv)), so
+    the cost is that a reader must hold the scope before finding any file, the scope's own address among them, and
+    a new season's chain could move them.
 23. **A capture the Archive later stops listing.** The readings: **(a) the listing alone decides (RECOMMENDED;** the
     rule text's section 6): a capture no longer listed witnesses nothing, so the slot leaves the main group unless
     another capture witnesses it; we never ask for a removal, and every summary counts the slots with a `NOTE
@@ -1314,7 +1361,8 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
     - the witness marks `VOID-SLOT` and `NO-SLOT`, and the `NOTE` line with its five words and their effects (rule text
       sections 8 and 12); alternative: free-text notes, which are no fixed vocabulary and could leak;
     - the settlement grammar: one file per UTC date of a slot, append-only, the last line that is not a `NOTE` the
-      current state, `UNREVEALED` final (rule text section 12); alternative: one file per season, re-fetched whole;
+      current state, `UNREVEALED` followed only by `UNREVEALED` or `EARLY` (rule text section 12; D29); alternative:
+      one file per season, re-fetched whole;
     - the stamp list and its reasons `no-answer`, `refused`, `bad-reply`, `withheld`, `not-asked` (A6); alternative:
       the tokens alone, so a missing stamp is not listed, against 3(b)'s "every stamp taken is listed";
     - a scope not stamped and captured before its `from_slot` governs nothing (rule text section 3), and its lead of 24
@@ -1349,44 +1397,45 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
     section 3; D26). The readings: **(a) Captures: each revealed record's address captured, and a daily reveal list of
     the settlement files, stamped and captured (RECOMMENDED;** the sample scope's `reveal_witness=captures`; A6; B2,
     "the reveal list"; B5 step 10b). A record is published by its deadline only when a capture of its address, taken
-    before that deadline, holds its bytes: their SHA-256 is its commitment, so a not-found page or a stranger's early
-    capture witnesses nothing. Each record's capture is asked for at its reveal, once with one retry at most, and
-    again at each later reveal before its deadline when none was taken; a record no capture holds by its deadline is
-    `UNREVEALED`, against us, even when the Archive refused (said plainly; the alternative, counting it apart as an
-    UNWITNESSED slot is, would let a refusal we claim take a losing record out of the figures, *inference*). Each
-    reveal also publishes a reveal list at `<base>/reveals/<YYYY-MM-DD>.txt` (rule text sections 12 and 13) naming
-    every settlement file it publishes by its SHA-256 then; it is stamped under a manifest's discipline (one request
-    each, never two to one authority inside 15 seconds, one retry at most, for no answer only, a minute or more later)
-    and its address is captured once, with one retry at most. A capture holds a reveal list for date D only when its
-    first two lines are `pfr-reveal=1` and `date=D`; a list counts from its earliest such capture, and only when every
-    stamp of it sits before that capture. Each hash a captured list names for a settlement file must be that of a
-    beginning of the file's current bytes, no shorter from one date's list to a later one's, so a changed line shows,
-    and every line of a changed file counts against us; two captures of one list's address that each hold a list for
-    its date and differ make every line of every file either names count against us. *The extra requests:* each day,
-    three stamp requests and at most one retry for the list, so with A11's discipline one more request to each
-    authority a day; one capture request and at most one retry for the list, and the same for each record revealed,
-    each at an address of its own, so at most two of a URL's five a day (596 item 1(e)); on the day after a busy one
-    about twenty-two captures more, about forty-four of the anonymous 200 with A16's count, and the 25-second spacing
-    keeps any minute at three or fewer. *Cost:* requests beyond 3(a)'s words; a day whose stamps all fail waits for
-    the next day's list, inside the 72 hours. (b) **The reveal list carries the records' bytes,** and only the list is
-    captured: one capture a day in place of one per record. *Cost:* a list grammar that holds sixteen-line records,
-    which the rule text's section 12 does not draft; it would change with the ruling. Carrying only each nonce and `p`
-    would not do: a reader could not rebuild a record's bytes, since `kalshi_event` and `computed_at` are in no public
-    file before the reveal. (c) **Stamps alone on the reveal list (`reveal_witness=stamps`), no capture:** neither the
-    reveal deadline nor the settlement file's append-only history is shown to a reader, since we could stamp several
-    lists for one date and later publish the one that suits us; a record's reveal time and every settlement line stay
-    our claim, as under (d); three stamp requests a day and at most one retry, no capture. (d) **No binding
-    (`reveal_witness=none`),** no request beyond 3(a): the rule text says in plain words that the deadline is our
-    claim alone and that a reader cannot verify when we published a record or a settlement line, or that we never
-    changed one.
+    before that deadline, holds its bytes: their SHA-256 is its commitment, so a not-found page, or any capture taken
+    before the record was published, witnesses nothing; a capture by anyone that holds its bytes counts, and one
+    taken before its game started makes it `EARLY` (D29). Each record's capture is asked for at its reveal, once
+    with one retry at most, and again at each later reveal before its deadline when none was taken; a record no
+    capture holds by its deadline is `UNREVEALED`, against us, even when the Archive refused (said plainly; the
+    alternative, counting it apart as an UNWITNESSED slot is, would let a refusal we claim take a losing record out
+    of the figures, *inference*). Each reveal also publishes a reveal list at `<base>/reveals/<YYYY-MM-DD>.txt` (rule
+    text sections 12 and 13) naming every settlement file it publishes by its SHA-256 then; it is stamped under a
+    manifest's discipline (one request each, never two to one authority inside 15 seconds, one retry at most, for no
+    answer only, a minute or more later) and its address is captured once, with one retry at most. A capture holds a
+    reveal list for date D only when its first two lines are `pfr-reveal=1` and `date=D`; a list counts from its
+    earliest such capture, and only when every stamp of it sits before that capture. Each hash a captured list names
+    for a settlement file must be that of a beginning of the file's current bytes, no shorter from one date's list to
+    a later one's, so a changed line shows, and every line of a changed file counts against us; two captures of one
+    list's address that each hold a list for its date and differ make every line of every file either names count
+    against us. *The extra requests:* each day, three stamp requests and at most one retry for the list, so with A11's
+    discipline one more request to each authority a day; one capture request and at most one retry for the list, and
+    the same for each record revealed, each at an address of its own, so at most two of a URL's five a day (596 item
+    1(e)); on the day after a busy one about twenty-two captures more, about forty-four of the anonymous 200 with
+    A16's count, and the 25-second spacing keeps any minute at three or fewer. *Cost:* requests beyond 3(a)'s words; a
+    day whose stamps all fail waits for the next day's list, inside the 72 hours. (b) **The reveal list carries the
+    records' bytes,** and only the list is captured: one capture a day in place of one per record. *Cost:* a list
+    grammar that holds sixteen-line records, which the rule text's section 12 does not draft; it would change with the
+    ruling. Carrying only each nonce and `p` would not do: a reader could not rebuild a record's bytes, since
+    `kalshi_event` and `computed_at` are in no public file before the reveal. (c) **Stamps alone on the reveal list
+    (`reveal_witness=stamps`), no capture:** neither the reveal deadline nor the settlement file's append-only history
+    is shown to a reader, since we could stamp several lists for one date and later publish the one that suits us; a
+    record's reveal time and every settlement line stay our claim, as under (d); three stamp requests a day and at
+    most one retry, no capture. (d) **No binding (`reveal_witness=none`),** no request beyond 3(a): the rule text says
+    in plain words that the deadline is our claim alone and that a reader cannot verify when we published a record or
+    a settlement line, or that we never changed one.
 26. **The scope chain, and when a replacement takes effect** (rule text sections 3 and 12; A4; B5 step 6). The earlier
     draft let a replacement scope begin at any slot and named no predecessor: two valid scopes could then be named
     alternately, slot by slot, and one UTC date could be governed by two scopes while its settlement file has one
     `scope=` line. (i) *The chain.* **(a) Every scope names `prev_scope` (the SHA-256 of the scope it replaces, or
-    `none` for the first) and `from_slot` (the first slot it governs); a replacement keeps its predecessor's season
-    and `first_slot`; a scope governs from its `from_slot` until its replacement's; a manifest must name the scope
-    that governs its slot, and one that names any other holds no valid line, every line of it against us; two scopes
-    that name one `prev_scope` govern nothing, and the scope before them governs on; a scope other than the first
+    `none` for the first) and `from_slot` (the first slot it governs); a replacement keeps every line of its
+    predecessor but `prev_scope`, `from_slot` and its fixture lines ((iv)); a scope governs from its `from_slot`
+    until its replacement's; a manifest must name the scope that governs its slot, and one that names any other
+    holds no valid line, every line of it against us; two scopes that name one `prev_scope` govern nothing, and the scope before them governs on; a scope other than the first
     governs only when the scope it names as `prev_scope` governs the minute before its `from_slot`; a replacement
     never changes `reveal_witness`, so the line of the scope that governs a record's slot (its settlement file's
     `scope=`) decides how its reveal is shown, and every scope of a season has the same one (RECOMMENDED;** the sample
@@ -1417,7 +1466,29 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
     chooses, before kickoff, whether a replacement takes effect, a lever over which scope's forecasts count for a
     date, though never after a result (*inference*); (c) no read: the build names the replacement whenever Save Page
     Now's answer says a capture was taken (D12(a)); a capture of a not-found page then makes every manifest of its
-    dates count against us.
+    dates count against us. (iv) *What a replacement may change* (rule text section 3; A4; B5 step 6). The
+    earlier draft kept only a replacement's season and `first_slot` (and said it never changes the base, an address or
+    `reveal_witness`, with no effect named): a replacement could then add a competition or change the role, the
+    horizon, the outcomes or the model and still govern, and the records judged against it would pass, though 596 item
+    4(b) fixes phase one as the PL live model, role live, at the closing horizon. The readings: **(a) a replacement
+    changes only its `prev_scope` line, its `from_slot` line and its fixture lines (which it may add to, change or
+    drop, eligibility being by rule, D9); every other line is its predecessor's, byte for byte and in order, so every
+    scope of the chain has the first scope's sport, competitions, season and `season_end`, `eligible`, role, model,
+    horizon and `horizon_rule`, outcomes, rule id and hash, base and every address, `reveal_witness`, authorities,
+    `first_slot`, vocabularies and plain-words lines; a scope that changes any of them governs nothing, nor does any
+    scope after it, and every manifest that names it holds no valid line, against us; the reader's step 6 compares
+    them (RECOMMENDED);** *cost, said plainly:* a model promotion is then no scope change: from the day the scope's
+    model is not the live one, its lines are `MISSING no-prediction`, against us, until the next season's chain or a
+    ruled new rule version; a moved address of the public result source, or a corrected plain-words line, waits the
+    same way; and `season_end` cannot follow a league that extends its season (a game played after it is still
+    eligible, and a void record of a game unplayed by then is revealed at its deadline). (b) A named list of frozen
+    lines (sport, competitions, model, role, horizon, `horizon_rule`, outcomes, rule, base and the addresses,
+    `reveal_witness`, authorities, season, `first_slot`), every other line free to change: `result_source` and
+    `season_end` could then follow the league, but a replacement could move the public source that settles every
+    line, or the deadline of every unplayed game, a lever over settlement chosen before the results (*inference*).
+    (c) As (a), with the model free to change to the PL model that is then live, at a date boundary: reads 596 item
+    4(b)'s "the live model" as the role, not a version; *cost:* one chain mixes two models, and every figure over it
+    spans both unless split by `model=`.
 27. **One line per fixture that is not void** (rule text sections 4 and 8; A3; B5 step 9b). The earlier draft let a
     fixture be committed in a second slot while its first line still stood: a game moved by an hour or less after its
     line was out, committed again in its new minute's slot, would have two lines, neither void, two settlement
@@ -1453,6 +1524,37 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
     1(a)) makes every record of the slot `LATE`, against us, and it adds to 3(b) a condition the ruling does not state;
     (c) other, by the architect's ruling. No reading loosens 3(b): none reads the time rule on fewer stamps than the
     list names.
+29. **A record public before its game started** (591 item 1; rule text sections 1, 8 and 9; A8; B5 step 10b). 591 item
+    1(a) rules "No probability of ours is public before kickoff, for any role". The earlier draft bounded a reveal only
+    from above, by its deadline: a capture of a record's address taken before kickoff (a push of `records/` too soon,
+    by any fault) satisfied it, and the record read as revealed and counted. Two questions. (i) *The bound.* **(a) The
+    game's actual start, by the scope's public source: a record any capture of whose address holding its bytes was
+    taken before it is `EARLY`; a game that never started gives no bound (RECOMMENDED).** *Why the actual start:* 591's
+    "before kickoff" is the game's; the earlier of the committed and the actual start (the time rule's bound, 596 item
+    3(b)) would let a record public during a delay, before its game began, go unmarked; the later of the two would mark
+    `EARLY` a void record that section 9 reveals after its game, re-dated earlier, was played but before its old
+    kickoff. *Cost, said plainly:* a game revealed as cancelled and later played after all makes its record `EARLY`
+    through a reveal the rule itself ordered, against us; and for a game never started an early publication is not
+    caught by this bound. (b) The earlier of the committed and the actual start: one bound for both rules, at the cost
+    above. (c) No earliest bound, the record counting as it stands with a `NOTE nonce-leaked`, as a leaked nonce does:
+    591's rule would then bind no figure. (ii) *The penalty.* **(a) An `EARLY` record holds no forecast: its line, void
+    or not, is a missing forecast against us, in its slot's group, whatever its settlement line says; our settlement
+    adds `EARLY` (a new status word) and a `NOTE nonce-leaked` once we learn of it, and the captures decide
+    (RECOMMENDED;** the scope's `marks` line carries `EARLY`). Under D12(a) we read no listing after the games, so the
+    mark follows a report or our own finding, never a read of ours, and adds no request; *why void or not:* the held
+    void record is exactly what 591's rule protects (A6), and counting it against us can never help us. (b) Void:
+    out of every figure, listed apart: a lever, since a forecast we doubt could be taken out of the figures before
+    kickoff by publishing it early. (c) As it stands, with a NOTE only: no figure would show the breach.
+30. **A record's `computed_at` outside its horizon's window** (rule text sections 1 and 11; A1; B5 step 8). The plan
+    says `computed_at` is our own clock, informative, never evidence (#1172 (c)(i)). The earlier draft checked only its
+    form, so a record that said itself it was made before K-45 or stored after K-20 still counted. **(a) A record whose
+    `computed_at` lies outside its horizon's window, counted back from the committed kickoff on its manifest line (for
+    `closing`, K-45 to K-20, both ends included, D5(a)), holds no forecast: a missing forecast, against us; the rule
+    text says plainly that `computed_at` is our claim, so the check catches a breach a record admits and never proves
+    a record compliant, the stamps alone bounding the time (RECOMMENDED).** (b) The window counted from the actual
+    start: a game that started earlier or later than the kickoff we committed would then make a record that kept its
+    window by that kickoff count against us, for a fact the build could not know. (c) No check, as the earlier
+    draft: an admitted breach of the horizon counts.
 
 ## (E) The files beside this spec, and their hashes
 
@@ -1461,10 +1563,10 @@ phase one's fixed vocabulary is shown as is, D14):
 
 | File | SHA-256 | Cited by |
 |---|---|---|
-| `rule-pfr-v1.txt` | `ee8aeafa2f29061fb92ad0328ab5cf2a09a79a310f02a4191e59099c70c4a128` | `rule=` in the record, the scope and the settlement |
-| `scope-sample.txt` | `f4d266d1dd1f2d5254715dca9f66bfccd1a8b03bbbccffdb759ae7f9401d5781` | `scope=` in the manifest and the settlement |
-| `record-sample.txt` | `78a72b5ac415c20cae9ba39a2394729dd266df6511e63b2bb965ec807f627aa2` | the manifest's first fixture line (line 6); the settlement's first data line (line 5) |
-| `manifest-sample.txt` | `09c165336c5483c56a71ae875a195be9cd8b444d8348d513ad5929fed7dc8c67` | (the next manifest's `prev`, were there one) |
-| `settlement-sample.txt` | `05a572406e172f732603667e702992b94a7f16459b5813eb4908b6a2108a6b94` | — |
+| `rule-pfr-v1.txt` | `a65f799b3ffa6854b4ad93f8594355c9f78e7067e5018f8962d9a7356e42fede` | `rule=` in the record, the scope and the settlement |
+| `scope-sample.txt` | `e4f94d63ac3529c716a12178ed54e9b258d1c4a6261f50de6b5c1d95d9f2f9a3` | `scope=` in the manifest and the settlement |
+| `record-sample.txt` | `be1a9f1c6f1d58815d51ad172faf3b3939c05eeab52ebe310bb5df1763bb47ed` | the manifest's first fixture line (line 6); the settlement's first data line (line 5) |
+| `manifest-sample.txt` | `d88a19f63b27976913029543d547fc9d677ee891a04525ad2e186edc2814ed64` | (the next manifest's `prev`, were there one) |
+| `settlement-sample.txt` | `d7eb76b90dbe548c39ef168c26b8a83b6f2e4afb528d8e7fc7748d2811a60847` | — |
 
 Every one of the five passes `bulletin_offence` (src/privacy_patterns.py:380-390) on every line and as a whole text.

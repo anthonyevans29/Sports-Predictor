@@ -141,8 +141,9 @@ its catch-up with --apply on the laptop.
 
 ## Kalshi's trading API (api.elections.kalshi.com/trade-api/v2; demo-api.kalshi.co beside it)
 
-Signed, portfolio GETs only (positions and balance). Keys: `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH`. The
-base is in scripts/kalshi_trade_api_probe.py; src/walters/kalshi_pool.py loads it. desk-unit
+Signed, portfolio GETs only: src/walters/kalshi_pool.py reads /portfolio/positions and /portfolio/balance. #1122
+does not list the paths of the by-hand probe named below. Keys: `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH`.
+The base is in scripts/kalshi_trade_api_probe.py; src/walters/kalshi_pool.py loads it. desk-unit
 (src/walters/desk_unit.py) reads the pool when the day has no unit file, and the Desk's annotate / parlays document
 does the same (src/walters/desk_policy.py). It writes the day's unit file and no table.
 
@@ -251,7 +252,9 @@ The machines that make that read:
 
 ## The tennis archive (GitHub tennis_atp and tennis_wta)
 
-- **What reads it:** no code. It is fetched by the architect's block alone, onto the laptop.
+- **What reads it:** no code reads it from GitHub. It is fetched by the architect's block alone, onto the laptop.
+  "THE CERTIFICATION is my addendum on the structure receipt's console over the fetched files" (ARCHITECT
+  2026-11-25, addendum 533 item 3 Q1).
 - **Terms:** the licence, as read from a fork's copy of its README (addendum 270 item 3): "is licensed under a
   Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License … In other words: Attribution is
   required. Non-commercial use only."

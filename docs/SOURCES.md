@@ -5,8 +5,20 @@ those terms. It is built from Issue #1122, the risk log, and nothing else (ARCHI
 item 4(b)); DEV 3's list of outside hosts on #1122 (comment 7151636911) is its base (ARCHITECT 2026-11-25,
 addendum 533 item 4).
 
-**This repository ships no data, so whoever builds from it brings their own access and their own reading of each
-source's terms.**
+**This repository ships no data but the trimmed provider answers under tests/fixtures, which its tests read; each
+folder's README names the ruling that ordered it. Whoever builds from it brings their own access and their own
+reading of each source's terms.** (The sentence is the architect's, ARCHITECT 2026-11-29, addendum 593 item 4(b).)
+The folders, each with its source and its ruling as its README names them (#1122, comment 7257127557):
+
+- tests/fixtures/kalshi_history: Kalshi's public market data, scripts/kalshi_history_probe.py's kept payloads of
+  2026-10-14, trimmed. Addendum 67 item 1 and addendum 68 item 5.
+- tests/fixtures/kalshi_476: Kalshi's KXMLBGAME markets of #476, written from the operator's relay of the 2026-10-18
+  console lines ("No raw payload was kept"). Addendum 127 item 3(b).
+- tests/fixtures/lineups_history: API-Football's /fixtures/lineups answers of 2026-10-16, kept as whole files.
+  Addendum 83 item 5(c).
+- tests/fixtures/odds_payloads: API-Football's /odds answer for one fixture (scripts/odds_payload_probe.py --sport
+  soccer, 2026-10-20), trimmed to one bookmaker and one bet. Addendum 147 item 1.
+- tests/fixtures/value_shadow: no README.
 
 How to read it:
 
@@ -81,14 +93,18 @@ its catch-up with --apply on the laptop.
   `API_FOOTBALL_HOST` names it). Host: the soccer chains, weekly-fullseason for each soccer line of its list, the
   window, freshen:SOCCER, the soccer closing and sp-cup-observe; soccer-refresh and sp-web's admin jobs and match
   refresh by hand. Laptop: the routine's `--weekly` pass. By hand: scripts/lineup_history_probe.py,
-  scripts/intl_source_probe.py, scripts/lineup_timing_probe.py (to run on the laptop), scripts/odds_payload_probe.py.
+  scripts/intl_source_probe.py, scripts/lineup_timing_probe.py (to run on the laptop), scripts/odds_payload_probe.py,
+  and scripts/second_wave_read.py's `status` mode (one GET /status, on the host; `API_FOOTBALL_KEY`, the host by
+  `API_FOOTBALL_HOST`; #1122, comment 7257127412).
 - **American football, v1.american-football.api-sports.io** (src/adapters/api_american_football.py;
   `API_AMERICAN_FOOTBALL_KEY`). NFL and NCAA. Host: the NFL and NCAA chains, weekly-fullseason if its list has NFL
   or NCAA lines, the window, freshen:NFL and the NFL closing. Laptop: routine steps 8 to 10 and the `--weekly`
   pass. By hand: scripts/ncaa_phase0_probe.py, scripts/ncaa_rekey_receipt.py (to run on the laptop),
   scripts/ncaa_hawaii_receipt.py, scripts/ncaa_listing_probe.py, scripts/kickoff_receipt.py,
-  scripts/nfl_injury_position_probe.py, scripts/nfl_qb_probe.py, scripts/nfl_qb_coverage.py and
-  scripts/odds_payload_probe.py.
+  scripts/nfl_injury_position_probe.py, scripts/nfl_qb_probe.py, scripts/nfl_qb_coverage.py,
+  scripts/odds_payload_probe.py, and scripts/nfl_neutral_site_receipt.py (one GET /games for each season with no kept
+  answer, through nfl_qb_probe.py's client; `API_AMERICAN_FOOTBALL_KEY`, else `API_FOOTBALL_KEY`; its file names no
+  machine; #1122, comment 7257127412).
 - **Hockey, v1.hockey.api-sports.io** (src/adapters/api_hockey.py; `API_HOCKEY_KEY`). Host: nhl-daily's
   sync-matches and sync-odds, the window, and weekly-fullseason if its list has an NHL line. Laptop: routine step 11
   and the `--weekly` pass. By hand: scripts/h2_goalie_probe.py, scripts/nhl_phase0_probe.py,
@@ -135,15 +151,21 @@ its catch-up with --apply on the laptop.
   tennis-daily and ncaamb-daily are held; the bootstrap's run (deploy/hosting/bootstrap.py) by hand.
 - **Laptop:** routine steps 5 and 14.1 to 15.2; mlb-closing's sync-kalshi.
 - **By hand:** scripts/kalshi_event_probe.py, scripts/kalshi_history_probe.py, scripts/basketball_source_probe.py
-  (section iii), scripts/tennis_source_probe.py, scripts/tennis_certification_receipt.py.
+  (section iii), scripts/tennis_source_probe.py, scripts/tennis_certification_receipt.py, and
+  scripts/second_wave_read.py's `kalshi` mode (unsigned GETs of /series, /events and /markets, paged, on the laptop;
+  no key; #1122, comment 7257127412).
 - **Terms:** none found for the API or the site. What the code reads is each tennis series' contract_terms_url and
   its rules fields, which are market rules.
 
 ## Kalshi's trading API (api.elections.kalshi.com/trade-api/v2; demo-api.kalshi.co beside it)
 
-Signed, portfolio GETs only: src/walters/kalshi_pool.py reads /portfolio/positions and /portfolio/balance. #1122
-does not list the paths of the by-hand probe named below. Keys: `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH`.
-The base is in scripts/kalshi_trade_api_probe.py; src/walters/kalshi_pool.py loads it. desk-unit
+GETs only. src/walters/kalshi_pool.py reads /portfolio/positions and /portfolio/balance, signed. The by-hand
+probe, scripts/kalshi_trade_api_probe.py, sends per environment (production, then demo; `--demo-only` for demo alone)
+an unsigned GET /exchange/status, then signed GETs of /portfolio/balance, /portfolio/orders and /portfolio/fills
+(#1122, comment 7257127412). Keys: `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH`; for demo,
+`KALSHI_DEMO_API_KEY_ID` and `KALSHI_DEMO_PRIVATE_KEY_PATH`. The two hosts in the heading are the defaults:
+`KALSHI_TRADE_BASE` and `KALSHI_DEMO_BASE` override them. The bases are in scripts/kalshi_trade_api_probe.py;
+src/walters/kalshi_pool.py loads the production one from it. desk-unit
 (src/walters/desk_unit.py) reads the pool when the day has no unit file, and the Desk's annotate / parlays document
 does the same (src/walters/desk_policy.py). It writes the day's unit file and no table.
 
@@ -241,7 +263,8 @@ The machines that make that read:
 
 ## SportsDataIO (api.sportsdata.io)
 
-- **What reads it:** scripts/nhl_source_probe.py, by hand, to run on the laptop. No unit reads it.
+- **What reads it:** scripts/nhl_source_probe.py, by hand, to run on the laptop. No unit reads it. Keys:
+  `SPORTSDATAIO_NHL_KEY`, then `SPORTSDATAIO_API_KEY` when the first is unset or blank (#1122, comment 7257127412).
 - **Terms:** none found. The probe takes `--terms-url`, which has no default.
 
 ## tennis-data.co.uk (www.tennis-data.co.uk)
@@ -271,8 +294,9 @@ The machines that make that read:
 
 These are in #1122's list but are not data sources.
 
-- **ntfy.sh:** written to, not read (deploy/hosting/sp_notify.py). The host's failure, window and closing pages; on
-  the laptop, the closing-watch job's pages and the one test page its setup sends. Terms: none found.
+- **ntfy.sh, the default server:** written to, not read (deploy/hosting/sp_notify.py); `NTFY_SERVER` names another
+  server in its place. The host's failure, window and closing pages; on the laptop, the closing-watch job's pages and
+  the one test page its setup sends. Terms: none found.
 - **github.com, the private exports mirror,** over git and SSH (deploy/hosting/exports_mirror.py): pushed by the
   host's chains, its closings and sp-exports-squash, and by the laptop's block and closing watch. The mirror repo's
   own runner runs compare.yml on push (deploy/exports-mirror/compare.yml). The Cockpit (tools/cockpit.html) reads

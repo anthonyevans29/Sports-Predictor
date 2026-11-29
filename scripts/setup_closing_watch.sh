@@ -4,7 +4,8 @@
 # (StartInterval 60). The watch decides from the stored schedule with no network; at T-35 of a family's earliest
 # unstarted start time it starts `closing-run` for the games within the 10 minutes after it. It places nothing, and
 # its one read of Kalshi's trading API is the day's unit, on a day a slate or a closing runs (ARCHITECT 2026-11-25,
-# addendum 547 item 4). The host runs no timer for it (C7: not before the cutover ruling).
+# addendum 547 item 4). The host runs its own unit, sp-closing-watch.timer and sp-closing-watch.service (NFL, SOCCER),
+# installed by the host's own deploy/hosting/install.sh; this script installs the laptop's job alone.
 # The operator installs it, on the architect's word. Nothing installs itself, and --uninstall is the off switch
 # (it also removes #370's MLB-only job, com.sportspredictor.mlbclosingwatch, if one is there).
 #

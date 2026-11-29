@@ -237,13 +237,19 @@ def main():
         block = page.inner_text("#pnlBlock")
         check("Copy P&L block carries the REALIZED section + trailing-30d line",
               "REALIZED (Kalshi fills" in block and "fees =" in block and "trailing 30d:" in block)
-        lines = [ln.split("  ")[0].strip() for ln in block.splitlines()]
-        # addendum 590 item 5(c): two totals, never summed; no account line in the copied block
-        check("Copy P&L block prints every book line + DESK TOTAL + OUTSIDE THE DESK, never one TOTAL (no 'off-book "
-              "other')",
+        # addendum 590 item 5(c): two totals, never summed; no account line in the copied block's REALIZED section.
+        # ARCHITECT 2026-11-29, addendum 594 item 1(d): the check reads the REALIZED section alone, from its head line
+        # to the unmatched line (the unit tables above it hold rows of their own whose first token is TOTAL).
+        rows = block.splitlines()
+        head = next(i for i, ln in enumerate(rows) if ln.startswith("REALIZED (Kalshi fills"))
+        end = next(i for i in range(head, len(rows)) if rows[i].startswith("unmatched-but-plausible"))
+        realized = rows[head:end + 1]
+        lines = [ln.split("  ")[0].strip() for ln in realized]
+        check("Copy P&L block's REALIZED section prints every book line + DESK TOTAL + OUTSIDE THE DESK, never one "
+              "TOTAL (no 'off-book other')",
               all(b in lines for b in ("system-matched", "system-pick, unlogged", "off-book sports", "fun",
                                        "DESK TOTAL", "OUTSIDE THE DESK"))
-              and "TOTAL" not in lines and "never summed (addendum 590 item 5(c))" in block
+              and "TOTAL" not in lines and "never summed (addendum 590 item 5(c))" in "\n".join(realized)
               and "off-book other" not in block)
         page.evaluate("document.getElementById('kalshiCsvFile').value='';"
                       "document.getElementById('ledgerNote').textContent=''")

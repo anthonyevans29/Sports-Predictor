@@ -2,9 +2,9 @@
 # Installs the CLOSING WATCH (ARCHITECT 2026-10-09, addendum 21 item 3, C2/C7; addendum 22, 380.2) as ONE launchd
 # job on the LAPTOP for the three model families (MLB, NFL, SOCCER): `python cli.py closing-watch` every minute
 # (StartInterval 60). The watch decides from the stored schedule with no network; at T-35 of a family's earliest
-# unstarted start time it starts `closing-run` for the games within the 10 minutes after it. It places nothing and
-# never opens Kalshi's trading API. The host runs no timer for it (C7: not before the cutover ruling).
-#
+# unstarted start time it starts `closing-run` for the games within the 10 minutes after it. It places nothing, and
+# its one read of Kalshi's trading API is the day's unit, on a day a slate or a closing runs (ARCHITECT 2026-11-25,
+# addendum 547 item 4). The host runs no timer for it (C7: not before the cutover ruling).
 # The operator installs it, on the architect's word. Nothing installs itself, and --uninstall is the off switch
 # (it also removes #370's MLB-only job, com.sportspredictor.mlbclosingwatch, if one is there).
 #

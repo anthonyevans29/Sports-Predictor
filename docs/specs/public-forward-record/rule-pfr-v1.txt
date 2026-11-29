@@ -72,11 +72,12 @@ section 13 or the reveal_witness line (section 9).
 4. SLOTS AND MANIFESTS
 
 A slot is one minute of UTC time. The eligible fixtures whose kickoff, as we hold it when
-the slot's manifest is built, falls in that minute form the slot. That kickoff, written on a
-fixture's line, is the line's committed kickoff, a MISSING line's included. A fixture's
-committed kickoff is the one on its first line in a built manifest; a fixture with no such
-line is judged by the time it actually started, by the public source the scope names. The
-address of each slot's manifest follows from the kickoff time alone (section 13).
+the slot's manifest is built, falls in that minute form the slot, except a fixture that
+already has a line in a built manifest and is not given a new one (below). That kickoff,
+written on a fixture's line, is the line's committed kickoff, a MISSING line's included. A
+fixture's committed kickoff is the one on its first line in a built manifest; a fixture with
+no such line is judged by the time it actually started, by the public source the scope
+names. The address of each slot's manifest follows from the kickoff time alone (section 13).
 
 A manifest is one file per slot, built once. It is built when it has passed our check on
 outbound text and been written out to be sent; a manifest our check refuses, or a build that
@@ -96,6 +97,14 @@ kickoff, the home team, the away team, the fixture key, the horizon, and then ei
 record's commitment or MISSING and a reason. A fixture that our source shows as cancelled or
 postponed when the manifest is built has no line in it.
 
+A fixture has at most one line that is not void in all the manifests of the chain. We give
+a fixture a new line only when the kickoff we hold for it, as the slot's manifest is built,
+is more than one hour from the committed kickoff of each of its earlier lines, earlier or
+later, so that each earlier line is void as postponed or re-dated (sections 7 and 10) if the
+game starts at that kickoff. If two or more lines of one fixture are not void, the first
+built stands, and every later one holds no forecast: it counts against us as a missing
+forecast (section 8), whatever its settlement line says.
+
 5. BEFORE KICKOFF: THE TIME RULE
 
 For each manifest, each scope, and each reveal list (section 9), we ask three independent
@@ -112,7 +121,20 @@ list that says, for each authority, stamp or no stamp and why. A reply that does
 is no stamp. A reply we receive and do not publish, because our check on outbound text
 refused it, is listed as no stamp, withheld, and is read as a stamp after kickoff: every
 record of that manifest is LATE, a scope with one governs nothing, and a reveal list with
-one never counts (section 9). So keeping a reply back can never help us.
+one never counts (section 9).
+
+The time rule is checked over the stamps the list names. A reply we received and did not
+list as received, writing no-answer, refused or not-asked for it instead, cannot be detected
+by a reader. What leaving out such a reply can do: keep a record from being LATE, a scope
+governing or a reveal list counting, when its file has a stamp before the time that bounds
+its stamps (for a manifest, the earlier of the two kickoffs; for a scope, its from_slot; for
+a reveal list, its earliest capture that holds it) and another authority signed it after
+that time. What it can never do: a stamp over a SHA-256 cannot be made before the file
+exists, so no manifest can be shown to exist earlier than its earliest published stamp that
+verifies, and a manifest made after a kickoff has no stamp before it. Nor can it choose
+between manifests for a slot: a WITNESSED slot's manifest is the one its captures taken
+before its first kickoff hold, and for an UNWITNESSED slot section 6 says what a reader
+cannot rule out.
 
 A record counts as made before kickoff only if both of these hold:
 - its manifest has at least one stamp; and
@@ -162,12 +184,15 @@ the actual start of the slot's first game.
 committed kickoff: publish_by for the manifest's publication, and capture_by for the first
 request for its capture (section 12).
 
-The Archive's own list of captures decides whether a slot is WITNESSED, VOID or neither.
-Our settlement's mark for a slot is our claim, never evidence: a slot is in the state its
-listed captures give it, whatever our mark says, and a capture the Archive no longer lists
-witnesses nothing. No list tells an UNWITNESSED slot from an UNASKED one: between those two
-our mark decides, as our claim of what we published and asked for, and when. We never ask
-the Archive to remove a capture.
+The Archive's own list of captures decides whether a slot is WITNESSED, VOID or neither,
+whatever our mark says, and a capture the Archive no longer lists witnesses nothing.
+WITNESSED is never ours to give. Our settlement's mark for a slot is our claim, never
+evidence, and it records only what no list shows: whether we published the slot's manifest
+and asked for its capture in time. The mark UNASKED says we did not; every other mark for a
+slot whose manifest we built says we did. So a slot that the list neither witnesses nor
+voids is UNASKED when our mark says UNASKED, or when section 4 shows its manifest was built
+and not published, whatever our mark says; and UNWITNESSED otherwise, whatever our mark
+said, a slot we marked WITNESSED included. We never ask the Archive to remove a capture.
 
 7. SETTLEMENT AND VOID
 
@@ -229,15 +254,17 @@ said here:
 The record itself gives no figures; scoring is the reader's. These rules govern every figure
 anyone computes from the record, ours included:
 - Every line belongs to one of two groups: the unwitnessed group, every line of an
-  UNWITNESSED slot; and the main group, every other line. A figure is given for one group,
-  never for both mixed.
+  UNWITNESSED slot; and the main group, every other line. A slot's state here is the one
+  section 6 gives it, never our mark alone. A figure is given for one group, never for both
+  mixed.
 - A void line, and every line of a VOID slot, is in no figure. Every summary lists the void
   lines, the VOID slots, the UNWITNESSED slots and the slots with a NOTE capture-removed,
   each as its own count, so none is hidden.
 - In each group, a MISSING, NO-LINE, LATE, UNREVEALED or UNREVEALABLE line, every
   committed line of an UNASKED slot, every line of a manifest that names a scope other than
-  the one that governs its slot (section 3), and every line whose revealed record disagrees
-  with it or with its scope (section 1), is a missing forecast. It is never dropped from any
+  the one that governs its slot (section 3), every line that section 4 says holds no
+  forecast, and every line whose revealed record disagrees with it or with its scope
+  (section 1), is a missing forecast. It is never dropped from any
   count. In a score with a worst value, it takes that worst value for its game (for the
   Brier score over the three outcomes, 2). In the log loss, which has no worst value, it
   takes the loss of a probability of 0.0001 on the outcome that happened: 9.2103.
@@ -403,7 +430,9 @@ rule=pfr-rule-v1/<64 lowercase hex>
 scope=<64 lowercase hex: the SHA-256 of the scope that governs the date's slots>
 <slot> | <fixture> | <witness> | <status> | <actual start> | <commitment>
 NOTE | <slot> | <fixture or -> | <word>
-- witness is WITNESSED, UNWITNESSED, UNASKED, VOID-SLOT (section 6's VOID slot) or NO-SLOT.
+- witness is WITNESSED, UNWITNESSED, UNASKED, VOID-SLOT (section 6's VOID slot) or NO-SLOT,
+  as our claim: the Archive's list decides a slot's state, and the mark tells only whether
+  we published its manifest and asked for its capture in time (section 6).
   A NO-LINE line's slot is the minute its game actually started, and its witness is that
   slot's, or NO-SLOT when no manifest was built for that minute; but a NO-LINE publisher line
   for a manifest built and not published has that manifest's slot and the witness UNASKED.

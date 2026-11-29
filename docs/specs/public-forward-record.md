@@ -151,6 +151,13 @@ prev=<sha256 of the previous manifest, or of the first scope>
   (c)(iv), option (a)). Phase one's scope is the Premier League alone, which has a live model; market-only is a
   competition's state in our code (src/walters/export.py:1172-1192), so no PL line can be market-only. The word stays
   reserved for a later phase, by its own ruling. The sample manifest therefore carries none.
+- **One line per fixture that is not void** (this spec's addition, D27): across the manifests of the chain a fixture
+  has at most one line that is not void. A fixture that already has a line in a built manifest is in no later slot
+  unless the kickoff we hold for it, as that slot's manifest is built, is more than 1 hour from the committed kickoff
+  of each of its earlier lines, so that each earlier line is void as postponed or re-dated (rule text sections 7 and
+  10) if the game starts then: a condition known at build time, where the void itself is known only after the start.
+  If two or more of a fixture's lines are not void all the same, the first built stands and every later one holds no
+  forecast, a missing forecast against us (rule text sections 4 and 8; B5 step 9b).
 - **The line count** follows from the public scope and is no count of the Desk's (590 item 8(a)).
 
 ### A4. The declared scope, every eligible fixture on it (#1172 (c)(iii) option 1; 590 item 8(a))
@@ -258,7 +265,8 @@ NOTE | <slot> | <fixture or -> | <word>
   - `<witness>` is `WITNESSED`, `UNWITNESSED`, `UNASKED`, `VOID-SLOT` (a slot void for two versions) or `NO-SLOT` (a
     NO-LINE line whose slot, the minute its game actually started, has no built manifest; a NO-LINE line whose slot
     has one takes that slot's witness). A `NO-LINE publisher` line of a manifest built and not published keeps that
-    manifest's slot, with the witness `UNASKED`.
+    manifest's slot, with the witness `UNASKED`. The mark is our claim: the listing decides a slot's state, and the
+    mark tells only whether we asked in time (A13).
   - The score follows the status only for a game played within an hour of its line's slot, so a `VOID postponed` or
     `VOID re-dated` line carries none.
   - `<actual start>` is the start by the scope's public source, whole-second Z, or `-` for a game not played, so a
@@ -286,7 +294,8 @@ NOTE | <slot> | <fixture or -> | <word>
 - **The stamp list**, `<base>/slots/<slot>.stamps.txt`, written by the send unit after its requests: one line per
   authority, in the order `freetsa`, `digicert`, `sectigo`: `freetsa=stamp`, `digicert=no-stamp no-answer`,
   `sectigo=no-stamp refused`; the other reasons are `bad-reply`, `withheld` (A7) and `not-asked`. It is our claim of
-  what we asked for, never evidence: the tokens are.
+  what we asked for, never evidence: the tokens are. A reply we receive and leave off it cannot be detected by a
+  reader (D28).
 
 ### A7. The allowlist and the guard on every outbound file (590 item 8(a))
 
@@ -304,8 +313,10 @@ NOTE | <slot> | <fixture or -> | <word>
   <file> -text`, or the bytes as text for a `.bad` reply), and checks a token against its own query and the manifest's
   hash. A reply the guard refuses does not leave; the stamp list says `no-stamp withheld` for it, and the rule text
   (section 5) reads a withheld reply as a stamp after kickoff: every record of that manifest is `LATE`, a scope with
-  one governs nothing, and a reveal list with one never counts. So withholding can never help us, and `bad-reply`
-  keeps its one meaning: a reply that does not verify, published.
+  one governs nothing, and a reveal list with one never counts. So a reply the guard withholds never lifts a record
+  out of `LATE`, and `bad-reply` keeps its one meaning: a reply that does not verify, published. A reply we receive
+  and leave off the stamp list altogether (written `no-answer`, `refused` or `not-asked`) cannot be detected by a reader; what that can and
+  can never buy is said in the rule text's section 5 (D28).
 - **What never appears** (#1172 (c)(vii)): the unit label, order text, contracts, cost and exec fields, `desk_meta`,
   `edge_pp`, `value_shadow`, `ladder_exec`, `best_value_*`, `recommended_unit_size`, `kalshi_legs` quotes, fee
   arithmetic, any amount, any account id, any `match_id`. From `kalshi_legs` only the ticker could ever be taken
@@ -362,6 +373,14 @@ stated accuracy) strictly before the earlier of the committed kickoff and the ac
 source. A stamp is a reply that verifies as an RFC 3161 token over the manifest's SHA-256 (rule text section 5); a
 reply that does not verify is `no-stamp bad-reply`, published as received so a reader can see it fails; a reply our
 guard refuses is `no-stamp withheld`, and every record of its manifest is then `LATE` (A7, D18).
+The rule is checked over the stamps listed: a reply we leave off the list cannot be detected by a reader. The rule
+text's section 5 says so in plain words, and says what that can never buy: no manifest can be shown to exist earlier
+than its earliest published stamp that verifies, so a manifest made after kickoff has no stamp before it, and a
+WITNESSED slot's manifest is the bytes its pre-kickoff captures hold (A13), so leaving out a late reply never makes a
+post-kickoff manifest count; what it can buy is that a record whose manifest has a stamp before kickoff escapes
+`LATE`, a scope with a stamp before its `from_slot` governs, or a reveal list with a stamp before its earliest capture
+counts, when another authority signed after that time, the reply written `no-answer`, `refused` or `not-asked` (D28).
+3(b) stands as ruled.
 A stamp that states no accuracy is read with accuracy zero (the plan left zero-or-refuse to the scope: section D). A
 kickoff moved earlier by under an hour is not void (src/walters/redated.py:57-66), which is why the earlier of the two
 is the bound. A record that fails the rule is `LATE`.
@@ -387,11 +406,16 @@ is the bound. A record that fails the rule is `LATE`.
   capture we asked for in time, and a slot we did not put before the Archive in time is marked UNASKED, not
   UNWITNESSED. That its committed lines then count against us, as missing forecasts, is this spec's reading, not the
   plan's: under the plan's one-batch rule such a manifest simply did not count.
-- **The listing decides** whether a slot is WITNESSED, VOID or neither. Our settlement's witness mark is our claim,
-  never evidence. A slot is in the state its listed captures give it, whatever our mark says; a capture the Archive no
-  longer lists witnesses nothing, and every summary counts the slots with a `NOTE capture-removed` apart (a note we
-  write only when we learn of a removal, D12); we never ask the Archive to remove one (D23). No listing tells
-  UNWITNESSED from UNASKED: between those two our mark decides, and the rule text's section 6 says so (D17).
+- **The listing decides** whether a slot is WITNESSED, VOID or neither, whatever our mark says; WITNESSED is never
+  ours to give. Our settlement's witness mark is our claim, never evidence, and it records only what no listing
+  shows: whether we published the manifest by `publish_by` and asked for its capture by `capture_by`. `UNASKED` says
+  we did not; every other mark for a slot whose manifest we built says we did. So a slot the listing neither
+  witnesses nor voids is UNASKED when our mark says `UNASKED`, or when rule text section 4 shows its manifest was
+  built and not published (B5 step 9: no `CHAIN-OK`), whatever our mark says; and UNWITNESSED otherwise, whatever our
+  mark said, a slot we marked `WITNESSED` included (under D12(a) that mark rests on Save Page Now's answer, which cannot show the
+  capture holds the manifest). A capture the Archive no longer lists witnesses nothing, and every summary counts the
+  slots with a `NOTE capture-removed` apart (a note we write only when we learn of a removal, D12); we never ask the
+  Archive to remove one (D23). The rule text's section 6 says all of this in plain words (D17).
 
 ### A14. Not in phase one (596 item 3(d))
 
@@ -469,8 +493,10 @@ it is not the closing horizon that 596 item 4(b) fixes.
 - **Moved before its slot's manifest is built:** it is built in the slot of its new minute. Its old minute lists it
   nowhere; if the old minute then holds no fixture, no manifest exists at that address.
 - **Moved after its line is out, by 1 hour or less, either way:** the line stands and is graded. It is not committed
-  again. The time rule (A12) bounds its stamps by the earlier of the committed and the actual kickoff, so a game moved
-  earlier can make the record `LATE`; the witness rule (A13) likewise bounds its captures.
+  again: rule text section 4 leaves it out of its new minute's slot, and were it committed there all the same, the game would have two lines that are not void, and the later one
+  holds no forecast and counts against us while the first stands (rule text section 4; D27). The time rule (A12) bounds
+  its stamps by the earlier of the committed and the actual kickoff, so a game moved earlier can make the record `LATE`;
+  the witness rule (A13) likewise bounds its captures.
 - **Moved after its line is out, by more than 1 hour:** the line is `VOID re-dated` (the house rule: void when the
   starts differ by MORE than DESK_CLOCK_DRIFT, 1 hour, src/walters/redated.py:57-66; the constant at
   src/walters/desk_policy.py:275). The game gets a new line in the slot of its new kickoff, as the house grades the
@@ -605,14 +631,15 @@ failed closing that the watch retries (closing.py:2395-2398).
      its log), holds the one deploy key. It never sees the DB, `.env`, the nonce store or any unrevealed record.
    - *Why:* `pfr-send`, the process with the network and the key, cannot read a nonce before kickoff, and the
      process that reads the DB cannot send anything. Neither takes the flock, so neither can push a closing into a
-     T-5 miss. Neither writes anything the closing or the bulletin reads (exports/, bulletins/, the lock file), and
-     what reaches receipts.jsonl is said below.
+     T-5 miss. Neither writes anything the closing or the bulletin reads (exports/, bulletins/, the lock file,
+     receipts.jsonl), and nothing on their behalf writes receipts.jsonl either (below).
    - **The real boundary of the store:** it is owned by sp at 0700, so **every process running as sp can read every
-     unrevealed nonce**: sp-web, every sp-chain@ chain, the closing watch, sp-notify@, all with the network. A
-     pre-kickoff leak then needs only a fault in any sp code, not in `pfr-send`. Option 1b closes that.
+     unrevealed nonce**: sp-web, every sp-chain@ chain, the closing watch, sp-notify@ and `pfr-notify@`, all with the
+     network. A pre-kickoff leak then needs only a fault in any sp code, not in `pfr-send`. Option 1b closes that.
    - *Cost:* two units, two timers, a new system user and a group-readable outbox (an OPERATOR ONLY install step,
      after PR 2); a hand-off format to test. **596 item 4(e) names "the unit and its timer"**: this option adds a
-     second unit and timer and a new system user beyond that list, so ruling it amends 4(e)'s list; it also reads 4(c)'s
+     second unit and timer, a new system user and the publisher's own failure pager, `pfr-notify@`, a templated unit
+     with no timer (section C), beyond that list, so ruling it amends 4(e)'s list; it also reads 4(c)'s
      "the publisher is its own unit" as two units. *Inference*: a
      read-only open of a live WAL file may need its `-shm` writable at the filesystem level. The house's own note is
      about a copy with no sidecars (a plain mode=ro open refuses a WAL file where it cannot create them: CLAUDE.md,
@@ -638,25 +665,38 @@ in deploy/hosting/systemd to follow.
 - **Delay:** no flock is taken. *Inference*: in WAL mode a reader does not block a writer; a short read can only hold
   back a checkpoint. The build's reads are a few indexed rows (`ix_prediction_history_match_computed`,
   src/db/schema.py:886). Nice=10, as the graph unit.
-- **Fail:** separate units, separate timers, their own OnFailure; the closing never reads anything they write
-  themselves. Their failure page goes through `sp-notify@`, which appends a `failure` line to receipts.jsonl; the
-  closing keeps only its own kinds (closing.py:400-414, :410), so that line does not change its reading. **For ruling,
-  with option 1:** (i) and (ii) below change installed host code (sp_notify.py; with the enablement line below,
-  sp_common.py), which are deploy scripts. The question: **(a) those edits wait for the install, by their own ruling,
-  so PR 2 changes no installed file and stays "off and uninstalled" (596 item 4(d)) (RECOMMENDED);** (b) PR 2 carries
-  them, inert until the units exist. (iii) is PR 2's own code under either. (i) unit_for gains `pfr-build` and `pfr-send` by name and THROTTLED_UNITS gains both units, as
-  addendum 343 items 2 and 3 did for the minute ticks (sp_notify.py:44-51), so a unit failing every minute pages at
-  most once in 30 minutes and cannot flood the ntfy service the closing's phone page uses (*inference*: that ntfy.sh
-  rate-limits a host that pages every minute); (ii) their failure page carries the unit name and its exit only, with
-  no journal tail (a body-less sp-notify instance), since the tail goes to ntfy.sh and into the receipt; (iii)
-  `pfr-build` never prints or logs a probability, a nonce or a record's bytes, with a test, so a journal tail can
-  carry none.
+- **Fail:** separate units, separate timers, their own OnFailure; the closing never reads anything they write.
+  **Their failures never reach receipts.jsonl.** Why not through `sp-notify@`, read in the code: sp-notify appends a
+  `failure` receipt for every failure, a page its throttle holds back included (sp_notify.py:136 in `deliver`; :158
+  for a held page; "Always writes a receipt", :7), and its throttle check reads the whole receipts file (:63-76); the
+  closing's `receipts()` parses every line of the file before it keeps its own kinds (closing.py:400-414, the kind
+  filter at :410), on every tick, and the file rotates monthly (deploy/hosting/etc/logrotate-sports-predictor:3-4). A
+  publisher unit failing on every minute tick through sp-notify would add 1,440 lines a day, about 43,000 a month
+  for each unit and 86,000 for the two, every one parsed by every closing tick. So, under option 1 (D13): (i) neither
+  unit names `sp-notify@` as its OnFailure, and no publisher code calls `append_receipt` (sp_common.py:271-283) or
+  opens receipts.jsonl; (ii) their OnFailure is the publisher's own pager, `pfr-notify@` (PR 2's code, a oneshot with
+  the network and no timer, as sp: it reads the ntfy topic as sp-notify does, sp_notify.py:90-91, :108-119), which
+  appends one line per failure (the time, the unit, its exit) to the publisher's own log in its own state folder (for
+  example `/var/lib/sp-pfr/notify/`, its one writable path) and sends at most one page per failure window (30
+  minutes, as THROTTLE_MIN, sp_notify.py:52), judged from a marker in that folder alone, carrying the unit's name and
+  its exit only, with no journal tail, so it cannot flood the ntfy service the closing's phone page uses
+  (*inference*: that ntfy.sh rate-limits a host that pages every minute); (iii) `pfr-build` never prints or logs a
+  probability, a nonce or a record's bytes, with a test, so no journal and no log of it can carry one; (iv) PR 2
+  carries a test that a failing publisher unit, its pager included, adds no line to receipts.jsonl. **For ruling,
+  with option 1 (D13): (a) no back-off: each timer runs every minute whatever the last tick did; a failing tick costs
+  one log line and at most one page in 30 minutes, and a slot whose build or send failed is tried again on the next
+  tick, inside its latest start (RECOMMENDED);** (b) a back-off: a unit skips its tick (an `ExecCondition` on a
+  failure marker in its own state folder) while the marker is fresher than a declared number of minutes; *cost:* a
+  slot whose latest start falls inside the back-off is lost to a fault that may already have cleared (`NO-LINE
+  publisher` or `UNASKED`, against us).
 - **Change:** no write path to `exports/`, `exports/bulletins/`, `logs/`, the mirror clone (logs/exports-mirror,
   deploy/hosting/exports_mirror.py:27) or the lock. The publisher's files are never placed in exports/, so the mirror,
   which copies every top-level exports/*.json and *.md (exports_mirror.py:30-34), never carries them.
-- **Enablement:** shipped disabled; its entry on T11's TIMERS_BY_BLOCK (sp_common.py:179-187;
-  docs/specs/hosting-h1.md:776) is the same question as (i) and (ii) above; enabled only by the architect's block (596
-  item 4(e)).
+- **Enablement:** shipped disabled; enabled only by the architect's block (596 item 4(e)). Its entry on T11's
+  TIMERS_BY_BLOCK (sp_common.py:179-187; docs/specs/hosting-h1.md:776) changes installed host code, a deploy script.
+  **For ruling: (a) that edit waits for the install, by its own ruling, so PR 2 changes no installed file and stays
+  "off and uninstalled" (596 item 4(d)) (RECOMMENDED);** (b) PR 2 carries it, inert until the units exist. Under (i)
+  and (ii) above, sp_notify.py is not edited at all; `pfr-notify@` and its unit file are PR 2's own, uninstalled.
 
 ### B4. Where the nonces live on the host, and how they are backed up
 
@@ -730,7 +770,8 @@ live file at each address is only compared with them: a difference is reported, 
 the sample files laid out at section 13's addresses, with `B` a `file://` address: the Archive's two addresses were
 pointed for the run at a local folder holding a made-up listing and capture, the authorities were stood in for by a
 local test authority made with `openssl` (its own root, intermediate and signer), step 9 used a made-up next
-manifest and step 10b's reveal lists and record capture made-up ones; no network fetch was made.
+manifest, step 9b a made-up later manifest and settlement file, and step 10b's reveal lists and record capture
+made-up ones; no network fetch was made.
 
 ```
 # 1. The rule text. Its hash is the one every record names. Every step removes its output files first, so a fetch
@@ -758,7 +799,9 @@ for TS in $(awk -v k="$K1" '$(2) < k { print $(2) }' cdx.txt 2>/dev/null); do
 done
 [ -e caps.sha ] && sort -u caps.sha | wc -l   # 1: WITNESSED, and m.txt is the slot's manifest
 #    2 or more: VOID two-versions, and no manifest of the slot counts; no caps.sha: no capture holds a manifest for
-#    the slot, so UNWITNESSED or UNASKED (the settlement says which), and m.txt is absent: nothing below can count
+#    the slot, and m.txt is absent: nothing below can count. The slot is UNASKED if the settlement's witness mark
+#    says UNASKED, or if step 9 shows its manifest built and not published (no CHAIN-OK), whatever the mark says;
+#    and UNWITNESSED for any other mark, WITNESSED included (rule text section 6)
 [ -e m.txt ] && curl -fsS -o live.txt "$B/slots/$S.txt" &&
   { cmp -s live.txt m.txt && echo LIVE-SAME || echo "LIVE DIFFERS: reported, never used"; }
 
@@ -879,6 +922,25 @@ fi
 #    built and not published (rule text section 4): P's games played within an hour of it are NO-LINE publisher; when
 #    P has no witnessed manifest (step 2 for P: UNWITNESSED, UNASKED or VOID), P counts as its step 2 says
 
+# 9b. One line per fixture that is not void (rule text section 4). Walk the whole chain back from its newest
+#    manifest by prev_slot, as step 9 does for P, each slot in a folder of its own: c.1/ the newest, c.2/ the one it
+#    names, and so on to the first. Each folder's m.txt is that slot's witnessed manifest (step 2), or, for a slot
+#    with none, the live file at its address when its SHA-256 is the prev the manifest after it names. Then list
+#    every line of the fixture, the oldest built first, each with its current state from its slot's date's file.
+FX=sample:2029/30:900001
+rm -f lines.txt
+for d in $(ls -d c.[0-9]* | sort -t. -k2,2nr); do  # the oldest built first
+  [ -e "$d/m.txt" ] && grep -qF "| $FX |" "$d/m.txt" || continue
+  SL=$(grep '^slot=' "$d/m.txt" | cut -d= -f2)
+  rm -f "$d/day.txt"
+  curl -fsS -o "$d/day.txt" "$B/settlements/$(printf '%s' "$SL" | cut -c1-10).txt" || echo "$SL: NO SETTLEMENT FILE"
+  ST=$(grep -F "$SL | $FX |" "$d/day.txt" 2>/dev/null | grep -v '^NOTE ' | tail -1 | cut -d'|' -f4 | sed 's/^ //;s/ $//')
+  echo "$SL ${ST:-no-settlement-line}" >> lines.txt
+done
+cat lines.txt                           # every line of the fixture in the chain, with its current state
+grep -v ' VOID ' lines.txt | tail -n +2 # each line printed here holds no forecast: a missing forecast, against us
+#    a VOID re-dated line is checked by its actual start (step 10); a line with no settlement line is not void
+
 # 10. The settlement. The file of the slot's date; a fixture's last line that is not a NOTE is its current state.
 rm -f day.txt nl.txt
 curl -fsS -o day.txt "$B/settlements/2030-01-05.txt"
@@ -957,8 +1019,8 @@ openssl ts -verify -attime "$E" -data "rv.$R/rv.txt" -in "rv.$R/$R.freetsa.tsr" 
 
 The rule text tells the reader how to count (section 8): two groups, the unwitnessed group apart; void lines in no
 figure, listed as their own count; MISSING, NO-LINE, LATE, UNREVEALED, UNREVEALABLE, every committed line of an
-UNASKED slot, every line of a manifest that names the wrong scope (step 6) and every line whose record step 8 refuses
-against us, each at a declared bounded value.
+UNASKED slot, every line of a manifest that names the wrong scope (step 6), every line step 9b prints as holding no
+forecast and every line whose record step 8 refuses against us, each at a declared bounded value.
 
 ### B6. Every way it can fail, and what the public record then shows
 
@@ -984,6 +1046,7 @@ recommended reading.
 | All three authorities down or refusing | no `.tsr`; the manifest and capture may still be out | every record of the slot `LATE`: against us (at least one stamp is needed, 596 item 3(b)) |
 | A stamp lands after kickoff (authority slow or its clock ahead) | the token shows its time | every record of the slot whose kickoff it passes is `LATE`: "each must sit before" |
 | Capture refused, blocked, rate-limited or no answer | no capture in the listing before the first kickoff, or one of a not-found page | the slot's lines `UNWITNESSED`: counted apart, outside every witnessed figure |
+| Save Page Now answered that a capture was taken, our mark says `WITNESSED`, and the capture holds a not-found page or is not listed (D12(a)) | no capture in the listing before the first kickoff holds a manifest for the slot | `UNWITNESSED`, whatever our mark said: the mark only says we asked in time, and WITNESSED is the listing's to give (rule text section 6): counted apart |
 | The Archive captures a redirect or another URL (a 3xx in the listing, or `original` not the slot address) | that capture holds no manifest for the slot | witnesses nothing; if no other capture does, `UNWITNESSED` |
 | The file host still serves a not-found page after both read-backs | the capture may hold a not-found page | witnesses nothing; `UNWITNESSED` (we asked in time). The read-back does not repeat further (D16) |
 | A stranger spends the URL's five captures first | the listing shows the strangers' captures | if one holds our manifest, WITNESSED; else `UNWITNESSED` |
@@ -1002,11 +1065,13 @@ recommended reading.
 | Guard refuses a settlement file | it does not leave; the records it would reveal wait | each record's deadline runs; one not out by its deadline is `UNREVEALED`, against us; a `NOTE guard-refused` follows once a file leaves |
 | Guard refuses a record at reveal (the patterns changed since the build) | it does not leave | `UNREVEALED` at its deadline, against us; a `NOTE guard-refused` |
 | Guard refuses an authority's reply | it does not leave; the stamp list says `no-stamp withheld` | read as a stamp after kickoff: every record of the manifest `LATE`, against us (D18); a scope with one governs nothing; a reveal list with one never counts (rule text section 9) |
-| The failure page of a publisher unit | a page through sp-notify, which shares the ntfy service with the closing's phone page | nothing public. Mitigated, under B3's question, by both units throttled by name to one page in 30 minutes and no journal tail in the body |
+| A valid reply received after kickoff (or after a scope's `from_slot`, or a reveal list's earliest capture) and left off the stamp list (written `no-answer`, `refused` or `not-asked`) | nothing a reader can detect: the list shows no stamp from that authority | the time rule is read on the stamps listed (D28): a record whose manifest has a listed stamp before kickoff escapes `LATE`, and likewise a scope governs or a reveal list counts; a manifest made after kickoff has no stamp before it and stays `LATE`, and a WITNESSED slot's manifest is still its pre-kickoff captures' bytes |
+| A publisher unit fails, once or on every tick | nothing public; no line in receipts.jsonl: one line in the publisher's own log per failure, and at most one page in 30 minutes, unit name and exit only, through `pfr-notify@` to the ntfy service the closing's phone page also uses (B3, D13) | nothing apart: what the failure costs a slot is its own row in this table (`NO-LINE publisher`, `UNASKED`, `no-stamp not-asked`) |
 | Model produced no prediction, or another model version is production | `MISSING no-prediction` | against us; a production change is a scope change (below) |
 | Placeholder kickoff | the fixture `MISSING placeholder-kickoff` in its placeholder's slot | against us if played within an hour of the placeholder; void on that line if played more than an hour from it, and then a new line in its real time's slot if that time is stored before that slot is built, else `NO-LINE placeholder-kickoff`: either counts |
 | Placeholder stored at a date after the real game | no line before the game | `NO-LINE placeholder-kickoff`, against us |
 | Moved kickoff, by 1 hour or less | the old line stands | graded; `LATE` if moved earlier past its stamps |
+| A fixture committed again in a second slot while its first line is not void (for example a move of an hour or less) | two lines of one fixture in the manifests of the chain, neither void | the first built stands; each later one holds no forecast: a missing forecast, against us (rule text sections 4 and 8; B5 step 9b; D27) |
 | Moved kickoff, by more than 1 hour | the old line `VOID re-dated`; a new line in the new slot | void: out of the figures; the new line counts; the old record is held until the game is played to its result |
 | Moved into a minute already out | no line for it | `NO-LINE moved-late`: against us |
 | Postponed | the line `VOID postponed`; its record held until the rescheduled game is played to its result, it is marked cancelled, or the season ends; a new line once re-dated | void; the new line counts; the held record's deadline runs from the game's actual start |
@@ -1026,7 +1091,7 @@ recommended reading.
 | A revealed record disagrees with its manifest line or its scope (B5 step 8) | the record file and the line differ in a shared field | the record is no forecast: a missing forecast, against us, whatever its settlement line says (rule text section 1) |
 | Two captures differ | two witnessed byte strings at one address | the whole slot `VOID two-versions`, witness `VOID-SLOT`: listed as its own count in every summary |
 | A TSA certificate expires or is revoked later | the token is unchanged; a `NOTE authority-expired` or `NOTE authority-revoked` | after expiry, a token checked at its own `genTime` stays good (B5 steps 5 and 7 pass `-attime`, the epoch of the token's `Time stamp:`; run here on a local test authority); after a revocation for key compromise, that authority's stamps no longer count and the other two decide |
-| The Archive removes a capture later | the listing no longer shows it; a `NOTE capture-removed` once we learn of it (D12) | the listing decides: if no other capture witnesses the slot, it is `UNWITNESSED`; every summary counts these slots apart (A13, D23); we never ask for a removal |
+| The Archive removes a capture later | the listing no longer shows it; a `NOTE capture-removed` once we learn of it (D12) | the listing decides: if no other capture witnesses the slot, it is `UNWITNESSED`, whatever our mark said; every summary counts these slots apart (A13, D23); we never ask for a removal |
 | A stale cached copy of a file that grows (a settlement file after a line is added) | an older version of the file | harmless: the file only grows, and a reader fetches it again; a scope is named by its hash, so it is never replaced at one address |
 | GitHub history rewritten, or the repo removed | the repo is never evidence (#1172 (c)(ii) item 1) | every manifest is still bound by its tokens and captures; a changed file fails its hash; a reader keeps their own copies |
 | The scope not stamped or not captured before its `from_slot` | its stamp list or its capture is missing | it governs nothing: no slot is built under it; for the first scope the record has not started; for a replacement the scope before it still governs |
@@ -1043,15 +1108,18 @@ recommended reading.
 - **Nothing is published, stamped or captured.** The rule text is a draft: once ruled, its hash is what the records
   carry, and a later change is a new version.
 - **PR 2 (596 item 4(d)):** only after this is ruled. Off and uninstalled; its tests and its dry run make no request
-  to any outside service.
+  to any outside service. Under B3's recommended option it carries, besides its own tests, a test that a failing
+  publisher unit, its pager `pfr-notify@` included, adds no line to receipts.jsonl (B3, D13).
 - **The operator's hand (596 item 4(e)), verbatim:** "THE OPERATOR's HAND, only after PR 2 is read, by my blocks and
   his own account: the public repository and its rules, the one deploy key on the host, the unit and its timer.
   Nothing of these is asked for before then, and no session creates a repository, a key or an account."
 - **Beyond 4(e)'s list, each for ruling,** the options and readings here would add or ask for:
   - a second unit and timer and a new system user (B3 option 1, which also reads 4(c)'s "its own unit" as two);
     under 1b a third user and a change to data/'s permissions;
-  - edits to installed host code, sp_notify.py's unit_for and THROTTLED_UNITS and sp_common.py's TIMERS_BY_BLOCK
-    (B3: whether they ship in PR 2 or wait for the install is a question there);
+  - the publisher's own failure pager, `pfr-notify@`, a third unit with no timer, writing its own log in its own
+    state folder and never receipts.jsonl (B3 (i)-(ii), D13);
+  - an edit to installed host code, sp_common.py's TIMERS_BY_BLOCK (B3, "Enablement": whether it ships in PR 2 or
+    waits for the install is a question there); sp_notify.py is not edited;
   - a new non-DB write into `/var/backups/sports-predictor/pfr/` and a change to the laptop's daily pull
     (pull_backup.py:69, 101) (B4 option 2);
   - a second key, held by the operator (B4 option 3, not recommended);
@@ -1145,21 +1213,33 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
     (RECOMMENDED);** (b) a tab: invisible to a reader by eye.
 11. **MARKET-ONLY in phase one** (A3). **(a) Not used, the word reserved for a later phase (RECOMMENDED);** (b)
     dropped from the vocabulary.
-12. **The settlement's witness mark.** The readings: **(a) from the capture's own answer, logged by the send unit
-    before kickoff (B2 step 8), with no read of the Archive after the games (RECOMMENDED):** no request outside 596
-    item 3(a)'s count, and no read after the results are known that could move a slot. The mark is provisional: Save
-    Page Now's answer cannot show that the capture holds the manifest's bytes, so it says only that a capture was
-    taken. Under (a) we make no read after the games, so a `NOTE capture-removed` is written only when we learn of a
-    removal otherwise: a reader's report, or a later read under its own ruling, after the Terms of Use read (596 item
-    2(c)); (b) from a read of the Archive at settlement time (the earlier draft: one CDX listing per slot and one raw
-    fetch per capture listed): these are requests to the Archive outside 3(a)'s count, which need a ruling and the
-    Terms of Use read first (596 item 2(c)); a failed or blocked read would need its own mark (for example
-    `WITNESS-UNREAD`, read again later), never UNWITNESSED; (c) no mark at all: the reader decides from the listing.
-    Under every reading the rule text says the listing decides and we never ask the Archive to remove a capture.
-13. **The publisher never writes `receipts.jsonl` itself.** **(a) As written (RECOMMENDED):** its failure pages,
-    through sp-notify@, append a `failure` line (sp_notify.py:7, :136), which the closing's kind filter leaves aside
-    (closing.py:410); B3 puts those pages' changes as a question. (b) The publisher writes receipt kinds of its own: a
-    write into a file the closing reads whole on every tick.
+12. **The settlement's witness mark.** The readings: **(a) from the capture's own answer, logged by the send unit before
+    kickoff (B2 step 8), with no read of the Archive after the games (RECOMMENDED):** no request outside 596 item 3(a)'s
+    count, and no read after the results are known that could move a slot. Save Page Now's answer cannot show that the
+    capture holds the manifest's bytes, so the mark is never evidence of a witness: it records only that we published
+    the manifest and asked for its capture in time, which is what separates UNWITNESSED from UNASKED. Whenever the
+    listing does not witness the slot (and does not void it), a slot we asked for in time reads UNWITNESSED, whatever
+    our mark said, a `WITNESSED` mark included; WITNESSED is the listing's alone to give (rule text section 6; A13).
+    Under (a) we make no read after the games, so a `NOTE capture-removed` is written only when we learn of a removal
+    otherwise: a reader's report, or a later read under its own ruling, after the Terms of Use read (596 item 2(c)); (b)
+    from a read of the Archive at settlement time (the earlier draft: one CDX listing per slot and one raw fetch per
+    capture listed): these are requests to the Archive outside 3(a)'s count, which need a ruling and the Terms of Use
+    read first (596 item 2(c)); a failed or blocked read would need its own mark (for example `WITNESS-UNREAD`, read
+    again later), never UNWITNESSED; (c) no mark at all: the reader decides from the listing. Under every reading the
+    rule text says the listing decides and we never ask the Archive to remove a capture.
+13. **Nothing of the publisher's writes `receipts.jsonl`, its failures included.** Read in the code: sp-notify@
+    appends a `failure` receipt for every failure, a page its throttle holds back included (sp_notify.py:7, :136,
+    :158), and the closing's `receipts()` parses every line of the monthly file on every tick before it filters by kind
+    (closing.py:400-414, :410); two units failing every minute through it would add about 86,000 lines a month. **(a)
+    The publisher's units never name sp-notify@ and never call `append_receipt`; their OnFailure is the publisher's own
+    pager, `pfr-notify@`, which writes one line per failure to the publisher's own log in its own state folder and
+    sends at most one page per 30-minute failure window, unit name and exit only; PR 2 tests that a failing publisher
+    adds no line to receipts.jsonl; no back-off (RECOMMENDED;** B3); (b) as (a), with a back-off: a unit skips its tick
+    while a failure marker in its own state folder is fresh; *cost:* a slot whose latest start falls inside the
+    back-off is lost to a fault that may have cleared, against us; (c) through sp-notify@, with both units added to
+    unit_for and THROTTLED_UNITS (the earlier draft): one page in 30 minutes, but still one receipt per failure, held
+    pages included, in the file every closing tick parses whole; (d) the publisher writes receipt kinds of its own: a
+    write into that same file.
 14. **The samples print phase one's fixed vocabulary** (`PL`, `soccer`, `live`, `closing`, the model id) as is, and
     make up every value that would come from data. **(a) As written (RECOMMENDED);** (b) a made-up vocabulary too: the
     samples would then not show phase one's form.
@@ -1171,26 +1251,29 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
     host (RECOMMENDED):** requests outside 596 item 3(a)'s count (which counts the authorities and the Archive),
     flagged for ruling; (b) none, accepting that a capture may meet a cached not-found page. Not taken: repeating the
     read-back until a latest time, which adds requests against "few and slow".
-17. **UNASKED** (A13). 596 item 3(c) says "A slot with no capture, refused or blocked, is NOT VOID. Its lines are
-    marked UNWITNESSED". **(a) UNASKED when we did not publish the manifest by the scope's `publish_by` or did not ask
-    for its capture by `capture_by`, and no capture before kickoff holds it; UNWITNESSED only when we asked in time
-    and the Archive refused, blocked, did not answer or captured something else (RECOMMENDED):** this narrows 3(c)'s
-    "a slot with no capture" to the Archive's refusal or block of a capture asked for in time, and scores an UNASKED
-    slot's committed lines against us, which is this spec's reading, not the plan's. *Cost:* our own claim decides
-    between the two (the Archive lists no refused request), and the rule text's section 6 says so in plain words; so a
-    false "refused" is still possible; it narrows the lever, it does not close it (*inference*). (b) UNWITNESSED for
-    every slot with no capture, whatever the cause (3(c)'s words, the earlier draft): before kickoff, and with the
-    Desk's knowledge, the send side could take a built and stamped slot out of every figure simply by not pushing it
-    or not asking for its capture.
-18. **A reply that does not verify, and a reply the guard refuses.** A reply that does not verify is no stamp
-    (`no-stamp bad-reply`), not retried, and published as received (`<slot>.<authority>.bad`): 596 item 3(b) says
-    "every stamp taken is listed". 590 item 8(a) takes "the guard on every outbound file", and a withheld reply could
-    let us call a valid but late token bad and escape LATE. The readings for a reply the guard refuses: **(a) it is
-    withheld, listed `no-stamp withheld`, and read as a stamp after kickoff, so every record of its manifest is LATE,
-    a scope with one governs nothing and a reveal list with one never counts (RECOMMENDED;** the rule text's section
-    5): the guard runs on every outbound file and withholding can never help us; (b) no guard on replies, only a check
-    that the token's imprint is the manifest's SHA-256, and every reply published: a file would leave unguarded,
-    against 590's words; (c) withheld and listed `no-stamp bad-reply` (the earlier draft): it reopens the lever.
+17. **UNASKED** (A13). 596 item 3(c) says "A slot with no capture, refused or blocked, is NOT VOID. Its lines are marked
+    UNWITNESSED". **(a) UNASKED when we did not publish the manifest by the scope's `publish_by` or did not ask for its
+    capture by `capture_by`, and no capture before kickoff holds it; UNWITNESSED only when we asked in time and the
+    Archive refused, blocked, did not answer or captured something else (RECOMMENDED):** this narrows 3(c)'s "a slot
+    with no capture" to the Archive's refusal or block of a capture asked for in time, and scores an UNASKED slot's
+    committed lines against us, which is this spec's reading, not the plan's. *Cost:* our own claim decides between the
+    two (the Archive lists no refused request): the mark `UNASKED` says we did not ask in time, and every other mark
+    says we did, a `WITNESSED` mark the listing does not bear out included, which then reads UNWITNESSED (D12); the rule
+    text's section 6 says so in plain words; so a false "refused" is still possible; it narrows the lever, it does not
+    close it (*inference*). (b) UNWITNESSED for every slot with no capture, whatever the cause (3(c)'s words, the
+    earlier draft): before kickoff, and with the Desk's knowledge, the send side could take a built and stamped slot out
+    of every figure simply by not pushing it or not asking for its capture.
+18. **A reply that does not verify, and a reply the guard refuses.** A reply that does not verify is no stamp (`no-stamp
+    bad-reply`), not retried, and published as received (`<slot>.<authority>.bad`): 596 item 3(b) says "every stamp
+    taken is listed". 590 item 8(a) takes "the guard on every outbound file", and a withheld reply could let us call a
+    valid but late token bad and escape LATE. The readings for a reply the guard refuses: **(a) it is withheld, listed
+    `no-stamp withheld`, and read as a stamp after kickoff, so every record of its manifest is LATE, a scope with one
+    governs nothing and a reveal list with one never counts (RECOMMENDED;** the rule text's section 5): the guard runs
+    on every outbound file, and a reply the guard withholds never lifts a record out of LATE. A valid reply we leave off
+    the list altogether, as if no answer came, is not detectable by a reader; what that can and cannot buy, and the
+    options, are D28's; (b) no guard on replies, only a check that the token's imprint is the manifest's SHA-256, and
+    every reply published: a file would leave unguarded, against 590's words; (c) withheld and listed `no-stamp
+    bad-reply` (the earlier draft): it reopens the lever.
 19. **The placeholder.** The plan's form is kept: `MISSING placeholder-kickoff`, in the slot of the placeholder's own
     minute (A5). The readings: **(a) the test is our stored facts: the status we hold is the source's code for a time
     not yet fixed (for API-Football, `TBD`), or the stored time is `04:00:00Z` (RECOMMENDED;** rule text section 10),
@@ -1216,7 +1299,8 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
     whose capture was listed and read byte for byte before its removal stays in the main group: it needs D12(b)'s
     read, which needs its own ruling and the Terms of Use read first; (c) a slot our settlement marked WITNESSED stays
     WITNESSED in every figure we give (the earlier draft): our claim would decide, against the rule text's "never
-    evidence", and under D12(a) the mark cannot show the bytes.
+    evidence", and under D12(a) the mark cannot show the bytes; under (a), a slot we marked WITNESSED that the listing
+    does not witness reads UNWITNESSED (rule text section 6; D12).
 24. **What this spec adds to the plan's detail,** each **(a) as written (RECOMMENDED)** with its alternative:
     - the send unit spaces capture requests 25 seconds or more apart, and asks for no stamp or capture after its
       latest start (A11, B2); alternative: no spacing beyond 596 item 3(a)'s words;
@@ -1334,6 +1418,41 @@ D11's reserved word is in neither either, since phase one does not use it; D14 i
     date, though never after a result (*inference*); (c) no read: the build names the replacement whenever Save Page
     Now's answer says a capture was taken (D12(a)); a capture of a not-found page then makes every manifest of its
     dates count against us.
+27. **One line per fixture that is not void** (rule text sections 4 and 8; A3; B5 step 9b). The earlier draft let a
+    fixture be committed in a second slot while its first line still stood: a game moved by an hour or less after its
+    line was out, committed again in its new minute's slot, would have two lines, neither void, two settlement
+    histories, and both counted. Nothing a reader checked forbade it. **(a) A fixture has at most one line that is not
+    void across the manifests of the chain; a fixture with a line in a built manifest is in no later slot unless the
+    kickoff we hold for it, as that slot's manifest is built, is more than 1 hour from the committed kickoff of each of
+    its earlier lines, so that each earlier line is void as postponed or re-dated if the game starts then (rule text
+    sections 4, 7 and 10; the condition rests on what is known at build time, since a void is decided by the actual
+    start); if two or more of a fixture's lines are not void, the first built stands and every
+    later one holds no forecast, a missing forecast against us whatever its settlement line says; our settlement writes
+    each line's own section 7 status, and the reader finds the extra line over the walked chain, step 9b
+    (RECOMMENDED);** *why the first stands:* it was built and published first, so the publisher cannot choose, after a
+    move, which of two forecasts counts. (b) As (a), with a settlement status of its own for the extra line (for example
+    `DUPLICATE`): our claim made visible, but one more word in the fixed vocabulary, the scope and section 12, and the
+    reader's check over the chain is still what decides. (c) The later line stands and the earlier one is void: a move
+    of minutes, which is our source's state and not always a public fact, would let the send side replace a committed
+    forecast with a later one before kickoff, and a void would no longer follow from public facts alone (rule text
+    section 7), so not recommended.
+28. **A stamp we receive and do not list** (rule text section 5; A6, A7, A12). 596 item 3(b) is ruled and stands: "every
+    stamp taken is listed, at least one is needed, and each must sit before the earlier of the two kickoffs". But a
+    reader checks it over the stamps the list names: a valid reply that came after kickoff and that we wrote as
+    `no-answer`, `refused` or `not-asked` cannot be detected, so the earlier draft's "withholding can never help us" was
+    false. What leaving out such a reply can buy: a record whose manifest has a listed stamp before kickoff escapes
+    `LATE`, a scope with a listed stamp before its `from_slot` governs, or a reveal list with a listed stamp before its
+    earliest capture counts (rule text sections 3 and 9), when another authority signed after that time. What it can never buy: a stamp over a SHA-256 cannot be made before the file exists,
+    so no manifest can be shown to exist earlier than its earliest published stamp that verifies, and a manifest made
+    after kickoff has no stamp before it, whatever is left out; and a WITNESSED slot's manifest is the bytes its
+    pre-kickoff captures hold (rule text section 6), so leaving out a reply never chooses between manifests. The
+    readings: **(a) say that limit in plain words in the rule text, as above, and keep 3(b)'s rule as ruled
+    (RECOMMENDED;** the rule text's section 5); (b) require all three authorities' replies, each listed and published,
+    before a manifest counts: a reply left out then makes every record of the slot `LATE`, so leaving one out never
+    helps; *cost:* one authority down, refusing or slow (FreeTSA's page: "provided on a best-effort basis", 596 item
+    1(a)) makes every record of the slot `LATE`, against us, and it adds to 3(b) a condition the ruling does not state;
+    (c) other, by the architect's ruling. No reading loosens 3(b): none reads the time rule on fewer stamps than the
+    list names.
 
 ## (E) The files beside this spec, and their hashes
 
@@ -1342,10 +1461,10 @@ phase one's fixed vocabulary is shown as is, D14):
 
 | File | SHA-256 | Cited by |
 |---|---|---|
-| `rule-pfr-v1.txt` | `f120e3aca19e053c04d08eb0163cba51724a59ff8f30ead960b8a4afda880910` | `rule=` in the record, the scope and the settlement |
-| `scope-sample.txt` | `e191a10022ba9b3e380b95e7534ddf0f8c3f8637807fa12d19f82d925573e36c` | `scope=` in the manifest and the settlement |
-| `record-sample.txt` | `4da66ec0391facccf427ead2b3d7eb23618817e5a59a1eb7bef83f204428f4e5` | the manifest's first fixture line (line 6); the settlement's first data line (line 5) |
-| `manifest-sample.txt` | `22460b9a4b31b2f8cc15c390de45d5db304b270caa2c04450ca61d8b67baefbb` | (the next manifest's `prev`, were there one) |
-| `settlement-sample.txt` | `c21a59b08899b814d91c718d57024156b074f39ae16c76fd3c51003f7f56d738` | — |
+| `rule-pfr-v1.txt` | `ee8aeafa2f29061fb92ad0328ab5cf2a09a79a310f02a4191e59099c70c4a128` | `rule=` in the record, the scope and the settlement |
+| `scope-sample.txt` | `f4d266d1dd1f2d5254715dca9f66bfccd1a8b03bbbccffdb759ae7f9401d5781` | `scope=` in the manifest and the settlement |
+| `record-sample.txt` | `78a72b5ac415c20cae9ba39a2394729dd266df6511e63b2bb965ec807f627aa2` | the manifest's first fixture line (line 6); the settlement's first data line (line 5) |
+| `manifest-sample.txt` | `09c165336c5483c56a71ae875a195be9cd8b444d8348d513ad5929fed7dc8c67` | (the next manifest's `prev`, were there one) |
+| `settlement-sample.txt` | `05a572406e172f732603667e702992b94a7f16459b5813eb4908b6a2108a6b94` | — |
 
 Every one of the five passes `bulletin_offence` (src/privacy_patterns.py:380-390) on every line and as a whole text.

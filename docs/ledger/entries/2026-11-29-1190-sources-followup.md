@@ -1,4 +1,4 @@
-**2026-11-29 — #1190, #1189's follow-up: docs/SOURCES.md takes the five facts of #1189's last review round from #1122 (comment 7258796121), and round 2's three, already on main from #1189, are named; #1190 closes with this PR (ARCHITECT 2026-11-29, addendum 594 item 5).**
+**2026-11-29 — #1190, #1189's follow-up: docs/SOURCES.md takes the five facts of #1189's last review round from #1122 (comment 7258796121), and round 2's three, already on main from #1189, are named; with this PR every item of #1190 is on main (ARCHITECT 2026-11-29, addendum 594 item 5).**
 - **The order, verbatim (ARCHITECT 2026-11-29 11:10 ET, addendum 594 item 5):**
 
   > 5. DEV 1 — Q5 ON #1189: NOT ONE MORE PUSH. The cap is reached and I read #1189 for merge at 1276a164,

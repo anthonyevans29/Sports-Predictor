@@ -1,4 +1,4 @@
-## 2026-11-29 (#0000: 1177-desk-home-ladder-words — a three-way HOME pick at the ladder edge reads its own words; a LADDER's caution class written down (ARCHITECT 2026-11-28, addendum 590 item 6; the reader finding ruled 2026-11-29, addendum 592 item 4; a Desk-output change))
+## 2026-11-29 (#1191: 1177-desk-home-ladder-words — a three-way HOME pick at the ladder edge reads its own words; a LADDER's caution class written down (ARCHITECT 2026-11-28, addendum 590 item 6; the reader finding ruled 2026-11-29, addendum 592 item 4; a Desk-output change))
 - **(a) The words (590 item 6(a)):** a three-way board's HOME pick at the ladder edge now reads "edge ≥ 10pp on home (3-way) → reduced-size straight (the double chance is for away and draw picks), half units", with the tag `ladder-size straight on a home pick` (`desk_policy.LADDER_HOME_TAG`).
   - Its size, call and class are as before.
   - A two-way row keeps "edge ≥ 10pp → reduced-size straight (2-way board: no DC instrument), half units" and `ladder-size on 2-way board`, byte for byte.

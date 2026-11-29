@@ -1,7 +1,7 @@
 pfr-manifest=1
 slot=2030-01-05T1500Z
-scope=0b1632d9df4940417612ec15ca483208bb7a31dded0e224fcba98bee661fd7e1
+scope=e191a10022ba9b3e380b95e7534ddf0f8c3f8637807fa12d19f82d925573e36c
 prev_slot=2030-01-01T2000Z
 prev=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-PL | 2030-01-05T15:00:00Z | Alpha Owls | Beta Hawks | sample:2029/30:900001 | closing | f29f5f625e8b5203778cca497b2f65acb344c4a772500401250edb1c38c99363
+PL | 2030-01-05T15:00:00Z | Alpha Owls | Beta Hawks | sample:2029/30:900001 | closing | 4da66ec0391facccf427ead2b3d7eb23618817e5a59a1eb7bef83f204428f4e5
 PL | 2030-01-05T15:00:00Z | Gamma Foxes | Delta Wolves | sample:2029/30:900002 | closing | MISSING no-prediction

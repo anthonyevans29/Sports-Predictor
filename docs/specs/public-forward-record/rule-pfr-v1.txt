@@ -15,6 +15,12 @@ record.
 
 The commitment to a record is the SHA-256 of the record's exact bytes, in lowercase hex.
 
+A revealed record is a forecast only if it has the form of section 12 and agrees with its
+manifest line (competition, kickoff, home, away, fixture and horizon) and with the scope
+that governs its slot (sport, model, role, horizon, outcomes and rule, and a competition the
+scope names). A record that disagrees with either counts as a missing forecast (section 8),
+whatever its settlement line says.
+
 Before kickoff we publish commitments and nothing else. We publish the record itself, nonce
 included, only after its line is settled and its game is over: played to its result, marked
 cancelled, or unplayed at the end of the scope's season (section 9). Without the nonce, a
@@ -42,16 +48,26 @@ and a played game with no line counts against us (section 8). We do not choose g
 
 Every manifest names its scope by the scope's SHA-256. A scope is stamped, published at its
 own address (section 13) and captured, under the limits of sections 5 and 6, all before its
-first slot (its first_slot line, section 12; before the start of that minute). It is stamped
+from_slot (its from_slot line, section 12; before the start of that minute). It is stamped
 when it has at least one stamp (section 5) and every stamp of it shows a time, plus the
-accuracy the stamp states, strictly before its first slot. It is captured when a capture of
-its address, taken before its first slot, holds exactly its bytes, so that their SHA-256 is
-the one its address names. A scope that is not stamped and captured before its first slot
+accuracy the stamp states, strictly before its from_slot. It is captured when a capture of
+its address, taken before its from_slot, holds exactly its bytes, so that their SHA-256 is
+the one its address names. A scope that is not stamped and captured before its from_slot
 governs nothing.
 
-A scope can be replaced during a season only by a new scope file, published, stamped and
-captured before the first slot it governs. A new scope never makes an eligible fixture
-ineligible, and never changes the base address or an address pattern of section 13.
+The scopes of a season form one chain. The first names prev_scope=none, and its from_slot is
+its first_slot. A scope can be replaced only by a new scope file that names, as its
+prev_scope, the SHA-256 of the scope it replaces, keeps that scope's season and first_slot,
+and has as its from_slot the first minute (00:00) of a UTC date after the date of that
+scope's from_slot, so that one scope governs every slot of a UTC date. A scope governs every
+slot from its from_slot until the from_slot of the scope that replaces it. A scope that
+governs nothing replaces none, and a scope other than the first governs nothing unless the
+scope it names as its prev_scope governs the minute just before its from_slot. If two scopes
+name the same prev_scope, neither governs anything. A manifest must name the scope that
+governs its slot; a manifest that names any other scope holds no valid line, and every line
+of it counts against us as a missing forecast (section 8). A new scope never makes an
+eligible fixture ineligible, and never changes the base address, an address pattern of
+section 13 or the reveal_witness line (section 9).
 
 4. SLOTS AND MANIFESTS
 
@@ -64,10 +80,11 @@ address of each slot's manifest follows from the kickoff time alone (section 13)
 
 A manifest is one file per slot, built once. It is built when it has passed our check on
 outbound text and been written out to be sent; a manifest our check refuses, or a build that
-stops before that, is not built. Its header names the slot, the scope's SHA-256,
-and the manifest we built before it: that manifest's slot and its SHA-256. So the manifests
-form one chain, in the order we built them, and a dropped or swapped one shows. The first
-manifest names none as its previous slot and the first scope's SHA-256 as its previous hash.
+stops before that, is not built. Its header names the slot, the SHA-256 of the scope that
+governs the slot (section 3), and the manifest we built before it: that manifest's slot and
+its SHA-256. So the manifests form one chain, in the order we built them, and a dropped or
+swapped one shows. The first manifest names none as its previous slot and the first scope's
+SHA-256 as its previous hash.
 
 Every manifest we build is published, late if it must be. A previous slot whose manifest is
 not published, or not with that SHA-256, is a manifest we built and did not publish: every
@@ -81,20 +98,21 @@ postponed when the manifest is built has no line in it.
 
 5. BEFORE KICKOFF: THE TIME RULE
 
-For each manifest and each scope we ask three independent time-stamping authorities,
-FreeTSA, DigiCert and Sectigo, to sign its SHA-256, under these limits: one request to each
-authority; never two requests to one authority inside 15 seconds; at most one retry for the
-manifest (or the scope), a minute or more after that authority's first request, and only to
-the first authority that gave no answer at all; a plain client name. An authority that
-refuses, or does not answer, is written down as no stamp for that manifest and is never
-chased.
+For each manifest, each scope, and each reveal list (section 9), we ask three independent
+time-stamping authorities, FreeTSA, DigiCert and Sectigo, to sign its SHA-256, under these
+limits: one request to each authority; never two requests to one authority inside 15
+seconds; at most one retry for the manifest (or the scope, or the reveal list), a minute or
+more after that authority's first request, and only to the first authority that gave no
+answer at all; a plain client name. An authority that refuses, or does not answer, is
+written down as no stamp for that manifest (or scope, or reveal list) and is never chased.
 
 A stamp is a reply that verifies as an RFC 3161 time-stamp token over that SHA-256. Every
-reply we receive is published beside the manifest (or the scope), with a list that says, for
-each authority, stamp or no stamp and why. A reply that does not verify is no stamp. A reply
-we receive and do not publish, because our check on outbound text refused it, is listed as
-no stamp, withheld, and is read as a stamp after kickoff: every record of that manifest is
-LATE, and a scope with one governs nothing. So keeping a reply back can never help us.
+reply we receive is published beside the manifest (or the scope, or the reveal list), with a
+list that says, for each authority, stamp or no stamp and why. A reply that does not verify
+is no stamp. A reply we receive and do not publish, because our check on outbound text
+refused it, is listed as no stamp, withheld, and is read as a stamp after kickoff: every
+record of that manifest is LATE, a scope with one governs nothing, and a reveal list with
+one never counts (section 9). So keeping a reply back can never help us.
 
 A record counts as made before kickoff only if both of these hold:
 - its manifest has at least one stamp; and
@@ -109,10 +127,14 @@ counts as a missing forecast.
 
 6. ONE BATCH PER SLOT: THE WITNESS RULE
 
-A time stamp proves that a manifest existed by a time. It does not prove that it was the only
-manifest. So once a manifest is published, we ask the Internet Archive to capture the slot's
-address, once, with one retry at most, before the slot's first kickoff. We ask for a scope's
-address in the same way, once, with one retry at most, before its first slot.
+A time stamp proves that a manifest existed by a time. It does not prove that it was the
+only manifest. So once a manifest is published, we ask the Internet Archive to capture the
+slot's address, once, with one retry at most, before the slot's first kickoff. We ask for a
+scope's address in the same way, once, with one retry at most, before its from_slot. Where
+the scope's reveal_witness line declares captures, we ask in the same way for each reveal
+list's address once it is published, and for each revealed record's address at its reveal; a
+record whose capture was not taken is asked for again in the same way at each later reveal
+before its deadline, never more than once a day with one retry (section 9).
 
 A capture holds a manifest for slot S when its bytes begin with the line pfr-manifest=1 and
 then the line slot=S. A not-found page, a redirect, or anything else holds no manifest and
@@ -212,8 +234,10 @@ anyone computes from the record, ours included:
 - A void line, and every line of a VOID slot, is in no figure. Every summary lists the void
   lines, the VOID slots, the UNWITNESSED slots and the slots with a NOTE capture-removed,
   each as its own count, so none is hidden.
-- In each group, a MISSING, NO-LINE, LATE, UNREVEALED or UNREVEALABLE line, and every
-  committed line of an UNASKED slot, is a missing forecast. It is never dropped from any
+- In each group, a MISSING, NO-LINE, LATE, UNREVEALED or UNREVEALABLE line, every
+  committed line of an UNASKED slot, every line of a manifest that names a scope other than
+  the one that governs its slot (section 3), and every line whose revealed record disagrees
+  with it or with its scope (section 1), is a missing forecast. It is never dropped from any
   count. In a score with a worst value, it takes that worst value for its game (for the
   Brier score over the three outcomes, 2). In the log loss, which has no worst value, it
   takes the loss of a probability of 0.0001 on the outcome that happened: 9.2103.
@@ -241,6 +265,35 @@ after the end of the scope's season, which ends at the end of its season_end dat
 12). A record not published by its deadline is UNREVEALED, and it stays UNREVEALED even if it
 is published later.
 
+When a record or a settlement line was published is shown as the scope's reveal_witness line
+declares (section 12): none, stamps or captures. The line that decides is that of the scope
+that governs the record's slot, and every scope of a season has the same one (section 3). A
+stamp proves that a file existed by a time; it never proves that the file was public, or
+that it was the only one. So where the line declares none or stamps, the deadline is our
+claim alone: a reader cannot verify when we published a record or a settlement line, or that
+we never changed a settlement line. Where it declares stamps, the reveal lists are stamped
+and published, and show only that each existed by its stamps' time.
+
+Where it declares captures:
+- A record is published by its deadline only when a capture of its address (section 13),
+  taken before that deadline, holds exactly its bytes, so that their SHA-256 is its
+  commitment.
+- Each reveal publishes a reveal list (section 12), stamped as section 5 says. A capture
+  holds a reveal list for date D when its bytes begin with the line pfr-reveal=1 and then
+  the line date=D; a not-found page, a redirect, or anything else holds none and witnesses
+  nothing. A reveal list counts from the time of its earliest capture that holds it, and
+  only when it has at least one stamp and every stamp of it shows a time, plus the accuracy
+  the stamp states, strictly before that time.
+- A settlement line is published at the time of the first reveal list that counts and names,
+  for its file, the SHA-256 of a beginning of the file, ending at a line feed, that holds
+  the line.
+- Every SHA-256 that a reveal list held by any capture names for one settlement file must be
+  that of such a beginning of the file's current bytes, and, from one date's list to a later
+  one's, no shorter; a file for which this fails was changed, and every line of it counts
+  against us as a missing forecast. Two captures of one reveal list's address that each hold
+  a reveal list for its date, and hold two different byte strings, make every line of every
+  settlement file either of them names count against us in the same way.
+
 A reader cannot tell a withheld record from a lost one. Both count against us.
 
 10. A PLACEHOLDER KICKOFF
@@ -266,9 +319,9 @@ A record says nothing about whether we traded, at what price or at what size.
 
 12. THE EXACT FORMS
 
-Every record, scope, manifest, stamp list and settlement file: UTF-8 in Unicode form NFC, no
-byte order mark, a line feed (and never a carriage return) after every line, the last line
-included, and no blank line. No line begins or ends with a space.
+Every record, scope, manifest, reveal list, stamp list and settlement file: UTF-8 in Unicode
+form NFC, no byte order mark, a line feed (and never a carriage return) after every line,
+the last line included, and no blank line. No line begins or ends with a space.
 
 The record is exactly sixteen lines of the form key=value, split at the first "=", no value
 empty, the keys in this order:
@@ -294,17 +347,22 @@ name, rule, sport, competitions, season, season_end, eligible, role, model, hori
 horizon_rule, outcomes, slot_rule, slot_name, base, rule_address, scope_address,
 scope_stamp_address, scope_bad_reply_address, scope_stamp_list_address, slot_address,
 stamp_address, bad_reply_address, stamp_list_address, record_address, settlement_address,
+reveal_address, reveal_stamp_address, reveal_bad_reply_address, reveal_stamp_list_address,
 fixture_key, source_precedence, result_source, placeholder_kickoff, missing, no_line, void,
-marks, witness_marks, notes, redate_limit, reveal, reveal_deadline, authorities,
-authority_ids, stamp_retry, stamp_accuracy_missing, witness, publish_by, capture_by,
-first_slot
+marks, witness_marks, notes, redate_limit, reveal, reveal_deadline, reveal_witness,
+authorities, authority_ids, stamp_retry, stamp_accuracy_missing, witness, publish_by,
+capture_by, first_slot, prev_scope, from_slot
 fixture=<fixture> | <home> | <away>
 - rule is as in a record. competitions is the competition codes, joined by ",". season is
   the season as the fixture key writes it. season_end is YYYY-MM-DD, the season's last UTC
-  date. first_slot is YYYY-MM-DDTHHMMZ. base is the base address of section 13.
+  date. first_slot and from_slot are YYYY-MM-DDTHHMMZ, and prev_scope is 64 lowercase hex
+  or none (section 3). base is the base address of section 13.
 - An address value is section 13's pattern for it, with {base}, {scope-sha256}, {slot},
   {authority}, {commitment} and {YYYY-MM-DD} written for section 13's <base>, <H>, <slot>,
-  <authority>, <its commitment> and <YYYY-MM-DD>.
+  <authority>, <its commitment> and <YYYY-MM-DD>. The four reveal_ addresses are none where
+  reveal_witness is none.
+- reveal_witness is none, stamps or captures (section 9), then "; " and the same in plain
+  words, in printable ASCII.
 - publish_by and capture_by say how many minutes before a slot's committed kickoff its
   manifest must be published and its capture first asked for (section 6).
 - sport, model, role and horizon are written as in a record. name is a label in printable
@@ -319,7 +377,7 @@ fixture=<fixture> | <home> | <away>
 A manifest is five header lines, then one line per fixture of the slot:
 pfr-manifest=1
 slot=<YYYY-MM-DDTHHMMZ>
-scope=<64 lowercase hex: the scope's SHA-256>
+scope=<64 lowercase hex: the SHA-256 of the scope that governs the slot>
 prev_slot=<the previous manifest's slot, or none>
 prev=<64 lowercase hex: the previous manifest's SHA-256, or the first scope's>
 <competition> | <kickoff> | <home> | <away> | <fixture> | <horizon> | <status>
@@ -329,6 +387,11 @@ prev=<64 lowercase hex: the previous manifest's SHA-256, or the first scope's>
 - status is the record's commitment (64 lowercase hex), or MISSING, a space and a reason.
 - A team name that cannot be written is written "-", and its line is MISSING guard.
 
+Where a scope's reveal_witness is stamps or captures, a reveal list is the line
+pfr-reveal=1, then the line date=<YYYY-MM-DD: the UTC date of the reveal>, then one line for
+each settlement file the reveal publishes, sorted byte by byte:
+settlement <YYYY-MM-DD: the file's date> <64 lowercase hex: its bytes' SHA-256 as published>
+
 A stamp list is one line per authority, in the order freetsa, digicert, sectigo:
 <authority>=stamp, or <authority>=no-stamp <why>, where <why> is no-answer, refused,
 bad-reply, withheld or not-asked.
@@ -337,7 +400,7 @@ A settlement file is four header lines, then lines added below, never changed:
 pfr-settlement=1
 date=<YYYY-MM-DD: the UTC date of the slots whose lines it holds>
 rule=pfr-rule-v1/<64 lowercase hex>
-scope=<64 lowercase hex>
+scope=<64 lowercase hex: the SHA-256 of the scope that governs the date's slots>
 <slot> | <fixture> | <witness> | <status> | <actual start> | <commitment>
 NOTE | <slot> | <fixture or -> | <word>
 - witness is WITNESSED, UNWITNESSED, UNASKED, VOID-SLOT (section 6's VOID slot) or NO-SLOT.
@@ -372,5 +435,9 @@ reader finds the record, and it never changes. From the base:
   a reply that did not verify <base>/slots/<slot>.<authority>.bad; its stamp list
   <base>/slots/<slot>.stamps.txt
 - a record: <base>/records/<its commitment>.txt
+- a reveal list, where reveal_witness is stamps or captures: <base>/reveals/<YYYY-MM-DD>.txt; its stamps
+  <base>/reveals/<YYYY-MM-DD>.<authority>.tsr; a reply that did not verify
+  <base>/reveals/<YYYY-MM-DD>.<authority>.bad; its stamp list
+  <base>/reveals/<YYYY-MM-DD>.stamps.txt
 - a settlement file: <base>/settlements/<YYYY-MM-DD>.txt
 <authority> is freetsa, digicert or sectigo, in lowercase. <slot> is YYYY-MM-DDTHHMMZ.

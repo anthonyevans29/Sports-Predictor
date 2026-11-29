@@ -1,0 +1,24 @@
+**2026-11-28 — The ledger reads only the Desk's fills; fills outside the Desk are a class of their own (ARCHITECT 2026-11-27, addendum 583 item 2; ruled 2026-11-28, addendum 590 item 5; plan #1182; money path).**
+- **Ruling (590 item 5):**
+  - (a) "a logged VENUE call with units is a Desk call. The class is a fill matched to a logged straight or ladder with units, of either engine."
+  - (b) "the value-shadow receipt's staked mark STAYS as built."
+  - (c) "two totals, never summed. The page's Realized card may keep one further row, the account's sum, labelled for reconciling against Kalshi's own statement and named as no figure of the record."
+  - (d) "The arm's breach is 283 item 4's, "any fill" ... What changes: the read prints, beside each breach, whether it rests on an outside fill alone, as a count of games."
+  - (e) "The count of 583 item 2(d) is one counts-only line of the K-receipt, read by my block."
+- **The readings built to, posted for overruling on #1182 (comment 7245691488):**
+  - one predicate;
+  - a void call's fills stay the Desk's;
+  - the 2(d) count is over the whole ledger, VENUE included;
+  - the arm's count also goes on the HELD line;
+  - the exposure headline stays as built;
+  - the card's account-row label;
+  - the QB-hold narrowing.
+- **Built:**
+  - the class in the port and the page;
+  - executed CLV;
+  - the two totals and the card's labelled account row;
+  - the K-receipt's class counts and its 2(d) line;
+  - the arm's outside-alone count;
+  - the value-shadow games apart;
+  - the QB-hold listing of the Desk's fills of the row's call.
+- **Unchanged:** the book labels and the matcher; the Desk, its rules and its golden; the value-shadow staked mark; the exposure diagnostic; the arm's breach.

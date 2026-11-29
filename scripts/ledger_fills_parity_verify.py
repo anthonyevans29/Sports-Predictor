@@ -71,7 +71,7 @@ EXTRA = {"calls": [
     _fill("x-unl", "KXUEFANLGAME-26OCT13GERFRA-FRA", "yes", "France wins — Germany"),     # UEFANL -> UNL call
 ]}
 FIELDS = ("book", "call_id", "backed_role", "backed", "no_on_role", "fee_class_open", "fee_class_close",
-          "ambiguous_calls")
+          "ambiguous_calls", "fill_class")          # fill_class: ARCHITECT 2026-11-28, addendum 590 item 5(a)
 
 
 def check(label, ok, detail=""):

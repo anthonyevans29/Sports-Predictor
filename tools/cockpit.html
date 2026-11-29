@@ -808,7 +808,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="913 · 2026-11-10";
+const COCKPIT_BUILD="1188 · 2026-11-28";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -1652,9 +1652,11 @@ function seriesStats(label,pts){
 function executedPositions(L){
   const graded=new Map(L.calls.filter(c=>c.status==="graded"&&c.close_ref&&!isShadow(c)
     &&c.call_type!=="parlay_leg"&&!c.void_redated).map(c=>[c.id,c]));
-  const by=new Map(), unpriced=new Set();
+  const by=new Map(), unpriced=new Set(), byId=callsById(L.calls);
   for(const f of classifyFills(L)){
-    if(f.book!=="system_matched"||!f.call_id||!(f.qty>0)||f.entry==null) continue;
+    // 590 item 5: the Desk's fills; a row built without the class has it derived here (the port's rule)
+    const cls=FILL_CLASSES.includes(f.fill_class)?f.fill_class:fillClass(f,byId);
+    if(cls!=="desk"||!f.call_id||!(f.qty>0)||f.entry==null) continue;
     const c=graded.get(f.call_id); if(!c) continue;
     const qf=heldContractFair(f,c,c.close_ref.fair||{});
     if(qf==null){ unpriced.add(c.id); continue; }
@@ -2316,12 +2318,22 @@ function mveClass(fx,calls){
   if(nS) return {book:"fun",category:`MVE combo, mixed legs (${nS}/${legs.length} sports)`};
   return {book:"fun",category:legs.length?`MVE combo, non-sport legs (${legs.length})`:"MVE combo, legs not identified"};
 }
+// THE DESK CLASS (ARCHITECT 2026-11-27, addendum 583 item 2(a), as ruled by 2026-11-28 addendum 590 item 5(a); plan
+// #1182): a fill is the Desk's when the matcher booked it system_matched under the id of a logged straight or ladder
+// with units, not a shadow, of either engine (a VENUE call with units is a Desk call); every other fill is outside the
+// Desk: kept, its own class, in no figure the record cites. Derived at every read, like the book (the export stores
+// neither); the port is ledger_fills.desk_call / fill_class, and tests/test_1182_desk_class.py holds the two equal.
+const FILL_CLASSES=["desk","outside_the_desk"];
+function deskCall(c){ return !!c&&(c.call_type==="straight"||c.call_type==="ladder")&&(c.units||0)>0&&!isShadow(c); }
+function fillClass(m,byId){ return m.book==="system_matched"&&m.call_id!=null&&deskCall(byId.get(m.call_id))?"desk":"outside_the_desk"; }
+function callsById(calls){ const by=new Map(); for(const c of calls||[]) if(c&&c.id!=null&&!by.has(c.id)) by.set(c.id,c); return by; }   // first wins
 function classifyFills(L){
-  const calls=L.calls||[], picks=(L.system_picks||[]).concat(deskPicks());
+  const calls=L.calls||[], picks=(L.system_picks||[]).concat(deskPicks()), byId=callsById(calls);
   return (L.fills||[]).map(f=>{
     const g=f.ticker?{...f,...parseTicker(f.ticker)}:f;                    // ticker re-parsed: old imports gain `start`
     const fx=g.kind==="sport"?{...g,...sideFields(g,g.title,g.side)}:g;   // re-derived: old imports re-classify
-    return {...fx,...(fx.kind==="parlay"?mveClass(fx,calls):matchFill(fx,calls,picks)),...fillFeeClass(fx)};});
+    const m=fx.kind==="parlay"?mveClass(fx,calls):matchFill(fx,calls,picks);
+    return {...fx,...m,fill_class:fillClass(m,byId),...fillFeeClass(fx)};});   // 590 item 5(a): derived, never stored
 }
 // MAKER / TAKER PER FILL (#93 ruling (3), architect 2026-09-30): the CSV's fee
 // amount vs the schedule's formula at the fill's price and quantity:
@@ -2379,22 +2391,34 @@ function fillAgg(fs){
 }
 const BOOKS=[["system_matched","system-matched"],["system_pick_unlogged","system-pick, unlogged"],
   ["off_book_sports","off-book sports"],["fun","fun"]];
+// THE TWO TOTALS (ARCHITECT 2026-11-28, addendum 590 item 5(c), verbatim: "Q3: CONFIRMED for the copied block: two
+// totals, never summed. The page's Realized card may keep one further row, the account's sum, labelled for
+// reconciling against Kalshi's own statement and named as no figure of the record."). Each total is taken by the fill
+// class (fillClass), never by summing book rows: a system_matched fill on a call that is not a Desk call sits in its
+// book row and in the outside total.
+const CLASS_TOTALS=[["desk","DESK TOTAL","the Desk"],["outside_the_desk","OUTSIDE THE DESK","outside the Desk"]];
+const TOTALS_NOTE="the two totals are never summed (addendum 590 item 5(c)): the Desk's fills execute its logged calls; every other fill is outside the Desk, in no figure of the record";
+const ACCOUNT_SUM_LABEL="ACCOUNT SUM (for reconciling with Kalshi's own statement; no figure of the record)";
+function byClass(fs){ return CLASS_TOTALS.map(([k,lab,who])=>({k,lab,who,fs:fs.filter(x=>(x.fill_class==="desk"?"desk":"outside_the_desk")===k)})); }
 function realizedHTML(L){
   const fs=classifyFills(L); if(!fs.length) return '<div class="note">No Kalshi fills imported.</div>';
   const $$=v=>(v<0?"−$":"$")+Math.abs(v).toFixed(2);
   const row=(k,a)=>`<tr><td>${esc(k)}</td><td>${a.n}</td><td>${$$(a.staked)}</td><td>${$$(a.fees)}</td>
     <td class="${a.pre>=0?"play":"caution"}">${$$(a.pre)}</td><td class="${a.net>=0?"play":"caution"}">${$$(a.net)}</td>
     <td>${a.avg==null?"—":$$(a.avg)}</td><td>${a.feePct==null?"—":a.feePct.toFixed(0)+"%"}</td></tr>`;
-  const all=fillAgg(fs);
+  const all=fillAgg(fs), cls=byClass(fs);
   const cats={}; fs.forEach(x=>{const k=`${x.book} · ${x.category}`;(cats[k]=cats[k]||[]).push(x);});
   const plaus=fs.filter(x=>x.plausible);
-  return `<div class="summary">${all.n} fills · staked ${$$(all.staked)} · fees ${$$(all.fees)} · pre-fee ${$$(all.pre)} · net <b class="${all.net>=0?"play":"caution"}">${$$(all.net)}</b>`
-    +(all.feePct!=null?` · <b>fees = ${all.feePct.toFixed(0)}% of the loss</b>`:"")+` · avg fill ${$$(all.avg)} · fee per $ staked ${(all.feePerDollar*100).toFixed(1)}¢</div>`
-    +(()=>{const fc=feeClassSummary(fs); return `<div class="note">Fee class (open legs, fee vs formula — #93): ${fc.txt}`
-      +(fc.live?` · <b class="caution">${fc.live} MLB fill(s) at the LIVE rate — doctrine: MLB is never executed live</b>`:"")+`</div>`;})()
-    +(()=>{const t=fillAgg(trailing30(fs)); return `<div class="note">Trailing 30 days (by close time): ${t.n} fills · avg fill ${t.avg==null?"—":$$(t.avg)} · fee per $ staked ${t.feePerDollar==null?"—":(t.feePerDollar*100).toFixed(1)+"¢"}</div>`;})()
+  // 590 item 5(c): the summary, the fee class and the trailing 30 days print once for each class, never for the account
+  return cls.map(({who,fs:cf})=>{const a=fillAgg(cf); return `<div class="summary">${esc(who)}: ${a.n} fills · staked ${$$(a.staked)} · fees ${$$(a.fees)} · pre-fee ${$$(a.pre)} · net <b class="${a.net>=0?"play":"caution"}">${$$(a.net)}</b>`
+    +(a.feePct!=null?` · <b>fees = ${a.feePct.toFixed(0)}% of the loss</b>`:"")+` · avg fill ${a.avg==null?"—":$$(a.avg)} · fee per $ staked ${a.feePerDollar==null?"—":(a.feePerDollar*100).toFixed(1)+"¢"}</div>`;}).join("")
+    +`<div class="note">${esc(TOTALS_NOTE)}</div>`
+    +cls.map(({who,fs:cf})=>{const fc=feeClassSummary(cf); return `<div class="note">${esc(who)} · Fee class (open legs, fee vs formula — #93): ${fc.txt}`
+      +(fc.live?` · <b class="caution">${fc.live} MLB fill(s) at the LIVE rate — doctrine: MLB is never executed live</b>`:"")+`</div>`;}).join("")
+    +cls.map(({who,fs:cf})=>{const t=fillAgg(trailing30(cf)); return `<div class="note">${esc(who)} · Trailing 30 days (by close time): ${t.n} fills · avg fill ${t.avg==null?"—":$$(t.avg)} · fee per $ staked ${t.feePerDollar==null?"—":(t.feePerDollar*100).toFixed(1)+"¢"}</div>`;}).join("")
     +`<div class="tablewrap"><table><thead><tr><th>book</th><th>n</th><th>staked</th><th>fees</th><th>pre-fee P&amp;L</th><th>net</th><th>avg fill</th><th>fees % of loss</th></tr></thead><tbody>`
-    +BOOKS.map(([k,lab])=>row(lab,fillAgg(fs.filter(x=>x.book===k)))).join("")+row("TOTAL",all)+"</tbody></table></div>"
+    +BOOKS.map(([k,lab])=>row(lab,fillAgg(fs.filter(x=>x.book===k)))).join("")
+    +cls.map(({lab,fs:cf})=>row(lab,fillAgg(cf))).join("")+row(ACCOUNT_SUM_LABEL,all)+"</tbody></table></div>"
     +`<h2>by category</h2><div class="tablewrap"><table><thead><tr><th>book · category</th><th>n</th><th>staked</th><th>fees</th><th>pre-fee P&amp;L</th><th>net</th><th>avg fill</th><th>fees % of loss</th></tr></thead><tbody>`
     +Object.entries(cats).sort().map(([k,v])=>row(k,fillAgg(v))).join("")+"</tbody></table></div>"
     +`<h2>Unmatched-but-plausible — manual review (${plaus.length})</h2>`
@@ -2605,14 +2629,17 @@ function realizedLines(L){
   const fs=classifyFills(L); if(!fs.length) return ["REALIZED (Kalshi fills): none imported"];
   const m=v=>(v<0?"-":"+")+"$"+Math.abs(v).toFixed(2);
   const ln=(k,a)=>`${k.padEnd(22)}${String(a.n).padStart(5)}${("$"+a.staked.toFixed(2)).padStart(11)}${("$"+a.fees.toFixed(2)).padStart(9)}${m(a.pre).padStart(11)}${m(a.net).padStart(11)}`;
-  const all=fillAgg(fs);
+  const cls=byClass(fs);
+  // 590 item 5(c): TWO TOTALS, NEVER SUMMED; the fee, trailing-30-day and fee-class lines once for each; no account line
   return ["","REALIZED (Kalshi fills, real money, fees included — matching is a name/date heuristic)",
     `${"book".padEnd(22)}${"n".padStart(5)}${"staked".padStart(11)}${"fees".padStart(9)}${"pre-fee".padStart(11)}${"net".padStart(11)}`,
-    ...BOOKS.map(([k,lab])=>ln(lab,fillAgg(fs.filter(x=>x.book===k)))), ln("TOTAL",all),
-    `fees = ${all.feePct==null?"n/a (not a loss)":all.feePct.toFixed(0)+"% of the loss"} · avg fill $${(all.avg||0).toFixed(2)} · fee per $ staked ${((all.feePerDollar||0)*100).toFixed(1)}c`,
-    (()=>{const t=fillAgg(trailing30(fs)); return `trailing 30d: ${t.n} fills · avg fill ${t.avg==null?"n/a":"$"+t.avg.toFixed(2)} · fee per $ staked ${t.feePerDollar==null?"n/a":(t.feePerDollar*100).toFixed(1)+"c"}`;})(),
-    (()=>{const fc=feeClassSummary(fs); return `fee class (open legs, fee vs formula): ${fc.txt}`
-      +(fc.live?` · ${fc.live} MLB fill(s) at the LIVE rate (doctrine: MLB is never executed live)`:"");})(),
+    ...BOOKS.map(([k,lab])=>ln(lab,fillAgg(fs.filter(x=>x.book===k)))), ...cls.map(({lab,fs:cf})=>ln(lab,fillAgg(cf))),
+    TOTALS_NOTE,
+    ...cls.flatMap(({who,fs:cf})=>{const a=fillAgg(cf), t=fillAgg(trailing30(cf)), fc=feeClassSummary(cf); return [
+      `${who}: fees = ${a.feePct==null?"n/a (not a loss)":a.feePct.toFixed(0)+"% of the loss"} · avg fill ${a.avg==null?"n/a":"$"+a.avg.toFixed(2)} · fee per $ staked ${a.feePerDollar==null?"n/a":(a.feePerDollar*100).toFixed(1)+"c"}`,
+      `${who}: trailing 30d: ${t.n} fills · avg fill ${t.avg==null?"n/a":"$"+t.avg.toFixed(2)} · fee per $ staked ${t.feePerDollar==null?"n/a":(t.feePerDollar*100).toFixed(1)+"c"}`,
+      `${who}: fee class (open legs, fee vs formula): ${fc.txt}`
+        +(fc.live?` · ${fc.live} MLB fill(s) at the LIVE rate (doctrine: MLB is never executed live)`:"")];}),
     `unmatched-but-plausible for manual review: ${fs.filter(x=>x.plausible).length}`,
     exposureHeadline(fillExposure(L,fillOrderIndex(rows,fileParlays))),""];
 }

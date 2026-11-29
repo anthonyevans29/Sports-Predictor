@@ -59,13 +59,15 @@ def test_every_value_shadow_per_row_and_the_totals_on_the_kept_ledger():
             "+0.8801u over 4 settled (notional 1u)") in out
     assert ("  the rows with a close only: n 3 · graded 3 · record won 2 · lost 0 · push 1 · void 0 · ungraded 0 · "
             "units net +1.1301u over 3 settled (notional 0.75u)") in out
-    assert ("  staked: 0 (a staked field 0 · the label 0) · marked but not a value_shadow call: 0 · with a Kalshi "
-            "fill on their side: 0") in out
+    assert "  staked: 0 (a staked field 0 · the label 0) · marked but not a value_shadow call: 0" in out
+    # ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): no fill counts as a shadow's; a count of games apart
+    assert ("  value-shadow games on which the ledger holds a fill outside the Desk: 0 (a count of games, no side; no "
+            "fill counts as a shadow's: 583 item 2(e), 590 item 5)") in out
     assert out[-2] == ("n/30: the policy card's counter (every value shadow with a result) 4 of 30 · the P&L block's "
                        "(its settled rows, the kickoff audit applied) 4 of 30")
     js = json.loads(out[-1].removeprefix("VALUE-SHADOW-RECEIPT "))
     assert js["n_of_30"] == "4 of 30" and js["n_of_30_pnl"] == "4 of 30" and js["all"]["units_net"] == 0.8801
-    assert js["with_close"]["n"] == 3 and js["with_fill"] == 0
+    assert js["with_close"]["n"] == 3 and js["games_with_outside_fill"] == 0 and "with_fill" not in js
     assert res["all"]["record"] == {"won": 2, "lost": 1, "push": 1, "void": 0}
     assert not any("$" in o for o in out)                             # no dollar figure anywhere
 
@@ -94,8 +96,7 @@ def test_staked_shadows_are_read_by_a_field_or_the_label_and_another_call_so_mar
     i = out.index('MARKED "value shadow, staked" BUT NOT call_type value_shadow (listed, kept out of the totals):')
     assert "Miami Dolphins @ Buffalo Bills" in out[i + 1] and out[i + 1].endswith(
         "· won · 1u, net +0.6667u · STAKED (the label) · call_type straight")        # its own units, not a shadow's
-    assert ("  staked: 2 (a staked field 1 · the label 1) · marked but not a value_shadow call: 1 · with a Kalshi "
-            "fill on their side: 0") in out
+    assert "  staked: 2 (a staked field 1 · the label 1) · marked but not a value_shadow call: 1" in out  # 590 i.5
     assert res["all"]["n"] == 5 and res["all"]["units_net"] == 0.8801     # the straight stays out of the totals
 
 
@@ -191,10 +192,11 @@ def test_the_kept_fixture_is_not_mutated_by_the_receipt():
     assert L == snap
 
 
-def test_a_kalshi_fill_on_a_shadows_side_is_counted_never_priced():
+def test_a_fill_on_a_shadows_game_is_outside_the_desk_counted_by_game_never_the_shadows():
     """The Cockpit books a real fill on a value shadow's side off-book ("matches a quarantine SHADOW"), with no link
-    to the shadow. The receipt re-fits it through the Cockpit's own matcher (the Python port) and counts it on the row;
-    its prices and size are dollars and are never printed."""
+    to the shadow. ARCHITECT 2026-11-28, addendum 590 item 5 (583 item 2(e)): a shadow is not a call, so no fill counts
+    as a shadow's and its row says nothing of a fill; one line apart counts the value-shadow games on which the ledger
+    holds a fill outside the Desk, any side, by game. Its prices and size are dollars and are never printed."""
     L = kept()
     L["fills"] = [{"id": "f1", "ticker": "KXNFLGAME-91OCT16PHICHI-CHI", "side": "yes", "qty": 7, "entry": 0.37,
                    "exit": 1.0, "staked": 2.59, "fees": 0.12, "open_fee": 0.12, "close_fee": 0, "pnl_pre": 4.41,
@@ -202,9 +204,9 @@ def test_a_kalshi_fill_on_a_shadows_side_is_counted_never_priced():
                   {"id": "f2", "ticker": "KXNFLGAME-91OCT16MIABUF-BUF", "side": "yes", "qty": 5, "entry": 0.6,
                    "exit": 1.0, "staked": 3.0, "fees": 0.1, "title": "Buffalo wins — Miami"}]     # a real call's fill
     out, res = run(L)
-    assert res["with_fill"] == 1
-    assert any(o.startswith("  2091-10-16 18:00 · NFL · Philadelphia Eagles @ Chicago Bears") and
-               o.endswith("· Kalshi fills on its side: 1 (off-book; never priced here)") for o in out)
+    assert res["games_with_outside_fill"] == 1
+    assert not any("Kalshi fills on its side" in o for o in out)
+    assert any(o.startswith("  value-shadow games on which the ledger holds a fill outside the Desk: 1 ") for o in out)
     assert out[1].startswith("ledger: bd_ledger_v1_test.json · calls 6 · fills 2 (never priced here)")
     assert res["all"]["units_net"] == 0.8801                          # a fill changes no unit
     text = "\n".join(out)

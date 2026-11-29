@@ -1,0 +1,3 @@
+## 2026-11-29 (#1195: 1194-nhl-probe-no-default-url — the NHL API probe's M1 asks only a --moneypuck-url given (593 item 5; DEV 4, Lane D; Closes #1194))
+- **scripts/nhl_api_probe.py:** the default MoneyPuck list is gone (it asked a page of the site, which 517 item 2(b) rules out). M1 asks only the URLs --moneypuck-url gives; without one it makes no request, prints that it did not run, and its need reads NOT RUN. The file holds no MoneyPuck URL.
+- **tests/test_nhl_api_probe.py:** 3 new (no request without the flag, that URL alone with it, no URL and no default in the file); 7 pass. **docs/CLI.md:** the row's M1 words.

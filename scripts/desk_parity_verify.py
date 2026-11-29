@@ -16,6 +16,9 @@ addendum 117 item 2): the golden's eight pre-gate NHL PASS rows with edge >=
 15pp read units 0 / cls "pass" (the JS wrote 0.5 / "caution") and carry
 neither the big-edge caution reason nor its tag; nothing else moved, and the
 capture metadata is untouched.
+A second amendment by ruling (#1177, ARCHITECT 2026-11-28, addendum 590 item
+6(a)): the 36 three-way HOME rows at the ladder edge (14 / 12 / 10 by seed)
+read the ruled reason and tag in reasons[1] and tags[1]; nothing else moved.
 
     python3 scripts/desk_parity_verify.py
 """

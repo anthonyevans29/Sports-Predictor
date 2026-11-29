@@ -1,4 +1,4 @@
-## 2026-11-29 (#000: 1190-sources-followup — docs/SOURCES.md takes #1189's last-round facts from #1122 (594 item 5))
+## 2026-11-29 (#1196: 1190-sources-followup — docs/SOURCES.md takes #1189's last-round facts from #1122 (594 item 5))
 - **docs/SOURCES.md:** the five facts of #1189's last review round, each citing #1122 comment 7258796121:
   - the hockey probes' key order;
   - API-Basketball's own key;

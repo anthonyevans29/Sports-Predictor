@@ -150,6 +150,41 @@ def main():
         check("ambiguous event identity: excluded and counted apart, the BUFKC event unchanged",
               amb["excludedEvent"] == 1 and next(gm for gm in amb["games"] if gm["teams"] == "BUFKC")["fills"] == 2,
               json.dumps([amb["excludedEvent"], amb["summary"]]))
+        # #1192 (ARCHITECT 2026-11-30, addendum 597 item 5(c)): "A SOLD LOT COMES OUT OF ITS SUMS, and the line says how
+        # many came out. A lot that is not established STAYS IN, and the line says how many." The CSV's fills all close
+        # at 0 with no close fee (settled, as a reading): none out, none kept in on a null.
+        check("#1192: the CSV's fills (exit 0, close fee 0) read settled: 0 out, 0 not established, and the headline "
+              "says both counts",
+              x.get("soldOut") == 0 and x.get("notEstablishedIn") == 0 and "0 fill(s) sold before settlement, out of the sums · "
+              "0 fill(s) not established (a null exit, or a null close fee on an exit of 0 or 1), kept in" in page.evaluate(
+                  f"exposureHeadline(fillExposure(loadLedger(),{B10}))"), json.dumps([x.get("soldOut"), x.get("notEstablishedIn")]))
+        lot = page.evaluate("""(()=>{const L=loadLedger(); const by=t=>L.fills.find(f=>f.ticker===t);
+            by('KXNFLGAME-26SEP28DALPHI-PHI').close_fee=0.02;          // sold by a close fee: its game's only fill
+            by('KXNFLGAME-26SEP28BUFKC-BUF').exit=0.5;                 // sold by an exit inside 0 and 1
+            by('KXEPLGAME-26OCT04CHEARS-CHE').exit=null;               // not established: kept in
+            by('KXNFLGAME-26SEP28KCKC-KC').close_fee=0.02;             // role undecidable: the exclusion stays first
+            const x=fillExposure(L,""" + B10 + """); return {x, head: exposureHeadline(x)};})()""")
+        lx, lg = lot["x"], {gm["teams"]: gm for gm in lot["x"]["games"]}
+        loc = {t: {o["outcome"]: o["contracts"] for o in gm["outcomes"]} for t, gm in lg.items()}
+        check("#1192: a sold lot comes out of the sums: DALPHI (its one fill sold) is no game, BUFKC holds KC 3 and "
+              "BUF 0 with no hedge; 5 games, none over the cap",
+              "DALPHI" not in lg and loc.get("BUFKC") == {"HOME": 3, "AWAY": 0} and lg.get("BUFKC", {}).get("hedge") == 0
+              and lg.get("BUFKC", {}).get("fills") == 1 and lx["summary"]["games"] == 5 and lx["summary"]["over"] == 0,
+              json.dumps([loc, lx["summary"]["games"], lx["summary"]["over"]]))
+        check("#1192: a lot not established stays in: CHEARS still holds CHE (home) 5 and ARS (away) 5",
+              loc.get("CHEARS", {}).get("HOME") == 5 and loc.get("CHEARS", {}).get("AWAY") == 5
+              and lg.get("CHEARS", {}).get("fills") == 2, json.dumps(loc))
+        check("#1192: the counts stand beside the exclusions (2 out, 1 kept in; the undecidable role still 1 excluded)",
+              (lx.get("soldOut"), lx.get("notEstablishedIn"), lx.get("excludedRole"), lx.get("excludedEvent")) == (2, 1, 1, 0),
+              json.dumps([lx.get("soldOut"), lx.get("notEstablishedIn"), lx.get("excludedRole"), lx.get("excludedEvent")]))
+        hd = lot["head"]
+        clause = hd[hd.find("how each lot closed"):] if "how each lot closed" in hd else "(no lot clause in the headline)"
+        check("#1192: the headline says how many came out and how many stayed in, no figure of the record, no amount",
+              clause == "how each lot closed, of every sport fill read here, the Desk's and outside alike (addendum 597 "
+              "item 5(c)): 2 fill(s) sold before settlement, out of the sums · 1 fill(s) not established (a null exit, or a "
+              "null close fee on an exit of 0 or 1), kept in: the exposure may be overstated by them · no figure of the "
+              "record"
+              and "$" not in clause, clause)
         rev = page.evaluate(f"(()=>{{const L=loadLedger(); L.fills=L.fills.slice().reverse(); return fillExposure(L,{B10});}})()")
         check("load-order invariance: reversed fills give the identical result", rev == x)
         tbl = page.inner_text("#exposureTable") if page.query_selector("#exposureTable") else ""
@@ -205,6 +240,18 @@ def main():
               "B-track fills exposure (diagnostic, cap/sizing unchanged)" in txt
               and "1 fill(s) excluded (contract role not decided by the ticker)" in txt,
               txt[-400:])
+        # #1192: a ledger whose every sport fill was sold still prints its line on the card. The undecidable-role KCKC
+        # fill is taken out first, so nothing is excluded and the sold count alone keeps the block (the empty guard).
+        page.evaluate("""(()=>{const L=loadLedger(); L.fills=L.fills.filter(f=>f.ticker!=='KXNFLGAME-26SEP28KCKC-KC');
+            L.fills.forEach(f=>{f.close_fee=0.02;});
+            localStorage.setItem('bd_ledger_v1', JSON.stringify(L)); renderLedger();})()""")
+        card = page.inner_text("#realized")
+        ek = "how each lot closed, of every sport fill"           # the exposure's clause, not the Desk's lot line
+        lc = card[card.find(ek):][:300] if ek in card else "(no exposure lot clause on the card)"
+        check("#1192: every fill sold (a close fee on each) and none excluded: no game, and the card still prints the "
+              "exposure block and its line (8 out; the empty guard holds by the sold count alone)",
+              "B-track exposure — fills-based" in card and "8 fill(s) sold before settlement, out of the sums" in card
+              and "0 game(s)" in card and "fill(s) excluded" not in card, lc)
         check("no page errors", not errors, "; ".join(errors))
         browser.close()
     srv.shutdown()

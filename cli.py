@@ -3002,6 +3002,9 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
     evaluation — testing production+input variants through the same promotion
     gate — is folded in but self-throttles to a weekly cadence (inputs move
     slowly; daily testing manufactures false positives).
+
+    Then its outcome line, last (addendum 497 item 2 step (2), _improve_outcome): exit 1 when a model could not be
+    scored on the holdout; a holdout under 30 games is a routine state, one named line, exit 0.
     """
     from src.walters.training import LegacySoccerImproveRefused, improve
     from src.db.schema import Sport
@@ -3067,6 +3070,23 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
             console.print("\n[dim]Input-candidate evaluation: not due "
                           f"(runs every {input_cadence_days}d; use --force-input-eval to run "
                           "now).[/dim]")
+    _improve_outcome(result)
+
+
+def _improve_outcome(result):
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (2), Q1 and Q5 (training.improve_outcome): the run's
+    last line, after everything it printed before, then its exit. A model it could not score on the holdout prints
+    "improve: could not score one of the models on the holdout (N games): <which>" last and exits 1; a holdout under
+    30 games is a routine state, "improve: nothing to compare (holdout too small: N < 30 games)", exit 0. The verdict,
+    the reason line, the table and the input-candidate block are printed as before; a REJECTED verdict stays exit 0
+    (479 item 4(b))."""
+    from src.walters.training import improve_outcome
+
+    lines, code = improve_outcome(result)
+    for ln in lines:
+        click.echo(ln)
+    if code:
+        raise SystemExit(code)
 
 
 @cli.command("ratify-candidate")

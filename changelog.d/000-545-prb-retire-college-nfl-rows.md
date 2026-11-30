@@ -1,0 +1,16 @@
+## 2026-11-30 (#000: 545-prb-retire-college-nfl-rows — the retirement command, retire-college-nfl-rows: the college competition's memberships and matches of the NFL set, every season, retired only with one NFL twin and nothing on them, every other row refused and named, exit 2; a dry run by default, the apply one post-checked transaction (addendum 545 items 1 and 2, PR-B; addendum 542 item 2; #1127; money path))
+- **src/ingestion/college_nfl_retire.py (new):** `find()` (read-only), `fingerprint()`, `lines()`, `apply()`.
+  - The set: `_nfl_members` less the placeholder by its primary id (545 Q6).
+  - Every season (Q2).
+  - One NFL twin, nothing on the row, or `REFUSED —` with each reason (Q3).
+  - A membership kept while its team keeps a college match (Q4).
+  - Whole-run refusals: a set over 32 or a set team with no NFL row (Q4); the ORM's and the live file's references to matches.id disagreeing; a live reference to competition_teams; the record unreadable.
+  - Reused, read-only: `match_dedupe._fk_tables`, `record_rows_on`, `record_line`, `WINDOW_H`; `score_orientation.orientation`, `SCORE_PAIRS`; `placeholder.is_placeholder_team`.
+- **cli.py `retire-college-nfl-rows`:**
+  - A dry run by default on the live file, mode=ro; no file is refused, never created.
+  - `--db COPY` (mode=ro + immutable=1; the shared fence; no sidecar; never the live file).
+  - `--apply --backup PATH --fingerprint HEX` under the DB lock, in one BEGIN IMMEDIATE transaction. It plans again and is refused on any other fingerprint. Core DELETEs by key, then the post-check (total_changes, every key gone, no reference left, the NFL side and teams unchanged), else ROLLBACK, exit 1.
+  - No option takes ids (Q5). Exits: 0 nothing to retire or nothing refused; 2 any refusal; 1 rolled back.
+- **docs/CLI.md:** the command's row, Q1 to Q6 verbatim.
+- **Tests:** tests/test_545_retire_college_nfl_rows.py (76, new).
+- Not in any chain, the closing watch or the laptop routine. Nothing was run on a machine. No prediction output changes.

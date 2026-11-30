@@ -808,7 +808,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1206 · 2026-11-30";
+const COCKPIT_BUILD="1213 · 2026-11-30";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -2362,6 +2362,23 @@ function mveClass(fx,calls){
 const FILL_CLASSES=["desk","outside_the_desk"];
 function deskCall(c){ return !!c&&(c.call_type==="straight"||c.call_type==="ladder")&&(c.units||0)>0&&!isShadow(c); }
 function fillClass(m,byId){ return m.book==="system_matched"&&m.call_id!=null&&deskCall(byId.get(m.call_id))?"desk":"outside_the_desk"; }
+// HOW A LOT CLOSED (ARCHITECT 2026-11-30, addendum 597 item 5(a); finding #1192, from 594 item 4): three readings of a
+// fill from its own stored fields, derived at every read like the class (the export stores none). SOLD before
+// settlement: a close fee above zero, or an exit strictly between 0 and 1 (either alone is enough). SETTLED: an exit of
+// exactly 0 or 1 with a close fee of zero, a reading and not proof (a resting sell filled at the extreme with no fee
+// looks the same). NOT ESTABLISHED: a null decides (no exit; no close fee on an exit of 0 or 1, a pre-split import,
+// #93), its own count, never folded (law 4). A value of no other shape (an exit outside 0 to 1, a negative close fee,
+// a non-number) also reads not established here: the BUILDER's reading beyond 597's "by a null", open for the
+// architect's ruling, its label narrower than its count until then. The close time is no evidence and is never printed. The port is ledger_fills.lot_reading;
+// tests/test_1192_sold_lot_line.py holds the two equal.
+const LOT_READINGS=["sold","settled","not_established"];
+function lotReading(f){
+  const n=v=>typeof v==="number"&&isFinite(v)?v:null, x=n(f.exit), cf=n(f.close_fee);
+  if(cf!=null&&cf>0) return "sold";
+  if(x!=null&&x>0&&x<1) return "sold";
+  if(x===0||x===1) return cf===0?"settled":"not_established";
+  return "not_established";
+}
 function callsById(calls){ const by=new Map(); for(const c of calls||[]) if(c&&c.id!=null&&!by.has(c.id)) by.set(c.id,c); return by; }   // first wins
 function classifyFills(L){
   const calls=L.calls||[], picks=(L.system_picks||[]).concat(deskPicks()), byId=callsById(calls);
@@ -2369,7 +2386,7 @@ function classifyFills(L){
     const g=f.ticker?{...f,...parseTicker(f.ticker)}:f;                    // ticker re-parsed: old imports gain `start`
     const fx=g.kind==="sport"?{...g,...sideFields(g,g.title,g.side)}:g;   // re-derived: old imports re-classify
     const m=fx.kind==="parlay"?mveClass(fx,calls):matchFill(fx,calls,picks);
-    return {...fx,...m,fill_class:fillClass(m,byId),...fillFeeClass(fx)};});   // 590 item 5(a): derived, never stored
+    return {...fx,...m,fill_class:fillClass(m,byId),lot_reading:lotReading(fx),...fillFeeClass(fx)};});   // 590 item 5(a), 597 item 5(a): derived, never stored
 }
 // MAKER / TAKER PER FILL (#93 ruling (3), architect 2026-09-30): the CSV's fee
 // amount vs the schedule's formula at the fill's price and quantity:
@@ -2435,6 +2452,16 @@ const BOOKS=[["system_matched","system-matched"],["system_pick_unlogged","system
 const CLASS_TOTALS=[["desk","DESK TOTAL","the Desk"],["outside_the_desk","OUTSIDE THE DESK","outside the Desk"]];
 const TOTALS_NOTE="the two totals are never summed (addendum 590 item 5(c)): the Desk's fills execute its logged calls; every other fill is outside the Desk, in no figure of the record";
 const ACCOUNT_SUM_LABEL="ACCOUNT SUM (for reconciling with Kalshi's own statement; no figure of the record)";
+// THE LOT LINE (ARCHITECT 2026-11-30, addendum 597 item 5(b)): "THE LINE PRINTS ALL THREE COUNTS, of the Desk's fills:
+// sold before settlement, settled, not established. Law 4: the third is its own count, never folded. Under the Desk's
+// total, in the copied block and on the card, with the sentence of 594 item 4(c)." Counts only, never an amount.
+const LOT_SALE_SENTENCE="the unit record reads each of those calls held to settlement while this section reads the sale";
+function lotCounts(fs){ const c={sold:0,settled:0,not_established:0}; for(const x of fs) c[lotReading(x)]++; return c; }
+function deskLotLine(fs){ const c=lotCounts(fs);
+  return `the Desk's fills by how each lot closed: ${c.sold} sold before settlement (${LOT_SALE_SENTENCE}) · `
+    +`${c.settled} settled (an exit of 0 or 1 with a close fee of zero: a reading, not proof) · ${c.not_established} not established `
+    +`(a null exit, or a null close fee on an exit of 0 or 1: its own count) — read from each fill's exit and close fee, `
+    +`the close time no evidence (addendum 597 item 5)`; }
 function byClass(fs){ return CLASS_TOTALS.map(([k,lab,who])=>({k,lab,who,fs:fs.filter(x=>(x.fill_class==="desk"?"desk":"outside_the_desk")===k)})); }
 function realizedHTML(L){
   const fs=classifyFills(L); if(!fs.length) return '<div class="note">No Kalshi fills imported.</div>';
@@ -2454,7 +2481,9 @@ function realizedHTML(L){
     +cls.map(({who,fs:cf})=>{const t=fillAgg(trailing30(cf)); return `<div class="note">${esc(who)} · Trailing 30 days (by close time): ${t.n} fills · avg fill ${t.avg==null?"—":$$(t.avg)} · fee per $ staked ${t.feePerDollar==null?"—":(t.feePerDollar*100).toFixed(1)+"¢"}</div>`;}).join("")
     +`<div class="tablewrap"><table><thead><tr><th>book</th><th>n</th><th>staked</th><th>fees</th><th>pre-fee P&amp;L</th><th>net</th><th>avg fill</th><th>fees % of loss</th></tr></thead><tbody>`
     +BOOKS.map(([k,lab])=>row(lab,fillAgg(fs.filter(x=>x.book===k)))).join("")
-    +cls.map(({lab,fs:cf})=>row(lab,fillAgg(cf))).join("")+row(ACCOUNT_SUM_LABEL,all)+"</tbody></table></div>"
+    +cls.map(({k,lab,fs:cf})=>row(lab,fillAgg(cf))   // 597 item 5(b): the lot line under the Desk's total
+      +(k==="desk"?`<tr class="lotline"><td colspan="8" class="note">${esc(deskLotLine(cf))}</td></tr>`:"")).join("")
+    +row(ACCOUNT_SUM_LABEL,all)+"</tbody></table></div>"
     +`<h2>by category</h2><div class="tablewrap"><table><thead><tr><th>book · category</th><th>n</th><th>staked</th><th>fees</th><th>pre-fee P&amp;L</th><th>net</th><th>avg fill</th><th>fees % of loss</th></tr></thead><tbody>`
     +Object.entries(cats).sort().map(([k,v])=>row(k,fillAgg(v))).join("")+"</tbody></table></div>"
     +`<h2>Unmatched-but-plausible — manual review (${plaus.length})</h2>`
@@ -2564,7 +2593,7 @@ const FILL_KIND_TEXT={unmatched:FILL_UNMATCHED_LABEL,after_fill:"no loaded page 
   no_open_time:"the fill's opened time does not read",conflict:"the latest pages differ on the unit",
   label_unread:"the order's unit label does not read"};
 function fillExposure(L,index){
-  const games={}; let excludedRole=0, excludedEvent=0;
+  const games={}; let excludedRole=0, excludedEvent=0, soldOut=0, notEstablishedIn=0;
   for(const f of (L.fills||[])){
     if(f.kind!=="sport"){ continue; }
     const tr=tickerRole(f), qty=+f.qty||0;
@@ -2576,6 +2605,13 @@ function fillExposure(L,index){
     const k=cut>0?T.slice(0,cut):"";
     if(!/^KX[A-Z]+GAME-\d{2}[A-Z]{3}\d{2}(\d{4})?[A-Z0-9]+$/.test(k)||T.slice(cut+1)!==f.sideCode
        ||!k.endsWith(f.teams)){ excludedEvent++; continue; }
+    // 597 item 5(c): "A SOLD LOT COMES OUT OF ITS SUMS, and the line says how many came out. A lot that is not
+    // established STAYS IN, and the line says how many: an exposure may be overstated and said so, never understated in
+    // silence." Read after the role and event exclusions, which keep their counts; a game whose every fill was sold is
+    // no game here.
+    const lr=lotReading(f);
+    if(lr==="sold"){ soldOut++; continue; }
+    if(lr==="not_established") notEstablishedIn++;
     const z=()=>Object.fromEntries(outs.map(o=>[o,0]));
     const g=games[k]=games[k]||{key:k,family:f.family,date:f.date,teams:f.teams,outs,fills:0,gross:0,fees:0,
       pay:z(),cost:z(),conv:z(),convN:z(),unconv:z(),units:{},codes:tr.codes||null};
@@ -2608,7 +2644,7 @@ function fillExposure(L,index){
   const byKind={}, labels=new Set(); let matched=0;
   for(const g of list) for(const x of g.units){
     if(x.kind==="matched"){ matched+=x.fills; labels.add(x.label); } else byKind[x.kind]=(byKind[x.kind]||0)+x.fills; }
-  return {games:list,excluded:excludedRole+excludedEvent,excludedRole,excludedEvent,
+  return {games:list,excluded:excludedRole+excludedEvent,excludedRole,excludedEvent,soldOut,notEstablishedIn,
     summary:{games:list.length,teamOutcomes:outcomes.length,withUnit:full.length,
       over:full.length?full.filter(o=>o.over).length:null,
       partial:outcomes.filter(o=>o.units!=null&&o.unconverted>0).length,
@@ -2641,9 +2677,12 @@ function exposureHeadline(x){ const s=x.summary;
       :` · over the ${BTRACK_CAP_U}u cap-equivalent ${s.over} (of ${s.withUnit} team-outcome(s) fully converted)`)
     +(s.partial?` · ${s.partial} team-outcome(s) partly converted (no cap read)`:"")
     +(x.excludedRole?` · ${x.excludedRole} fill(s) excluded (contract role not decided by the ticker)`:"")
-    +(x.excludedEvent?` · ${x.excludedEvent} fill(s) excluded (event identity ambiguous)`:""); }
+    +(x.excludedEvent?` · ${x.excludedEvent} fill(s) excluded (event identity ambiguous)`:"")
+    +` · how each lot closed, of every sport fill read here, the Desk's and outside alike (addendum 597 item 5(c)): `
+    +`${x.soldOut} fill(s) sold before settlement, out of the sums · ${x.notEstablishedIn} fill(s) not established `
+    +`(a null exit, or a null close fee on an exit of 0 or 1), kept in: the exposure may be overstated by them · no figure of the record`; }
 function exposureHTML(L){
-  const x=fillExposure(L,fillOrderIndex(rows,fileParlays)); if(!x.games.length&&!x.excluded) return "";
+  const x=fillExposure(L,fillOrderIndex(rows,fileParlays)); if(!x.games.length&&!x.excluded&&!x.soldOut) return "";
   const $$=v=>(v<0?"−$":"$")+Math.abs(v).toFixed(2);
   const trs=x.games.slice(0,25).map(g=>`<tr><td>${esc(g.key)}</td><td>${g.fills}</td>`
     +`<td>${$$(g.gross)}</td><td>${$$(g.fees)}</td><td>${g.hedge?$$(g.hedge):"—"}</td><td><b>${$$(g.cashAtRisk)}</b></td><td>`
@@ -2659,7 +2698,7 @@ function exposureHTML(L){
     +`<div class="tablewrap"><table id="exposureTable"><thead><tr><th>settlement event (ticker)</th><th>fills</th><th>gross stake</th><th>fees</th>`
     +`<th>hedge offset</th><th>cash at risk</th><th>per team-outcome (${esc(head)})</th></tr></thead>`
     +`<tbody>${trs}</tbody></table></div>`+(x.games.length>25?`<div class="note">top 25 of ${x.games.length} by cash at risk</div>`:"")
-    +`<div class="note">Cash at risk = gross + fees − the worst outcome's payout; a hedge offset counts only contracts of the SAME settlement event that pay on EVERY outcome (a tie leaves a home/away pair unhedged in soccer; a doubleheader is two events). Units by the stamp, never a date (addendum 197): each fill is matched by its ticker to the loaded Desk rows whose order names it; of those, the latest row whose page time is before the fill opened produced it (the closing row stands over the slate row), and that row's own unit label converts it ("1u = $N" → the fill's entry cost, fees left out, ÷ N; "1u = N contracts" → its contracts ÷ N) — a v1.1 row by its v1.1 label, a v1.2 row by its day's label. A fill no loaded page carries the order of (an off-book bet included), or carries it only after the fill opened, is contracts only, labelled; so is a fill whose row's label does not read or whose latest rows differ. No fill is read on the game's day or a file's date. A team-outcome with any contracts-only fill has no cap comparison. The cap stays units-based and is NOT applied here.</div>`;
+    +`<div class="note">Cash at risk = gross + fees − the worst outcome's payout; a hedge offset counts only contracts of the SAME settlement event that pay on EVERY outcome (a tie leaves a home/away pair unhedged in soccer; a doubleheader is two events). Units by the stamp, never a date (addendum 197): each fill is matched by its ticker to the loaded Desk rows whose order names it; of those, the latest row whose page time is before the fill opened produced it (the closing row stands over the slate row), and that row's own unit label converts it ("1u = $N" → the fill's entry cost, fees left out, ÷ N; "1u = N contracts" → its contracts ÷ N) — a v1.1 row by its v1.1 label, a v1.2 row by its day's label. A fill no loaded page carries the order of (an off-book bet included), or carries it only after the fill opened, is contracts only, labelled; so is a fill whose row's label does not read or whose latest rows differ. No fill is read on the game's day or a file's date. A team-outcome with any contracts-only fill has no cap comparison. The cap stays units-based and is NOT applied here. A fill its own fields read as sold before settlement (a close fee above zero, or an exit strictly between 0 and 1) is out of the sums; a fill whose exit, or whose close fee on an exit of 0 or 1, is null is not established and stays in, so the exposure may be overstated and the headline says by how many fills, never understated in silence (addendum 597 item 5(c)). The close time is no evidence. No figure here is a figure of the record.</div>`;
 }
 function realizedLines(L){
   const fs=classifyFills(L); if(!fs.length) return ["REALIZED (Kalshi fills): none imported"];
@@ -2669,7 +2708,8 @@ function realizedLines(L){
   // 590 item 5(c): TWO TOTALS, NEVER SUMMED; the fee, trailing-30-day and fee-class lines once for each; no account line
   return ["","REALIZED (Kalshi fills, real money, fees included — matching is a name/date heuristic)",
     `${"book".padEnd(22)}${"n".padStart(5)}${"staked".padStart(11)}${"fees".padStart(9)}${"pre-fee".padStart(11)}${"net".padStart(11)}`,
-    ...BOOKS.map(([k,lab])=>ln(lab,fillAgg(fs.filter(x=>x.book===k)))), ...cls.map(({lab,fs:cf})=>ln(lab,fillAgg(cf))),
+    ...BOOKS.map(([k,lab])=>ln(lab,fillAgg(fs.filter(x=>x.book===k)))),
+    ...cls.flatMap(({k,lab,fs:cf})=>k==="desk"?[ln(lab,fillAgg(cf)),deskLotLine(cf)]:[ln(lab,fillAgg(cf))]),   // 597 item 5(b)
     TOTALS_NOTE,
     ...cls.flatMap(({who,fs:cf})=>{const a=fillAgg(cf), t=fillAgg(trailing30(cf)), fc=feeClassSummary(cf); return [
       `${who}: fees = ${a.feePct==null?"n/a (not a loss)":a.feePct.toFixed(0)+"% of the loss"} · avg fill ${a.avg==null?"n/a":"$"+a.avg.toFixed(2)} · fee per $ staked ${a.feePerDollar==null?"n/a":(a.feePerDollar*100).toFixed(1)+"c"}`,

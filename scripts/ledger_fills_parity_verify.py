@@ -6,8 +6,9 @@ Imports the synthetic Kalshi CSV of scripts/cockpit_fills_verify.py through the
 Cockpit's own "Import Kalshi CSV" input, reads the stored ledger back, then runs
 the COCKPIT's classifyFills / executedPositions in Chromium and the Python port
 on the SAME ledger, field by field: book, call_id, backed_role, backed,
-no_on_role, fee class; per position qty, entry CLV and fee-adj edge. One call is
-graded with a close so the CLV path is exercised. Any difference is a FAIL.
+no_on_role, fee class, the lot reading (#1192); per position qty, entry CLV
+and fee-adj edge. One call is graded with a close so the CLV path is
+exercised. Any difference is a FAIL.
 Writes nothing to the repo; no DB. Needs Playwright + Chromium.
 Run:  python3 scripts/ledger_fills_parity_verify.py
 """
@@ -87,10 +88,19 @@ EXTRA = {"calls": [
     _fill("x-bhr", "KXEPLGAME-96NOV12BHAWOL-BHA", "yes", "Brighton vs Wolverhampton Winner?"),  # ...never the reversed
     _fill("x-fano", "KXFACUPGAME-96JAN10XXXYYY-XXX", "no", "Xeno Town wins — Yarrow City"),  # FACUP NO: composite
     _fill("x-fay", "KXFACUPGAME-96JAN10XXXYYY-YYY", "yes", "Yarrow City wins"),        # FACUP YES: not resolvable
+    # #1192 (ARCHITECT 2026-11-30, addendum 597 item 5(a)): how each lot closed, from its own exit and close fee. Two
+    # Desk fills on the ungraded jax SOLD (a close fee above zero; an exit strictly inside 0 and 1 with no fee), one NOT
+    # ESTABLISHED (no exit), one on the ladder's side outside the Desk sold; no graded position moves. Invented figures;
+    # the close time is never read.
+    dict(_fill("x-sfee", "KXNFLGAME-26NOV01TENJAX-JAX", "yes", "Jacksonville wins — Tennessee"), close_fee=0.02),
+    dict(_fill("x-sexit", "KXNFLGAME-26NOV01TENJAX-JAX", "yes", "Jacksonville wins — Tennessee"), exit=0.7),
+    dict(_fill("x-nexit", "KXNFLGAME-26NOV01TENJAX-JAX", "yes", "Jacksonville wins — Tennessee"), exit=None),
+    dict(_fill("x-osold", "KXEPLGAME-96NOV21BREWOL-WOL", "yes", "Wolverhampton wins"), exit=0.3),
 ]}
 FIELDS = ("book", "call_id", "backed_role", "backed", "no_on_role", "fee_class_open", "fee_class_close",
           "ambiguous_calls", "fill_class",          # fill_class: ARCHITECT 2026-11-28, addendum 590 item 5(a)
-          "no_on", "composite")                     # #1202: the FACUP null-role composite compared field by field
+          "no_on", "composite",                     # #1202: the FACUP null-role composite compared field by field
+          "lot_reading")                            # #1192: how each lot closed, ARCHITECT 2026-11-30, 597 item 5(a)
 # The SOCCER executed positions (602 item 2(e): "the executed CLV's SOCCER line"): a three-way close on the AWAY ladder
 # lad (x-lad, a composite NO on HOME: held 1 - fair.HOME), the AWAY ladder lsd (x-lsn, the same) and the AWAY straight
 # sst (x-lst, a YES on AWAY: held fair.AWAY), graded beside the NFL c1.
@@ -147,6 +157,7 @@ def main():
                                                                             "fair": SOCCER_FAIR})
         L = page.evaluate("loadLedger()")
         js = page.evaluate("classifyFills(loadLedger())")
+        jlots = page.evaluate("lotCounts(classifyFills(loadLedger()).filter(f => f.fill_class === 'desk'))")
         jpos = page.evaluate("executedPositions(loadLedger()).pos.map(p => ({id: p.c.id, clv: p.clv, "
                              "fee_adj: p.fee_adj, fee_status: p.fee_status}))")
         browser.close()
@@ -216,6 +227,21 @@ def main():
     check("604 1(a): a FACUP YES takes no role (null, never guessed): side not resolvable, outside",
           all(x["x-fay"].get("backed_role") is None and x["x-fay"].get("call_id") is None
               and str(x["x-fay"].get("category")).startswith("side not resolvable") for x in (by, jsby)))
+    # #1192 (597 item 5(a)/(b)): the three readings per fill (FIELDS above) and the Desk's three counts, page and port
+    pby = {f.get("id"): f for f in py}
+    check("#1192: x-sfee (a close fee above zero) and x-sexit (an exit inside 0 and 1, no fee) read sold, x-nexit (no "
+          "exit) not established, the CSV's fills (exit 0 or 1, fee 0) settled, LEGACY (no close fee key) not "
+          "established, page and port alike",
+          all((x["x-sfee"]["lot_reading"], x["x-sexit"]["lot_reading"], x["x-nexit"]["lot_reading"],
+               x["x-osold"]["lot_reading"], x["legacy-1"]["lot_reading"])
+              == (P.LOT_SOLD, P.LOT_SOLD, P.LOT_NOT_ESTABLISHED, P.LOT_SOLD, P.LOT_NOT_ESTABLISHED) for x in (pby, jsby))
+          and all(f["lot_reading"] == P.LOT_SETTLED for x in (py, js) for f in x
+                  if str(f.get("id", "")).startswith("sub-1")))
+    plots = P.lot_counts([f for f in py if f.get("fill_class") == P.DESK])
+    check(f"#1192: the Desk's three counts, page {jlots} = port {plots}, the outside sale never counted",
+          jlots == plots and plots[P.LOT_SOLD] == 2 and plots[P.LOT_NOT_ESTABLISHED] == 2
+          and all(pby[i]["fill_class"] == P.DESK for i in ("x-sfee", "x-sexit", "x-nexit", "legacy-1"))
+          and pby["x-osold"]["fill_class"] == P.OUTSIDE_THE_DESK)
     ppos = P.executed_positions(L)["pos"]
     check(f"executed positions: js {len(jpos)} py {len(ppos)}", len(jpos) == len(ppos) and len(jpos) > 0)
     pmap = {p["c"]["id"]: p for p in ppos}

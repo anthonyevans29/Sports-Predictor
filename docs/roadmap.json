@@ -139,7 +139,10 @@
           "what": "the 60th cohort fixture (kickoff 2026-11-22T16:00Z) is played",
           "owner": "calendar",
           "due": "2026-11-27",
-          "done": null
+          "done": {
+            "date": "2026-11-27",
+            "receipt": "addendum 603 (ARCHITECT 2026-11-30 08:16 ET): the effective cohort's sixty are played. The read on the host's backup sports_2026-11-30_093001.db (pulled by the nightly job's own script and verified against its sha256 file; opened mode=ro and immutable=1, statuses and kickoffs only): the frozen list holds 60 ids and the registry one substitution, 16204 released (ABD) and replaced by 16267 (addendum 453 item 2); the effective cohort is 60 ids, all found, all La Liga, FINISHED 60 of 60; the last by stored kickoff is the replacement 16267, 2026-11-27T20:00Z, FINISHED. This step's text keeps the freeze's kickoff, not edited (addendum 600 item 2, Option A)"
+          }
         },
         {
           "what": "the confirmation record step, in the morning block",

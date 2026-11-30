@@ -797,6 +797,14 @@ def _live_db_files() -> list:
         p = Path(raw).resolve()
         if p.is_file() and p not in out:
             out.append(p)
+    # merge-teams opens settings.database_url.replace("sqlite:///", "") with sqlite3 itself, literally (percent escapes
+    # kept): that file is live too, named as the command names it (Codex P2 on #1220).
+    if settings.database_url.startswith("sqlite:///"):
+        lit = settings.database_url.replace("sqlite:///", "")
+        if lit and lit != ":memory:":
+            p = Path(lit).resolve()
+            if p.is_file() and p not in out:
+                out.append(p)
     return out
 
 

@@ -299,6 +299,23 @@ def test_live_db_files_reads_the_decoded_path_never_the_url_string(tmp_path, mon
     eng.dispose()
 
 
+def test_live_db_files_names_the_literal_file_merge_teams_opens(tmp_path, monkeypatch):
+    """Codex P2 on #1220: merge-teams opens settings.database_url.replace("sqlite:///", "") with sqlite3, escapes
+    kept literally, while SQLAlchemy decodes them. Where both files exist, both are live and both are named."""
+    import cli
+    decoded = tmp_path / "a b.db"
+    literal = tmp_path / "a%20b.db"
+    decoded.write_bytes(b"")
+    literal.write_bytes(b"")
+    _point(monkeypatch, "sqlite://", "sqlite:///" + str(tmp_path) + "/a%20b.db")
+    got = cli._live_db_files()
+    assert decoded.resolve() in got and literal.resolve() in got
+    lp = tmp_path / "x.db"
+    lp.write_bytes(b"")
+    _point(monkeypatch, "sqlite://", "sqlite:///" + str(lp))                   # plain: one file, named once
+    assert cli._live_db_files() == [lp.resolve()]
+
+
 def test_live_db_files_does_not_expand_a_tilde(tmp_path, monkeypatch):
     """#1219's review (nit): SQLite opens sqlite:///~/x.db as the literal ./~/x.db; so does this."""
     import cli

@@ -108,10 +108,12 @@ its catch-up with --apply on the laptop.
 - **Hockey, v1.hockey.api-sports.io** (src/adapters/api_hockey.py; `API_HOCKEY_KEY`). Host: nhl-daily's
   sync-matches and sync-odds, the window, and weekly-fullseason if its list has an NHL line. Laptop: routine step 11
   and the `--weekly` pass. By hand: scripts/h2_goalie_probe.py, scripts/nhl_phase0_probe.py,
-  scripts/nhl_score_probe.py, scripts/odds_payload_probe.py.
-- **Basketball, v1.basketball.api-sports.io** (src/adapters/api_basketball.py). Host: nba-daily (enabled),
-  ncaamb-daily (held, not installed), the window when their rows are in it, and weekly-fullseason if its list has
-  NBA or NCAAMB lines. Laptop: routine steps 6 and 7 and the `--weekly` pass. By hand:
+  scripts/nhl_score_probe.py, scripts/odds_payload_probe.py. The first three read `API_HOCKEY_KEY`, then
+  `API_AMERICAN_FOOTBALL_KEY`, then `API_FOOTBALL_KEY` (#1122, comment 7258796121).
+- **Basketball, v1.basketball.api-sports.io** (src/adapters/api_basketball.py; `API_BASKETBALL_KEY`, then
+  `API_FOOTBALL_KEY`, the same order in scripts/basketball_source_probe.py; #1122, comment 7258796121). Host:
+  nba-daily (enabled), ncaamb-daily (held, not installed), the window when their rows are in it, and weekly-fullseason
+  if its list has NBA or NCAAMB lines. Laptop: routine steps 6 and 7 and the `--weekly` pass. By hand:
   scripts/basketball_source_probe.py, section (i); scripts/nba_certification_receipt.py, to run on the laptop.
 - **Baseball, v1.baseball.api-sports.io** (src/adapters/api_baseball.py, src/ingestion/mlb_apisports.py;
   `API_BASEBALL_KEY`). Host: mlb-history, enabled, daily, and weekly-fullseason if its list has an MLB line. In
@@ -186,8 +188,10 @@ The machines that make that read:
 ## CFBD (api.collegefootballdata.com)
 
 - **What reads it:** ncaa-cfbd-labels (src/ingestion/ncaa_cfbd.py; `CFBD_API_KEY`); scripts/ncaa_source_probe.py by
-  hand.
-- **Host:** weekly-fullseason's last step, metered. **Laptop:** no unit and no routine step.
+  hand. The probe sends its requests to `--base`, whose default is the host in this heading, with the key that
+  `--key-env` names, by default `CFBD_API_KEY` (#1122, comment 7258796121).
+- **Host:** weekly-fullseason's last step, metered. **Laptop:** no unit and no routine step; ncaa-cfbd-labels is run
+  there by hand, by the operator, as docs/CLI.md says (#1122, comment 7258796121).
 - **Terms:** a ruling and code comments, no quoted text of the terms page. The #176 probe-read ruling, item (5):
   "payloads stay under exports/ (their terms allow private storage and forbid republishing the data; this repo is
   public)". The code: "CFBD's terms allow private storage and forbid republishing".
@@ -265,6 +269,7 @@ The machines that make that read:
 
 - **What reads it:** scripts/nhl_source_probe.py, by hand, to run on the laptop. No unit reads it. Keys:
   `SPORTSDATAIO_NHL_KEY`, then `SPORTSDATAIO_API_KEY` when the first is unset or blank (#1122, comment 7257127412).
+  The host in this heading is the default: `--base-url` sends the keyed requests elsewhere (#1122, comment 7258796121).
 - **Terms:** none found. The probe takes `--terms-url`, which has no default.
 
 ## tennis-data.co.uk (www.tennis-data.co.uk)

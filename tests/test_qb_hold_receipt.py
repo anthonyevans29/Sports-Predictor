@@ -1522,7 +1522,7 @@ def test_the_teams_block_split_is_settled_by_the_rows_names_never_by_length(monk
 
     def run(T, away, home):
         tried.clear()
-        ok = lf._codes_fit(T, {"away": away, "home": home})
+        ok = lf._codes_fit(T, {"away": away, "home": home}, family="NFL")   # the NFL block: AWAY first
         pairs = [(tried[i], tried[i + 1]) for i in range(0, len(tried), 2)]
         assert all(a + h == T for a, h in pairs), (T, pairs)
         return ok, pairs
@@ -1548,8 +1548,8 @@ def test_the_teams_block_split_is_settled_by_the_rows_names_never_by_length(monk
     monkeypatch.undo()
     for block, side, role in (("GBTB", "GB", "AWAY"), ("GBTB", "TB", "HOME"), ("KCSEA", "KC", "AWAY"),
                               ("KCSEA", "SEA", "HOME"), ("CARGB", "GB", "HOME"), ("TBDAL", "TB", "AWAY")):
-        assert lf.ticker_role({"teams": block, "sideCode": side})["role"] == role, (block, side)
-    assert lf.ticker_role({"teams": "GBGB", "sideCode": "GB"})["role"] is None        # both: never guessed
+        assert lf.ticker_role({"family": "NFL", "teams": block, "sideCode": side})["role"] == role, (block, side)
+    assert lf.ticker_role({"family": "NFL", "teams": "GBGB", "sideCode": "GB"})["role"] is None   # both: never guessed
 
 
 def test_a_code_that_fits_no_name_matches_by_event_only_under_the_one_team_title():
@@ -1564,8 +1564,8 @@ def test_a_code_that_fits_no_name_matches_by_event_only_under_the_one_team_title
     listed; the JAC entry, with that call, is listed."""
     from src.walters import ledger_fills as lf
     away, home = "Jacksonville Jaguars", "Tennessee Titans"
-    assert not lf._codes_fit("QQXTEN", {"away": away, "home": home})
-    assert lf._codes_fit("JACTEN", {"away": away, "home": home})
+    assert not lf._codes_fit("QQXTEN", {"away": away, "home": home}, family="NFL")
+    assert lf._codes_fit("JACTEN", {"away": away, "home": home}, family="NFL")
     g = ("26NOV01", "QQXTEN", "QQX", away, home, "Jacksonville", "2026-11-01T18:00:00", "-05:00")
     f = _cockpit_entry(_ruling_cells(g))
     assert f["teams_title"] == ["Jacksonville", "Jacksonville"] and not lf._title_fits_strict(f["teams_title"],

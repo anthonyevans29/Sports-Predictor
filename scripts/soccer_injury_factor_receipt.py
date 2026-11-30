@@ -71,7 +71,7 @@ the cases where only the guard changed the call. Measurement only; no rule, thre
   The edge and cohort lines keep the unrounded pick; the --list row names the Desk's pick where the two differ.
 - No Kalshi quote and no Kalshi legs are given. Kalshi snapshots exist, but on a soccer row (three-way) the Desk takes
   no Kalshi-only reference (desk_policy.kalshi_only_ref), so a quote could change a call's units (the executable-cost
-  gate) and never the call; and the EPL tickers (KXEPLGAME-26SEP27CHEARS-ARS) carry no clock, so the kickoff-clock
+  gate) and never the call; and the EPL tickers (KXEPLGAME-26SEP27ARSCHE-ARS) carry no clock, so the kickoff-clock
   rule would read nothing from them. Both runs read alike, which is what isolates the guard.
 
 Opens the live file (the app's configured database) mode=ro (URI), else the plain path with PRAGMA query_only = ON

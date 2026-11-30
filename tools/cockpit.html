@@ -1942,6 +1942,17 @@ $("dedupeBtn").addEventListener("click",()=>{
 // ---------------------------------------------------------------------
 const FAMILY_SPORTS={MLB:["MLB"],NFL:["NFL"],NCAAF:["NCAA"],NHL:["NHL"],
   EPL:["SOCCER","PL"],UCL:["CL","SOCCER"],FACUP:["FAC","SOCCER"],UEFANL:["UNL","INTL"]}; // INTL: the production intl calls (Codex on #325)
+// THE TEAM BLOCK's ORDER, BY FAMILY (ARCHITECT 2026-11-30, addendum 602 item 4(b)(i); finding #1202): the side whose
+// code comes FIRST in a game ticker's team block. "The three-way families home first, the others away first": the
+// venue's soccer series put the HOME side first, the US series the AWAY side first (602 item 2(b), the mirror's
+// receipt; 604 item 1(a) the counts per family). A family with no entry takes no role and no codes from the ticker:
+// null, never guessed. FACUP has NO ENTRY (604 item 1(a): the mirror holds no event of it). The legacy "A vs B
+// Winner?" title reads in the same order (604 item 1(d)). Port twin: ledger_fills.TICKER_FIRST_SIDE
+// (tests/test_1202_ticker_order_by_family.py holds the two equal).
+const TICKER_FIRST_SIDE={MLB:"AWAY",NFL:"AWAY",NCAAF:"AWAY",NHL:"AWAY",EPL:"HOME",UCL:"HOME",UEFANL:"HOME"};
+// #1197 OPTION A (ARCHITECT 2026-11-30, addendum 602 item 3): a straight contract on a LADDER call's own side is never
+// the ladder's execution (a ladder is executed only as the NO on the other side, the composite path): kept, outside.
+const LADDER_SIDE_STRAIGHT="on a ladder call's side as a straight contract — not its execution";
 const MONTHS={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
 function parseCSV(text){
   const rows=[]; let row=[], f="", q=false;
@@ -2009,11 +2020,14 @@ function etToUtcIso(y,mo,d,hh,mm){
 }
 // SIDE RESOLUTION (architect 2026-09-30; 33 fills were "side not resolvable
 // (title not 'A vs B')"). Kalshi's game grammar: ticker
-// KX{FAM}GAME-{date}{AWAY}{HOME}-{SIDE}, title "{Team} wins — {Team}", TIE = the
-// draw. The TICKER SUFFIX decides first: the side code is the away code
-// (prefix of the teams block) or the home code (suffix), so the backed ROLE is
-// known without any name. The title comes second: it supplies names (and the
-// old "A vs B" form still parses). Re-derived for every stored fill at
+// KX{FAM}GAME-{date}{FIRST}{SECOND}-{SIDE}, title "{Team} wins — {Team}", TIE =
+// the draw. The TICKER SUFFIX decides first: the side code is the block's prefix
+// (the family's first side, TICKER_FIRST_SIDE) or its suffix (the second side),
+// so the backed ROLE is known without any name. #1202 (ARCHITECT 2026-11-30,
+// addendum 602 item 4(b)): the three-way soccer series write {HOME}{AWAY}, the US
+// series {AWAY}{HOME}; a family with no entry takes no role (null). The title
+// comes second: it supplies names (and the old "A vs B" form still parses, in
+// the family's order, 604 item 1(d)). Re-derived for every stored fill at
 // classification, so earlier imports re-classify without re-importing.
 function titleTeams(title){
   const t=String(title||"").replace(/winner\??/i,"").trim();
@@ -2043,13 +2057,20 @@ function codeFits(code,name){
   if(c.length>=2&&ini.startsWith(c.slice(0,2))) return 1;
   return 0;
 }
-function tickerRole(p){
+// (first, second): the sides of the team block's first and second code in this family, or null (no entry: never guessed)
+function blockSides(family){
+  const first=Object.prototype.hasOwnProperty.call(TICKER_FIRST_SIDE,family)?TICKER_FIRST_SIDE[family]:null;
+  return first?[first,first==="AWAY"?"HOME":"AWAY"]:null;
+}
+function tickerRole(p){                             // the block read in the FAMILY's order (602 item 4(b)(i))
   const T=p.teams||"", S=p.sideCode||"";
-  if(S==="TIE") return {role:"DRAW",codes:null};
-  if(!S||T.length<=S.length) return {role:null,codes:null};
+  if(S==="TIE") return {role:"DRAW",codes:null};   // TIE names the draw in every family (no order)
+  const sides=blockSides(p.family);
+  if(!S||T.length<=S.length||!sides) return {role:null,codes:null};
+  const [first,second]=sides, f=first.toLowerCase(), g=second.toLowerCase();
   const e=T.endsWith(S), b=T.startsWith(S);
-  if(e&&!b) return {role:"HOME",codes:{away:T.slice(0,-S.length),home:S}};
-  if(b&&!e) return {role:"AWAY",codes:{away:S,home:T.slice(S.length)}};
+  if(e&&!b) return {role:second,codes:{[f]:T.slice(0,-S.length),[g]:S}};
+  if(b&&!e) return {role:first,codes:{[f]:S,[g]:T.slice(S.length)}};
   return {role:null,codes:null};                    // both or neither: never guessed
 }
 function resolveSide(p,title,side){
@@ -2076,10 +2097,13 @@ function resolveSide(p,title,side){
       return {...r,role:null,backed:null,why:"NO on the tie leg (not a single outcome)"};
     }
     // THREE-WAY NO = COMPOSITE (ARCHITECT 2026-10-06): NO on HOME is DRAW-or-AWAY, two outcomes, never a
-    // single-side straight. The held contract stays known (noOn/noRole) for its closing fair.
-    if(THREE_WAY_FAMILIES.has(p.family)&&(r.role==="HOME"||r.role==="AWAY"))
-      return {...r,role:null,backed:null,noOn:r.backed||r.role,noRole:r.role,composite:true,
-              why:`NO on ${r.backed||r.role} in a three-way market (composite: two outcomes)`};
+    // single-side straight. The held contract stays known (noOn/noRole) for its closing fair. A role the ticker does
+    // not give (a family with no entry in TICKER_FIRST_SIDE, #1202) is still a three-way NO: composite with no role,
+    // never flipped onto the other team as a straight.
+    if(THREE_WAY_FAMILIES.has(p.family)&&(r.role==="HOME"||r.role==="AWAY"||!r.role))
+      return {...r,role:null,backed:null,noOn:r.backed||r.role,noRole:r.role||null,composite:true,
+              why:r.role?`NO on ${r.backed||r.role} in a three-way market (composite: two outcomes)`
+                :`NO on ${r.backed} in a three-way market, role not read from the ticker (composite: two outcomes)`};
     const flip={HOME:"AWAY",AWAY:"HOME"}[r.role]||null;
     const other=r.backed&&r.teams?(sameTeam(r.backed,r.teams[0])?r.teams[1]:r.teams[0]):null;
     return {...r,role:flip,backed:other,noOn:r.backed||r.role,noRole:r.role||null,why:"NO on "+(r.backed||r.role)};
@@ -2087,7 +2111,10 @@ function resolveSide(p,title,side){
   return r;
 }
 // The title's teams BOUND TO SIDES (Codex on #299): "X wins — Y" puts X on the contract's (ticker) side and Y on
-// the other; the legacy "A vs B Winner?" grammar is AWAY vs HOME (BUFKC = "Buffalo vs Kansas City"). null = none.
+// the other; the legacy "A vs B Winner?" grammar reads in the FAMILY's order (blockSides; ARCHITECT 2026-11-30,
+// addendum 604 item 1(d)): AWAY vs HOME in the US families (BUFKC = "Buffalo vs Kansas City"), HOME vs AWAY in a
+// three-way family (the title's order is the ticker's, 604 item 1(c): AVLARS = "Aston Villa vs Arsenal"); a family
+// with no entry binds nothing. null = none.
 function titleBySide(fx){
   const tp=titleParse(fx.title); if(!tp||!tp.teams||tp.teams.length!==2) return null;
   const role=fx.no_on_role||fx.backed_role;
@@ -2096,10 +2123,11 @@ function titleBySide(fx){
     const other=tp.teams[0]===tp.backed?tp.teams[1]:tp.teams[0];
     return role==="HOME"?{home:tp.backed,away:other}:{away:tp.backed,home:other};
   }
-  if(!tp.backed) return {away:tp.teams[0],home:tp.teams[1]};
+  if(!tp.backed){ const sides=blockSides(fx.family); if(!sides) return null;
+    return {[sides[0].toLowerCase()]:tp.teams[0],[sides[1].toLowerCase()]:tp.teams[1]}; }
   return null;
 }
-function codesFit(T,c,tt,bySide){                   // the ticker's {AWAY}{HOME} block fits this game
+function codesFit(T,c,tt,bySide,family){            // the ticker's block, in its FAMILY's order, fits this game
   // Both codes must fit. A WEAK fit (two-letter initials only) is a same-city collision unless a title team
   // confirms that side word by word (each title word a prefix of a name word): NYG ~ "New York Jets" is
   // rejected by "New York G", while KC ~ "Kansas City" and MCI ~ "Man City" are confirmed (Codex on #297/#299).
@@ -2109,9 +2137,11 @@ function codesFit(T,c,tt,bySide){                   // the ticker's {AWAY}{HOME}
   // a weak code is confirmed only by the title team on the SAME side (never by the opposite team)
   const ok=(sc,code,name,side)=>sc>=2||(sc===1&&(ini(name).startsWith(code.toLowerCase())
     ||(!!bySide&&!!bySide[side]&&tokPrefixSubset(bySide[side],name))));
+  const sides=blockSides(family); if(!sides) return false;          // no entry: fits nothing, never guessed
+  const [f,s]=sides.map(x=>x.toLowerCase());
   for(let i=2;i<=Math.min(4,T.length-2);i++){
-    const a=codeFits(T.slice(0,i),c.away), h=codeFits(T.slice(i),c.home);
-    if(ok(a,T.slice(0,i),c.away,"away")&&ok(h,T.slice(i),c.home,"home")) return true;
+    const a=codeFits(T.slice(0,i),c[f]), h=codeFits(T.slice(i),c[s]);
+    if(ok(a,T.slice(0,i),c[f],f)&&ok(h,T.slice(i),c[s],s)) return true;
   }
   return false;
 }
@@ -2143,7 +2173,8 @@ function contractOriented(fx,g){
   const tp=titleParse(fx.title);
   const name=tp&&tp.backed&&tp.backed!=="Draw"?tp.backed:(fx.no_on_role?fx.no_on:fx.backed);
   if(name&&name!=="HOME"&&name!=="AWAY"&&tokSubset(name,role==="HOME"?g.home:g.away)) return true;
-  // a legacy "A vs B" title is AWAY vs HOME: both teams on their own sides orients it (two non-prefix codes too)
+  // a legacy "A vs B" title, in the family's order (titleBySide): both teams on their own sides orients it (two
+  // non-prefix codes too)
   const bs=titleBySide(fx);
   if(bs&&!(titleParse(fx.title)||{}).backed&&tokSubset(bs.away,g.away)&&tokSubset(bs.home,g.home)) return true;
   // no usable name (legacy "A vs B Winner?" titles): the OTHER code fits the call's opposite side strongly
@@ -2154,7 +2185,7 @@ function gameFits(fx,g){
   // FILL MATCHER LANE (Codex on #299): with ticker codes, the codes fit OR a strict two-team title fit. One
   // shared word ("United", "City") is never team identity, and a standard non-prefix code (JAX, BHA) still
   // matches through the title. Tickers without codes keep the original title rule.
-  if(fx.teams) return codesFit(fx.teams,g,fx.teams_title,titleBySide(fx))||(titleFitsStrict(fx.teams_title,g)&&contractOriented(fx,g));
+  if(fx.teams) return codesFit(fx.teams,g,fx.teams_title,titleBySide(fx),fx.family)||(titleFitsStrict(fx.teams_title,g)&&contractOriented(fx,g));
   // no codes (legacy titles): the two title teams fit two DIFFERENT sides (one-to-one, Codex post-merge on #297)
   const tt=fx.teams_title;
   if(tt&&tt.length===2) return (sameTeam(tt[0],g.home)&&sameTeam(tt[1],g.away))||(sameTeam(tt[0],g.away)&&sameTeam(tt[1],g.home));
@@ -2218,12 +2249,17 @@ function matchFill(fx,calls,picks){
   // and those more than 3h off drop out when any is within 3h; no time (or no kickoff) keeps the old order.
   const near3h=startNearest(fx,cands);
   const agree=near3h.filter(sideAgrees);
-  const real=agree.filter(c=>c.call_type!=="quarantine_shadow"&&(c.units||0)>0);
+  // #1197 OPTION A (602 item 3): the straight path skips LADDER calls; the fill falls to the next agreeing straight
+  const real=agree.filter(c=>c.call_type!=="quarantine_shadow"&&c.call_type!=="ladder"&&(c.units||0)>0);
   // several real calls still tied (e.g. an untimed doubleheader): the first is taken, the tie is FLAGGED with
   // every candidate (parity with the receipt port, Codex on #299)
   if(real.length){ const c=real[0];
     return {book:"system_matched",category:`${c.engine} · ${c.tier}`,engine:c.engine,tier:c.tier,call_id:c.id,
             ...(real.length>1?{ambiguous_calls:real.map(x=>x.id)}:{})}; }
+  // ...or, with none, it is kept outside the Desk under its own category (602 item 3; checked before the shadow line,
+  // which reads any other agreeing call)
+  if(agree.some(c=>c.call_type==="ladder"&&(c.units||0)>0))
+    return {book:"off_book_sports",category:LADDER_SIDE_STRAIGHT,plausible:true};
   if(agree.length) return {book:"off_book_sports",category:"matches a quarantine SHADOW (off-policy play)",plausible:true};
   return {book:"off_book_sports",category:"logged call exists but the side disagrees",plausible:true};
 }

@@ -35,7 +35,7 @@
   > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
 
 - **What changed in docs/specs/hosting-h1.md, item 2 line by line:**
-  - P1's backups line: "Backups: ON (H0-14), DAILY since 2026-11-30, by the operator's decision", citing 611 item 1(a). The weekly figures the document already held (+20%, about $4.80; about $28.80 with the droplet) stay, said of weekly. No price is written for daily.
+  - P1's backups line: "Backups: ON (H0-14), DAILY since 2026-11-30, by the operator's decision", citing 611 item 1(a). The weekly cost figures the document already held stay in the spec, said of weekly. No price is written for daily.
   - H0-14, first layer: DO backups ON, daily since 2026-11-30 by the operator's decision, weekly before it, citing 611 item 1(a).
   - H0-14, second layer: the off-provider copy is made by hand by the architect's OPERATOR block, at every host sitting and whenever a read needs a fresher copy. The nightly pull stays loaded and works on a night the tailnet is reachable, and a night it cannot reach the host is no longer a fault (611 items 1(b) and 1(c)).
   - H0-2: the ceiling's line as written, with one sentence that the daily backup is the operator's own choice, made knowing the provider's price for daily is above weekly's (611 item 1(a)).

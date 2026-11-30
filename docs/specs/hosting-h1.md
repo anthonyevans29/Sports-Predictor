@@ -1693,7 +1693,10 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
   - The first prune was reviewed and run on 2026-11-30, by the prune's own
     script with apply on for that one run (ARCHITECT 2026-11-30 15:52 ET,
     addendum 612 item 3). The nightly prune applies only after the architect
-    has said the setting is on (612 items 4 and 5).
+    has said the setting is on (612 items 4 and 5). So the step above is not
+    taken by hand: `SP_PRUNE_APPLY=1` is set only by the architect's own host
+    block, which prints the env file's line and sets it (612 item 4), and the
+    nightly prune stays report-only until the architect says it is on.
 - **Snapshot retention (#82): DESIGN ONLY, awaiting ruling.** The plan for
   `odds_snapshots` pruning and rollup is in
   [snapshot-retention.md](snapshot-retention.md). No prune exists; none

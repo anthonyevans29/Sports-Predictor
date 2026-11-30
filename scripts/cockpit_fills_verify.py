@@ -11,7 +11,9 @@ duplicate-safe re-import, the Copy P&L REALIZED section, and that the ledger
 export carries the fills.
 
 2026-09-30 (architect): side resolution from the ticker suffix first
-(KX{FAM}GAME-{date}{AWAY}{HOME}-{SIDE}; TIE = draw) and Kalshi's real title
+(KX{FAM}GAME-{date}{block}-{SIDE}; TIE = draw; the block is read BY FAMILY since
+#1202, ARCHITECT 2026-11-30 addendum 602 item 4(b): {AWAY}{HOME} in the US
+families, {HOME}{AWAY} in the three-way soccer ones) and Kalshi's real title
 grammar "{Team} wins — {Team}" second; a LEGACY stored fill (the pre-fix
 "title not 'A vs B'" shape) re-classifies without re-import; the fourth book
 "system-pick, unlogged" from stored predictions (a results export) when no
@@ -101,10 +103,33 @@ FILLS = [
     ("KXNFLGAME-26SEP28CARCLE-CAR", "yes", 2, 0.50, 0.00, 0.04, 0.00, -1.04, -1.00, "Carolina wins — Cleveland"), # vs c3 (HOME): disagrees
     ("KXNFLGAME-26SEP28BUFKC-BUF", "no", 2, 0.44, 1.00, 0.04, 0.00, 1.08, 1.12, "Buffalo wins — Kansas City"),    # NO on BUF = KC: matched
     ("KXNHLGAME-26OCT01TORMTL-MTL", "yes", 4, 0.52, 0.00, 0.07, 0.00, -2.15, -2.08, "Montreal wins — Toronto"),   # no call, no prediction
-    ("KXUEFANLGAME-26OCT01ENGESP-ENG", "yes", 5, 0.40, 0.00, 0.08, 0.00, -2.08, -2.00, "England wins — Spain"),  # UNL single: fun
+    ("KXUEFANLGAME-26OCT01ESPENG-ENG", "yes", 5, 0.40, 0.00, 0.08, 0.00, -2.08, -2.00, "England wins — Spain"),  # UNL single: fun
     ("KXMLBGAME-26SEP27NYYBOS-BOS", "yes", 3, 0.45, 0.00, 0.05, 0.00, -1.40, -1.35, "Boston wins — New York Y"),  # stored pick disagrees
     ("KXNFLGAME-26SEP28BUFKC-KC", "yes", 1, 0.58, 1.00, 0.02, 0.00, 0.40, 0.42, ""),                             # no title: ticker + codes
 ]
+
+# #1202 / #1197 (ARCHITECT 2026-11-30, addendum 602 items 3 and 4(b)): synthetic pairings on invented dates (2096) and
+# invented figures, chosen without reading any ledger, never a game of the operator's. The soccer block is HOME code
+# first (602 item 2(b)), the US block AWAY first.
+def _ofill(fid, ticker, side, title):
+    return {"id": fid, "ticker": ticker, "side": side, "qty": 2, "entry": 0.5, "exit": 1.0, "staked": 1.0,
+            "fees": 0.04, "pnl_pre": 1.0, "pnl_net": 0.96, "title": title}
+
+
+ORDER_1197 = {"calls": [
+    call("s1", "SOCCER", "Arsenal", "Chelsea", "HOME", kick="2096-10-24T14:00:00"),
+    call("l1", "SOCCER", "Arsenal", "Chelsea", "AWAY", ct="ladder", kick="2096-10-24T14:00:00"),
+    call("u1", "NFL", "Kansas City Chiefs", "Buffalo Bills", "AWAY", kick="2096-10-25T17:00:00"),
+    call("l2", "SOCCER", "Everton", "Fulham", "AWAY", ct="ladder", kick="2096-10-31T14:00:00"),
+    call("l3", "SOCCER", "Liverpool", "Tottenham Hotspur", "AWAY", ct="ladder", kick="2096-11-01T16:30:00"),
+    call("st2", "SOCCER", "Liverpool", "Tottenham Hotspur", "AWAY", kick="2096-11-01T16:30:00"),
+], "fills": [
+    _ofill("s-home", "KXEPLGAME-96OCT24ARSCHE-ARS", "yes", "Arsenal wins"),                 # venue's one-team title
+    _ofill("s-x2", "KXEPLGAME-96OCT24ARSCHE-ARS", "no", "Arsenal wins"),                    # the AWAY ladder's X2
+    _ofill("u-away", "KXNFLGAME-96OCT25BUFKC-BUF", "yes", "Buffalo wins"),
+    _ofill("l-yes", "KXEPLGAME-96OCT31EVEFUL-FUL", "yes", "Fulham wins"),                   # on the ladder's side
+    _ofill("ls-yes", "KXEPLGAME-96NOV01LIVTOT-TOT", "yes", "Tottenham wins"),               # ladder logged first
+]}
 
 
 def main():
@@ -182,12 +207,12 @@ def main():
         check("NO on the away code BUF -> backs HOME (Kansas City) -> matched",
               n3["backed_role"] == "HOME" and n3["backed"] == "Kansas City" and n3["book"] == "system_matched")
         n4 = tt[("KXNFLGAME-26SEP28BUFKC-KC", "yes", "")]
-        check("no title at all: the ticker role + {AWAY}{HOME} codes still match the call",
+        check("no title at all: the ticker role + the NFL's {AWAY}{HOME} codes still match the call",
               n4["book"] == "system_matched" and n4["backed"] is None and n4["backed_role"] == "HOME")
         n5 = by[("KXNHLGAME-26OCT01TORMTL-MTL", "yes")]
         check("NHL single, no system call -> the FUN book (market-only family)",
               n5["book"] == "fun" and n5["category"] == "NHL single (market-only, no system call)", n5["category"])
-        u1 = by[("KXUEFANLGAME-26OCT01ENGESP-ENG", "yes")]
+        u1 = by[("KXUEFANLGAME-26OCT01ESPENG-ENG", "yes")]
         check("UNL single, no system call -> the FUN book",
               u1["book"] == "fun" and u1["category"].startswith("UNL single"), u1["category"])
         check("nothing is 'side not resolvable' any more",
@@ -291,6 +316,26 @@ def main():
         check("a row with a stored join bid shows it as the price hint", ph.get("c5") == "0.47", str(ph))
         check("recording without choosing an order type is refused",
               page.evaluate("recordFill('c4','','0.50')") == "Order type must be limit or market.")
+        # --- (4) #1202 (ARCHITECT 2026-11-30, addendum 602 item 4(b)): the team block read BY FAMILY, both orders on one
+        # page; and #1197 OPTION A (602 item 3): the straight path skips ladder calls. A ledger of its own, never stored.
+        o = page.evaluate("L => classifyFills(L).map(f => ({id: f.id, book: f.book, call_id: f.call_id || null, "
+                          "role: f.backed_role, no_on_role: f.no_on_role, category: f.category, "
+                          "plausible: !!f.plausible, amb: f.ambiguous_calls || null, cls: f.fill_class}))", ORDER_1197)
+        o = {x["id"]: x for x in o}
+        check("#1202 soccer: ARSCHE-ARS yes is HOME (the home code first) -> matched to the Arsenal-home call",
+              (o["s-home"]["role"], o["s-home"]["book"], o["s-home"]["call_id"]) == ("HOME", "system_matched", "s1"),
+              str(o["s-home"]))
+        check("#1202 soccer: ARSCHE-ARS no is a composite NO on HOME -> the AWAY ladder",
+              (o["s-x2"]["no_on_role"], o["s-x2"]["call_id"]) == ("HOME", "l1"), str(o["s-x2"]))
+        check("#1202 US beside it: BUFKC-BUF yes is AWAY (the away code first) -> matched to the Buffalo-away call",
+              (o["u-away"]["role"], o["u-away"]["call_id"]) == ("AWAY", "u1"), str(o["u-away"]))
+        check("#1197 A: YES on the AWAY ladder's own side -> off_book_sports, its own category, plausible, outside",
+              (o["l-yes"]["book"], o["l-yes"]["category"], o["l-yes"]["plausible"], o["l-yes"]["call_id"],
+               o["l-yes"]["cls"]) == ("off_book_sports", "on a ladder call's side as a straight contract — not its "
+                                      "execution", True, None, "outside_the_desk"), str(o["l-yes"]))
+        check("#1197 A: a ladder and a straight on one side -> the straight, no ambiguity",
+              (o["ls-yes"]["call_id"], o["ls-yes"]["amb"], o["ls-yes"]["cls"]) == ("st2", None, "desk"),
+              str(o["ls-yes"]))
         check("no page errors", not errors, "; ".join(errors))
         print("\n----- REALIZED lines in the P&L block -----")
         print("\n".join(line for line in block.splitlines() if line.strip() and

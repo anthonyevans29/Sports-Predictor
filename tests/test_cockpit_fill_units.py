@@ -113,14 +113,14 @@ def _row(ticker, unit, page="2026-10-14T16:00:00Z", version="v1.2"):
             "deskMeta": {"policy_version": version, "as_of": page}, "exportedAt": page}
 
 
-JS_FNS = ("esc", "utcMs", "tickerRole", "unitLabelBasis", "fillOrderIndex", "fillOrderMatch", "fillExposure",
-          "exposureOutcomeName", "exposureUnitsText", "exposureGameUnitText", "exposureHeadline", "exposureHTML")
+JS_FNS = ("esc", "utcMs", "blockSides", "tickerRole", "unitLabelBasis", "fillOrderIndex", "fillOrderMatch",
+          "fillExposure", "exposureOutcomeName", "exposureUnitsText", "exposureGameUnitText", "exposureHeadline", "exposureHTML")
 
 
 def _node(tmp_path, body, name="fill_units.js"):
     html = _html()
-    js = "\n".join([_const(html, "MONTHS"), _const(html, "THREE_WAY_FAMILIES"), _const(html, "BTRACK_CAP_U"),
-                    _const(html, "FILL_UNMATCHED_LABEL"), _const_block(html, "FILL_KIND_TEXT")]
+    js = "\n".join([_const(html, "MONTHS"), _const(html, "THREE_WAY_FAMILIES"), _const(html, "TICKER_FIRST_SIDE"),
+                    _const(html, "BTRACK_CAP_U"), _const(html, "FILL_UNMATCHED_LABEL"), _const_block(html, "FILL_KIND_TEXT")]
                    + [_fn(html, n) for n in JS_FNS] + [body])
     f = tmp_path / name
     f.write_text(js)

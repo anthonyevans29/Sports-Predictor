@@ -213,6 +213,25 @@ def test_a_fill_on_a_shadows_game_is_outside_the_desk_counted_by_game_never_the_
     assert not any(x in text for x in ("$", "2.59", "4.29", "0.37 ", "qty"))   # no dollar figure, no size
 
 
+def test_1202_a_soccer_fill_on_a_home_first_block_counts_its_shadows_game_beside_the_nfl_one():
+    """#1202 (ARCHITECT 2026-11-30, addendum 602 item 2(e): "the value-shadow receipt's count of outside fills" is
+    touched): the kept ledger's SOCCER value shadow is Chelsea at Arsenal. A YES on Chelsea in
+    KXEPLGAME-91OCT16ARSCHE-CHE (the venue's one-team title) is the block's SUFFIX: home first in a three-way family
+    (602 item 2(b)), ARS the home code, CHE the away. Its codes fit the shadow's game, so the game counts beside the
+    NFL one (PHICHI-CHI, the US block away first). Read away first, the codes fit no game and the count stays 1."""
+    L = kept()
+    L["fills"] = [{"id": "f1", "ticker": "KXNFLGAME-91OCT16PHICHI-CHI", "side": "yes", "qty": 7, "entry": 0.37,
+                   "exit": 1.0, "staked": 2.59, "fees": 0.12, "open_fee": 0.12, "close_fee": 0, "pnl_pre": 4.41,
+                   "pnl_net": 4.29, "title": "Chicago wins"},
+                  {"id": "s1", "ticker": "KXEPLGAME-91OCT16ARSCHE-CHE", "side": "yes", "qty": 3, "entry": 0.3,
+                   "exit": 0.0, "staked": 0.9, "fees": 0.06, "open_fee": 0.06, "close_fee": 0, "pnl_pre": -0.9,
+                   "pnl_net": -0.96, "title": "Chelsea wins"}]
+    out, res = run(L)
+    assert res["games_with_outside_fill"] == 2
+    assert any(o.startswith("  value-shadow games on which the ledger holds a fill outside the Desk: 2 ") for o in out)
+    assert res["all"]["units_net"] == 0.8801                          # a fill changes no unit
+
+
 def test_the_stored_audit_mark_is_never_read_the_audit_is_recomputed():
     """Codex on #545: a ledger last saved before markAudit carries no tz_audit, and the Cockpit's P&L recomputes the
     audit anyway. A missing mark on a post-kickoff row still excludes it; a stale mark on a clean row changes nothing."""

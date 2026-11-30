@@ -9,8 +9,8 @@
 - **cli.py `retire-college-nfl-rows`:**
   - A dry run by default on the live file, mode=ro; no file is refused, never created.
   - `--db COPY` (mode=ro + immutable=1; the shared fence; no sidecar; never the live file).
-  - `--apply --backup PATH --fingerprint HEX` under the DB lock, in one BEGIN IMMEDIATE transaction. It plans again and is refused on any other fingerprint. Core DELETEs by key, then the post-check (total_changes, every key gone, no reference left, the NFL side and teams unchanged), else ROLLBACK, exit 1.
+  - `--apply --backup PATH --fingerprint HEX` under the DB lock, in one BEGIN IMMEDIATE transaction. It plans again and is refused on any other fingerprint (the sha256 of every receipt line above it). A --backup that is the live file or a hard link to it is refused. Core DELETEs by key, then the post-check (total_changes, every key gone, no reference left, the NFL side and teams unchanged), else ROLLBACK, exit 1.
   - No option takes ids (Q5). Exits: 0 nothing to retire or nothing refused; 2 any refusal; 1 rolled back.
 - **docs/CLI.md:** the command's row, Q1 to Q6 verbatim.
-- **Tests:** tests/test_545_retire_college_nfl_rows.py (76, new).
+- **Tests:** tests/test_545_retire_college_nfl_rows.py (81, new).
 - Not in any chain, the closing watch or the laptop routine. Nothing was run on a machine. No prediction output changes.

@@ -47,7 +47,6 @@ failure. The command (cli.py retire-college-nfl-rows) holds the DB lock and veri
 from __future__ import annotations
 
 import hashlib
-import json
 from datetime import timedelta
 
 COLLEGE = "NCAA"
@@ -266,16 +265,16 @@ def nothing(plan) -> bool:
 
 
 def fingerprint(plan) -> str:
-    """sha256 of the plan as reviewed: the set, the exempt, every match and membership with its reasons (the
-    refusals included, so the apply is bound to exactly what the dry run printed). Paths and modes are not in it."""
-    body = {"set": plan["set"], "exempt": plan["exempt"],
-            "matches": [[x["id"], x["twin"], x["reasons"]] for x in plan["matches"]],
-            "memberships": [[x["team"], x["season"], x["reasons"]] for x in plan["memberships"]]}
-    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    """sha256 of the receipt as reviewed: every body line the dry run printed above the fingerprint (the set, the
+    exempt, the references, each match with its season, kickoff, teams, status, score and provider_orientation, each
+    membership, every reason, the record line). The apply is bound to exactly what the operator read: a row whose
+    printed state changed since, though still eligible, changes the fingerprint (Codex P1 on #1217). Paths and modes
+    are not in it (the header carries them), so a copy's preflight and the live dry run agree."""
+    return hashlib.sha256("\n".join(_body(plan)).encode()).hexdigest()
 
 
-def lines(plan) -> list:
-    """The receipt's body (after the header, before the last line)."""
+def _body(plan) -> list:
+    """The receipt's body lines, without the fingerprint line."""
     from src.ingestion import match_dedupe as md
 
     out = [f"  competition {code} not stored" for code in plan["absent"]]
@@ -298,8 +297,15 @@ def lines(plan) -> list:
         out.append(f"  [membership] team {x['team']} season {x['season']}: "
                    + (f"REFUSED — {'; '.join(x['reasons'])}" if x["reasons"] else "retire"))
     out.append(f"  {md.record_line(plan['record'])}")
-    out.append(f"  fingerprint {fingerprint(plan)}")
     return out
+
+
+def lines(plan) -> list:
+    """The receipt's body (after the header, before the last line): the body, then its fingerprint."""
+    out = _body(plan)
+    if plan["guards"]:
+        return out
+    return out + [f"  fingerprint {fingerprint(plan)}"]
 
 
 def last_line(plan, mode: str, memberships=None, matches=None) -> str:

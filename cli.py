@@ -1137,7 +1137,10 @@ def retire_college_nfl_rows_cmd(db_path, apply, backup_path, fingerprint):
         return
     from src.ingestion.service import _db_lock
     with _db_lock():
-        _verify_backup(backup_path, "matches", _M)
+        bk = _verify_backup(backup_path, "matches", _M)
+        if Path(bk).samefile(live):              # the live file, or a hard link to it, is no backup (Codex P1)
+            raise click.UsageError(f"REFUSED [check: not the live DB]: {bk} is the live database {live} (the same "
+                                   "file); --backup takes an independent .backup copy (law 5); nothing written")
         click.echo(f"{head} · APPLY · live {live} (one transaction, BEGIN IMMEDIATE, under the DB lock)")
         rc = cnr.apply(live, fingerprint, click.echo)
     if rc:

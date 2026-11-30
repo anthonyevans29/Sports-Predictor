@@ -687,6 +687,60 @@ def test_a_fingerprint_other_than_the_plans_is_refused_and_nothing_written(fresh
     assert (_match_ids(), _memberships("NCAA")) == before
 
 
+def _season(w):
+    _set(w["col"], season="2025")
+
+
+def _score(w):
+    _set(w["col"], home_score=24, away_score=17)
+    _set(w["nfl"], home_score=24, away_score=17)
+
+
+def _status(w):
+    _set(w["col"], status=MatchStatus.SCHEDULED, home_score=None, away_score=None, full_time_result=None)
+
+
+def _orientation(w):
+    _set(w["col"], external_ids={AF: "66178", "provider_orientation": "mismatch"})
+
+
+@pytest.mark.parametrize("change", [_season, _score, _status, _orientation],
+                         ids=["season", "score", "status", "provider_orientation"])
+def test_a_row_still_eligible_whose_printed_state_changed_is_refused(fresh_db, tmp_path, change):
+    """Codex P1 on #1217: the fingerprint is over every line the operator read, so a row that is still planned
+    retire but no longer prints as it did refuses the apply, nothing written."""
+    w = _world()
+    rc, out = run()
+    assert rc == 0, out
+    fp = _fp(out)
+    change(w)
+    rc, mid = run()
+    assert rc == 0 and f"retire (NFL twin {w['nfl']})" in "\n".join(mid), mid   # still eligible
+    assert _fp(mid) != fp
+    before = (_match_ids(), _memberships("NCAA"))
+    rc, out2 = run("--apply", "--backup", str(_backup(fresh_db, tmp_path)), "--fingerprint", fp)
+    assert rc == 2, out2
+    assert out2[-1] == f"{CMD} · APPLY (nothing written) · memberships 0 · matches 0 · REFUSED (fingerprint)"
+    assert (_match_ids(), _memberships("NCAA")) == before
+
+
+def test_the_live_db_or_a_hard_link_to_it_is_refused_as_the_backup(fresh_db, tmp_path):
+    """Codex P1 on #1217: _verify_backup checks the place, the integrity and the count, not the file; the live
+    file (or a hard link to it) passes those and is no recovery copy."""
+    import os
+    w = _world()
+    rc, out = run()
+    fp = _fp(out)
+    live = _live(fresh_db)
+    link = tmp_path / "link.db"
+    os.link(live, link)
+    for bk in (live, link):
+        rc, out2 = run("--apply", "--backup", str(bk), "--fingerprint", fp)
+        assert rc == 2, out2
+        assert "REFUSED [check: not the live DB]" in "\n".join(out2), out2
+        assert w["col"] in _match_ids()
+
+
 def test_a_backup_behind_the_live_db_is_refused(fresh_db, tmp_path):
     w = _world()
     rc, out = run()

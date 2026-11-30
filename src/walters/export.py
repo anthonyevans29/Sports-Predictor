@@ -867,6 +867,7 @@ def _summarize_kalshi(
 
 def _to_csv(rows: list[dict], sport: Sport) -> str:
     """Flatten headline columns into CSV. Loses nested data — use JSON for full."""
+    from src.models.baseball import PITCHER_LAYER_RETIRED, pitcher_layer_retired
     is_baseball = sport == Sport.MLB
     buf = StringIO()
 
@@ -889,6 +890,9 @@ def _to_csv(rows: list[dict], sport: Sport) -> str:
         columns.extend([
             "home_pitcher_name", "home_pitcher_era",
             "away_pitcher_name", "away_pitcher_era",
+            # ARCHITECT 2026-11-30, addendum 610 item 3(4): ONE column, appended LAST so that no column moves:
+            # "retired" on a row whose factor_breakdown carries pitcher_layer "retired", empty on a row that does not.
+            "pitcher_layer",
         ])
     else:
         # addendum 36 item 2: each side's rating source (model | default; empty = unlabelled) (Codex on #411)
@@ -958,6 +962,8 @@ def _to_csv(rows: list[dict], sport: Sport) -> str:
             if ap:
                 flat["away_pitcher_name"] = ap.get("name")
                 flat["away_pitcher_era"] = ap.get("era")
+            fb_csv = (pred or {}).get("factor_breakdown") or {}
+            flat["pitcher_layer"] = PITCHER_LAYER_RETIRED if pitcher_layer_retired(fb_csv) else ""
         else:
             inj = row.get("injuries") or {}
             flat["home_injuries"] = inj.get("home_count")

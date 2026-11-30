@@ -1178,13 +1178,9 @@ def _generate_predictions_mlb(
 
             # The park factor (Phase 12, H3) LEFT THE PRICE with the layer (601 item 4(b): "This ends 469 item
             # 1(a)'s defect; it is no judgment of the park factor, which was never measured, for or against").
-            # The table and park_factor_adjustment are kept; the venue's table figure is still written below as
-            # park_factor / park_notes, information the price did not read. Whether those two keys stay is NOT RULED:
-            # 601 item 4(e) does not name them, and it is an open needs-ruling question on #746 under 4(a) (its
-            # readers: recheck's run-environment split, cli.py, and the web preview's park reasoning line; the
-            # ledger entry docs/ledger/entries/2026-11-30-746-pitcher-layer-retire.md names it). Unchanged until then.
-            from src.models.factors import park_factor_adjustment
-            park_info = park_factor_adjustment(m.venue, sport_is_baseball=True)
+            # The table and park_factor_adjustment are kept (601 item 4(b)); this path no longer reads them, and
+            # park_factor / park_notes are NOT WRITTEN (ARCHITECT 2026-11-30, addendum 610 item 3(1): "601 item
+            # 4(e)'s reason holds for them word for word: the price read no park").
 
             # Phase 12.9: pull the real market over/under line so totals are
             # computed against the actual book number, not a hardcoded 8.5.
@@ -1305,11 +1301,7 @@ def _generate_predictions_mlb(
                     # reads it, never an absence (601 item 4(a): "A default never decides").
                     PITCHER_LAYER_KEY: PITCHER_LAYER_RETIRED,
                     "home_run_boost": cfg.home_run_boost,
-                    # The venue's park-table figure: information, NOT read by the price (601 item 4(b)). The keys
-                    # are kept as they were written pending a ruling: 601 item 4(e) does not name them, and they are
-                    # an open needs-ruling question on #746 (see the park_info comment above). Not settled here.
-                    "park_factor": round(park_info.home_xg_multiplier, 3),
-                    "park_notes": park_info.notes,
+                    # No park_factor / park_notes: the price read no park (610 item 3(1)). The venue stays.
                     "venue": m.venue,
                     "most_likely_score": list(pred.most_likely_score),
                     "p_one_run": round(pred.p_one_run, 4),

@@ -559,7 +559,9 @@ def test_the_on_arm_equals_a_frozen_copy_of_the_2026_live_resolver_on_rows_equal
 
 
 def row_park(s, mid):
-    return s.execute(select(Prediction).where(Prediction.match_id == mid)).scalar_one().factor_breakdown["park_factor"]
+    fb = s.execute(select(Prediction).where(Prediction.match_id == mid)).scalar_one().factor_breakdown
+    assert "park_notes" not in fb
+    return fb["park_factor"] if "park_factor" in fb else "ABSENT"
 
 
 @pytest.mark.parametrize("version", sorted(CONFIGS))
@@ -612,10 +614,9 @@ def test_746_parity_the_live_pre_blend_home_probability_is_the_off_arms_call(ver
                 from src.models.factors import park_factor_adjustment
                 park = park_factor_adjustment(venue, sport_is_baseball=True)
                 assert real(hp, ap, config=cfg, factor_adjustment=park).p_home != off.p_home
-                # park_factor still written as information: this pins the state AS IT STANDS, NOT AS RULED (601
-                # item 4(e) does not name the park keys; an open needs-ruling question on #746 under 4(a)); it
-                # changes with that ruling
-                assert row_park(s, mid) == round(park.home_xg_multiplier, 3)
+                # ARCHITECT 2026-11-30, addendum 610 item 3(1): park_factor / park_notes are NOT WRITTEN on a row
+                # that carries the key ("the price read no park"); main wrote round(park.home_xg_multiplier, 3)
+                assert row_park(s, mid) == "ABSENT"
             row = s.execute(select(Prediction).where(Prediction.match_id == mid)).scalar_one()
             assert row.home_win_prob == p_home and row.away_win_prob == p_away           # no shrink after the call
             assert row.factor_breakdown["pitcher_layer"] == "retired"

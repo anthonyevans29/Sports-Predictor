@@ -137,14 +137,13 @@ def test_shape_d_no_layer_key_is_written_and_the_one_key_is_on_every_row():
         fb = _fb(mid)
         assert not set(LAYER_KEYS) & set(fb), tag
         assert fb["pitcher_layer"] == "retired"
-        # kept: the run profiles, the boost, the venue, the score and run outputs, the blend's record. The park
-        # keys (park_factor, park_notes) are pinned AS THEY STAND TODAY, NOT AS RULED: 601 item 4(e) does not name
-        # them and they are an open needs-ruling question on #746 under 4(a); these two pins change with that
-        # ruling and cannot be read as 601 having settled it.
+        # kept: the run profiles, the boost, the venue, the score and run outputs, the blend's record.
         for k in ("home_rs_pg", "away_ra_pg", "home_run_boost", "venue", "most_likely_score", "p_one_run",
-                  "p_blowup", "p_home_blowup", "p_away_blowup", "market_blend", "park_factor", "park_notes"):
+                  "p_blowup", "p_home_blowup", "p_away_blowup", "market_blend"):
             assert k in fb, (tag, k)
-        assert fb["park_factor"] == 1.21
+        # ARCHITECT 2026-11-30, addendum 610 item 3(1): park_factor and park_notes are NOT WRITTEN on a row that
+        # carries the key ("the price read no park"). main wrote park_factor 1.21 here (this fixture's venue).
+        assert "park_factor" not in fb and "park_notes" not in fb, tag
 
 
 def test_the_snapshot_fed_resolver_and_the_two_price_terms_left_the_live_path():
@@ -355,3 +354,46 @@ def test_the_closing_reads_the_key_on_the_export_row():
     for r in ({}, {"prediction": None}, {"prediction": {"factor_breakdown": None}},
               {"prediction": {"factor_breakdown": {"home_starter_known": False}}}):
         assert cl.pitcher_layer_retired(r) is False, r
+
+
+# ----- ARCHITECT 2026-11-30, addendum 610 item 3(4): the MLB CSV shape gains ONE column, pitcher_layer, appended
+# last so that no column moves: "retired" on a row that carries the key, empty on a row that does not.
+
+MAIN_MLB_CSV_HEADER = [
+    "match_id", "utc_date", "competition", "home_team", "away_team", "status", "actual_home_score",
+    "actual_away_score", "top_pick", "top_pick_prob", "tier", "actionable", "stronger_expression",
+    "bullpen_swing_flag", "max_bullpen_swing", "p_home", "p_draw", "p_away", "expected_home", "expected_away",
+    "to_advance_home_prob", "to_advance_away_prob", "best_home_price", "best_home_book", "best_away_price",
+    "best_away_book", "edge_home_pp", "edge_away_pp", "log_loss", "top_pick_hit", "clv_pp", "home_last_5",
+    "away_last_5", "home_pitcher_name", "home_pitcher_era", "away_pitcher_name", "away_pitcher_era",
+]
+
+
+def _csv_row(mid, fb):
+    row = {"match_id": mid, "utc_date": "2030-04-01T23:05:00Z", "competition": "MLB", "home_team": "Home",
+           "away_team": "Away", "status": "SCHEDULED", "actual_home_score": None, "actual_away_score": None}
+    if fb is not None:
+        row["prediction"] = {"top_pick": "HOME", "top_pick_prob": 0.55,
+                             "probabilities": {"home_win": 0.55, "draw": None, "away_win": 0.45},
+                             "expected_home": 4.6, "expected_away": 4.1, "factor_breakdown": fb}
+    return row
+
+
+def test_610_csv_appends_pitcher_layer_last_and_moves_no_column():
+    import csv as _csv
+    from io import StringIO
+    from src.db.schema import Sport
+    from src.walters.export import _to_csv
+
+    no_fb = _csv_row(5, {})
+    no_fb["prediction"]["factor_breakdown"] = None
+    rows = [_csv_row(1, {"pitcher_layer": "retired"}), _csv_row(2, {"home_starter_known": True}),
+            _csv_row(3, None), _csv_row(4, {"pitcher_layer": "on"}), no_fb]
+    out = list(_csv.reader(StringIO(_to_csv(rows, Sport.MLB))))
+    header = out[0]
+    # main's MLB header (origin/main 1944e5f1, 37 columns), every column where it was: the listed-starter name and
+    # ERA columns stay (610 item 3(4): "The listed ERA columns stay (A4)"); pitcher_layer is the one column after it
+    assert header[:-1] == MAIN_MLB_CSV_HEADER and header[-1] == "pitcher_layer"
+    assert [r[-1] for r in out[1:]] == ["retired", "", "", "", ""]
+    # not an MLB column: no other sport's shape gains it
+    assert "pitcher_layer" not in _to_csv([_csv_row(5, {"pitcher_layer": "retired"})], Sport.NFL).splitlines()[0]

@@ -164,9 +164,9 @@ marked routine and every receipt is written; 1 when a step failed, timed
 out, could not start, or went unreceipted (a step whose output could not be
 read whole included: "unreceipted in 461 item 3(d)'s sense; the run exits 1
 and the receipt says why", addendum 469 item 5(2)); 2 for the refusal. It counts
-exits, not outcomes (addendum 479 item 1; finding #1102): eight of the twelve
+exits, not outcomes (addendum 479 item 1; finding #1102): seven of the twelve
 commands can end a real failure with exit 0 (`sync-kalshi`,
-`sync-kalshi-atp`, `sync-kalshi-wta`, `export-results`, `sync-matches`,
+`sync-kalshi-atp`, `sync-kalshi-wta`, `sync-matches`,
 `sync-teams`, `nhl-goalie-sync`, `results-tally`; the module's
 docstring names the kind of failure each lets through). `dedupe-matches` is
 no longer one of them since #1145 (addendum 497 item 2 step (1)): a provider
@@ -179,7 +179,13 @@ prints `improve: could not score one of the models on the holdout (N
 games): <which>` as its last line and exits 1, so step 3 and the routine may
 read exit 1; a holdout under 30 games is a routine state, `improve: nothing
 to compare (holdout too small: N < 30 games)`, exit 0 (497 Q1, Q5); a
-REJECTED verdict stays exit 0. The routine's last line, after the counts, reads "exits counted, not outcomes: a step that exits 0 may still
+REJECTED verdict stays exit 0. `export-results` (step 4, the mlb MLB call) is
+no longer one of them since #1212 (addendum 497 item 2 step (3)): a slate day
+whose results export raised prints `export-results: N slate day(s) failed
+(results export raised) for mlb MLB: <dates>` as its last line and exits 1,
+so step 4 and the routine may read exit 1; a day with no graded game is a
+routine state, `No graded games for <day> (not evaluated yet, or none that
+day).`, exit 0 (497 Q1); the soccer results export is unchanged (497 Q2). The routine's last line, after the counts, reads "exits counted, not outcomes: a step that exits 0 may still
 have failed (see #1102)". The architect's block
 keeps the rest (451 item 3(c)): the backup, first (the command is not
 called if it failed), then `coverage`, then the command; the MLB orphan

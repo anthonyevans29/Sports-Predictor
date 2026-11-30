@@ -1018,18 +1018,18 @@ def test_the_last_line_says_exits_are_counted_not_outcomes_and_a_dry_run_prints_
         out = capsys.readouterr().out.splitlines()
         assert counts_and_note(out).startswith(("✓" if code == 0 else "✗") + " laptop-routine: steps run 2/2")
         assert out.count(lr.EXITS_NOTE) == 1
-    # the docs name the eight commands, and the two that exit non-zero on every real failure; dedupe-matches is no
-    # longer among them since #1145 (497 item 2 step (1)), improve since 497 step (2), and each note says so (551 item
-    # 1(e), 557 item 3 Q1)
+    # the docs name the seven commands, and the two that exit non-zero on every real failure; dedupe-matches is no
+    # longer among them since #1145 (497 item 2 step (1)), improve since 497 step (2), export-results (the mlb MLB call)
+    # since 497 item 2 step (3), and each note says so (551 item 1(e), 557 item 3 Q1)
     doc = lr.__doc__
     assert "THE ROUTINE COUNTS EXITS, NOT OUTCOMES" in doc and "#1102" in doc
-    assert "eight of the twelve commands" in doc
-    assert not any(f"{n} of the twelve" in doc for n in ("nine", "ten"))
-    listed = doc[doc.index("eight of the twelve commands"):doc.index("evaluate and export-fixtures exit non-zero")]
-    for cmd in ("sync-kalshi:", "sync-kalshi-atp and sync-kalshi-wta:", "export-results:", "sync-matches:",
+    assert "seven of the twelve commands" in doc
+    assert not any(f"{n} of the twelve" in doc for n in ("eight", "nine", "ten"))
+    listed = doc[doc.index("seven of the twelve commands"):doc.index("evaluate and export-fixtures exit non-zero")]
+    for cmd in ("sync-kalshi:", "sync-kalshi-atp and sync-kalshi-wta:", "sync-matches:",
                 "sync-teams:", "nhl-goalie-sync:", "results-tally:"):
         assert cmd in listed, cmd
-    assert "dedupe-matches" not in listed and "improve" not in listed
+    assert "dedupe-matches" not in listed and "improve" not in listed and "export-results" not in listed
     assert "evaluate and export-fixtures exit non-zero" in doc
     assert "dedupe-matches (the dry run): no longer one of those above since #1145" in doc
     note = " ".join(doc[doc.index("improve (step 3): no longer one of those above since"):].split())
@@ -1037,6 +1037,11 @@ def test_the_last_line_says_exits_are_counted_not_outcomes_and_a_dry_run_prints_
     assert '"improve: could not score one of the models on the holdout (N games): <which>" as its last line and ' \
            "exits 1" in note
     assert '"improve: nothing to compare (holdout too small: N < 30 games)", exit 0 (497 Q1, Q5)' in note
+    note = " ".join(doc[doc.index("export-results (step 4, the mlb MLB call): no longer one of those above"):].split())
+    assert note.startswith("export-results (step 4, the mlb MLB call): no longer one of those above since #1212 ")
+    assert '"export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>" as its last line ' \
+           "and exits 1" in note
+    assert '"No graded games for <day> (not evaluated yet, or none that day).", exit 0 (497 Q1)' in note
     assert lr.main(["--dry-run"]) == 0
     assert lr.EXITS_NOTE not in capsys.readouterr().out
 

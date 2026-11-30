@@ -57,7 +57,7 @@ def missing(tmp_path, monkeypatch):
 def raising(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("registry down")
-    monkeypatch.setattr(registry, "certification_of", boom)
+    monkeypatch.setattr(registry, "_certification_read", boom)   # the header's one read (addendum 610 item 2 Q8)
 
 
 def _grade(monkeypatch, branch):

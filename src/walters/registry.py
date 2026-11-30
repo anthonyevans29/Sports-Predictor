@@ -315,25 +315,35 @@ def certification_of(family: str, model_version: str, *, path: str | None = None
     certified, and a missing entry is not a certification, as production_allowed refuses an id the registry lacks).
     `path` (keyword only: a path passed by position can never land in a version) None reads LEDGER at call time.
     Read-only. First used by addendum 217 item 4 (#446's "would-be PLAY (uncertified, unstaked)" line)."""
+    state, ident, _entry = _certification_read(family, model_version, path=path)
+    return state, ident
+
+
+def _certification_read(family: str, model_version: str, *, path: str | None = None) -> tuple[str, str, dict | None]:
+    """certification_of's one read of the registry and its judgment, with the entry it judged by: (state, id or why,
+    entry). The entry is the withholding one for "uncertified", the named one for "certified", None for "unread". The
+    file is read ONCE, so a caller that also needs the entry's own text takes it from the same list the state came from
+    (addendum 610 item 2 Q8: a registry replaced between two reads must never pair one copy's state with another's
+    text). Read-only; `path` None reads LEDGER at call time."""
     if not (isinstance(family, str) and family):
-        return "unread", NO_FAMILY_WHY
+        return "unread", NO_FAMILY_WHY, None
     p = path or LEDGER
     try:
         if not os.path.exists(p):
-            return "unread", f"no registry file at {p}"
+            return "unread", f"no registry file at {p}", None
         entries = load(p)
     except (OSError, ValueError) as e:
-        return "unread", f"the registry cannot be read: {type(e).__name__}"
+        return "unread", f"the registry cannot be read: {type(e).__name__}", None
     if not isinstance(entries, list):
-        return "unread", "the registry is not a list of entries"
+        return "unread", "the registry is not a list of entries", None
     held = uncertified_live(model_version, entries, family=family)
     if held:
-        return "uncertified", str(held.get("id") or "?")
+        return "uncertified", str(held.get("id") or "?"), held
     named = next((e for e in entries if isinstance(e, dict) and model_version and e.get("family") == family
                   and e.get("model_version") == model_version), None)
     if named is None:
-        return "unread", f"no registry entry for {family} {model_version}"
-    return "certified", str(named.get("id") or "?")
+        return "unread", f"no registry entry for {family} {model_version}", None
+    return "certified", str(named.get("id") or "?"), named
 
 
 # THE GRADED RECORDS' HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a), verbatim in part: "as a header
@@ -372,9 +382,10 @@ def certification_header(family: str, model_version: str, *, path: str | None = 
     unread. Read-only; `path` None reads LEDGER at call time."""
     mv = model_version or "model version not stored"
     try:
-        state, ident = certification_of(family, model_version, path=path)
+        # ONE read (addendum 610 item 2 Q8): the state, the entry, its text and its date all come from the same list.
+        state, ident, entry = _certification_read(family, model_version, path=path)
     except Exception as e:                                       # noqa: BLE001  (a header, never the record's failure)
-        state, ident = "unread", type(e).__name__
+        state, ident, entry = "unread", type(e).__name__, None
     out = {"state": state, "registry_id": None, "text": None, "since": None, "header": ""}
     if state == "unread":
         out["header"] = f"{mv} — certification not read ({ident})"
@@ -383,10 +394,6 @@ def certification_header(family: str, model_version: str, *, path: str | None = 
     if state == "certified":
         out["header"] = f"{mv} — certified (registry {ident})"
         return out
-    try:
-        entry = next((e for e in load(path or LEDGER) if isinstance(e, dict) and e.get("id") == ident), None)
-    except Exception:                                            # noqa: BLE001
-        entry = None
     text = entry.get("certification") if isinstance(entry, dict) else None
     out["text"] = text if isinstance(text, str) and text else None
     out["since"] = certification_since(entry) if entry else None

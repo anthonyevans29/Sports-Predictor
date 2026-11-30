@@ -163,8 +163,8 @@ def test_certification_since_reads_the_matching_stamp():
 
 
 def test_an_uncertified_state_whose_entry_cannot_be_found_says_uncertified_and_not_read(tmp_path, monkeypatch):
-    """certification_of names an id the file does not hold: the header keeps the state, with no text and no since."""
-    monkeypatch.setattr(reg, "certification_of", lambda family, mv, path=None: ("uncertified", "no-such-id"))
+    """The read names an id with no entry to hand: the header keeps the state, with no text and no since."""
+    monkeypatch.setattr(reg, "_certification_read", lambda family, mv, path=None: ("uncertified", "no-such-id", None))
     h = reg.certification_header("NFL", MODEL_VERSION, path=_write(tmp_path, _real_entries()))
     assert h == {"state": "uncertified", "registry_id": "no-such-id", "text": None, "since": None,
                  "header": "nfl_elo_v1 — UNCERTIFIED (registry no-such-id), since: not read"}
@@ -206,10 +206,10 @@ def test_a_file_that_is_not_a_list_is_unread(tmp_path):
 
 
 @pytest.mark.parametrize("exc", [RuntimeError("boom"), KeyError("id"), ValueError("bad")])
-def test_a_raising_certification_of_is_unread_and_never_raises(monkeypatch, exc):
+def test_a_raising_read_is_unread_and_never_raises(monkeypatch, exc):
     def boom(*a, **k):
         raise exc
-    monkeypatch.setattr(reg, "certification_of", boom)
+    monkeypatch.setattr(reg, "_certification_read", boom)
     h = reg.certification_header("NFL", MODEL_VERSION)
     assert h == {"state": "unread", "registry_id": None, "text": None, "since": None,
                  "header": f"nfl_elo_v1 — certification not read ({type(exc).__name__})"}
@@ -236,3 +236,47 @@ def test_an_unread_header_never_reads_certified(tmp_path):
         assert h["state"] == "unread"
         assert " — certification not read (" in h["header"]
         assert " — certified" not in h["header"]
+
+
+# ---- one read (ARCHITECT 2026-11-30 15:35 ET, addendum 610 item 2 Q8) -------------------------------------------------
+
+def test_the_header_reads_the_registry_once(monkeypatch):
+    """The state, the entry, its text and its date come from one read of the file: load is called exactly once."""
+    calls = []
+    real_load = reg.load
+
+    def counting(path=reg.LEDGER):
+        calls.append(path)
+        return real_load(path)
+    monkeypatch.setattr(reg, "load", counting)
+    h = reg.certification_header("NFL", MODEL_VERSION)
+    assert h["header"] == REAL_HEADER
+    assert len(calls) == 1
+
+
+def test_a_registry_replaced_between_reads_never_pairs_two_copies(tmp_path, monkeypatch):
+    """A file replaced after the first read (a certification ruling being deployed): the header is the FIRST copy's,
+    whole. The uncertified copy is read; a second read, were there one, would see the certified copy and its text."""
+    uncert = _real_entries()
+    cert = json.loads(json.dumps(uncert))
+    e = _nfl(cert)
+    e["certification"] = "CERTIFIED (addendum 999 item 1)"
+    e["certification_note"] = "ARCHITECT 2027-02-10 09:00 ET, addendum 999 item 1: certified on the forward read."
+    copies = [uncert, cert]
+
+    def replaced(path=reg.LEDGER):
+        return copies.pop(0) if copies else cert
+    monkeypatch.setattr(reg, "load", replaced)
+    p = _write(tmp_path, uncert)                                  # exists, so the read is attempted
+    h = reg.certification_header("NFL", MODEL_VERSION, path=p)
+    assert h["state"] == "uncertified"
+    assert h["text"] == REAL_TEXT and h["since"] == REAL_SINCE
+    assert "CERTIFIED (addendum 999" not in h["header"] and "2027-02-10" not in h["header"]
+    assert copies == [cert]                                       # the second copy was never read
+
+
+def test_certification_of_is_unchanged_by_the_one_read(tmp_path):
+    """certification_of keeps its own two-value answer on every state."""
+    assert reg.certification_of("NFL", MODEL_VERSION) == ("uncertified", "nfl-elo-v1")
+    assert reg.certification_of("", MODEL_VERSION)[0] == "unread"
+    assert reg.certification_of("NFL", MODEL_VERSION, path=str(tmp_path / "none.json"))[0] == "unread"

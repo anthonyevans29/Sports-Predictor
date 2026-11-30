@@ -69,8 +69,13 @@ def test_226_lane_pd_the_record_step_and_earliest_live_moved_then_the_calendar_s
     cal, rec = ln["steps"]
     # the calendar step stood at 2026-11-22 here; ARCHITECT 2026-11-23 08:54 ET, addendum 453 item 4 moved it to
     # 2026-11-27 (16257 re-dated, 16204 CANCELLED and replaced) by its own moved line, the third below; words unchanged
-    assert (cal["what"], cal["owner"], cal["due"], cal["done"]) == (
-        "the 60th cohort fixture (kickoff 2026-11-22T16:00Z) is played", "calendar", "2026-11-27", None)  # a fact
+    assert (cal["what"], cal["owner"], cal["due"]) == (
+        "the 60th cohort fixture (kickoff 2026-11-22T16:00Z) is played", "calendar", "2026-11-27")  # a fact
+    # done by addendum 603 (ARCHITECT 2026-11-30 08:16 ET; #1204): the effective sixty FINISHED 60 of 60 on the host's
+    # backup of 11-30, 16204 released (ABD) for 16267; the words kept, Option A of addendum 600 item 2
+    assert cal["done"]["date"] == "2026-11-27"
+    assert all(w in cal["done"]["receipt"] for w in ("addendum 603", "16204", "16267", "FINISHED 60 of 60",
+                                                     "not edited"))
     assert (rec["what"], rec["due"], rec["done"]) == ("the confirmation record step, in the morning block",
                                                       "2026-12-22", None)
     assert ln["earliest_live"] == "2026-12-22"

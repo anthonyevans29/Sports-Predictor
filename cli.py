@@ -10685,7 +10685,7 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
     rewritten in place) when that day has at least one graded game; yesterday's is
     always written, as today. The days are written oldest first, yesterday last.
 
-    Exit, the mlb MLB call alone (addendum 497 item 2 step (3), Q1; #000; _results_failed_exit): after everything it
+    Exit, the mlb MLB call alone (addendum 497 item 2 step (3), Q1; #1212; _results_failed_exit): after everything it
     printed and wrote before, a slate day whose results export raised ends the run with one last line,
     "export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>", and exit 1; a day with no
     graded game is a routine state, "No graded games for <day> (not evaluated yet, or none that day).", exit 0.
@@ -10739,7 +10739,7 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
 
 
 def _results_failed_exit(sport_enum, competition_code, failed) -> None:
-    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (3), "export-results, the mlb MLB call" (#000): for that
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (3), "export-results, the mlb MLB call" (#1212): for that
     call alone (--sport mlb or baseball, --competition MLB, the bare command's defaults; any --days), a run with a
     failed slate day prints one named line last, after every line it printed and every file it wrote, and exits 1.
     Every other sport and competition returns here with nothing printed: the soccer results export's swallow is

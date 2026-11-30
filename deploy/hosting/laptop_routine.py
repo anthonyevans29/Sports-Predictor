@@ -52,7 +52,7 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
     exit 1; a team with no provider id, planned "orphan", is a classification, counted on its own line, exit 0 (497
     Q8). From 497 step (2) on, each step's own PR corrects its own line here (ARCHITECT 2026-11-25, addendum 551 item
     1(e)).
-  export-results (step 4, the mlb MLB call): no longer one of those above since #000 (ARCHITECT 2026-11-24, addendum
+  export-results (step 4, the mlb MLB call): no longer one of those above since #1212 (ARCHITECT 2026-11-24, addendum
     497 item 2 step (3)), which changed that command's exit and none of this module: a slate day whose results export
     raised prints "export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>" as its last
     line and exits 1, so step 4 and the routine may read exit 1; a day with no graded game is a routine state, "No

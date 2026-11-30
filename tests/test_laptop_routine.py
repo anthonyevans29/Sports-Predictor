@@ -1018,7 +1018,7 @@ def test_the_last_line_says_exits_are_counted_not_outcomes_and_a_dry_run_prints_
     assert "evaluate and export-fixtures exit non-zero" in doc
     assert "dedupe-matches (the dry run): no longer one of those above since #1145" in doc
     note = " ".join(doc[doc.index("export-results (step 4, the mlb MLB call): no longer one of those above"):].split())
-    assert note.startswith("export-results (step 4, the mlb MLB call): no longer one of those above since #000 ")
+    assert note.startswith("export-results (step 4, the mlb MLB call): no longer one of those above since #1212 ")
     assert '"export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>" as its last line ' \
            "and exits 1" in note
     assert '"No graded games for <day> (not evaluated yet, or none that day).", exit 0 (497 Q1)' in note

@@ -174,7 +174,7 @@ read that failed prints `dedupe-matches: N unresolved (provider read
 failed): <ids>` as its last line and exits 1, so step 10 and the routine may
 read exit 1; a team with no provider id is a classification, counted on its
 own line, exit 0 (497 Q8). `export-results` (step 4, the mlb MLB call) is
-no longer one of them since #000 (addendum 497 item 2 step (3)): a slate day
+no longer one of them since #1212 (addendum 497 item 2 step (3)): a slate day
 whose results export raised prints `export-results: N slate day(s) failed
 (results export raised) for mlb MLB: <dates>` as its last line and exits 1,
 so step 4 and the routine may read exit 1; a day with no graded game is a

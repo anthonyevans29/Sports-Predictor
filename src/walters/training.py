@@ -1704,12 +1704,19 @@ class ImproveResult:
     # H0-5 (2026-09-27): True when the candidate PASSED the gate but was held
     # for operator ratification instead of promoted (hold_on_pass).
     held: bool = False
+    # 497 step (2): which no-comparison return this was (OUTCOME_HOLDOUT_TOO_SMALL / OUTCOME_UNSCORED), else None.
+    outcome: str | None = None
 
 
 # Status for a candidate that passed the gate under hold_on_pass. Only
 # ratify_candidate() moves it to production, and only if the production
 # version it beat (its parent_version) is still production.
 HELD_STATUS = "held"
+
+# ImproveResult.outcome (ARCHITECT 2026-11-24, addendum 497 item 2 step (2)): set on the two returns that compare
+# nothing, and read by improve_outcome() below. Neither moves a condition, a status, a loss or a reasoning.
+OUTCOME_HOLDOUT_TOO_SMALL = "holdout_too_small"
+OUTCOME_UNSCORED = "unscored"
 
 
 SOCCER_IMPROVE_REFUSAL = (
@@ -1805,6 +1812,7 @@ def improve(
                 production_log_loss=None,
                 holdout_size=holdout_size,
                 reasoning=f"Holdout too small ({holdout_size} < 30). Candidate rejected.",
+                outcome=OUTCOME_HOLDOUT_TOO_SMALL,
             )
 
         cand_loss = _score_model_on_holdout(s, candidate_version, holdout_matches, sport=sport)
@@ -1823,6 +1831,7 @@ def improve(
                 production_log_loss=prod_loss,
                 holdout_size=holdout_size,
                 reasoning="Could not score one of the models on holdout. Rejected.",
+                outcome=OUTCOME_UNSCORED,
             )
 
         delta = prod_loss - cand_loss  # positive = candidate better (lower loss)
@@ -1873,6 +1882,44 @@ def improve(
                 f"{prod_loss:.4f} by {min_delta:.4f}. Rejected."
             ),
         )
+
+
+# --------------------------------------------------------------------------
+# Improve's outcome line and exit (ARCHITECT 2026-11-24, addendum 497 item 2 step (2))
+# --------------------------------------------------------------------------
+# Q1, verbatim: "A ROUTINE STATE EXITS 0 AND PRINTS ONE LINE THAT NAMES IT (no open markets, a holdout too small to
+# compare, a day with no game). No code of its own [...] The line's words are pinned by a test." Q5, verbatim:
+# ""Holdout too small" is a routine state (Q1). improve's change is money-path, NOT gate-class, IF the PR shows by test
+# that the verdict and every printed figure of a run are unchanged and only the exit differs on "Could not score one
+# of the models"." So improve() decides exactly as before (the same conditions, statuses, losses and reasoning); the
+# command prints everything it printed before, then the line below, last, and exits 1 only when a model could not be
+# scored on the holdout. A REJECTED verdict stays exit 0 (479 item 4(b)); a PASS, HELD or promoted, prints no line.
+EXIT_UNSCORED = 1
+
+
+def holdout_too_small_line(n: int) -> str:
+    """The routine state's one line (Q1, Q5), exit 0."""
+    return f"improve: nothing to compare (holdout too small: {n} < 30 games)"
+
+
+def unscored_line(result: ImproveResult) -> str:
+    """The failure's one line, exit 1: which model(s) could not be scored (a loss of None) on the holdout of N games."""
+    which = []
+    if result.candidate_log_loss is None:
+        which.append(f"candidate {result.candidate_version}")
+    if result.production_log_loss is None:
+        which.append(f"production {result.production_version}")
+    return (f"improve: could not score one of the models on the holdout ({result.holdout_size} games): "
+            f"{' and '.join(which)}")
+
+
+def improve_outcome(result: ImproveResult) -> tuple[list, int]:
+    """(lines, exit): the run's last line and its exit, read from result.outcome alone (never from its reasoning)."""
+    if result.outcome == OUTCOME_UNSCORED:
+        return [unscored_line(result)], EXIT_UNSCORED
+    if result.outcome == OUTCOME_HOLDOUT_TOO_SMALL:
+        return [holdout_too_small_line(result.holdout_size)], 0
+    return [], 0
 
 
 # --------------------------------------------------------------------------

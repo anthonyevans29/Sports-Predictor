@@ -47,8 +47,8 @@ FILLS = [
     ("KXNFLGAME-26SEP28BUFKC-BUF", "yes", 2, 0.44, 0.04),      # BUF (away) 2 -> hedges 2
     ("KXNFLGAME-26SEP28CARCLE-CAR", "no", 4, 0.50, 0.05),      # NO on CAR (away) = CLE (home) 4
     ("KXNFLGAME-26SEP28DALPHI-PHI", "yes", 15, 0.60, 0.10),    # PHI (home, ticker suffix) 15 contracts = 1.5u > 1.25u
-    ("KXEPLGAME-26OCT04ARSCHE-CHE", "yes", 5, 0.45, 0.06),     # soccer home 5
-    ("KXEPLGAME-26OCT04ARSCHE-ARS", "yes", 5, 0.30, 0.05),     # soccer away 5 -> tie unhedged
+    ("KXEPLGAME-26OCT04CHEARS-CHE", "yes", 5, 0.45, 0.06),     # soccer home 5 (the HOME code first, #1202)
+    ("KXEPLGAME-26OCT04CHEARS-ARS", "yes", 5, 0.30, 0.05),     # soccer away 5 -> tie unhedged
     ("KXNFLGAME-26SEP28KCKC-KC", "yes", 1, 0.50, 0.01),        # role undecidable -> excluded
     ("KXMLBGAME-26SEP271305NYYBOS-BOS", "yes", 3, 0.50, 0.03),  # doubleheader game 1: BOS
     ("KXMLBGAME-26SEP271905NYYBOS-NYY", "yes", 3, 0.48, 0.03),  # game 2: NYY -> NOT a hedge of game 1
@@ -121,10 +121,18 @@ def main():
         check("15 contracts = 1.50u at 10/1u: flagged over the 1.25u cap-equivalent",
               near(dp["units"], 1.5) and dp["over"], json.dumps(dp))
         check("3 contracts (0.30u) not flagged", not oc["BUFKC"]["HOME"]["over"])
-        ac = g["ARSCHE"]
+        ac = g["CHEARS"]
         check("soccer three-way: home 5 + away 5 is NOT hedged (the tie pays nothing)",
               ac["outs"] == ["HOME", "AWAY", "DRAW"] and ac["hedge"] == 0
               and near(ac["cashAtRisk"], 5 * 0.45 + 5 * 0.30 + 0.11), json.dumps(ac))
+        # #1202 (ARCHITECT 2026-11-30, addendum 602 item 4(b)): the block read BY FAMILY, the outcomes and their labels
+        names = page.evaluate("gs=>gs.map(g=>[exposureOutcomeName(g,'HOME'),exposureOutcomeName(g,'AWAY')])",
+                              [ac, bk])
+        check("#1202: soccer reads HOME first (CHEARS-CHE = CHE home 5 at 2.25, -ARS = ARS away 5 at 1.50), the NFL "
+              "AWAY first (BUFKC: KC home, BUF away), outcomes and labels alike",
+              oc["CHEARS"]["HOME"]["contracts"] == 5 and near(oc["CHEARS"]["HOME"]["cost"], 2.25)
+              and oc["CHEARS"]["AWAY"]["contracts"] == 5 and near(oc["CHEARS"]["AWAY"]["cost"], 1.50)
+              and names == [["CHE (home)", "ARS (away)"], ["KC (home)", "BUF (away)"]], json.dumps([names, oc["CHEARS"]]))
         check("undecidable contract role: excluded and counted (never guessed)",
               x["excludedRole"] == 1 and "KCKC" not in g, json.dumps(x["summary"]))
         check("doubleheader: two settlement events (the full event ticker), zero cross-game hedge",

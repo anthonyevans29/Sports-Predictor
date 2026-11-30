@@ -28,7 +28,9 @@ own games only.
 C3 (chains): MLB = chains.CHAINS["mlb-closing"] (#370's); NFL / SOCCER = nfl-closing / soccer-closing, derived from
 freshen:NFL / freshen:SOCCER, opening with the schedule read and pricing the covered games only.
 C4 (checks): every ruling of addendum 16 item 2 for every family (R1 started test, R2 prices, R3 lock, the refusals,
-R6 moved export, M1 mirror push, the failed-run notification), plus 380.1 (MLB starters) and strict mode (injuries).
+R6 moved export, M1 mirror push, the failed-run notification), plus 380.1 (starters: OFF for MLB by the family's own
+flag since the pitcher layer's retirement, ARCHITECT 2026-11-30, addendum 601 item 4(f) A12; no family runs it now)
+and strict mode (injuries).
 C5/C6 (the page): one page per run, on the phone through sp_notify's ntfy card topic (NTFY_CARD_TOPIC) and on the
 laptop's screen (macOS). NTFY_CARD_TOPIC unset refuses the run. The topic's value is never printed.
 Addendum 23 (ARCHITECT 2026-10-09, item 3): A1 the schedule read names the covered games (sync-matches --match-ids;
@@ -135,9 +137,12 @@ NY = ZoneInfo("America/New_York")
 # computed (503's PR 2; ARCHITECT 2026-11-24, addendum 503 item 1 Q1: "A MISSING STAMP IS STALE ONLY WHERE THE EXPORT
 # CARRIES ONE BY CONTRACT (the Premier League's rows and MLB's) [...] NFL rows carry none [...]; they are untouched"):
 # the family's export rows carry prediction.computed_at by contract, so its closing checks it (stale_predictions).
+# starters (380.1, stale_starters): OFF FOR MLB (ARCHITECT 2026-11-30, addendum 601 item 4(f) A12, verbatim: "THE
+# STALE-STARTERS CHECK IS OFF FOR MLB, by the family's own starters flag, never by a vacuous pass. 380.1 held a closing
+# for a stale input; a starter is no longer one."). The check's code stays; no family runs it.
 FAMILIES = {
     "MLB": {"chain": CLOSING_FAMILIES["MLB"], "comps": ("MLB",), "export_glob": "mlb_MLB_*.json",
-            "noun": "first pitch", "feed": True, "starters": True, "computed": True},
+            "noun": "first pitch", "feed": True, "starters": False, "computed": True},
     "NFL": {"chain": CLOSING_FAMILIES["NFL"], "comps": ("NFL",), "export_glob": "nfl_predictions_*.json",
             "noun": "kickoff", "feed": False, "starters": False, "computed": False},
     "SOCCER": {"chain": CLOSING_FAMILIES["SOCCER"], "comps": ("PL",), "export_glob": "soccer_PL_*.json",
@@ -147,6 +152,18 @@ FAMILIES = {
 # Desk, C8: a test pins the two). UNIT_MARK: the line `cli.py desk-unit` ends on (cli.DESK_UNIT_MARK; pinned too).
 UNIT_UNREAD_TEXT = "unit unread — no order"
 UNIT_MARK = "DESK-UNIT"
+# The pitcher layer's retirement (ARCHITECT 2026-11-30, addendum 601 item 4(e)): the one key an MLB row the
+# pitcher-less path priced carries in prediction.factor_breakdown, and its value. This module never imports the model
+# (C8): src.models.baseball.PITCHER_LAYER_KEY / PITCHER_LAYER_RETIRED, which a test pins these to.
+PITCHER_LAYER_KEY = "pitcher_layer"
+PITCHER_LAYER_RETIRED = "retired"
+
+
+def pitcher_layer_retired(r: dict) -> bool:
+    """True only on an export row whose prediction.factor_breakdown carries pitcher_layer "retired" (601 item 4(e)): a
+    reader that must tell such a row from a 2026 row reads the key, never an absence."""
+    fb = ((r or {}).get("prediction") or {}).get("factor_breakdown")
+    return isinstance(fb, dict) and fb.get(PITCHER_LAYER_KEY) == PITCHER_LAYER_RETIRED
 RUN_LEAD_MIN = 35            # C2: a run starts when the earliest unstarted start time is 35 minutes away
 COVER_MIN = 10               # C2: it covers every game starting within the 10 minutes after that time
 PAGE_BY_MIN = 30             # C2: the page is out by T-30 on a clean run
@@ -1086,6 +1103,8 @@ def desk_rows(doc: dict, cover_ids: set, done: datetime, started_ids=frozenset()
                                      if vs else None),
                     "starters_listed": ({k: (r.get("pitchers") or {}).get(k) is not None for k in ("home", "away")}
                                         if "pitchers" in r else None),
+                    # 601 item 4(f) A13: the page's starter note reads this; only on a row that carries the key
+                    **({"pitcher_layer_retired": True} if pitcher_layer_retired(r) else {}),
                     **({"would_be": wb} if wb else {})})      # addendum 217 item 4: only on a row that has one
     return sorted(out, key=lambda x: (x["start"], x["match_id"] or 0))
 
@@ -1414,7 +1433,7 @@ def stale_starters(doc: dict, rows: list[dict], games: list[dict], run_start: da
             r, g = by_id.get(x["match_id"]) or {}, teams.get(x["match_id"]) or {}
             for side in ("home", "away"):
                 if (r.get("pitchers") or {}).get(side) is None:
-                    continue                                   # not listed: the model already shrinks for it
+                    continue                                   # not listed: nothing to be stale (380.1)
                 row = con.execute(
                     "SELECT refreshed_at FROM match_participants WHERE match_id = ? AND team_id = ? "
                     "AND role = 'starting_pitcher' ORDER BY refreshed_at DESC LIMIT 1",
@@ -1504,7 +1523,9 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
     one line for each value shadow and each quarantine shadow, ending 'shadow, not staked'; the number of PASS games.
     Where the call differs from the last file's call for the same game, the line ends 'was' and the earlier call.
     High priority when it carries a PLAY. No line over 100 characters." 380.1: a game with a side with no starter
-    listed says so on a line of its own under its call.
+    listed says so on a line of its own under its call; on a row the pitcher-less path priced (pitcher_layer
+    "retired") the line keeps its fact and loses its claim (ARCHITECT 2026-11-30, addendum 601 item 4(f) A13: "no
+    starter listed for X"), and a 2026 row's line still ends "the model shrinks for it", as that price did.
     Addendum 23: B3 "A game whose last call was a PLAY or a LADDER and is now PASS has a line of its own: the game,
     PASS, 'was' and the earlier call. It makes the page high priority: an order may be working on the earlier call."
     B4 "Every line except the head and the PASS count names its game." B7 "An NFL PLAY on a game with injured players
@@ -1520,8 +1541,10 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
         sl = x.get("starters_listed")
         if sl and not all(sl.values()):
             miss = [x["home"] if s == "home" else x["away"] for s in ("home", "away") if not sl[s]]
-            starter_note[x["match_id"]] = [f"{x['away']} @ {x['home']} ({x['call_text']})",
-                                           f"no starter listed for {' and '.join(miss)}", "the model shrinks for it"]
+            starter_note[x["match_id"]] = ([f"{x['away']} @ {x['home']} ({x['call_text']})",
+                                            f"no starter listed for {' and '.join(miss)}"]
+                                           + ([] if x.get("pitcher_layer_retired")         # 601 item 4(f) A13
+                                              else ["the model shrinks for it"]))
     plays = [x for x in rows if x["call"] in STAKED_CALLS]
     for x in plays:
         parts = [game_of(x), x["call_text"], order_text(x), f"exec {_pp(x['exec_edge_pp'])}"]

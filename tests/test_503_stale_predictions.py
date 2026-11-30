@@ -33,6 +33,14 @@ def on(monkeypatch):
     monkeypatch.setitem(mc.STALE_PREDICTION_RULE, "on", True)
 
 
+@pytest.fixture
+def starters_on(monkeypatch):
+    """563 item 5's order reaches the starters check, which is OFF for MLB since the pitcher layer's retirement
+    (ARCHITECT 2026-11-30, addendum 601 item 4(f) A12: by the family's own flag; the check's code is kept). The tests
+    that pin the order through it set MLB's flag on for themselves."""
+    monkeypatch.setitem(mc.FAMILIES["MLB"], "starters", True)
+
+
 def entry(mid, start_et, game, cause, computed_at=None):
     return {"match_id": mid, "game": game, "start_et": start_et, "cause": cause, "computed_at": computed_at,
             "run_start": RUN_START}
@@ -259,7 +267,7 @@ def test_prices_come_first_and_the_run_returns_before_the_prediction_check(box, 
     assert "stale predictions" not in capsys.readouterr().out
 
 
-def test_predictions_come_before_the_starters(box, on):
+def test_predictions_come_before_the_starters(box, on, starters_on):
     box.stale_sides = {(101, "home")}
     box.computed[101] = OLD
     assert mc.run("MLB", start=at(30), now=NOW) == 1
@@ -267,7 +275,7 @@ def test_predictions_come_before_the_starters(box, on):
     assert r["failed"] == "stale predictions" and "stale_starters" not in r and "stale" not in r
 
 
-def test_off_the_starters_still_fail_after_the_count(box, capsys):
+def test_off_the_starters_still_fail_after_the_count(box, capsys, starters_on):
     """Off, the check counts and the run goes on to the starters, which fail as today."""
     box.stale_sides = {(101, "home")}
     box.computed[101] = OLD
@@ -365,7 +373,10 @@ def test_off_changes_no_outcome(box, tmp_path_factory, monkeypatch, scenario):
     notice." The same watch-started MLB run, once with every stamp fresh and once, in a box of its own, with three
     stale (one before the start, one missing, one unreadable): the same exit, receipt failure, pages, notices, push,
     files and Desk rows; only the off key differs. `starters`: a run that fails later, as stale starters, its notice
-    unchanged. Both runs sit in this one test, so the comparison is made on any selection of tests."""
+    unchanged (with MLB's starters flag set on for it: 601 item 4(f) A12 turned the check off by the flag). Both runs
+    sit in this one test, so the comparison is made on any selection of tests."""
+    if scenario == "starters":
+        monkeypatch.setitem(mc.FAMILIES["MLB"], "starters", True)
     fresh = _off_run(box, "fresh", scenario)
     stale = _off_run(make_box(tmp_path_factory.mktemp("stale"), monkeypatch), "stale", scenario)
     assert stale == fresh

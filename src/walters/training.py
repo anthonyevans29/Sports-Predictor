@@ -1064,16 +1064,23 @@ def _generate_predictions_mlb(
     For each scheduled game:
       1. Compute each team's recent run profile from the same season's
          finished games (cold-start fallback to prior season if needed).
-      2. Look up probable starting pitchers (if loaded as MatchParticipant rows).
-      3. Run predict_game().
-      4. Persist as a Prediction. We re-use the same Prediction table: home/away
+      2. Run predict_game() as THE OFF ARM's one call: the two profiles and the
+         config, no pitcher, no factor adjustment, no shrink; the book's total
+         line is passed, as the line the over is read against, not a term
+         (ARCHITECT 2026-11-30, addendum 601 item 4(b)-(c); 469 item 1(a)).
+         The snapshot-fed pitcher layer, the park factor and the
+         missing-starter shrink priced the 2026 season and are retired here:
+         every row this path prices carries factor_breakdown pitcher_layer
+         "retired" (601 item 4(e)). The market blend after it is untouched
+         (601 item 4(d), (l)).
+      3. Persist as a Prediction. We re-use the same Prediction table: home/away
          probabilities are direct (no draws), expected_*_score holds expected
          runs, factor_breakdown holds baseball-specific context.
     """
-    from src.db.schema import MatchParticipant
     from src.models.baseball import (
+        PITCHER_LAYER_KEY,
+        PITCHER_LAYER_RETIRED,
         BaseballConfig,
-        PitcherStats,
         TeamRunProfile,
         estimate_run_profiles,
         predict_game,
@@ -1142,163 +1149,12 @@ def _generate_predictions_mlb(
         ]
         profiles = estimate_run_profiles(profile_input)
 
-        # Pitcher stats by player_source_id → blended starter+bullpen ERA.
-        # Starters come from sync_pitchers (probable starters per game),
-        # season ERA from sync_pitcher_stats, bullpen ERA from
-        # sync_bullpen_stats. The blend + shrinkage happens in
-        # _resolve_pitcher below.
-        # Lookups by match_id/team_id → starting pitcher (name + source_id)
-        pitcher_by_match_team: dict[tuple[int, int], tuple[str, str | None]] = {}
-        for p in s.execute(
-            select(MatchParticipant).where(MatchParticipant.role == "starting_pitcher")
-        ).scalars():
-            pitcher_by_match_team[(p.match_id, p.team_id)] = (
-                p.player_name, p.player_source_id,
-            )
-
-        # Phase 11: pitcher ERA lookup. Pull season ERA for any pitcher in
-        # pitcher_by_match_team. Wraps a defensive sample-shrinkage so a
-        # pitcher with very few innings doesn't dominate the prediction.
-        from src.db.schema import PitcherSeasonStats, BullpenSeasonStats
-        # THE GAME'S SEASON (ARCHITECT 2026-10-23, addendum 162 item 1(b)): a pitcher's row is keyed by
-        # (source_id, season) and read for the game's own season (Match.season as stored), never another
-        # season's; no row for it is "no stats" (the missing-starter shrink below).
-        # (source_id, season) -> (era, ip, games_started)
-        pitcher_era_by_source_season: dict[tuple[str, str], tuple[float, float, int]] = {}
-        source_ids_needed = {
-            sid for (_, sid) in pitcher_by_match_team.values()
-            if sid is not None
-        }
-        if source_ids_needed:
-            for ps in s.execute(
-                select(PitcherSeasonStats).where(
-                    PitcherSeasonStats.player_source_id.in_(source_ids_needed)
-                )
-            ).scalars():
-                if ps.era is not None and ps.innings_pitched > 0:
-                    pitcher_era_by_source_season[(ps.player_source_id, ps.season)] = (
-                        ps.era, ps.innings_pitched, ps.games_started or 0,
-                    )
-
-        # Phase 12.2: load bullpen ERA per team for the season.
-        # team_id -> (era, ip)
-        bullpen_era_by_team_id: dict[int, tuple[float, float]] = {}
-        # Phase 12.4: also track the season/recent split for visibility
-        bullpen_detail_by_team_id: dict[int, dict] = {}
-        # Recent bullpen form blend weight — same 70/30 shape as offense
-        # recent-form. Deliberately moderate: bullpen performance is noisy,
-        # three bad outings can be collapse or just variance.
-        BULLPEN_RECENT_WEIGHT = 0.30
-        for bp in s.execute(
-            select(BullpenSeasonStats).where(BullpenSeasonStats.season == season)
-        ).scalars():
-            if bp.era is None or bp.innings_pitched <= 0:
-                continue
-            season_era = bp.era
-            # Blend in recent form if available
-            effective_era = season_era
-            if bp.recent_era is not None:
-                effective_era = ((1 - BULLPEN_RECENT_WEIGHT) * season_era
-                                 + BULLPEN_RECENT_WEIGHT * bp.recent_era)
-            bullpen_era_by_team_id[bp.team_id] = (effective_era, bp.innings_pitched)
-            bullpen_detail_by_team_id[bp.team_id] = {
-                "season_era": round(season_era, 2),
-                "recent_era": round(bp.recent_era, 2) if bp.recent_era is not None else None,
-                "effective_era": round(effective_era, 2),
-                "recent_ip": bp.recent_innings_pitched,
-            }
-
-        # Starter typically pitches ~5.5 IP, bullpen ~3.5 IP in modern MLB.
-        # Blend at those weights for an "effective whole-game ERA" the
-        # opponent will face.
-        STARTER_WEIGHT = 5.5 / 9.0  # 0.611
-        BULLPEN_WEIGHT = 3.5 / 9.0  # 0.389
-        # Bullpen halflife is larger than starter halflife: bullpens
-        # aggregate over many pitchers and innings, so their ERA is more
-        # stable. Most teams hit 50+ IP within the first month of the
-        # season; this mainly handles April / season-start cases.
-        BULLPEN_HALFLIFE_IP = 50.0
-
-        from src.models.baseball import starter_shrink_weight
-        # (match_id, team_id) -> raw→shrunk starter trail for factor_breakdown,
-        # so the export shows WHAT the model actually used, not just raw stats.
-        starter_detail_by_key: dict[tuple[int, int], dict] = {}
-
-        def _resolve_pitcher(match_id: int, team_id: int, match_season: str) -> PitcherStats | None:
-            """
-            Return PitcherStats with a blended starter+bullpen ERA.
-
-            The starter ERA contributes 61% (5.5 IP / 9), the bullpen ERA
-            contributes 39% (3.5 IP / 9). Both are shrunk toward league
-            average by IP before blending. The result represents the
-            expected ERA the opponent's hitters will face over the whole
-            game, not just the starter.
-
-            Behavior table:
-              - Starter has stats, team has bullpen stats → full blend
-              - Starter is a reliever (games_started==0) → use only
-                bullpen ERA (the team will likely use bullpen-game pattern)
-              - Starter has no stats but team has bullpen → use bullpen
-                weighted at 50% (with 50% neutral) — neutral on the
-                unknown half, bullpen on the known half
-              - No data at all → era=None (neutral, handled by
-                _pitcher_multiplier)
-            """
-            key = (match_id, team_id)
-            if key not in pitcher_by_match_team:
-                return None
-            name, source_id = pitcher_by_match_team[key]
-
-            # 1) Resolve starter component (shrunk toward league avg)
-            starter_era = None
-            if source_id and (source_id, match_season) in pitcher_era_by_source_season:
-                era, ip, gs = pitcher_era_by_source_season[(source_id, match_season)]
-                if gs == 0:
-                    # Reliever being used as opener / bullpen game.
-                    # Skip starter component entirely.
-                    starter_era = None
-                else:
-                    # Sample shrinkage toward league avg, 30 IP halflife.
-                    # Effective IP may be capped at per_start × GS (Phase
-                    # 12.9, config-gated) so relief-heavy innings don't
-                    # masquerade as starter evidence.
-                    eff_ip, w = starter_shrink_weight(ip, gs, cfg)
-                    starter_era = w * era + (1 - w) * cfg.league_era
-                    starter_detail_by_key[key] = {
-                        "raw_era": round(era, 2),
-                        "ip": round(ip, 1),
-                        "gs": gs,
-                        "effective_ip": round(eff_ip, 1),
-                        "shrink_w": round(w, 3),
-                        "shrunk_era": round(starter_era, 2),
-                    }
-
-            # 2) Resolve bullpen component (shrunk toward league avg)
-            bullpen_era = None
-            if team_id in bullpen_era_by_team_id:
-                bp_era, bp_ip = bullpen_era_by_team_id[team_id]
-                w = bp_ip / (bp_ip + BULLPEN_HALFLIFE_IP)
-                bullpen_era = w * bp_era + (1 - w) * cfg.league_era
-
-            # 3) Blend
-            if starter_era is not None and bullpen_era is not None:
-                blended = (STARTER_WEIGHT * starter_era +
-                           BULLPEN_WEIGHT * bullpen_era)
-                return PitcherStats(name=name, era=blended, starter_known=True)
-            elif starter_era is not None:
-                # No bullpen data — blend starter with league avg for bullpen
-                blended = (STARTER_WEIGHT * starter_era +
-                           BULLPEN_WEIGHT * cfg.league_era)
-                return PitcherStats(name=name, era=blended, starter_known=True)
-            elif bullpen_era is not None:
-                # Bullpen-game or unknown starter — use bullpen ERA but pull
-                # halfway to league avg to reflect that we don't know what
-                # the starter portion looks like. Starter is NOT known here.
-                blended = 0.5 * bullpen_era + 0.5 * cfg.league_era
-                return PitcherStats(name=name, era=blended, starter_known=False)
-            else:
-                # No data at all — starter unknown
-                return PitcherStats(name=name, era=None, starter_known=False)
+        # THE PITCHER LAYER IS RETIRED (ARCHITECT 2026-11-30, addendum 601 item 4(b) and (e); 469 item 1(a); 190 item
+        # 4: "the 2027 model is the OFF arm"). The snapshot-fed resolver that stood here (_resolve_pitcher: the
+        # listed starters, pitcher_season_stats and bullpen_season_stats blended 61/39, as the 2026 season was
+        # priced) has left this path: the price reads no pitcher. The listing is still synced and stored, and the
+        # export shows it as information (601 item 4(f) A3). Its as-of construction stays pinned for the 2027
+        # candidate in src/walters/mlb_pitcher_asof.py and backtest.run_backtest's ON arm.
 
         # Upcoming games
         upcoming = list(s.execute(
@@ -1320,14 +1176,15 @@ def _generate_predictions_mlb(
             if home_profile is None or away_profile is None:
                 continue
 
-            home_pitcher = _resolve_pitcher(m.id, m.home_team_id, m.season)
-            away_pitcher = _resolve_pitcher(m.id, m.away_team_id, m.season)
-
-            # Phase 12: park factor — multiplies expected runs based on venue.
-            # Coors +21%, Petco -9%, most parks neutral. Adjustment is
-            # symmetric: applies the same multiplier to both teams.
+            # The park factor (Phase 12, H3) LEFT THE PRICE with the layer (601 item 4(b): "This ends 469 item
+            # 1(a)'s defect; it is no judgment of the park factor, which was never measured, for or against").
+            # The table and park_factor_adjustment are kept; the venue's table figure is still written below as
+            # park_factor / park_notes, information the price did not read. Whether those two keys stay is NOT RULED:
+            # 601 item 4(e) does not name them, and it is an open needs-ruling question on #746 under 4(a) (its
+            # readers: recheck's run-environment split, cli.py, and the web preview's park reasoning line; the
+            # ledger entry docs/ledger/entries/2026-11-30-746-pitcher-layer-retire.md names it). Unchanged until then.
             from src.models.factors import park_factor_adjustment
-            park_adj = park_factor_adjustment(m.venue, sport_is_baseball=True)
+            park_info = park_factor_adjustment(m.venue, sport_is_baseball=True)
 
             # Phase 12.9: pull the real market over/under line so totals are
             # computed against the actual book number, not a hardcoded 8.5.
@@ -1343,43 +1200,20 @@ def _generate_predictions_mlb(
                 tot_lines.sort()
                 market_total = tot_lines[len(tot_lines) // 2]
 
+            # THE OFF ARM's ONE CALL (601 item 4(b)): the two profiles and the config; no pitcher, no factor
+            # adjustment, no shrink after it. The total line moves only the over/under (601 item 4(c)-(d)):
+            # tests/test_mlb_pitchers_v1.py (test_746_parity_*) pins the home probability equal, to the float, to the
+            # OFF arm's call (backtest.run_backtest) and to improve's replay form on the same profiles and config,
+            # with and without the line; tests/test_746_pitcher_layer_retired.py pins the call's arguments.
             pred = predict_game(
                 home_profile=home_profile,
                 away_profile=away_profile,
-                home_pitcher=home_pitcher,
-                away_pitcher=away_pitcher,
                 config=cfg,
-                factor_adjustment=park_adj,
                 market_total_line=market_total,
             )
 
-            # Phase 12.3: missing-starter uncertainty.
-            # When a starter is unknown, the model has been treating the
-            # missing data as league-average, which produces falsely
-            # confident predictions (calibration diagnostic showed the
-            # 60-70% bins were overconfident, and several of those games
-            # had null starters). Less information should mean less
-            # confidence, so we shrink the win probabilities toward 50/50
-            # proportional to how much starter info is missing.
-            #
-            # One side unknown → shrink factor 0.88 (mild pull)
-            # Both sides unknown → shrink factor 0.76 (stronger pull)
-            # This only touches games with missing starters; games with
-            # both starters confirmed are unaffected.
-            missing = 0
-            if home_pitcher is None or not home_pitcher.starter_known:
-                missing += 1
-            if away_pitcher is None or not away_pitcher.starter_known:
-                missing += 1
-            if missing > 0:
-                shrink = 0.88 if missing == 1 else 0.76
-                p_home_adj = 0.5 + (pred.p_home - 0.5) * shrink
-                p_away_adj = 0.5 + (pred.p_away - 0.5) * shrink
-                # Renormalize (no draws in baseball, so they should sum to 1
-                # already, but guard against drift)
-                tot = p_home_adj + p_away_adj
-                pred.p_home = p_home_adj / tot
-                pred.p_away = p_away_adj / tot
+            # The missing-starter shrink (Phase 12.3, P2) LEFT THE PRICE with the layer (601 item 4(b)): the price
+            # reads no starter, so no starter's absence pulls it toward 50/50.
 
             # Phase 12.7: market blend (no-op unless cfg.market_blend_enabled).
             # Pull the model probability partway toward the de-vigged market
@@ -1464,38 +1298,18 @@ def _generate_predictions_mlb(
                     "away_ra_recent": away_profile.rag_recent,
                     "home_games_recent": home_profile.games_recent,
                     "away_games_recent": away_profile.games_recent,
-                    "home_pitcher": home_pitcher.name if home_pitcher else None,
-                    "away_pitcher": away_pitcher.name if away_pitcher else None,
-                    # Phase 12.3: whether each starter was known (vs fallback)
-                    "home_starter_known": home_pitcher.starter_known if home_pitcher else False,
-                    "away_starter_known": away_pitcher.starter_known if away_pitcher else False,
-                    "missing_starter_shrink": (0.88 if missing == 1 else 0.76) if missing > 0 else None,
-                    # Pitcher ERA — now the BLENDED starter+bullpen value.
-                    # See raw components below for the underlying numbers.
-                    "home_pitcher_era": round(home_pitcher.era, 2)
-                        if home_pitcher and home_pitcher.era is not None else None,
-                    "away_pitcher_era": round(away_pitcher.era, 2)
-                        if away_pitcher and away_pitcher.era is not None else None,
-                    # Phase 12.2/12.4: bullpen ERA component (effective =
-                    # season blended 70/30 with recent form)
-                    "home_bullpen_era": round(bullpen_era_by_team_id[m.home_team_id][0], 2)
-                        if m.home_team_id in bullpen_era_by_team_id else None,
-                    "away_bullpen_era": round(bullpen_era_by_team_id[m.away_team_id][0], 2)
-                        if m.away_team_id in bullpen_era_by_team_id else None,
-                    "home_bullpen_detail": bullpen_detail_by_team_id.get(m.home_team_id),
-                    "away_bullpen_detail": bullpen_detail_by_team_id.get(m.away_team_id),
-                    # Phase 12.9: raw → shrunk starter trail (None when no
-                    # starter stats / reliever-opener). shrunk_era is the
-                    # STARTER component before the 61/39 bullpen blend;
-                    # home_pitcher_era above remains the blended figure.
-                    "home_starter_detail": starter_detail_by_key.get((m.id, m.home_team_id)),
-                    "away_starter_detail": starter_detail_by_key.get((m.id, m.away_team_id)),
-                    "league_era": cfg.league_era,
-                    "pitcher_anchor_mode": cfg.pitcher_anchor_mode,
+                    # 601 item 4(e), SHAPE D: the layer's keys are NOT WRITTEN, every group (the name and
+                    # starter_known; the shrink; the blended ERA and starter_detail; the bullpen era and detail;
+                    # league_era and pitcher_anchor_mode): factor_breakdown is the price's own trail and the price
+                    # read none of them. IN THEIR PLACE, ONE KEY: a reader that must tell this row from a 2026 row
+                    # reads it, never an absence (601 item 4(a): "A default never decides").
+                    PITCHER_LAYER_KEY: PITCHER_LAYER_RETIRED,
                     "home_run_boost": cfg.home_run_boost,
-                    # Phase 12: park factor
-                    "park_factor": round(park_adj.home_xg_multiplier, 3),
-                    "park_notes": park_adj.notes,
+                    # The venue's park-table figure: information, NOT read by the price (601 item 4(b)). The keys
+                    # are kept as they were written pending a ruling: 601 item 4(e) does not name them, and they are
+                    # an open needs-ruling question on #746 (see the park_info comment above). Not settled here.
+                    "park_factor": round(park_info.home_xg_multiplier, 3),
+                    "park_notes": park_info.notes,
                     "venue": m.venue,
                     "most_likely_score": list(pred.most_likely_score),
                     "p_one_run": round(pred.p_one_run, 4),
@@ -2130,9 +1944,13 @@ def _score_model_on_holdout_mlb(
       2. Compute home/away run profiles using only games finished BEFORE
          this game's date (avoids information leak from same-day or later
          results).
-      3. Run predict_game() with neutral pitching (pitcher ERA wiring
-         is Phase 5.2 work, deliberately omitted here so soccer's improve
-         loop parity isn't blocked).
+      3. Run predict_game() with the two profiles and the config only: no
+         pitcher, no factor adjustment, no shrink, no blend. This is the OFF
+         arm's one call (backtest.run_backtest), and since the pitcher layer's
+         retirement (ARCHITECT 2026-11-30, addendum 601 item 4(b)) it is the
+         live path's pre-blend call too, the book's total line aside (it moves
+         only the over/under); tests/test_746_pitcher_layer_retired.py and
+         tests/test_mlb_pitchers_v1.py (test_746_parity_*) pin it.
       4. Score via score_winner (H/A only — no draws).
 
     Returns average log-loss across all scoreable holdout games, or None

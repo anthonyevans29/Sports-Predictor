@@ -137,6 +137,7 @@ its test season."
 | NCAA FBS 2026 regular season as it accrues (CFBD both-FBS labels; training and warm-up 2024 and 2025) | `ncaa-elo-v2`, once (ARCHITECT 2026-11-09, addendum 302) | `ncaa-elo-v2` | the NCAA FBS 2027 regular season as it accrues (2024-2026 training; declared in the off-season with its spread pre-check) |
 | NFL 2025 regular season + postseason (nfl-backtest's scored window; warm-up 2024, preseason excluded) | v1's gate run and its re-runs, and the four R-track variants (ARCHITECT 2026-11-23, addendum 465 item 4(b)) | `nfl-elo-v1` | the NFL test season that the gate-class addendum of 465 item 4(a) rules (by Friday 2026-12-18; no season is named here before it) |
 | NFL 2025 regular season + postseason (285 games on the corrected stream, #775; warm-up 2024 complete, 285; preseason excluded) | v2's run, once (ARCHITECT 2026-11-23, addendum 465 item 4(b)) | `nfl-elo-v2` | the same |
+| MLB 2026 regular season: the games with both sides reconstructed on a live path, 1553 on the 10-31 console, frozen by id before the run (ids/mlb-pitchers-v1.cohort.txt); 2025 excluded (190 item 6) | mlb-pitchers-v1's one run, once (the REJECT, addendum 266; retired by ARCHITECT 2026-11-24, addendum 499 Q4) | `mlb-pitchers-v1` | the MLB 2027 regular season as it accrues |
 
 - **The college sets.** Addendum 24 item 2(b) retired 2025 with ncaa-elo-v1r's FAIL. Addendum 302 retired 2026 with
   ncaa-elo-v2's FAIL; item 3, verbatim: "2026 is RETIRED as a college test season; NCAA is MARKET-ONLY; the 2027
@@ -148,6 +149,11 @@ its test season."
   was never a test set, and it stays training data."). One season, two stored strings, so two keys, each with its own
   entry as the last candidate. The refusal names no season to declare instead (`registry.NFL_INSTEAD`): 465 item 4(a)
   rules the candidate's test season by a gate-class addendum by Friday 2026-12-18, and no season is named before it.
+- **The MLB set** (ARCHITECT 2026-11-24 10:06 ET, addendum 499 Q4, verbatim: "MLB 2026 IS RETIRED AS A TEST SEASON,
+  WHOLE: no 2026 game is a test for any MLB candidate. DEV 2: key mlb-pitchers-v1's stored test_set string into
+  registry.RETIRED_TEST_SETS, exactly, as #1095 did for the NFL, with a test that a declaration naming it refuses; what
+  to declare instead is "the MLB 2027 regular season as it accrues"."). Keyed on mlb-pitchers-v1's stored `test_set`,
+  exactly; it rides the pitcher layer's retirement PR (addendum 601 item 4(j)).
 - **The key is exact, and a new set's wording is ruled at its declaration** (ARCHITECT 2026-11-12, addendum 358 item
   6(2), verbatim: "The exact `test_set` string STANDS as the key: a declaration is my ruling, so a re-worded 2026
   college set cannot be declared without passing me"). No fuzzy key.

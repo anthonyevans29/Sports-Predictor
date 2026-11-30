@@ -114,6 +114,14 @@ RETIRED_TEST_SETS = {
     "NFL 2025 regular season + postseason (285 games on the corrected stream, #775; warm-up 2024 complete, 285; "
     "preseason excluded)":
         ("nfl-elo-v2", NFL_INSTEAD),
+    # ARCHITECT 2026-11-24 10:06 ET, addendum 499 Q4, verbatim: "MLB 2026 IS RETIRED AS A TEST SEASON, WHOLE: no 2026
+    # game is a test for any MLB candidate. DEV 2: key mlb-pitchers-v1's stored test_set string into
+    # registry.RETIRED_TEST_SETS, exactly, as #1095 did for the NFL, with a test that a declaration naming it refuses;
+    # what to declare instead is "the MLB 2027 regular season as it accrues"." Carried by the pitcher layer's
+    # retirement PR (ARCHITECT 2026-11-30, addendum 601 item 4(j): "499 Q4's key rides it or is its own").
+    "MLB 2026 regular season: the games with both sides reconstructed on a live path, 1553 on the 10-31 console, "
+    "frozen by id before the run (ids/mlb-pitchers-v1.cohort.txt); 2025 excluded (190 item 6)":
+        ("mlb-pitchers-v1", "the MLB 2027 regular season as it accrues"),
 }
 # The ruling that retired each set, named in the refusal (the NHL set's is the 2026-10-02 doctrine).
 RETIRED_BY = {
@@ -125,6 +133,9 @@ RETIRED_BY = {
     "NFL 2025 regular season + postseason (285 games on the corrected stream, #775; warm-up 2024 complete, 285; "
     "preseason excluded)":
         "ARCHITECT 2026-11-23, addendum 465 item 4(b)",
+    "MLB 2026 regular season: the games with both sides reconstructed on a live path, 1553 on the 10-31 console, "
+    "frozen by id before the run (ids/mlb-pitchers-v1.cohort.txt); 2025 excluded (190 item 6)":
+        "ARCHITECT 2026-11-24, addendum 499 Q4",
 }
 
 

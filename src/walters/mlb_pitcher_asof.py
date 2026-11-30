@@ -17,12 +17,13 @@ Added for the harness (addendum 190 item 7), without changing what the receipt c
     the as-of sums: starter (outs, er, gs) when the starter component exists; bullpen season (outs, er) when the team
     has prior relief outs; the recent window (outs, er) when it holds >= 10 IP;
   - cohort_ids(classification): the games whose BOTH sides' P label is in PATHS (addendum 190 item 2);
-  - pitcher_stats_asof(...): the ON arm's PitcherStats, built EXACTLY as the live _resolve_pitcher
-    (src/walters/training.py, _generate_predictions_mlb) builds them, from the as-of sums instead of
-    pitcher_season_stats / bullpen_season_stats (training.py is not modified; tests/test_mlb_pitchers_v1.py pins the
-    live equality);
-  - missing_starter_shrink(...): the live path's Phase 12.3 missing-starter shrink, copied exactly (applied in the ON
-    arm for a side whose PitcherStats has starter_known False: Code's reading (d), docs/specs/mlb-pitchers-v1.md).
+  - pitcher_stats_asof(...): the ON arm's PitcherStats, built EXACTLY as the 2026 live _resolve_pitcher
+    (src/walters/training.py, _generate_predictions_mlb, until the pitcher layer's retirement: ARCHITECT 2026-11-30,
+    addendum 601 item 4) built them, from the as-of sums instead of pitcher_season_stats / bullpen_season_stats;
+    tests/test_mlb_pitchers_v1.py pins the equality against a frozen copy of that 2026 resolver (601 item 4(h): the
+    ON arm's own computation and this module stay pinned for the 2027 candidate);
+  - missing_starter_shrink(...): the 2026 live path's Phase 12.3 missing-starter shrink, copied exactly (applied in the
+    ON arm for a side whose PitcherStats has starter_known False: Code's reading (d), docs/specs/mlb-pitchers-v1.md).
 """
 from __future__ import annotations
 
@@ -54,8 +55,9 @@ READS = {"matches": ["id", "competition_id", "season", "utc_date", "status", "st
          "pitcher_season_stats": ["player_source_id", "season", "innings_pitched", "earned_runs"]}
 SIDES = ("home", "away")
 
-# The live path's constants (src/walters/training.py, _generate_predictions_mlb; read 2026-10-31, not imported: they
-# are locals there). tests/test_mlb_pitchers_v1.py pins the ON arm against the live function itself.
+# The 2026 live path's constants (src/walters/training.py, _generate_predictions_mlb; read 2026-10-31, not imported:
+# they were locals there, and left the live path with the layer, addendum 601 item 4). tests/test_mlb_pitchers_v1.py
+# pins the ON arm against a frozen copy of that 2026 resolver.
 STARTER_WEIGHT = 5.5 / 9.0               # 0.611
 BULLPEN_WEIGHT = 3.5 / 9.0               # 0.389
 BULLPEN_HALFLIFE_IP = 50.0
@@ -343,8 +345,9 @@ def cohort_ids(classification: dict) -> list[int]:
 
 
 def pitcher_stats_asof(side: dict, cfg):
-    """The ON arm's PitcherStats for one classified side, built EXACTLY as the live _resolve_pitcher builds them
-    (src/walters/training.py, _generate_predictions_mlb), from the as-of sums instead of the stored rows:
+    """The ON arm's PitcherStats for one classified side, built EXACTLY as the 2026 live _resolve_pitcher built them
+    (src/walters/training.py, _generate_predictions_mlb, retired by addendum 601 item 4), from the as-of sums instead
+    of the stored rows:
       starter   era = 27 * er / outs, ip = outs / 3, gs (the live row is admitted only with ip > 0); gs == 0 is an
                 opener (no starter component); else w from starter_shrink_weight(ip, gs, cfg), shrunk toward
                 cfg.league_era;
@@ -395,7 +398,8 @@ def pitcher_stats_asof(side: dict, cfg):
 
 
 def missing_starter_shrink(p_home: float, p_away: float, home_pitcher, away_pitcher) -> tuple[float, float]:
-    """The live path's Phase 12.3 missing-starter shrink (src/walters/training.py, after predict_game), copied exactly:
+    """The 2026 live path's Phase 12.3 missing-starter shrink (src/walters/training.py, after predict_game, until
+    addendum 601 item 4(b) took it out of the price), copied exactly:
     each side whose pitcher is None or not starter_known counts as missing; one missing shrinks toward 0.5 by 0.88,
     two by 0.76, then the pair is renormalised. Nothing missing: unchanged."""
     missing = 0

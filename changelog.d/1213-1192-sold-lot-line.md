@@ -1,4 +1,4 @@
-## 2026-11-30 (#0000: 1192-sold-lot-line — how each lot closed, read from the fill's own exit and close fee: one counts-only line under the Desk's total, in the copied block and on the card; a sold lot comes out of the exposure's sums and a lot not established stays in, both counted (ARCHITECT 2026-11-30, addendum 597 item 5; finding #1192, from 594 item 4; page and port, money path))
+## 2026-11-30 (#1213: 1192-sold-lot-line — how each lot closed, read from the fill's own exit and close fee: one counts-only line under the Desk's total, in the copied block and on the card; a sold lot comes out of the exposure's sums and a lot not established stays in, both counted (ARCHITECT 2026-11-30, addendum 597 item 5; finding #1192, from 594 item 4; page and port, money path))
 - **(a) The three readings, one classifier, page and port:** `lotReading` (tools/cockpit.html) and `ledger_fills.lot_reading` (src/walters/ledger_fills.py), with `LOT_READINGS` in both.
   - SOLD: a close fee above zero, or an exit strictly between 0 and 1. Either alone is enough.
   - SETTLED: an exit of exactly 0 or 1 with a close fee of zero. This is a reading, not proof.

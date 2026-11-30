@@ -114,8 +114,10 @@ chain holds the lock waits; it is not skipped.
   (upload the Mac's public key); hostname `sp-vps-1`.
 - If you prefer Hetzner: a CPX-line plan in Ashburn is the acceptable
   substitute.
-- **Backups: ON** (H0-14, weekly, +20%, about $4.80). This is
-  droplet-level disaster recovery. With it the total is about $28.80.
+- **Backups: ON** (H0-14), DAILY since 2026-11-30, by the operator's
+  decision (ARCHITECT 2026-11-30 15:41 ET, addendum 611 item 1(a)); weekly
+  before it, at +20%, about $4.80, which with the droplet came to about
+  $28.80. This is droplet-level disaster recovery.
 - **Receipt:** screenshot the live price at checkout, droplet plus
   backups. It must be at or under **$30/mo all-in** (H0-2).
 - **Restoring from a DO droplet backup:** the image carries a live
@@ -1801,7 +1803,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
 | Rule | Disposition |
 |---|---|
 | H0-1 | US-East required. DO NYC 2vCPU/4GB (about $24) default; Hetzner US CPX acceptable. Verify live price at purchase (P1). |
-| H0-2 | $30/mo ceiling all-in, including off-host backup storage. |
+| H0-2 | $30/mo ceiling all-in, including off-host backup storage. The daily backup of 2026-11-30 is the operator's own choice, made knowing the provider's price for daily is above weekly's (ARCHITECT 2026-11-30 15:41 ET, addendum 611 item 1(a)). |
 | H0-3 | Auto-reboot allowed at 04:30 UTC. Every timer sits outside 04:15 to 05:15 (CI-checked). Boots are receipted. Amended 2026-10-12 (addendum 45 P3) for one timer, by name: `sp-closing-watch.timer` ticks every minute of every hour (a tick with no start due reads the stored schedule and ends); every other timer stays outside 04:15-05:15 UTC, CI-checked. |
 | H0-4 | SSH tunnel (H1). tailscale-serve is an H3 question. |
 | H0-5 | improve unattended with a hard guard: PASS is HELD and pages; `ratify-candidate` is the only promotion path on the host. |
@@ -1813,7 +1815,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
 | H0-11 | NCAA timer ON, enabled with the rest (a live sport with Saturday slates). |
 | H0-12 | Resolved per law 1: the list is generated from a read-only DB query (T9), never assumed. A missing list fails loudly. |
 | H0-13 | ntfy.sh private topic (`NTFY_TOPIC` in `.env`): zero cost, no account, works from any unit. The receipts log stays the permanent record; a held PASS pages AND logs. |
-| H0-14 | Both layers. (1) DO weekly backups ON (droplet disaster recovery; a restore discards the live DB in favour of the newest `.backup`). (2) A nightly laptop pull of the latest `.backup` over the tailnet ($0, off-provider). Host retention is 14 dailies; prune stays report-only until the first manual prune is reviewed. |
+| H0-14 | Both layers. (1) DO backups ON, DAILY since 2026-11-30 by the operator's decision, weekly before it (ARCHITECT 2026-11-30 15:41 ET, addendum 611 item 1(a)) (droplet disaster recovery; a restore discards the live DB in favour of the newest `.backup`). (2) The off-provider copy is made BY HAND: the architect's OPERATOR block pulls the host's newest backup to the laptop with the job's own script at every host sitting, and whenever a read needs a fresher copy. The nightly laptop pull over the tailnet ($0) stays loaded as it is and works on a night the tailnet is reachable; a night it cannot reach the host is no longer a fault (addendum 611 items 1(b) and 1(c)). Host retention is 14 dailies; prune stays report-only until the first manual prune is reviewed. |
 | H0-15 | Manifest = .backup DB + .env + exports/ + receipts log. Row-count receipts cover every table (sqlite_master), so no hand list is needed. The laptop's `~/.sports_predictor_input_candidates.json` cadence stamp is outside the manifest, so the weekly input evaluation runs on the first host morning (nothing is consumable, so no effect). |
 | H0-16 | (a) only on a dashboard headroom receipt, else (b) designated days. Never (c). Encoded as `SP_PARALLEL_MODE`, with conservative default (b) and no days. |
 | H0-17 | Laptop is writer of record all week. |

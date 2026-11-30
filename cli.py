@@ -5831,8 +5831,15 @@ def results_tally_cmd(days, host_export):
 def nfl_grade_cmd(days_back):
     """Grade NFL predictions vs finished games and banked closers (read-only).
     The default is the season to date: the same record RESULTS.md and the results
-    file state (live_since onward, ties as pushes, pre-live under its own line)."""
-    from src.walters.nfl_predict import grade_nfl
+    file state (live_since onward, ties as pushes, pre-live under its own line). The first line is the record's
+    certification header, read from the registry (addendum 483 item 5(a))."""
+    from src.walters import registry
+    from src.walters.nfl_predict import MODEL_VERSION, grade_nfl
+    # THE GRADED RECORD'S HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): one line, first, on every
+    # path (ok=False included), certified included; read from the registry (family NFL, the constant MODEL_VERSION),
+    # since when from the entry's own certification text. click.echo, not the Rich console: one unwrapped line. Printed
+    # here, never inside grade_nfl, so its other callers' output stays as it was. certification_header never raises.
+    click.echo(registry.certification_header("NFL", MODEL_VERSION)["header"])
     r = grade_nfl(days_back=days_back, progress=lambda msg: console.print(msg))
     if not r.get("ok"):
         console.print(f"[yellow]{r.get('reason')}[/yellow]")

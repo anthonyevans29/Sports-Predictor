@@ -680,8 +680,8 @@ def test_c5_the_page_format(box, capsys):
         "Buffalo Visitors @ Buffalo · PLAY Buffalo 1u · BUY YES KXNFLGAME-26OCT11-BUFH @ 0.55 × 10",
         "  exec +5.3pp · was PASS",
         "Tampa Visitors @ Tampa · value shadow Tampa Visitors 0.25u · edge +10.0pp · exec +7.5pp",
-        "  shadow, not staked",
-        "Newark Visitors @ Newark · quarantine shadow Newark 0.5u · edge +20.0pp · exec +18.2pp",
+        "  uncertified · shadow, not staked",                   # addendum 483 item 5(a): the registry's word
+        "Newark Visitors @ Newark · quarantine shadow Newark 0.5u · edge +20.0pp · exec +18.2pp · uncertified",
         "  shadow, not staked",
         "PASS: 3 games", MACHINE]
     order = box.docs["NFL"]["predictions"][0]["desk"]["order"]["text"]

@@ -774,7 +774,8 @@ def odds_audit_cmd():
 def _live_db_files() -> list:
     """The live database's file(s) an --apply writes: the file the app's sessions are bound to, and the configured
     database_url's (merge-teams opens that one directly). SQLite files that exist only; a non-file URL gives none.
-    The path is SQLAlchemy's own parse (url.database, decoded), never the URL's string form, which percent-encodes
+    The path is SQLAlchemy's own parse (url.database: the file the engine opens, escapes decoded by 2.1 and kept by
+    2.0), never the URL's string form, which 2.1 percent-encodes
     '#', '@', ':' and non-ASCII; '~' is not expanded, as SQLite does not expand it (#1219's review)."""
     from pathlib import Path
 

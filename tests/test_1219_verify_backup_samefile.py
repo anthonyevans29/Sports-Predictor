@@ -288,12 +288,17 @@ def test_live_db_files_reads_the_decoded_path_never_the_url_string(tmp_path, mon
     live = d / "live.db"
     live.write_bytes(b"")
     eng = create_engine("sqlite:///" + str(live))
-    assert "%" in str(eng.url)                                                 # the string form is encoded
+    # str(eng.url) percent-encodes these characters under SQLAlchemy 2.1, not under 2.0: the parse must not care
     _point(monkeypatch, eng.url, "sqlite://")
     assert cli._live_db_files() == [live.resolve()]
     from urllib.parse import quote
-    _point(monkeypatch, "sqlite://", "sqlite:///" + quote(str(live)))          # an escaped DATABASE_URL
-    assert cli._live_db_files() == [live.resolve()]
+    from sqlalchemy.engine import make_url
+    esc = "sqlite:///" + quote(str(live))                                      # an escaped DATABASE_URL: SQLAlchemy
+    opened = Path(make_url(esc).database)                                      # 2.1 decodes it, 2.0 keeps it literal;
+    opened.parent.mkdir(parents=True, exist_ok=True)                           # the file the engine opens is named
+    opened.write_bytes(b"") if not opened.exists() else None
+    _point(monkeypatch, "sqlite://", esc)
+    assert opened.resolve() in cli._live_db_files()
     _point(monkeypatch, "sqlite+pysqlite:///" + str(live), "sqlite://")        # the dialect+driver form
     assert cli._live_db_files() == [live.resolve()]
     eng.dispose()
@@ -307,9 +312,13 @@ def test_live_db_files_names_the_literal_file_merge_teams_opens(tmp_path, monkey
     literal = tmp_path / "a%20b.db"
     decoded.write_bytes(b"")
     literal.write_bytes(b"")
-    _point(monkeypatch, "sqlite://", "sqlite:///" + str(tmp_path) + "/a%20b.db")
+    from sqlalchemy.engine import make_url
+    url = "sqlite:///" + str(tmp_path) + "/a%20b.db"
+    _point(monkeypatch, "sqlite://", url)
     got = cli._live_db_files()
-    assert decoded.resolve() in got and literal.resolve() in got
+    assert literal.resolve() in got                                            # the file merge-teams opens
+    assert Path(make_url(url).database).resolve() in got                       # the file the engine opens: a b.db
+    # under SQLAlchemy 2.1, which decodes the escape; a%20b.db itself under 2.0, which keeps it literal
     lp = tmp_path / "x.db"
     lp.write_bytes(b"")
     _point(monkeypatch, "sqlite://", "sqlite:///" + str(lp))                   # plain: one file, named once

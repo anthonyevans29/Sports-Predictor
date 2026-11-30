@@ -33,32 +33,37 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
   written, when any). After the counts, one more line, always, the run's last (479 item 1(b)): EXITS_NOTE, "exits
   counted, not outcomes: a step that exits 0 may still have failed (see #1102)". One line, no logic.
 - THE ROUTINE COUNTS EXITS, NOT OUTCOMES (ARCHITECT 2026-11-23, addendum 479 item 1(a); finding #1102). A step that
-  exits 0 may still have failed: nine of the twelve commands of the list can end a real failure with exit 0, each read
-  in cli.py and src/ (#1102 holds the lines):
+  exits 0 may still have failed: eight of the twelve commands of the list can end a real failure with exit 0, each
+  read in cli.py and src/ (#1102 holds the lines):
     sync-kalshi: an exception, an ok:false result, and a market fetch that failed (it reads as "no open markets");
     sync-kalshi-atp and sync-kalshi-wta: a status read that failed, a listing refusal, no competition row;
     export-results: an export error prints "✗ Results export failed", no file is written;
     sync-matches: a missing competition row; rows an adapter drops before counting (no team id, a date it cannot
       read); listings whose clubs are not in the DB and SP_SYNC_HOLD are ruled exit 0 (204 item 3(c), 332 item 3);
     sync-teams: a missing competition row, after the provider call is spent;
-    improve: a holdout under 30 games, or a model it cannot score, reads as REJECTED;
     nhl-goalie-sync: a 200 with an empty body, or with no games in it, reads as no games (refused boxscores are
       ruled exit 0, 389 item 3(e); a non-200 answer, or a body that is not JSON, does exit non-zero);
     results-tally: five sections write "Grade unavailable." and go on; an unreadable closing file is dropped.
   evaluate and export-fixtures exit non-zero on every real failure.
-  dedupe-matches (the dry run): no longer one of the nine above since #1145 (ARCHITECT 2026-11-24, addendum 497
+  dedupe-matches (the dry run): no longer one of those above since #1145 (ARCHITECT 2026-11-24, addendum 497
     item 2 step (1)), which changed that command's exit and none of this module: a provider read that failed (a by-id
     lookup, or a day of the date search, planned "unresolved") prints "dedupe-matches: N unresolved (provider read
     failed): <ids>" as its last line and exits 1, on the dry run and on --apply, so step 10 and the routine may read
     exit 1; a team with no provider id, planned "orphan", is a classification, counted on its own line, exit 0 (497
     Q8). From 497 step (2) on, each step's own PR corrects its own line here (ARCHITECT 2026-11-25, addendum 551 item
     1(e)).
+  improve (step 3): no longer one of those above since #1210 (ARCHITECT 2026-11-24, addendum 497 item 2 step (2)),
+    which changed that command's exit and none of this module: a model it cannot score on the holdout prints
+    "improve: could not score one of the models on the holdout (N games): <which>" as its last line and exits 1, so
+    step 3 and the routine may read exit 1; a holdout under 30 games is a routine state, "improve: nothing to compare
+    (holdout too small: N < 30 games)", exit 0 (497 Q1, Q5); a REJECTED verdict stays exit 0 (479 item 4(b)).
   The architect reads each step's own lines in the console (479 item 1(c)); no exit is changed (479 item 2).
 - A step whose non-zero exit is routine carries those exits in the list (Step.routine) and is counted apart. READ FROM
   cli.py (law 1): `improve --sport mlb --hold-on-pass` gives a rejection NO non-zero exit. improve_cmd prints
-  "✓ Candidate <v>: REJECTED" (or HELD, or PROMOTED) and returns, exit 0; its one SystemExit is 2 for
-  LegacySoccerImproveRefused (cli.py improve_cmd), which src/walters/training.py improve() raises for soccer only. So
-  no step of the list has a routine non-zero exit today, and every non-zero exit counts as one.
+  "✓ Candidate <v>: REJECTED" (or HELD, or PROMOTED), exit 0; its SystemExits are 2 for LegacySoccerImproveRefused
+  (cli.py improve_cmd), which src/walters/training.py improve() raises for soccer only, and 1 for a model it cannot
+  score on the holdout (cli.py _improve_outcome, since #1210), a failure and never routine. So no step of the list has a
+  routine non-zero exit today, and every non-zero exit counts as one.
 - One receipt line per step (kind "step", unit "laptop-routine", as bootstrap.py writes its own steps) and one for the
   run (kind "laptop_routine", never "chain", so no reader of the host's chain receipts counts it), by
   sp_common.append_receipt as it is (SP_RECEIPTS, else the checkout's logs/receipts.jsonl). A step that could not start
@@ -192,8 +197,9 @@ DAILY = (
     Step("1", ("sync-matches", "--competition", "MLB", "--season", SEASON, "--date-from", "2026-10-15",
                "--date-to", "{tomorrow}")),
     Step("2", ("evaluate", "--sport", "mlb")),
-    # Routine exits: NONE. cli.py improve_cmd: a rejection prints "✓ Candidate <v>: REJECTED" and exits 0; its only
-    # SystemExit(2) is LegacySoccerImproveRefused, raised for soccer only (training.improve).
+    # Routine exits: NONE. cli.py improve_cmd: a rejection prints "✓ Candidate <v>: REJECTED" and exits 0; its
+    # SystemExit(2) is LegacySoccerImproveRefused, raised for soccer only (training.improve), and its SystemExit(1) a
+    # model it cannot score on the holdout (_improve_outcome, 497 step (2)): a failure, counted as one.
     Step("3", ("improve", "--sport", "mlb", "--hold-on-pass"), routine=frozenset()),
     Step("4", ("export-results", "--sport", "mlb", "--competition", "MLB")),
     Step("5", ("sync-kalshi",)),

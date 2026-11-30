@@ -592,3 +592,441 @@ def test_copy_mode_never_imports_the_engine_module(tmp_path):
     assert "RC 0 ENGINE False" in got.stdout, got.stdout
     assert list(work.iterdir()) == []
     assert not (ROOT / "data").exists()
+
+
+# ---- addendum 589 item 4 ---------------------------------------------------------------------------------------
+# (a) the copy mode takes the eleven codes; (b) the pairing mode; (c) the kalshi mode's spread distribution. Every
+# name, ticker, id and quote below is synthetic.
+
+ELEVEN = ("EL1", "CZE", "NED", "POR", "BEL", "SCO", "TUR", "AUT", "SUI", "GRE", "EL2")
+
+
+def test_the_codes_default_to_the_eleven_pot_codes_and_each_is_the_adapters():
+    from src.adapters import api_football as af
+    assert swr.POT_CODES == ELEVEN and swr.COPY_CODES == ELEVEN
+    assert all(c in af._CODE_TO_LEAGUE_ID for c in ELEVEN)
+    assert swr.parse_codes(None) == ELEVEN
+    assert swr.parse_codes("CZE, EL1,CZE") == ("CZE", "EL1")
+    for bad in ("EL1,XYZ", "el1", "PL", ",", ""):
+        with pytest.raises(swr.ReadRefused):
+            swr.parse_codes(bad)
+
+
+def test_copy_prints_rows_by_season_and_status_and_the_list_for_every_code(monkeypatch, capsys, tmp_path):
+    db = build_copy(tmp_path / "copies" / "c.db")
+    before = db.read_bytes()
+    lst = tmp_path / "fullseason.list"
+    lst.write_text("# synthetic\nEL1|2026/27\nNED|2025/26\nSCO|2026/27\n")
+    out_file = tmp_path / "c.json"
+    assert swr.main(["copy", "--db", str(db), "--fullseason-list", str(lst), "--out", str(out_file)]) == 0
+    out = capsys.readouterr().out
+    body = out_file.read_text()
+    assert "Codes (11): " + ", ".join(ELEVEN) in out
+    pos = [out.index("\n  {}: competition rows stored".format(c)) for c in ELEVEN]
+    assert pos == sorted(pos)
+    assert ("rows by season and status: {'2025/26': {'FINISHED': 3}, '2026/27': {'FINISHED': 4, "
+            "'SCHEDULED': 2}}") in out
+    assert "NED: competition rows stored 0 (sport none) · stored seasons none" in out
+    assert "EL1: named YES · with season 2026/27 as written: YES" in out
+    assert "NED: named YES · with season 2026/27 as written: NO" in out
+    assert "SCO: named YES · with season 2026/27 as written: YES" in out
+    assert "CZE: named NO" in out and "EL2: named NO" in out and "entries: 3" in out
+    for line in ("EL1|2026/27", "NED|2025/26", "SCO|2026/27", "# synthetic"):
+        assert line not in out and line not in body, line
+    assert "CZE 2026/27 NOT FINISHED" in out                    # the split stays CZE's
+    rec = json.loads(body)["record"]
+    assert rec["codes_asked"] == list(ELEVEN) and sorted(rec["codes"]) == sorted(ELEVEN)
+    assert rec["fullseason_list"]["NED"] == {"named": True, "with_season_2026/27": False}
+    assert db.read_bytes() == before and not (ROOT / "data").exists()
+
+
+def test_copy_takes_named_codes_and_refuses_an_unknown_code_before_any_read(monkeypatch, capsys, tmp_path):
+    db = build_copy(tmp_path / "copies" / "c.db")
+    lst = tmp_path / "l.list"
+    lst.write_text("CZE|2026/27\n")
+    assert swr.main(["copy", "--db", str(db), "--fullseason-list", str(lst), "--codes", "EL1"]) == 0
+    out = capsys.readouterr().out
+    assert "Codes (1): EL1" in out and "\n  EL1: competition rows stored 1" in out
+    assert "NED:" not in out and "CZE: named" not in out
+    assert "CZE 2026/27 NOT FINISHED" in out
+    opened = []
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **k: opened.append(a))
+    for argv in (["--codes", "EL1,SYNTHX"], ["--codes", "PL"], ["--split-code", "PL"]):
+        assert swr.main(["copy", "--db", str(db), "--fullseason-list", str(lst)] + argv) == 2
+        out = capsys.readouterr().out
+        assert "not among the eleven pot codes" in out and "competition rows stored" not in out
+    assert opened == []
+
+
+def test_copy_split_code_names_another_of_the_eleven(capsys, tmp_path):
+    db = build_copy(tmp_path / "copies" / "c.db")
+    lst = tmp_path / "l.list"
+    lst.write_text("CZE|2026/27\n")
+    assert swr.main(["copy", "--db", str(db), "--fullseason-list", str(lst), "--split-code", "EL1"]) == 0
+    out = capsys.readouterr().out
+    assert "EL1 2026/27 NOT FINISHED" in out and "'Regular Season - 16' · 2 remaining · REGULAR" in out
+
+
+# ---- (c) the spread distribution --------------------------------------------------------------------------------
+
+def quoted(label, bid, ask, tie=False):
+    m = {"ticker": "SYNTHS-26NOV28AAABBB-" + label, "event_ticker": "SYNTHS-26NOV28AAABBB", "yes_sub_title": label,
+         "yes_bid_dollars": bid, "yes_ask_dollars": ask}
+    if tie:
+        m["custom_strike"] = {"soccer_team": swr.KalshiAdapter.TIE_STRIKE_UUID}
+    return m
+
+
+def buckets(**got):
+    """Every bucket 0 but the ones named (key "c7" is the 7-cent bucket; "open" the 30+ bucket)."""
+    out = {b: 0 for b in swr.SPREAD_BUCKETS}
+    for k, v in got.items():
+        out[swr.SPREAD_BUCKETS[-1] if k == "open" else k[1:]] = v
+    return out
+
+
+def test_the_spread_is_counted_in_whole_cent_buckets_by_leg_position():
+    mks = [quoted("A", "0.4000", "0.4000"),          # 0
+           quoted("B", "0.2000", "0.2700"),          # 7
+           quoted("C", "0.1000", "0.2500"),          # 15: over the soccer guard
+           quoted("G", "0.1000", "0.2000"),          # 10: on the guard (0.2 - 0.1 is 0.1 as floats: within it)
+           quoted("H", "0.1000", "0.2100"),          # 11: over the guard
+           quoted("I", "0.1000", "0.6000"),          # 50 -> 30+
+           quoted("D", "0.4137", "0.4291"),          # 1.54 -> rounded up to 2, not a whole cent
+           quoted("E", None, "0.4291"),              # one-sided
+           quoted("F", "0.5000", "0.4000"),          # crossed: not two-sided by leg_two_sided
+           quoted("Tie", "0.3000", "0.3100", tie=True),   # 1
+           quoted("Draw", "0", "0.5000", tie=True)]  # a zero bid: not two-sided
+    d = swr.spread_distribution(mks)
+    assert d["spread_cents"]["team"] == buckets(c0=1, c2=1, c7=1, c10=1, c11=1, c15=1, open=1)
+    assert d["spread_cents"]["tie"] == buckets(c1=1)
+    assert d["legs_one_sided_or_none"] == {"tie": 1, "team": 2}
+    assert d["legs_quote_fields_not_served"] == {"tie": 0, "team": 0}
+    assert d["spread_not_whole_cents_rounded_up"] == {"tie": 0, "team": 1}
+    assert d["spread_unreadable"] == {"tie": 0, "team": 0}
+    assert d["legs_within_the_soccer_guard"] == {"tie": 1, "team": 4}
+    assert d["legs_over_the_soccer_guard"] == {"tie": 0, "team": 3}
+    ints_only(d)
+    assert [swr.spread_bucket(n) for n in (0, 1, 4, 5, 9, 10, 11, 29, 30, 99)] == [
+        "0", "1", "4", "5", "9", "10", "11", "29", "30+", "30+"]
+
+
+def test_the_spread_guard_is_the_repos_and_ten_cents_falls_between_two_buckets():
+    from src.ingestion.kalshi_replay import SOCCER_MAX_SPREAD
+    import inspect
+    from src.ingestion import kalshi_sync
+    assert swr.soccer_guard() == SOCCER_MAX_SPREAD == \
+        inspect.signature(kalshi_sync.sync_kalshi_soccer).parameters["max_spread"].default
+    assert swr.spread_bucket(round(SOCCER_MAX_SPREAD * 100)) != swr.spread_bucket(round(SOCCER_MAX_SPREAD * 100) + 1)
+
+
+def test_a_leg_whose_quote_fields_are_not_served_is_counted_apart_never_as_one_sided():
+    absent = {"ticker": "SYNTHS-26NOV28AAABBB-X", "event_ticker": "SYNTHS-26NOV28AAABBB", "yes_sub_title": "X"}
+    half = dict(absent, ticker="SYNTHS-26NOV28AAABBB-Y", yes_sub_title="Y", yes_ask_dollars="0.4291")
+    d = swr.spread_distribution([absent, half, quoted("E", None, "0.4291")])
+    assert d["legs_quote_fields_not_served"] == {"tie": 0, "team": 2}
+    assert d["legs_one_sided_or_none"] == {"tie": 0, "team": 1}
+    assert swr.quote_fields_served([absent, half]) is False
+    assert swr.quote_fields_served([absent, quoted("E", None, "0.4291")]) is True
+
+
+def test_kalshi_a_series_with_no_quote_fields_served_has_its_spread_read_refused(monkeypatch, capsys):
+    no_db(monkeypatch)
+    bare = [{k: v for k, v in m.items() if k not in swr.QUOTE_FIELDS} for m in CZE_MARKETS]
+    monkeypatch.setattr(requests, "get", kalshi_router(overrides={
+        "/markets": lambda url, params: Resp({"markets": bare if params.get("series_ticker") == CZE_CAND
+                                              else EL1_MARKETS_P1, "cursor": None})}))
+    assert swr.main(["kalshi"]) == 2
+    out = capsys.readouterr().out
+    assert "REFUSED: the spread read: no open market of {} carries both".format(CZE_CAND) in out
+    assert "quote fields not served: tie 1 · team 2" in out
+    assert "REFUSED: the spread read: no open market of {}".format(EL1) not in out
+
+
+def test_kalshi_prints_the_spread_distribution_never_a_quote(monkeypatch, capsys, tmp_path):
+    no_db(monkeypatch)
+    monkeypatch.setattr(requests, "get", kalshi_router())
+    out_file = tmp_path / "k.json"
+    assert swr.main(["kalshi", "--out", str(out_file)]) == 0
+    out = capsys.readouterr().out
+    body = out_file.read_text()
+    el1 = out.split("    {}: events listed".format(EL1))[1].split("    {}: events listed".format(CZE_CAND))[0]
+    # EL1: AAA, BBB, CCC two-sided at 1.54 cents (rounded up to 2); DDD one-sided; the Tie leg two-sided
+    assert "tie {'2': 1} · team {'2': 3}" in el1
+    assert "within tie 1 · team 3 · over it (WIDE_SPREAD live) tie 0 · team 0" in el1
+    assert ("quote fields not served: tie 0 · team 0 · legs not quoted both sides: tie 0 · team 1 · spreads not a "
+            "whole cent (rounded up): tie 1 · team 3") in el1
+    rec = json.loads(body)["record"]["series_read"]
+    assert rec[EL1]["spread_cents"]["team"] == buckets(c2=3)
+    assert rec[CZE_CAND]["legs_one_sided_or_none"] == {"tie": 1, "team": 0}
+    ints_only(rec)
+    for p in PRICES + ("1.54", "0.0154", "1.5399"):
+        assert p not in out and p not in body, p
+    assert not DECIMAL.search(out) and not DECIMAL.search(body)
+
+
+# ---- (b) the pairing mode ---------------------------------------------------------------------------------------
+
+TEAMS = {606101: "Ardmore Athletic", 606102: "Brackley Rovers", 606103: "Cobham Town", 606104: "Denby City"}
+MATCH_IDS = (918271, 918272, 918273, 918274)
+PEV1, PEV2, PEV3 = "KXEFLL1GAME-26NOV28ARDBRA", "KXEFLL1GAME-26NOV28COBDEN", "KXEFLL1GAME-26DEC01ELMFEN"
+
+
+def build_pair_copy(path: Path) -> Path:
+    build_copy(path)
+    con = sqlite3.connect(str(path))
+    con.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, sport VARCHAR(10), name VARCHAR(128), short_name "
+                "VARCHAR(64), tla VARCHAR(8), area VARCHAR(64), founded INTEGER, venue VARCHAR(128), "
+                "external_ids JSON)")
+    con.executemany("INSERT INTO teams (id, sport, name) VALUES (?,?,?)",
+                    [(i, "SOCCER", n) for i, n in TEAMS.items()])
+    con.executemany(
+        "INSERT INTO matches (id, sport, competition_id, season, stage, utc_date, status, home_team_id, "
+        "away_team_id) VALUES (?,?,?,?,?,?,?,?,?)",
+        [(MATCH_IDS[0], "SOCCER", 1, "2026/27", "Regular Season - 17", "2026-11-28 15:00:00.000000", "SCHEDULED",
+          606101, 606102),
+         # two stored rows of one pair on the ticker's date: the matcher refuses TWO_ROWS, never chooses
+         (MATCH_IDS[1], "SOCCER", 1, "2026/27", "Regular Season - 17", "2026-11-28 15:00:00.000000", "SCHEDULED",
+          606103, 606104),
+         (MATCH_IDS[2], "SOCCER", 1, "2026/27", "Regular Season - 17", "2026-11-28 17:30:00.000000", "SCHEDULED",
+          606103, 606104),
+         (MATCH_IDS[3], "SOCCER", 1, "2026/27", "Regular Season - 18", None, "SCHEDULED", 606101, 606104)])
+    con.commit()
+    con.close()
+    return path
+
+
+def pleg(event, label, tie=False):
+    return leg(event, label[:3].upper(), label, tie=tie)
+
+
+PAIR_MARKETS = ([pleg(PEV1, "Ardmore Athletic"), pleg(PEV1, "Brackley Rovers"), pleg(PEV1, "Tie", tie=True)]
+                + [pleg(PEV2, "Cobham Town"), pleg(PEV2, "Denby City"), pleg(PEV2, "Tie", tie=True)]
+                + [pleg(PEV3, "Elmore Harriers"), pleg(PEV3, "Fenwick Corinthians"), pleg(PEV3, "Tie", tie=True)])
+PAIR_SERIES = [{"ticker": EL1, "title": "Synthetic League One game", "category": "Sports", "tags": ["Soccer"]},
+               {"ticker": CZE_CAND, "title": "Synthetic Czech top flight game", "category": "Sports",
+                "tags": ["Soccer"]}]
+
+
+def pair_router(seen=None):
+    def get(url, headers=None, params=None, timeout=None):
+        params = dict(params or {})
+        if seen is not None:
+            seen.append((url, params))
+        if url.endswith("/series"):
+            return Resp({"series": PAIR_SERIES, "cursor": ""})
+        st = params.get("series_ticker")
+        if url.endswith("/events"):
+            evs = [PEV1, PEV2, PEV3, "KXEFLL1GAME-26DEC05GGGHHH"] if st == EL1 else []
+            return Resp({"events": [{"event_ticker": e, "title": "Synthetic event title"} for e in evs]})
+        if url.endswith("/markets"):
+            return Resp({"markets": PAIR_MARKETS if st == EL1 else []})
+        raise AssertionError("unexpected URL {}".format(url))
+    return get
+
+
+def test_pairing_counts_paired_refused_and_unpaired_and_prints_no_name_id_or_price(monkeypatch, capsys, tmp_path):
+    db = build_pair_copy(tmp_path / "copies" / "host.backup.db")
+    before = db.read_bytes()
+    listing = sorted(p.name for p in db.parent.iterdir())
+    real = sqlite3.connect
+    uris = []
+
+    def spy(*a, **k):
+        uris.append((a, k))
+        return real(*a, **k)
+    monkeypatch.setattr(sqlite3, "connect", spy)
+    seen = []
+    monkeypatch.setattr(requests, "get", pair_router(seen))
+    out_file = tmp_path / "p.json"
+    rc = swr.main(["pairing", "--db", str(db), "--codes", "EL1,CZE", "--out", str(out_file)])
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "addendum 565 item 3" in out.splitlines()[0] and "mode pairing" in out.splitlines()[0]
+    assert "addendum 589 item 4" in out.splitlines()[0]
+    assert uris and all(a[0] == db.resolve().as_uri() + "?mode=ro&immutable=1" and k.get("uri") is True
+                        for a, k in uris)
+    assert out.index("sha256 after the read: unchanged") < out.index("LISTING:")     # the copy before any call
+    assert ("EL1: competition rows 1 (sport ['SOCCER']) · matches 13 · with a kickoff 12 · no kickoff 1 · kickoff "
+            "unreadable 0 · a team name missing 9") in out
+    assert ("{} · found under EL1 · events listed 4 · events with an open market 3 · open markets 9 · listed with "
+            "no open market 1".format(EL1)) in out
+    assert ("against EL1 (found under): stored games in the events' span 3 · PAIRED 1 · PAIRED IN PART 0 · "
+            "REFUSED 1 (names fitted 1 · decided before any stored game 0 · another 0; an ambiguity 1) · "
+            "UNPAIRED 1") in out
+    assert ("events by the matcher's reason: {{'REFUSED': {{{!r}: 1}}, 'UNPAIRED': {{{!r}: 1}}}}".format(
+        swr.km.TWO_ROWS, swr.km.NO_FIT)) in out
+    assert "legs placed by side: {'AWAY': 1, 'DRAW': 1, 'HOME': 1} · stored games paired 1" in out
+    assert "SPREAD PER PLACED LEG, by the side placed on" in out
+    assert "home {'2': 1} · away {'2': 1} · draw {'2': 1}" in out
+    # the same ticker against CZE's fixtures (none stored in the span): nothing pairs, so it is not CZE's
+    assert ("against CZE: stored games in the events' span 0 · PAIRED 0 · PAIRED IN PART 0 · REFUSED 0 "
+            "(names fitted 0 · decided before any stored game 0 · another 0; an ambiguity 0) · UNPAIRED 3") in out
+    assert "{} · found under CZE · events listed 0".format(CZE_CAND) in out
+    assert "requests made this run: {} (each 429 retry counted)".format(len(seen)) in out
+    body = out_file.read_text()
+    for s in list(TEAMS.values()) + ["Elmore Harriers", "Fenwick Corinthians", "Synthetic event title",
+                                     "Synthetic League One game", "Synthetic row title", "2026-11-28 15",
+                                     "2026-11-28 17"]:
+        assert s not in out and s not in body, s
+    for mid in MATCH_IDS + tuple(TEAMS):
+        assert not re.search(r"\b{}\b".format(mid), out) and not re.search(r"\b{}\b".format(mid), body), mid
+    for p in PRICES + ("yes_bid", "no_ask", "last_price", "volume", "open_interest"):
+        assert p not in out and p not in body, p
+    assert not DECIMAL.search(out) and not DECIMAL.search(body)
+    rec = json.loads(body)
+    assert rec["mode"] == "pairing" and rec["requests"] == len(seen) and rec["exit"] == 0
+    got = rec["record"]["series_paired"][EL1]["by_code"]["EL1"]
+    assert (got["paired"], got["paired_in_part"], got["refused"], got["unpaired"]) == (1, 0, 1, 1)
+    assert got["legs_refused_by_reason"] == {swr.km.NO_FIT: 3, swr.km.TWO_ROWS: 3}
+    assert got["refused_by_kind"] == {"names_fitted": 1, "before_any_stored_game": 0, "another": 0}
+    assert got["placed_legs_spread"]["spread_cents"]["HOME"] == buckets(c2=1)
+    ints_only(rec["record"]["series_paired"])
+    ints_only(rec["record"]["stored"])
+    assert db.read_bytes() == before
+    assert sorted(p.name for p in db.parent.iterdir()) == listing
+    assert not (ROOT / "data").exists()
+
+
+def test_pairing_a_reason_outside_the_matchers_constants_is_counted_with_its_text_withheld():
+    res = swr.km.Result()
+    mks = [pleg(PEV1, "Ardmore Athletic"), pleg(PEV1, "Brackley Rovers")]
+    for mk in mks:
+        res.why[mk["ticker"]] = swr.km.not_in_table("KXEFLL1GAME", ["Ardmore Athletic"])
+    res.refused[swr.km.not_in_table("KXEFLL1GAME", ["Ardmore Athletic"])] = 2
+    c = swr.classify(res, mks)
+    assert c["refused"] == 1 and c["events_by_reason"] == {"REFUSED": {swr.OTHER_REASON: 1}}
+    assert "Ardmore" not in json.dumps(c)
+
+
+def game(mid, kickoff, home, away):
+    return swr.SimpleNamespace(id=mid, utc_date=kickoff, status="SCHEDULED", home_team_id=home, away_team_id=away,
+                               home_team=swr.SimpleNamespace(id=home, name=TEAMS[home]),
+                               away_team=swr.SimpleNamespace(id=away, name=TEAMS[away]))
+
+
+def test_pairing_a_gate_refusal_after_the_names_fit_is_refused_never_unpaired():
+    from datetime import datetime as dt
+    games = [game(MATCH_IDS[0], dt(2026, 11, 28, 15, 0), 606101, 606102)]       # 10:00 ET on the ticker's date
+
+    def event(ev):
+        return [pleg(ev, "Ardmore Athletic"), pleg(ev, "Brackley Rovers"), pleg(ev, "Tie", tie=True)]
+    # a clock ticker with a game number, 05:00 ET: the names fit the stored pair, the time gate passes no game of it
+    gated = swr.place_on(event("KXEFLL1GAME-26NOV280500ARDBRAG1"), games)
+    assert set(gated.why.values()) == {swr.km.TIME_GATE}
+    c = swr.classify(gated, event("KXEFLL1GAME-26NOV280500ARDBRAG1"))
+    assert (c["refused"], c["unpaired"]) == (1, 0)
+    assert c["refused_by_kind"] == {"names_fitted": 1, "before_any_stored_game": 0, "another": 0}
+    # a clock ticker without a game number, a day after the stored game: the pair fits, no game of it on that date
+    mks = event("KXEFLL1GAME-26NOV291500ARDBRA")
+    c = swr.classify(swr.place_on(mks, games), mks)
+    assert (c["refused"], c["unpaired"]) == (1, 0)
+    assert c["events_by_reason"] == {"REFUSED": {swr.km.NO_GAME_ON_DATE: 1}}
+    # the markets name three teams: NO_PAIR, decided before any stored game is read, says nothing about the code
+    mks = event("KXEFLL1GAME-26NOV28ARDBRA") + [pleg("KXEFLL1GAME-26NOV28ARDBRA", "Cobham Town")]
+    c = swr.classify(swr.place_on(mks, games), mks)
+    assert (c["refused"], c["unpaired"]) == (1, 0)
+    assert c["refused_by_kind"] == {"names_fitted": 0, "before_any_stored_game": 1, "another": 0}
+    # no stored game fits the names: the one UNPAIRED reason
+    mks = [pleg("KXEFLL1GAME-26NOV28ELMFEN", "Elmore Harriers"),
+           pleg("KXEFLL1GAME-26NOV28ELMFEN", "Fenwick Corinthians")]
+    c = swr.classify(swr.place_on(mks, games), mks)
+    assert (c["refused"], c["unpaired"]) == (0, 1)
+    assert swr.UNPAIRED_REASONS == (swr.km.NO_FIT,)
+    assert not set(swr.NAMES_FITTED_REASONS) & set(swr.BEFORE_FIXTURE_REASONS)
+    ints_only(c)
+
+
+def test_pairing_a_code_with_two_competition_rows_is_refused_never_pooled(monkeypatch, capsys, tmp_path):
+    db = build_pair_copy(tmp_path / "copies" / "c.db")
+    con = sqlite3.connect(str(db))
+    cols = [r[1] for r in con.execute("PRAGMA table_info(competitions)")]
+    row = dict(zip(cols, con.execute("SELECT * FROM competitions WHERE code = 'EL1'").fetchone()))
+    row.update(id=99, sport="BASKETBALL")
+    con.execute("INSERT INTO competitions ({}) VALUES ({})".format(",".join(row), ",".join("?" * len(row))),
+                list(row.values()))
+    con.commit()
+    con.close()
+    monkeypatch.setattr(requests, "get", pair_router())
+    assert swr.main(["pairing", "--db", str(db), "--codes", "EL1"]) == 2
+    out = capsys.readouterr().out
+    assert "REFUSED: 2 competition rows under the code (sports BASKETBALL, SOCCER)" in out
+    assert "against EL1: REFUSED: 2 competition rows" in out and "PAIRED 1" not in out
+
+
+def test_pairing_a_code_with_no_competition_row_is_not_stored_never_unpaired(monkeypatch, capsys, tmp_path):
+    db = build_pair_copy(tmp_path / "copies" / "c.db")
+    con = sqlite3.connect(str(db))
+    con.execute("DELETE FROM competitions WHERE code = 'EL1'")
+    con.commit()
+    con.close()
+    monkeypatch.setattr(requests, "get", pair_router())
+    rc = swr.main(["pairing", "--db", str(db), "--codes", "EL1"])
+    out = capsys.readouterr().out
+    assert "against EL1: NOT STORED (no competition row under the code" in out
+    assert "against EL1: stored games" not in out and "UNPAIRED 1" not in out
+    assert rc == 0                         # nothing to pair is no refusal and no failure
+
+
+def test_pairing_a_refused_copy_makes_no_call(monkeypatch, capsys, tmp_path):
+    seen = []
+    monkeypatch.setattr(requests, "get", pair_router(seen))
+    db = build_pair_copy(tmp_path / "data" / "c.db")
+    assert swr.main(["pairing", "--db", str(db)]) == 2
+    out = capsys.readouterr().out
+    assert "REFUSED" in out and "law 5" in out and seen == [] and "requests made this run: 0" in out
+    db2 = build_pair_copy(tmp_path / "copies" / "c.db")
+    (db2.parent / (db2.name + "-wal")).write_bytes(b"")
+    assert swr.main(["pairing", "--db", str(db2)]) == 2
+    assert "sidecar" in capsys.readouterr().out and seen == []
+    db3 = build_copy(tmp_path / "copies3" / "c.db")                       # no teams table: refused, no call
+    assert swr.main(["pairing", "--db", str(db3)]) == 2
+    assert "the copy cannot be read" in capsys.readouterr().out and seen == []
+    assert swr.main(["pairing", "--db", str(db2.parent / "absent.db")]) == 2
+    assert seen == [] and not (db2.parent / "absent.db").exists()
+    assert swr.main(["pairing", "--db", str(db3), "--codes", "SYNTHX"]) == 2
+    assert "not among the eleven pot codes" in capsys.readouterr().out and seen == []
+    assert swr.main(["pairing", "--db", str(db3), "--out", str(db3)]) == 2
+    assert "is the same file as --db" in capsys.readouterr().out and seen == []
+    assert swr.main(["pairing", "--db", str(db3), "--max-calls", "0"]) == 2
+    assert not (ROOT / "data").exists()
+
+
+def test_pairing_a_failed_listing_is_failed_and_the_cap_is_refused(monkeypatch, capsys, tmp_path):
+    db = build_pair_copy(tmp_path / "copies" / "c.db")
+
+    def down(url, **k):
+        raise requests.ConnectionError("synthetic")
+    monkeypatch.setattr(requests, "get", down)
+    assert swr.main(["pairing", "--db", str(db), "--codes", "EL1"]) == 1
+    assert "FAILED: the series listing did not answer" in capsys.readouterr().out
+    monkeypatch.setattr(requests, "get", pair_router())
+    assert swr.main(["pairing", "--db", str(db), "--codes", "EL1", "--max-calls", "2"]) == 2
+    out = capsys.readouterr().out
+    assert "REFUSED: the call cap (2) was reached" in out and "requests made this run: 2" in out
+
+
+def test_pairing_mode_never_imports_the_engine_module(tmp_path):
+    db = build_pair_copy(tmp_path / "copies" / "c.db")
+    code = (
+        "import importlib.util, sys, requests\n"
+        "s = importlib.util.spec_from_file_location('w', sys.argv[1]); m = importlib.util.module_from_spec(s)\n"
+        "s.loader.exec_module(m)\n"
+        "class R:\n"
+        "    status_code = 200\n"
+        "    headers = {}\n"
+        "    def raise_for_status(self): pass\n"
+        "    def json(self): return {'series': [{'ticker': 'KXEFLL1GAME', 'title': 'synthetic', 'tags': ['Soccer']}],"
+        " 'events': [], 'markets': []}\n"
+        "requests.get = lambda url, **k: R()\n"
+        "rc = m.main(['pairing', '--db', sys.argv[2], '--codes', 'EL1'])\n"
+        "print('RC', rc, 'ENGINE', 'src.db.database' in sys.modules, 'SYNC', 'src.ingestion.kalshi_sync' in "
+        "sys.modules)\n")
+    work = tmp_path / "cwd"
+    work.mkdir()
+    got = subprocess.run([sys.executable, "-c", code, str(SCRIPT), str(db)], capture_output=True, text=True,
+                         cwd=str(work), timeout=120, env=dict(__import__("os").environ))
+    assert got.returncode == 0, got.stderr
+    assert "RC 0 ENGINE False SYNC False" in got.stdout, got.stdout
+    assert list(work.iterdir()) == []
+    assert not (ROOT / "data").exists()

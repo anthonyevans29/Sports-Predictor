@@ -104,6 +104,11 @@ start (stale_predictions). It ships OFF behind its own switch, STALE_PREDICTION_
 no page, file, exit or notice, and prints one line and writes one receipt key (STALE_PREDICTIONS_OFF_KEY), the rows it
 would have failed with their causes, [] for none. On (by an architect's addendum only), a stale row fails the run as
 its own failure, "stale predictions" (one of OWN_CHECK_FAILURES), its rows in the receipt's `stale_predictions`.
+THE NFL ROWS' CERTIFICATION (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a); the comment above CERT_PAGE_TEXT):
+an NFL closing run reads the registry once (nfl_certification) and labels its own rows with the registry's word: the
+phone page's value and quarantine shadow lines say "uncertified" or "certification not read" before "shadow, not
+staked" (nothing when certified), and every NFL desk row of the run receipt carries `certification` ("certified",
+"uncertified" or "unread"). MLB and SOCCER pages and receipts are unchanged.
 """
 from __future__ import annotations
 
@@ -195,6 +200,17 @@ CLOSING_HOLDS = (
 # item 3: "the per-game line comes OFF THE PHONE PAGE's text; it lives in the summary block and the receipt only"), so
 # #778's pin stands: no PLAY on the NFL closing or slate page. Never the PASS count's business (the row stays a PASS),
 # never high priority.
+# THE NFL ROWS' CERTIFICATION (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a), in part: "LABELLED [...] each
+# label read from the registry (certification_of, as #1104 and closing read it): the closing phone page's shadow lines;
+# the closing receipt's desk_rows; [...]"). As built: desk_rows reads nfl_certification() once per run on the first
+# NFL row it keeps, whether or not the row carries a market-only hold (the label never depends on the Desk's typed
+# rule, 483 item 5(c)), and puts the registry's word on every NFL row, `certification`: "certified", "uncertified" or
+# "unread" (a failed read is "unread", law 4, and never blocks the page). The page's value and quarantine shadow lines
+# print CERT_PAGE_TEXT's piece before "shadow, not staked" (cert_page_text: nothing when certified, so a certified
+# page is byte for byte the page before); the run receipt's desk row carries the word always. Only WOULD_BE_FAMILIES'
+# rows carry it: MLB and SOCCER pages and receipts are byte for byte unchanged. The summary block, would_be_for and
+# the closing file do not read it. Version key: nfl_predict.MODEL_VERSION, as nfl_certification reads it.
+CERT_PAGE_TEXT = {"uncertified": "uncertified", "unread": "certification not read"}
 WOULD_BE = "would-be PLAY (uncertified, unstaked)"     # the ruled label, verbatim (exec_cohorts.WOULD_BE)
 # THE REHEARSAL ARM LINE (ARCHITECT 2026-11-04 09:55 ET, addendum 247 item 3, verbatim: "the arm labels every row with
 # the entry id, the term and "rehearsal — not a call"; the phone page carries no arm line (the summary block and receipt
@@ -1062,9 +1078,9 @@ def desk_rows(doc: dict, cover_ids: set, done: datetime, started_ids=frozenset()
         if r.get("match_id") in started_ids or st <= utc(done):
             continue
         vs = d.get("value_shadow") or None
-        if cert is None and fam in WOULD_BE_FAMILIES and isinstance(d.get("market_only_hold"), dict):
-            cert = nfl_certification()                  # addendum 217 item 4: read once, only when a hold is there
-        wb = would_be_for(r, d, fam, cert)
+        if cert is None and fam in WOULD_BE_FAMILIES:
+            cert = nfl_certification()                  # addendum 217 item 4 and 483 item 5(a): read once per run
+        wb = would_be_for(r, d, fam, cert)              # it still asks for the hold itself
         out.append({"match_id": r.get("match_id"), "start": iso_z(st), "start_et": et(st),
                     "away": r.get("away_team"), "home": r.get("home_team"),
                     "call": d.get("call"), "call_text": call_text(r, d), "pick": side_team(r, d.get("pick")),
@@ -1086,6 +1102,8 @@ def desk_rows(doc: dict, cover_ids: set, done: datetime, started_ids=frozenset()
                                      if vs else None),
                     "starters_listed": ({k: (r.get("pitchers") or {}).get(k) is not None for k in ("home", "away")}
                                         if "pitchers" in r else None),
+                    # (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): the registry's word, NFL rows only
+                    **({"certification": cert[0]} if fam in WOULD_BE_FAMILIES and cert else {}),
                     **({"would_be": wb} if wb else {})})      # addendum 217 item 4: only on a row that has one
     return sorted(out, key=lambda x: (x["start"], x["match_id"] or 0))
 
@@ -1497,6 +1515,16 @@ def game_of(x: dict) -> str:
     return f"{x['away']} @ {x['home']}"
 
 
+def cert_page_text(x: dict) -> list[str]:
+    """(ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): the piece a shadow line prints before "shadow, not
+    staked" from the row's `certification` (desk_rows; NFL rows only). [] for a row with no such key (MLB, SOCCER) and
+    for "certified" (the line as before); "uncertified"; any other value, "unread" among them, is "certification not
+    read" (law 4: a word that is not "certified" is never read as certified)."""
+    if "certification" not in x or x["certification"] == "certified":
+        return []
+    return [CERT_PAGE_TEXT.get(x["certification"], CERT_PAGE_TEXT["unread"])]
+
+
 def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: dict,
               off: list[dict] | None = None) -> tuple[str, str, bool]:
     """C5 (ARCHITECT): "In this order: the family, the start time in ET and the minutes to it; one line for each
@@ -1512,7 +1540,9 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
     reading 7 as amended by addendum 25 2(iii): "C5's was and B3 read this."). Addendum 25 item 3 (#390 item 4), `off`
     (called_off): "A covered game the schedule read finds cancelled or postponed has a line of its own: the game and
     its status, and was with the earlier call when that call was a PLAY or a LADDER. With such a call the page is high
-    priority. It is not counted as a PASS." Returns (title, body, high)."""
+    priority. It is not counted as a PASS." Addendum 483 item 5(a) (ARCHITECT 2026-11-23 18:36 ET): an NFL shadow
+    line says the model's certification before "shadow, not staked" when the registry does not read it certified
+    (cert_page_text). Returns (title, body, high)."""
     head = f"{fam} {utc(start).astimezone(NY):%H:%M} ET · T-{max(0, round(minutes_to(start, at)))}m"
     lines = [head]
     starter_note = {}
@@ -1543,13 +1573,13 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
         v = x.get("value_shadow")
         if v:
             lines += wrap([game_of(x), f"value shadow {v['side']} {_units(v['units'])}", f"edge {_pp(v['edge_pp'])}",
-                           f"exec {_pp(v['exec_edge_pp'])}", "shadow, not staked"])
+                           f"exec {_pp(v['exec_edge_pp'])}", *cert_page_text(x), "shadow, not staked"])   # 483 5(a)
     for x in rows:
         q = x.get("quarantine_shadow")
         if q:
             lines += wrap([game_of(x), f"quarantine shadow {q['pick']} {_units(q['units'])}",
                            f"edge {_pp(q['edge_pp'])}",
-                           f"exec {_pp(q['exec_edge_pp'])}", "shadow, not staked"])
+                           f"exec {_pp(q['exec_edge_pp'])}", *cert_page_text(x), "shadow, not staked"])   # 483 5(a)
     dropped = [x for x in rows if x["call"] == "PASS"
                and str(prev.get(x["match_id"]) or "").split(" ")[0] in STAKED_CALLS]
     for x in dropped:                                # B3: was PLAY / LADDER, now PASS
@@ -2364,6 +2394,7 @@ def _closing(rec: dict, fam: str, s: datetime, covers: list[dict], folder: Path,
     rec["desk_rows"] = [{k: x[k] for k in ("match_id", "start", "call", "call_text", "pick", "units", "exec_edge_pp",
                                            "hold", "value_shadow", "quarantine_shadow", "starters_listed",
                                            "unresolved_injuries", "injuries_empty")}
+                        | ({"certification": x["certification"]} if "certification" in x else {})   # 483 5(a)
                         | ({"would_be": x["would_be"]} if x.get("would_be") else {})   # addendum 217 item 4
                         | ({"rehearsal_arm": arms[x["match_id"]]} if x["match_id"] in arms else {})   # 247 item 3
                        for x in rows]   # call_text: 26 2(b); injuries_empty: addendum 40 item 4

@@ -1,0 +1,11 @@
+## 2026-11-30 (#000: 483-item5-labels — the further surfaces of addendum 483 item 5 labelled from the registry)
+- **src/walters/registry.py:** certification_header and certification_since. One header line for the graded records, with since when from the entry's own certification text (law 4: "since: not read" when it is not there).
+- **deploy/hosting/closing.py:** every NFL desk row carries `certification`, read once per run. The phone page's NFL shadow lines say "uncertified" or "certification not read". The receipt keeps the word. MLB and SOCCER are unchanged.
+- **cli.py nfl-grade:** the header is the first line.
+- **src/walters/nfl_predict.py export-nfl-results:** one top-level field, `model_certification`.
+- **src/walters/export.py results-tally:** the NFL section opens with the header.
+- **tools/cockpit.html:** the Next-24h Model cell carries the window card's certification word.
+- **The two typed labels stay typed:** a comment at each (nfl_predict.CERTIFICATION, desk_policy's market-only hold).
+- **docs/CLI.md:** the four commands' rows.
+- **Tests:** tests/test_483_*.py added; four existing pins updated.
+- Labels only: no prediction, call or unit moves. The remainder of #1098 (addendum 483 item 5).

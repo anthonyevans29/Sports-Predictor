@@ -348,8 +348,8 @@ def test_the_nfl_closing_page_has_no_play_line_and_keeps_the_shadow_lines(box):
     assert lines == [                      # rule off, the same run pages "PLAY Buffalo 1u · BUY YES ..." (test_c5)
         "NFL 13:00 ET · T-35m",
         "Tampa Visitors @ Tampa · value shadow Tampa Visitors 0.25u · edge +10.0pp · exec +7.5pp",
-        "  shadow, not staked",
-        "Newark Visitors @ Newark · quarantine shadow Newark 0.5u · edge +20.0pp · exec +18.2pp",
+        "  uncertified · shadow, not staked",                   # addendum 483 item 5(a): the registry's word
+        "Newark Visitors @ Newark · quarantine shadow Newark 0.5u · edge +20.0pp · exec +18.2pp · uncertified",
         "  shadow, not staked",
         "PASS: 4 games", MACHINE]
     assert pg["priority"] == "default"                                                 # no PLAY: never high

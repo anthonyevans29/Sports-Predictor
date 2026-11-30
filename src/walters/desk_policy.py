@@ -339,6 +339,15 @@ NO_CALL_KINDS = ("started", SHADOW_LEAGUE_KIND,    # PASS rows with no order, no
 # shadow and the exec block follow the chain's own kind (a started row still has none). Its own switch: the frozen
 # golden predates it and runs with it off (base_v11()). Lifted only by the architect's ruling on the confirmation read
 # (addendum 214 item 3).
+# TYPED, NOT READ (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(c), verbatim): "THE TWO THAT TYPE THEIR LABEL
+# (#780's rows 3 and 4) STAY TYPED. The Desk's market-only rule and the export's own field change only with the ruling
+# that lifts them; neither follows a registry read by itself. Say so in a comment at each, in that PR." This is row 4:
+# NFL_MARKET_ONLY_RULE, NFL_MARKET_ONLY_REASON and NFL_MARKET_ONLY_TAG below, and the "certification": "uncertified"
+# typed into desk_block's market_only_hold, are never read from registry.certification_of (this module reads no
+# registry). A registry entry that reads nfl_elo_v1 certified turns no NFL row back into a call and relabels no hold;
+# only the architect's ruling that lifts addendum 214 (on the confirmation read, item 3) changes them. The labels of
+# addendum 483 item 5(a) (the closing page and receipt, the Cockpit's Next-24h table, the graded headers) are the
+# registry reads; this hold is not one of them, so both may stand side by side on one page.
 NFL_MARKET_ONLY_RULE = {"on": True}
 NFL_MARKET_ONLY_SPORTS = ("NFL",)
 NFL_MARKET_ONLY_KIND = "market_only"
@@ -2370,6 +2379,7 @@ def desk_block(r, c, v, ven) -> dict:
         out["kalshi_only_hold"] = {k: _num(x) for k, x in c["koHold"].items()}
     if c.get("mktOnlyHold"):                              # addendum 214: the chain's own call, for the record only
         h = c["mktOnlyHold"]
+        # typed "uncertified", never a registry read: addendum 483 item 5(c), at NFL_MARKET_ONLY_RULE above
         out["market_only_hold"] = {"rule": "addendum 214 (NFL market-only)", "certification": "uncertified",
                                    "would_call": h["call"], "would_units": h["units"], "would_cls": h["cls"],
                                    "would_pass_kind": h["pass_kind"], "would_reasons": h["reasons"],

@@ -3055,6 +3055,18 @@ function renderCard(){
 // from the file: window.py stamps each fixture's desk_venue (desk_policy.venue_edge,
 // as of the card's exported_at) — one charter, computed in Python only (F1c).
 // ---------------------------------------------------------------------
+// The Next-24h Model cell's certification label (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): "each label
+// read from the registry (certification_of, as #1104 and closing read it)". The Cockpit reads no registry and computes
+// nothing (F1c): the word is the window card's own, model.certification, which window.py writes from
+// registry.certification_of(family, model_version) (addendum 473 item 3; #1104). "certified" prints nothing (the cell as
+// before, byte for byte); "uncertified" prints " (uncertified)"; anything else (unread, a card written before 473 with no
+// field, a non-string) prints " (certification not read)" (law 4: an unknown never reads as certified), the phone window
+// page's _cert_label words. No model block: no label.
+function windowCertLabel(m){
+  if(!m) return "";
+  const c=m.certification;
+  return c==="certified"?"":c==="uncertified"?" (uncertified)":" (certification not read)";
+}
 function windowRows(doc){
   return (doc.fixtures||[]).map(f=>{
     const mk=f.market||{}, fair=mk.fair_prob||{};
@@ -3065,7 +3077,7 @@ function windowRows(doc){
       :{eligible:false,reason:"no desk_venue in this card (pre-F1c export)",side:null,divPP:null};
     const m=f.model||null, pick=m&&m.top_pick;
     return {f,v,m,pick,fair,
-      model:m&&m.top_pick_prob!=null?`${pick} ${(m.top_pick_prob*100).toFixed(1)}%`:"—",
+      model:m&&m.top_pick_prob!=null?`${pick} ${(m.top_pick_prob*100).toFixed(1)}%${windowCertLabel(m)}`:"—",
       book:pick&&fair[pick]!=null?`${(fair[pick]*100).toFixed(1)}%`:
            (fair.HOME!=null?`H ${(fair.HOME*100).toFixed(1)}%`:"—"),
       kal:f.kalshi_home_norm!=null?`H ${(f.kalshi_home_norm*100).toFixed(1)}%`:

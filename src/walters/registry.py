@@ -336,6 +336,66 @@ def certification_of(family: str, model_version: str, *, path: str | None = None
     return "certified", str(named.get("id") or "?")
 
 
+# THE GRADED RECORDS' HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a), verbatim in part: "as a header
+# line and not per game, the three graded records (the nfl-grade console, the export-nfl-results file with one
+# top-level field, the results-tally NFL section). The header says since when, from the entry's own certification text,
+# so a game called while v1 stood certified is not relabelled."). The certification field names its addendum and no
+# date; the entry's certification_note opens with the architect's stamp. The stamp is read only when its addendum is the
+# one the certification field cites, so a note about some other ruling is never taken for the date (law 4: a since that
+# was not read is said so, never guessed).
+_NOTE_STAMP = re.compile(r"^ARCHITECT (\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET), addendum (\d+)\b")
+_CITED = re.compile(r"\baddendum (\d+)\b")
+SINCE_NOT_READ = "since: not read"
+
+
+def certification_since(entry: dict) -> str | None:
+    """The date the entry's certification took effect, from its own certification text: the opening stamp of
+    `certification_note` ("ARCHITECT 2026-11-02 10:15 ET, addendum 214 ...") when that addendum is the one the
+    `certification` field cites. None when either is absent, unparsed, or the two name different addenda (law 4)."""
+    if not isinstance(entry, dict):
+        return None
+    cert, note = entry.get("certification"), entry.get("certification_note")
+    if not (isinstance(cert, str) and isinstance(note, str)):
+        return None
+    stamp, cited = _NOTE_STAMP.match(note), _CITED.search(cert)
+    if not (stamp and cited and stamp.group(2) == cited.group(1)):
+        return None
+    return stamp.group(1)
+
+
+def certification_header(family: str, model_version: str, *, path: str | None = None) -> dict:
+    """The one header line of a graded record (addendum 483 item 5(a)), and its parts, as the registry reads them now:
+    {"state", "registry_id", "text", "since", "header"}. `state` is certification_of's (certified, uncertified,
+    unread). An uncertified header carries the entry's own certification text, its id and since when, so a game called
+    before that date reads as called while the model stood certified; a certified one says certified and its id; an
+    unread one says "certification not read" and why (law 4: never judged certified). Never raises: a failed read is
+    unread. Read-only; `path` None reads LEDGER at call time."""
+    mv = model_version or "model version not stored"
+    try:
+        state, ident = certification_of(family, model_version, path=path)
+    except Exception as e:                                       # noqa: BLE001  (a header, never the record's failure)
+        state, ident = "unread", type(e).__name__
+    out = {"state": state, "registry_id": None, "text": None, "since": None, "header": ""}
+    if state == "unread":
+        out["header"] = f"{mv} — certification not read ({ident})"
+        return out
+    out["registry_id"] = ident
+    if state == "certified":
+        out["header"] = f"{mv} — certified (registry {ident})"
+        return out
+    try:
+        entry = next((e for e in load(path or LEDGER) if isinstance(e, dict) and e.get("id") == ident), None)
+    except Exception:                                            # noqa: BLE001
+        entry = None
+    text = entry.get("certification") if isinstance(entry, dict) else None
+    out["text"] = text if isinstance(text, str) and text else None
+    out["since"] = certification_since(entry) if entry else None
+    head = f"{mv} — {out['text'] or 'UNCERTIFIED'} (registry {ident})"
+    out["header"] = (f"{head}, since {out['since']}; a game called before then was called while it stood certified"
+                     if out["since"] else f"{head}, {SINCE_NOT_READ}")
+    return out
+
+
 def production_allowed(eid: str, path: str = LEDGER) -> tuple[bool, str]:
     """Doctrine check: production only after a PASS AND a completed
     confirmation (recorded with record_confirmation). An UNCERTIFIED

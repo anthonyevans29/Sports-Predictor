@@ -1,4 +1,4 @@
-## 2026-11-30 (#000: 611-host-backups-daily — the host's provider backup is daily; the laptop's copy is pulled by hand)
+## 2026-11-30 (#1215: 611-host-backups-daily — the host's provider backup is daily; the laptop's copy is pulled by hand)
 - **docs/specs/hosting-h1.md** says what is now so, each line citing addendum 611:
   - P1's backups line and H0-14's first layer read daily, by the operator's decision of 2026-11-30;
   - H0-14's second layer reads as 611 item 1(b): the off-provider copy is pulled by hand by the architect's block, and the nightly job stays loaded;

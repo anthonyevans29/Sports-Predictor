@@ -504,7 +504,7 @@ Which machine runs item 5's readout (ARCHITECT 2026-10-18, addendum 128 item 1(a
       `dedupe-matches` is no longer one of them since #1145 (addendum 497 item 2 step (1)): a provider read that
       failed prints `dedupe-matches: N unresolved (provider read failed): <ids>` as its last line and exits 1, so step
       10 and the routine may read exit 1; a team with no provider id is a classification, counted on its own line,
-      exit 0 (497 Q8). `improve` is no longer one of them since #000 (addendum 497 item 2 step (2)): a model it
+      exit 0 (497 Q8). `improve` is no longer one of them since #1210 (addendum 497 item 2 step (2)): a model it
       cannot score on the holdout prints `improve: could not score one of the models on the holdout (N games):
       <which>` as its last line and exits 1, so step 3 and the routine may read exit 1; a holdout under 30 games is a
       routine state, `improve: nothing to compare (holdout too small: N < 30 games)`, exit 0 (497 Q1, Q5); a REJECTED

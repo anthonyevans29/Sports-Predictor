@@ -52,7 +52,7 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
     exit 1; a team with no provider id, planned "orphan", is a classification, counted on its own line, exit 0 (497
     Q8). From 497 step (2) on, each step's own PR corrects its own line here (ARCHITECT 2026-11-25, addendum 551 item
     1(e)).
-  improve (step 3): no longer one of those above since #000 (ARCHITECT 2026-11-24, addendum 497 item 2 step (2)),
+  improve (step 3): no longer one of those above since #1210 (ARCHITECT 2026-11-24, addendum 497 item 2 step (2)),
     which changed that command's exit and none of this module: a model it cannot score on the holdout prints
     "improve: could not score one of the models on the holdout (N games): <which>" as its last line and exits 1, so
     step 3 and the routine may read exit 1; a holdout under 30 games is a routine state, "improve: nothing to compare
@@ -62,7 +62,7 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
   cli.py (law 1): `improve --sport mlb --hold-on-pass` gives a rejection NO non-zero exit. improve_cmd prints
   "✓ Candidate <v>: REJECTED" (or HELD, or PROMOTED), exit 0; its SystemExits are 2 for LegacySoccerImproveRefused
   (cli.py improve_cmd), which src/walters/training.py improve() raises for soccer only, and 1 for a model it cannot
-  score on the holdout (cli.py _improve_outcome, since #000), a failure and never routine. So no step of the list has a
+  score on the holdout (cli.py _improve_outcome, since #1210), a failure and never routine. So no step of the list has a
   routine non-zero exit today, and every non-zero exit counts as one.
 - One receipt line per step (kind "step", unit "laptop-routine", as bootstrap.py writes its own steps) and one for the
   run (kind "laptop_routine", never "chain", so no reader of the host's chain receipts counts it), by

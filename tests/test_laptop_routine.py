@@ -1033,7 +1033,7 @@ def test_the_last_line_says_exits_are_counted_not_outcomes_and_a_dry_run_prints_
     assert "evaluate and export-fixtures exit non-zero" in doc
     assert "dedupe-matches (the dry run): no longer one of those above since #1145" in doc
     note = " ".join(doc[doc.index("improve (step 3): no longer one of those above since"):].split())
-    assert note.startswith("improve (step 3): no longer one of those above since #")
+    assert note.startswith("improve (step 3): no longer one of those above since #1210 ")
     assert '"improve: could not score one of the models on the holdout (N games): <which>" as its last line and ' \
            "exits 1" in note
     assert '"improve: nothing to compare (holdout too small: N < 30 games)", exit 0 (497 Q1, Q5)' in note

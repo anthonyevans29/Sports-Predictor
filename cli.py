@@ -2880,6 +2880,9 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
     evaluation — testing production+input variants through the same promotion
     gate — is folded in but self-throttles to a weekly cadence (inputs move
     slowly; daily testing manufactures false positives).
+
+    Then its outcome line, last (addendum 497 item 2 step (2), _improve_outcome): exit 1 when a model could not be
+    scored on the holdout; a holdout under 30 games is a routine state, one named line, exit 0.
     """
     from src.walters.training import LegacySoccerImproveRefused, improve
     from src.db.schema import Sport
@@ -2945,6 +2948,23 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
             console.print("\n[dim]Input-candidate evaluation: not due "
                           f"(runs every {input_cadence_days}d; use --force-input-eval to run "
                           "now).[/dim]")
+    _improve_outcome(result)
+
+
+def _improve_outcome(result):
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (2), Q1 and Q5 (training.improve_outcome): the run's
+    last line, after everything it printed before, then its exit. A model it could not score on the holdout prints
+    "improve: could not score one of the models on the holdout (N games): <which>" last and exits 1; a holdout under
+    30 games is a routine state, "improve: nothing to compare (holdout too small: N < 30 games)", exit 0. The verdict,
+    the reason line, the table and the input-candidate block are printed as before; a REJECTED verdict stays exit 0
+    (479 item 4(b))."""
+    from src.walters.training import improve_outcome
+
+    lines, code = improve_outcome(result)
+    for ln in lines:
+        click.echo(ln)
+    if code:
+        raise SystemExit(code)
 
 
 @cli.command("ratify-candidate")
@@ -5811,8 +5831,15 @@ def results_tally_cmd(days, host_export):
 def nfl_grade_cmd(days_back):
     """Grade NFL predictions vs finished games and banked closers (read-only).
     The default is the season to date: the same record RESULTS.md and the results
-    file state (live_since onward, ties as pushes, pre-live under its own line)."""
-    from src.walters.nfl_predict import grade_nfl
+    file state (live_since onward, ties as pushes, pre-live under its own line). The first line is the record's
+    certification header, read from the registry (addendum 483 item 5(a))."""
+    from src.walters import registry
+    from src.walters.nfl_predict import MODEL_VERSION, grade_nfl
+    # THE GRADED RECORD'S HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): one line, first, on every
+    # path (ok=False included), certified included; read from the registry (family NFL, the constant MODEL_VERSION),
+    # since when from the entry's own certification text. click.echo, not the Rich console: one unwrapped line. Printed
+    # here, never inside grade_nfl, so its other callers' output stays as it was. certification_header never raises.
+    click.echo(registry.certification_header("NFL", MODEL_VERSION)["header"])
     r = grade_nfl(days_back=days_back, progress=lambda msg: console.print(msg))
     if not r.get("ok"):
         console.print(f"[yellow]{r.get('reason')}[/yellow]")
@@ -10689,6 +10716,12 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
     earlier day's file is written (its own name, <sport>_<comp>_results_<day>.json,
     rewritten in place) when that day has at least one graded game; yesterday's is
     always written, as today. The days are written oldest first, yesterday last.
+
+    Exit, the mlb MLB call alone (addendum 497 item 2 step (3), Q1; #1212; _results_failed_exit): after everything it
+    printed and wrote before, a slate day whose results export raised ends the run with one last line,
+    "export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>", and exit 1; a day with no
+    graded game is a routine state, "No graded games for <day> (not evaluated yet, or none that day).", exit 0.
+    Every other sport and competition, soccer's PL calls included, keeps its output and exit 0 (497 Q2; #1102).
     """
     from datetime import datetime, timedelta
     from src.db.schema import Sport
@@ -10707,7 +10740,9 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
         day = datetime.combine(_results_yesterday(), datetime.min.time())
 
     if days == 1:
-        _export_results_day(sport_enum, competition_code, day, out_path)
+        got = _export_results_day(sport_enum, competition_code, day, out_path)
+        if got == "failed":
+            _results_failed_exit(sport_enum, competition_code, [day.strftime("%Y-%m-%d")])
         return
 
     # 294 D(i): the earlier days, oldest first (so yesterday's file is the newest written, the mirror's latest copy of
@@ -10732,6 +10767,25 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
     print(f"results window: --days {days}, slate days {earlier[0].strftime('%Y-%m-%d')} .. {stamp} (08:00 UTC each) · "
           f"written {_days(outcome['written'])}, yesterday's always · no graded game, not written "
           f"{_days(outcome['none'])} · failed {_days(outcome['failed'])}")
+    _results_failed_exit(sport_enum, competition_code, outcome["failed"])
+
+
+def _results_failed_exit(sport_enum, competition_code, failed) -> None:
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (3), "export-results, the mlb MLB call" (#1212): for that
+    call alone (--sport mlb or baseball, --competition MLB, the bare command's defaults; any --days), a run with a
+    failed slate day prints one named line last, after every line it printed and every file it wrote, and exits 1.
+    Every other sport and competition returns here with nothing printed: the soccer results export's swallow is
+    #1102's own item and is not touched (497 Q2)."""
+    from src.db.schema import Sport
+
+    if sport_enum is Sport.MLB and competition_code == "MLB" and failed:
+        click.echo(results_failed_line(failed))
+        raise SystemExit(1)
+
+
+def results_failed_line(failed) -> str:
+    """The mlb MLB call's last line on a failed slate day (497 item 2 step (3)); its words are pinned by a test."""
+    return f"export-results: {len(failed)} slate day(s) failed (results export raised) for mlb MLB: {', '.join(failed)}"
 
 
 def _export_results_day(sport_enum, competition_code, day, out_path, *, only_if_graded=False) -> str:

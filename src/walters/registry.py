@@ -326,25 +326,92 @@ def certification_of(family: str, model_version: str, *, path: str | None = None
     certified, and a missing entry is not a certification, as production_allowed refuses an id the registry lacks).
     `path` (keyword only: a path passed by position can never land in a version) None reads LEDGER at call time.
     Read-only. First used by addendum 217 item 4 (#446's "would-be PLAY (uncertified, unstaked)" line)."""
+    state, ident, _entry = _certification_read(family, model_version, path=path)
+    return state, ident
+
+
+def _certification_read(family: str, model_version: str, *, path: str | None = None) -> tuple[str, str, dict | None]:
+    """certification_of's one read of the registry and its judgment, with the entry it judged by: (state, id or why,
+    entry). The entry is the withholding one for "uncertified", the named one for "certified", None for "unread". The
+    file is read ONCE, so a caller that also needs the entry's own text takes it from the same list the state came from
+    (addendum 610 item 2 Q8: a registry replaced between two reads must never pair one copy's state with another's
+    text). Read-only; `path` None reads LEDGER at call time."""
     if not (isinstance(family, str) and family):
-        return "unread", NO_FAMILY_WHY
+        return "unread", NO_FAMILY_WHY, None
     p = path or LEDGER
     try:
         if not os.path.exists(p):
-            return "unread", f"no registry file at {p}"
+            return "unread", f"no registry file at {p}", None
         entries = load(p)
     except (OSError, ValueError) as e:
-        return "unread", f"the registry cannot be read: {type(e).__name__}"
+        return "unread", f"the registry cannot be read: {type(e).__name__}", None
     if not isinstance(entries, list):
-        return "unread", "the registry is not a list of entries"
+        return "unread", "the registry is not a list of entries", None
     held = uncertified_live(model_version, entries, family=family)
     if held:
-        return "uncertified", str(held.get("id") or "?")
+        return "uncertified", str(held.get("id") or "?"), held
     named = next((e for e in entries if isinstance(e, dict) and model_version and e.get("family") == family
                   and e.get("model_version") == model_version), None)
     if named is None:
-        return "unread", f"no registry entry for {family} {model_version}"
-    return "certified", str(named.get("id") or "?")
+        return "unread", f"no registry entry for {family} {model_version}", None
+    return "certified", str(named.get("id") or "?"), named
+
+
+# THE GRADED RECORDS' HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a), verbatim in part: "as a header
+# line and not per game, the three graded records (the nfl-grade console, the export-nfl-results file with one
+# top-level field, the results-tally NFL section). The header says since when, from the entry's own certification text,
+# so a game called while v1 stood certified is not relabelled."). The certification field names its addendum and no
+# date; the entry's certification_note opens with the architect's stamp. The stamp is read only when its addendum is the
+# one the certification field cites, so a note about some other ruling is never taken for the date (law 4: a since that
+# was not read is said so, never guessed).
+_NOTE_STAMP = re.compile(r"^ARCHITECT (\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET), addendum (\d+)\b")
+_CITED = re.compile(r"\baddendum (\d+)\b")
+SINCE_NOT_READ = "since: not read"
+
+
+def certification_since(entry: dict) -> str | None:
+    """The date the entry's certification took effect, from its own certification text: the opening stamp of
+    `certification_note` ("ARCHITECT 2026-11-02 10:15 ET, addendum 214 ...") when that addendum is the one the
+    `certification` field cites. None when either is absent, unparsed, or the two name different addenda (law 4)."""
+    if not isinstance(entry, dict):
+        return None
+    cert, note = entry.get("certification"), entry.get("certification_note")
+    if not (isinstance(cert, str) and isinstance(note, str)):
+        return None
+    stamp, cited = _NOTE_STAMP.match(note), _CITED.search(cert)
+    if not (stamp and cited and stamp.group(2) == cited.group(1)):
+        return None
+    return stamp.group(1)
+
+
+def certification_header(family: str, model_version: str, *, path: str | None = None) -> dict:
+    """The one header line of a graded record (addendum 483 item 5(a)), and its parts, as the registry reads them now:
+    {"state", "registry_id", "text", "since", "header"}. `state` is certification_of's (certified, uncertified,
+    unread). An uncertified header carries the entry's own certification text, its id and since when, so a game called
+    before that date reads as called while the model stood certified; a certified one says certified and its id; an
+    unread one says "certification not read" and why (law 4: never judged certified). Never raises: a failed read is
+    unread. Read-only; `path` None reads LEDGER at call time."""
+    mv = model_version or "model version not stored"
+    try:
+        # ONE read (addendum 610 item 2 Q8): the state, the entry, its text and its date all come from the same list.
+        state, ident, entry = _certification_read(family, model_version, path=path)
+    except Exception as e:                                       # noqa: BLE001  (a header, never the record's failure)
+        state, ident, entry = "unread", type(e).__name__, None
+    out = {"state": state, "registry_id": None, "text": None, "since": None, "header": ""}
+    if state == "unread":
+        out["header"] = f"{mv} — certification not read ({ident})"
+        return out
+    out["registry_id"] = ident
+    if state == "certified":
+        out["header"] = f"{mv} — certified (registry {ident})"
+        return out
+    text = entry.get("certification") if isinstance(entry, dict) else None
+    out["text"] = text if isinstance(text, str) and text else None
+    out["since"] = certification_since(entry) if entry else None
+    head = f"{mv} — {out['text'] or 'UNCERTIFIED'} (registry {ident})"
+    out["header"] = (f"{head}, since {out['since']}; a game called before then was called while it stood certified"
+                     if out["since"] else f"{head}, {SINCE_NOT_READ}")
+    return out
 
 
 def production_allowed(eid: str, path: str = LEDGER) -> tuple[bool, str]:

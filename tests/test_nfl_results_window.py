@@ -228,7 +228,11 @@ def test_nfl_grade_and_results_md_state_the_one_record_definition(tmp_path):
         out = tmp_path / "RESULTS.md"
         results_tally(days=30, out_path=str(out))
         txt = out.read_text()
-        assert "## NFL (live since Week 3, 2026-09-22)\n\n- Sides: **1/2** (50.0%) · pushes 1" in txt
+        # addendum 483 item 5(a): the NFL section's first line after its title is the registry's header
+        from src.walters.nfl_predict import MODEL_VERSION
+        from src.walters.registry import certification_header
+        hdr = certification_header("NFL", MODEL_VERSION)["header"]
+        assert f"## NFL (live since Week 3, 2026-09-22)\n\n{hdr}\n\n- Sides: **1/2** (50.0%) · pushes 1" in txt
         assert "### NFL pre-live (before 2026-09-22; never pooled)\n\n- Sides: 1/2 · pushes 0" in txt
     finally:
         with session_scope() as s:

@@ -26,6 +26,18 @@ MONTHS = {m: i + 1 for i, m in enumerate(("JAN", "FEB", "MAR", "APR", "MAY", "JU
                                           "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"))}
 FUN_SPORTS = {"NHL", "UNL"}
 THREE_WAY_FAMILIES = {"EPL", "UCL", "FACUP", "UEFANL"}     # soccer 1X2: HOME / TIE / AWAY
+# THE TEAM BLOCK's ORDER, BY FAMILY (ARCHITECT 2026-11-30, addendum 602 item 4(b)(i); finding #1202): the side whose code
+# comes FIRST in a game ticker's team block. "The three-way families home first, the others away first": the venue's
+# soccer series put the HOME side first, the US series the AWAY side first (602 item 2(b), the mirror's receipt; 604 item
+# 1(a) the counts per family). A family with no entry takes no role and no codes from the ticker: null, never guessed.
+# FACUP has NO ENTRY (604 item 1(a): "the mirror holds no event of it, so it takes NO ENTRY and no role from the ticker
+# (null), until a receipt reads its order"). The legacy "A vs B Winner?" title reads in the same order (604 item 1(d)).
+# Page twin: tools/cockpit.html TICKER_FIRST_SIDE (tests/test_1202_ticker_order_by_family.py holds the two equal).
+TICKER_FIRST_SIDE = {"MLB": "AWAY", "NFL": "AWAY", "NCAAF": "AWAY", "NHL": "AWAY",
+                     "EPL": "HOME", "UCL": "HOME", "UEFANL": "HOME"}
+# #1197 OPTION A (ARCHITECT 2026-11-30, addendum 602 item 3): a straight contract on a LADDER call's own side is never
+# the ladder's execution (a ladder is executed only as the NO on the other side, the composite path): kept, outside.
+LADDER_SIDE_STRAIGHT = "on a ladder call's side as a straight contract — not its execution"
 FEE_M_BY_FAMILY = {"NFL": (1, 1), "NHL": (1, 1), "NCAAF": (1, 1), "EPL": (1, 1), "UCL": (1, 1),
                    "MLB": (0.5, 0.5)}
 _STOP = {"fc", "afc", "cf", "sc", "the", "club"}
@@ -153,17 +165,28 @@ def code_fits(code: str, name) -> int:
     return 0
 
 
+def block_sides(family) -> tuple[str, str] | None:
+    """(first, second): the sides of the team block's first and second code in this family (TICKER_FIRST_SIDE), or
+    None for a family with no entry (602 item 4(b)(i): no role and no codes from the ticker, never guessed)."""
+    first = TICKER_FIRST_SIDE.get(family)
+    return None if first is None else (first, "HOME" if first == "AWAY" else "AWAY")
+
+
 def ticker_role(p: dict) -> dict:
+    """The contract's role and the block's two codes, read in the FAMILY's order (TICKER_FIRST_SIDE): the side code is
+    the block's prefix (the first side) or its suffix (the second). TIE names the draw in every family (no order)."""
     T, S = p.get("teams") or "", p.get("sideCode") or ""
     if S == "TIE":
         return {"role": "DRAW", "codes": None}
-    if not S or len(T) <= len(S):
+    sides = block_sides(p.get("family"))
+    if not S or len(T) <= len(S) or sides is None:
         return {"role": None, "codes": None}
+    first, second = sides
     e, b = T.endswith(S), T.startswith(S)
     if e and not b:
-        return {"role": "HOME", "codes": {"away": T[:-len(S)], "home": S}}
+        return {"role": second, "codes": {first.lower(): T[:-len(S)], second.lower(): S}}
     if b and not e:
-        return {"role": "AWAY", "codes": {"away": S, "home": T[len(S):]}}
+        return {"role": first, "codes": {first.lower(): S, second.lower(): T[len(S):]}}
     return {"role": None, "codes": None}
 
 
@@ -208,11 +231,14 @@ def resolve_side(p: dict, title, side) -> dict:
                         "why": "NO on the draw in a three-way market (composite: two outcomes)"}
             return {**r, "role": None, "backed": None, "why": "NO on the tie leg (not a single outcome)"}
         # THREE-WAY NO = COMPOSITE (ARCHITECT 2026-10-06): two outcomes, never a single-side straight;
-        # the held contract stays known for its closing fair
-        if p.get("family") in THREE_WAY_FAMILIES and r["role"] in ("HOME", "AWAY"):
+        # the held contract stays known for its closing fair. A role the ticker does not give (a family with no entry
+        # in TICKER_FIRST_SIDE, #1202) is still a three-way NO: composite with no role, never flipped onto the other
+        # team as a straight
+        if p.get("family") in THREE_WAY_FAMILIES and r["role"] in ("HOME", "AWAY", None):
+            why = (f"NO on {r['backed'] or r['role']} in a three-way market (composite: two outcomes)" if r["role"] else
+                   f"NO on {r['backed']} in a three-way market, role not read from the ticker (composite: two outcomes)")
             return {**r, "role": None, "backed": None, "noOn": r["backed"] or r["role"], "noRole": r["role"],
-                    "composite": True,
-                    "why": f"NO on {r['backed'] or r['role']} in a three-way market (composite: two outcomes)"}
+                    "composite": True, "why": why}
         flip = {"HOME": "AWAY", "AWAY": "HOME"}.get(r["role"])
         other = None
         if r["backed"] and r["teams"]:
@@ -238,7 +264,10 @@ def _tok_prefix_subset(a, b) -> bool:
 
 def _title_by_side(fx: dict):
     """The title's teams BOUND TO SIDES (Codex on #299): "X wins — Y" puts X on the contract's (ticker) side and Y
-    on the other; the legacy "A vs B Winner?" grammar is AWAY vs HOME (BUFKC = "Buffalo vs Kansas City")."""
+    on the other; the legacy "A vs B Winner?" grammar reads in the FAMILY's order (block_sides; ARCHITECT 2026-11-30,
+    addendum 604 item 1(d)): AWAY vs HOME in the US families (BUFKC = "Buffalo vs Kansas City"), HOME vs AWAY in a
+    three-way family (the title's order is the ticker's, 604 item 1(c): AVLARS = "Aston Villa vs Arsenal"); a family
+    with no entry binds nothing (None, never guessed)."""
     tp = title_parse(fx.get("title"))
     if not tp or not tp.get("teams") or len(tp["teams"]) != 2:
         return None
@@ -249,12 +278,14 @@ def _title_by_side(fx: dict):
         other = tp["teams"][1] if tp["teams"][0] == tp["backed"] else tp["teams"][0]
         return {"home": tp["backed"], "away": other} if role == "HOME" else {"away": tp["backed"], "home": other}
     if not tp.get("backed"):
-        return {"away": tp["teams"][0], "home": tp["teams"][1]}
+        sides = block_sides(fx.get("family"))
+        return None if sides is None else {sides[0].lower(): tp["teams"][0], sides[1].lower(): tp["teams"][1]}
     return None
 
 
-def _codes_fit(T: str, c: dict, tt=None, by_side=None) -> bool:
-    """Both codes fit. A WEAK fit (two-letter initials only) is a same-city collision unless a title team
+def _codes_fit(T: str, c: dict, tt=None, by_side=None, family=None) -> bool:
+    """Both codes fit, the block read in the FAMILY's order (block_sides; a family with no entry fits nothing, never
+    guessed: 602 item 4(b)(i)). A WEAK fit (two-letter initials only) is a same-city collision unless a title team
     confirms that side word by word: NYG ~ "New York Jets" is rejected by "New York G", while KC ~ "Kansas City"
     and MCI ~ "Man City" are confirmed (Codex post-merge on #297 and on #299)."""
     def ini(n):
@@ -266,9 +297,13 @@ def _codes_fit(T: str, c: dict, tt=None, by_side=None) -> bool:
         return sc >= 2 or (sc == 1 and (ini(name).startswith(code.lower())
                                         or (bool(by_side) and bool(by_side.get(side))
                                             and _tok_prefix_subset(by_side[side], name))))
+    sides = block_sides(family)
+    if sides is None:
+        return False
+    first, second = (x.lower() for x in sides)
     for i in range(2, min(4, len(T) - 2) + 1):
-        a, h = code_fits(T[:i], c.get("away")), code_fits(T[i:], c.get("home"))
-        if ok(a, T[:i], c.get("away"), "away") and ok(h, T[i:], c.get("home"), "home"):
+        a, h = code_fits(T[:i], c.get(first)), code_fits(T[i:], c.get(second))
+        if ok(a, T[:i], c.get(first), first) and ok(h, T[i:], c.get(second), second):
             return True
     return False
 
@@ -302,7 +337,8 @@ def _contract_oriented(fx: dict, g: dict) -> bool:
         fx.get("no_on") if fx.get("no_on_role") else fx.get("backed"))
     if name and name not in ("HOME", "AWAY") and _tok_subset(name, g.get("home") if role == "HOME" else g.get("away")):
         return True
-    # a legacy "A vs B" title is AWAY vs HOME: both teams on their own sides orients it (two non-prefix codes too)
+    # a legacy "A vs B" title, in the family's order (_title_by_side): both teams on their own sides orients it (two
+    # non-prefix codes too)
     bs = _title_by_side(fx)
     if (bs and not (tp or {}).get("backed") and _tok_subset(bs["away"], g.get("away"))
             and _tok_subset(bs["home"], g.get("home"))):
@@ -320,7 +356,7 @@ def game_fits(fx: dict, g: dict) -> bool:
     never fits the strict two-team rule: with that title a code that fits no name matches by the row's event
     ticker only. Tickers without codes keep the original title rule."""
     if fx.get("teams"):
-        return _codes_fit(fx["teams"], g, fx.get("teams_title"), _title_by_side(fx)) or (_title_fits_strict(fx.get("teams_title"), g)
+        return _codes_fit(fx["teams"], g, fx.get("teams_title"), _title_by_side(fx), fx.get("family")) or (_title_fits_strict(fx.get("teams_title"), g)
                                               and _contract_oriented(fx, g))
     tt = fx.get("teams_title")
     if tt and len(tt) == 2:          # one-to-one: two DIFFERENT sides (Codex post-merge on #297)
@@ -412,7 +448,8 @@ def match_fill(fx: dict, calls: list, picks: list) -> dict:
         return {"book": "off_book_sports", "category": "stored prediction exists but the side disagrees",
                 "plausible": True}
     agree = [c for c in _start_nearest(fx, cands) if side_agrees(c)]
-    real = [c for c in agree if c.get("call_type") != "quarantine_shadow" and (c.get("units") or 0) > 0]
+    # #1197 OPTION A (602 item 3): the straight path skips LADDER calls; the fill falls to the next agreeing straight
+    real = [c for c in agree if c.get("call_type") not in ("quarantine_shadow", "ladder") and (c.get("units") or 0) > 0]
     if real:
         c = real[0]
         out = {"book": "system_matched", "category": f"{c.get('engine')} · {c.get('tier')}",
@@ -423,6 +460,10 @@ def match_fill(fx: dict, calls: list, picks: list) -> dict:
         if len(real) > 1:
             out["ambiguous_calls"] = [x.get("id") for x in real]
         return out
+    # ...or, with none, it is kept outside the Desk under its own category (602 item 3; checked before the shadow line,
+    # which reads any other agreeing call)
+    if any(c.get("call_type") == "ladder" and (c.get("units") or 0) > 0 for c in agree):
+        return {"book": "off_book_sports", "category": LADDER_SIDE_STRAIGHT, "plausible": True}
     if agree:
         return {"book": "off_book_sports", "category": "matches a quarantine SHADOW (off-policy play)",
                 "plausible": True}

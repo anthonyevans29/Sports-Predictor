@@ -1650,6 +1650,19 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
         # NFL from the grade join (no outcome rows during rehearsal). ONE record
         # definition (ARCHITECT 2026-10-06): season to date from live_since, a tie
         # is a push outside the hit denominator, pre-live rows on their own line.
+        # THE GRADED RECORD'S HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): one line, the section's
+        # first after its title, in every branch below ("Grade unavailable." included), certified included; read ONCE,
+        # before the grade, from the registry (family NFL, keyed on the constant MODEL_VERSION as closing and
+        # exec_cohorts key it), with since when from the entry's own certification text, so a game called while v1
+        # stood certified is not relabelled. A header and not per game. certification_header never raises; a failed
+        # import is read as not read (law 4), never as certified, and never the section's failure.
+        try:
+            from src.walters import registry as _registry
+            from src.walters.nfl_predict import MODEL_VERSION as _nfl_mv
+            _nfl_head = _registry.certification_header("NFL", _nfl_mv)["header"]
+        except Exception as _e:                                     # noqa: BLE001  (a label, never the section)
+            _nfl_head = f"the NFL model — certification not read ({type(_e).__name__})"
+        _nfl_title = f"## NFL (live since Week 3, 2026-09-22)\n\n{_nfl_head}\n\n"
         try:
             from src.walters.nfl_predict import grade_nfl
             r = grade_nfl(days_back=None, exports_dir=exports_dir, readonly=True)
@@ -1659,7 +1672,7 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
                 if nfl_age is not None:
                     _ages.append(("NFL (season to date, live rows)", nfl_age))
                 _add(
-                    f"## NFL (live since Week 3, 2026-09-22)\n\n- Sides: **{r['hits']}/{r['decided']}**"
+                    _nfl_title + f"- Sides: **{r['hits']}/{r['decided']}**"
                     + (f" ({r['hits']/r['decided']:.1%})" if r["decided"] else "")
                     + f" · pushes {r['pushes']} (ties: outside the hit denominator)\n"
                     # ARCHITECT 2026-10-13 (addendum 63 item 3): beside the win rate, always
@@ -1686,15 +1699,15 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
                        f"- {_vs_line(pl.get('vs_close'))}\n"
                        if pl.get("games") else ""), r)
             elif r.get("redated"):                # addendum 106 item 4: every game re-dated, named as MLB/Soccer do
-                _add(f"## NFL (live since Week 3, 2026-09-22)\n\nNo graded games in window.\n\n"
+                _add(_nfl_title + "No graded games in window.\n\n"
                      f"- Void: {void_counts(r.get('redated_rows') or [])} (out of every line above): "
                      + "; ".join(r.get("redated_rows") or []) + "\n"
                      + f"- Source: {_NFL_SOURCE}\n", r)
             else:                                 # Codex on #711: an empty read still says which source it read
-                _add(f"## NFL (live since Week 3, 2026-09-22)\n\nNo graded games in window.\n\n"
+                _add(_nfl_title + "No graded games in window.\n\n"
                      f"- Source: {_NFL_SOURCE}\n", r)
         except Exception:
-            _add("## NFL (live since Week 3, 2026-09-22)\n\nGrade unavailable.\n", None, True)
+            _add(_nfl_title + "Grade unavailable.\n", None, True)
     # EXEC COHORTS (ARCHITECT 2026-10-20, addendum 146 item 1(v)): the closing files' PLAY calls by exec edge, per
     # closing family, read-only, so the n=30 read of item 1(i) is automatic
     try:

@@ -46,6 +46,14 @@ MODEL_VERSION = "nfl_elo_v1"
 # renamed or removed; every row still reaches the Desk, which calls each one PASS: desk_policy.NFL_MARKET_ONLY_RULE),
 # and the note's lead sentence says the same. Item 3: its predictions keep being exported as a SHADOW, labelled
 # uncertified, until the forward confirmation is read.
+# TYPED, NOT READ (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(c), verbatim): "THE TWO THAT TYPE THEIR LABEL
+# (#780's rows 3 and 4) STAY TYPED. The Desk's market-only rule and the export's own field change only with the ruling
+# that lifts them; neither follows a registry read by itself. Say so in a comment at each, in that PR." This is row 3:
+# CERTIFICATION below and the note's lead sentence in export_nfl_predictions ("UNCERTIFIED (addendum 214): ...") STAY
+# TYPED here, never read from registry.certification_of. A registry entry that reads nfl_elo_v1 certified changes
+# neither; only the architect's ruling that lifts addendum 214 (on the confirmation read, item 3) does. The graded
+# results file's "model_certification" (export_nfl_results, addendum 483 item 5(a)) is the one that IS read from the
+# registry; this slate field is not. (The Cockpit reads any value of this field as uncertified: cardUncertified.)
 CERTIFICATION = ("uncertified (addendum 214): nfl_elo_v1 failed its frozen gate on the complete warm-up; a shadow, "
                  "market-only until the confirmation read")
 
@@ -409,6 +417,7 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
         "contains_predictions": True,
         "rehearsal": False,
         "live_since": f"{NFL_LIVE_SINCE:%Y-%m-%d} (Week 3; ratified after two graded weeks)",
+        # "certification" and the note's lead: typed, never a registry read (addendum 483 item 5(c), at CERTIFICATION)
         "certification": CERTIFICATION,                                    # addendum 214 item 4(a): additive
         "note": ("UNCERTIFIED (addendum 214): v1 Elo, a shadow; the Desk calls every row PASS, market-only "
                  "until the confirmation read. CONTRACT RULE: rows whose "  # addendum 208: the clause, verbatim
@@ -863,10 +872,17 @@ def export_nfl_results(days_back: int | None = None, out_dir: str = "exports") -
         record[reh.RECORD_KEY] = _both
     pre_live = {"note": "preseason + pre-live rows (before Week 3); never pooled into the season record",
                 "count": len(pre), "record": _rec(pre), "results": pre}
+    # THE GRADED RECORD'S LABEL (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): ONE top-level field, a header
+    # and not per game, read from the registry now (certification_header: family NFL, keyed on the constant
+    # MODEL_VERSION as closing.nfl_certification keys it), with since when from the entry's own certification text, so
+    # a game called while v1 stood certified is not relabelled. Never raises: a failed read is "unread" (law 4).
+    from src.walters import registry as _registry
+    certification = _registry.certification_header("NFL", MODEL_VERSION)
     with open(path, "w") as f:
         _json.dump({"exported_at": utc_now_naive().isoformat() + "Z",
                     "git_sha": _git_sha(),
                     "sport": "nfl",
+                    "model_certification": certification,      # addendum 483 item 5(a): the one top-level field
                     "note": "record is variance, not signal — for the consumer to grade against",
                     "window": window, "record": record,
                     "count": len(live), "results": live, "pre_live": pre_live,

@@ -36,7 +36,7 @@ script = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(script)
 CL = _closing()
 
-EVENT = "KXEPLGAME-26NOV08TSTMCK"                 # fictional clubs and ticker (no real game, no live position)
+EVENT = "KXEPLGAME-26NOV08MCKTST"                 # fictional; HOME code first, as the venue writes soccer (#1202)
 TST, MCK, TIE = f"{EVENT}-TST", f"{EVENT}-MCK", f"{EVENT}-TIE"
 KO = "2026-11-08T14:00:00"                        # naive UTC, the row's utc_date
 KO_DT = datetime(2026, 11, 8, 14, 0)              # the covered start: what closing_doc writes as closing.start
@@ -87,7 +87,7 @@ def write_prematch(ex: Path, at: datetime | None, rows: list[dict], name: str | 
 def entry(ticker=TST, side="yes", opened=PRE, closed="2026-11-08T16:00:00Z", exit_=1.0, close_fee=0.0, entry_=ENTRY,
           fid=FILL_ID, qty=QTY, **extra):
     """The entry the Cockpit's importKalshiCSV stores (synthetic figures)."""
-    title = {"TST": "Testford wins — Mockley", "MCK": "Mockley wins — Testford", "TIE": "Tie — Testford v Mockley"}
+    title = {"TST": "Testford wins — Mockley", "MCK": "Mockley wins — Testford", "TIE": "Tie — Mockley v Testford"}
     fx = {"id": fid, "ticker": ticker, "side": side, "qty": qty, "entry": entry_, "exit": exit_,
           "staked": round(qty * entry_, 4) if entry_ is not None else None, "fees": round(FEE + (close_fee or 0), 4),
           "open_fee": FEE, "close_fee": close_fee, "pnl_pre": 0.0, "pnl_net": 0.0, "opened": opened,
@@ -151,7 +151,7 @@ def test_the_clv_sign_positive_when_early_was_cheaper(tmp_path):
 def test_early_on_the_pick_by_another_contract_takes_that_contracts_ask_or_none(tmp_path):
     """285 item 2(1): a fill on the side through a contract other than the page's order contract takes the page's
     kalshi_legs ask for the fill's own contract; a page that quotes no ask for it gives null, labelled, never derived."""
-    other = row(order="KXEPLGAME-26NOV08TSTMCK-XXX")
+    other = row(order="KXEPLGAME-26NOV08MCKTST-XXX")
     a, _, _ = one(tmp_path / "a", other, entry())
     assert a["arm"] == ea.ARM_EARLY and a["closing_ask"] == ASK
     bare = row(legs={"HOME": {"ticker": MCK, "bid": 0.29, "ask": 0.31}, "AWAY": {"ticker": TST, "bid": None,
@@ -273,7 +273,7 @@ def test_a_flip_never_enters_executed_positions(tmp_path):
 
 # ---- the table and the receipt ------------------------------------------------------------------------------------
 
-QUI_EV = "KXEPLGAME-26NOV09QUIREX"
+QUI_EV = "KXEPLGAME-26NOV09REXQUI"
 
 
 def _receipt_world(tmp_path, with_type=True):
@@ -567,6 +567,67 @@ def test_285_1a_a_composite_no_ladder_fill_is_never_an_arm_fill(tmp_path, close)
     assert (a["book"], a["call_id"]) == ("system_matched", "lad1")            # its ladder booking kept, untouched
     t = ea.arm_table([a])
     assert (t["toward_thirty"], t["flip_games"], t["not_the_arms"]["not a straight PLAY call"]) == (0, 0, 1)
+
+
+def test_1197_a_straight_on_a_ladders_side_moved_off_the_books_reads_pre_close_off_arm(tmp_path):
+    """#1197 OPTION A (ARCHITECT 2026-11-30, addendum 602 item 3(b)): "A fill moved off the books stays out of the early
+    arm under whichever label it then reads; the PR says which and pins it." A YES on Testford (AWAY) with only an
+    AWAY LADDER call logged was booked to the ladder and read NOT_STRAIGHT_PLAY; it is now off_book_sports under the
+    ladder-side category, booked to no call, and its category is not the side-disagrees one, so it is never
+    SIDE_RELOGGED: it reads PRE_CLOSE_OFF_ARM, out of the thirty. Opened at or after the closing run it reads AFTER_RUN,
+    as any fill. With a straight on the same side beside the ladder, the fill is the straight's own execution, with no
+    ambiguity flag (AMBIGUOUS_CALLS no longer reached), and it is an arm fill."""
+    lad = call(cid="lad1", call_type="ladder")
+    a, L, _ = one(tmp_path / "a", row(), entry(), calls=(lad,))
+    base = lf.classify_fills(L)[0]
+    assert (base["book"], base["category"], base.get("call_id")) == ("off_book_sports", lf.LADDER_SIDE_STRAIGHT, None)
+    assert a["arm"] is None and a["arm_note"] == ea.PRE_CLOSE_OFF_ARM and not a["early"]
+    assert "ambiguous_calls" not in a and a["fill_class"] == lf.OUTSIDE_THE_DESK
+    t = ea.arm_table([a])
+    assert (t["toward_thirty"], t["not_the_arms"]["no straight PLAY call"]) == (0, 1)
+    after, _, _ = one(tmp_path / "b", row(), entry(opened="2026-11-08T13:40:00Z"), calls=(lad,))
+    assert after["arm"] is None and after["arm_note"] == ea.AFTER_RUN
+    both, L2, _ = one(tmp_path / "c", row(), entry(), calls=(lad, call()))
+    assert lf.classify_fills(L2)[0]["call_id"] == "c1" and "ambiguous_calls" not in both
+    assert both["arm"] == ea.ARM_EARLY and both["arm_note"] != ea.AMBIGUOUS_CALLS
+
+
+# THE US ORDER BESIDE THE SOCCER ONE (602 item 4(b)(iii)): the NFL block is written AWAY code first, so the same
+# fictional pairing is KXNFLGAME-...TSTMCK (Testford away at Mockley) where the soccer world above writes MCKTST.
+NFL_EV = "KXNFLGAME-26NOV08TSTMCK"
+
+
+def _nfl_world(tmp_path, pick, calls):
+    legs = {"HOME": {"ticker": f"{NFL_EV}-MCK", "bid": 0.29, "ask": 0.31},
+            "AWAY": {"ticker": f"{NFL_EV}-TST", "bid": 0.49, "ask": ASK}}
+    r = row(pick=pick, order=legs[pick]["ticker"], legs=legs)
+    r.update(competition="NFL")
+    ex = tmp_path / "exports"
+    write_page(ex, RUN, [r], fam="NFL")
+    write_prematch(ex, PRE_AT, [r], name=f"nfl_predictions_{PRE_AT:%Y%m%dT%H%M%S}_to_2026-11-10.json")
+    return ex
+
+
+@pytest.mark.parametrize("pick,arm,note", [("AWAY", ea.ARM_EARLY, None), ("HOME", None, ea.SIDE_RELOGGED)])
+def test_1202_an_nfl_fill_reads_its_block_away_first_beside_the_soccer_world(tmp_path, pick, arm, note):
+    """602 item 4(b)(iii): a US case beside the soccer ones, so both orders are pinned in the early arm (its role
+    readers _on_side, _relog and attribute). A YES on Testford in KXNFLGAME-26NOV08TSTMCK is the block's PREFIX, so in
+    the NFL (away first, 602 item 2(b)'s 19 of 19) it backs AWAY: with an AWAY straight PLAY logged and the closing
+    page PLAYing AWAY it is ARM_EARLY; with the page and the straight on HOME the matcher reads the side disagreeing
+    and _relog labels it SIDE_RELOGGED (the close PLAYs the other side), out of the arm.
+    Read HOME first, the same fill would back HOME and both answers would turn over."""
+    c = call(pick=pick, sport="NFL")
+    ex = _nfl_world(tmp_path, pick, [c])
+    f = entry(ticker=f"{NFL_EV}-TST")
+    assert (f["family"], f["backed_role"]) == ("NFL", "AWAY")
+    a = ea.attribute({"calls": [c], "fills": [f]}, ex)[0]
+    assert a["arm"] == arm
+    if arm == ea.ARM_EARLY:
+        assert (a["book"], a["call_id"], a["early"]) == ("system_matched", "c1", True)
+        assert a["closing_call"]["pick"] == "AWAY" and a["early_clv_cents"] == pytest.approx((ASK - ENTRY) * 100)
+    else:
+        assert not a["early"] and a["book"] == "off_book_sports" and a.get("call_id") is None
+        assert a["category"] == ea.MATCHER_SIDE_DISAGREES and a["arm_note"] == note
 
 
 def test_285_2_6_no_prematch_page_before_the_fill_is_unestablished(tmp_path):
@@ -920,7 +981,7 @@ def _thirty_world(tmp_path, breach_game=None):
     pre_rows, fills, calls = [], [], []
     for i in range(30):
         day = datetime(2026, 11, 1) + timedelta(days=2 * i)
-        ev = f"KXEPLGAME-{day:%y}{day:%b}{day:%d}TSTMCK".upper()
+        ev = f"KXEPLGAME-{day:%y}{day:%b}{day:%d}MCKTST".upper()
         legs = {"HOME": {"ticker": f"{ev}-MCK", "bid": 0.29, "ask": 0.31},
                 "AWAY": {"ticker": f"{ev}-TST", "bid": 0.47, "ask": ASK},
                 "DRAW": {"ticker": f"{ev}-TIE", "bid": 0.23, "ask": 0.25}}

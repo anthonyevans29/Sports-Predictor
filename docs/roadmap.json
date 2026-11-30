@@ -815,6 +815,18 @@
           "owner": "code",
           "due": "2026-12-18",
           "done": null
+        },
+        {
+          "what": "the registry entry mlb-v2, its own small PR after the lane declaration on #97 of 2026-12-18, which writes its certification text; the tests that pin no MLB entry change there (addendum 601 item 4(i), 4(j))",
+          "owner": "code",
+          "due": "2026-12-29",
+          "done": null
+        },
+        {
+          "what": "PR TWO: the read-only surfaces of addendum 601 item 4(f), A16, A17, A19, A20, A21, A24, A25, B7 and B8 (addendum 601 item 4(j))",
+          "owner": "code",
+          "due": "2027-01-15",
+          "done": null
         }
       ],
       "earliest_live": null,

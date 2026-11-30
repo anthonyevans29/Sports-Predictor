@@ -1,4 +1,4 @@
-## 2026-11-30 (#000: 545-prb-retire-college-nfl-rows — the retirement command, retire-college-nfl-rows: the college competition's memberships and matches of the NFL set, every season, retired only with one NFL twin and nothing on them, every other row refused and named, exit 2; a dry run by default, the apply one post-checked transaction (addendum 545 items 1 and 2, PR-B; addendum 542 item 2; #1127; money path))
+## 2026-11-30 (#1217: 545-prb-retire-college-nfl-rows — the retirement command, retire-college-nfl-rows: the college competition's memberships and matches of the NFL set, every season, retired only with one NFL twin and nothing on them, every other row refused and named, exit 2; a dry run by default, the apply one post-checked transaction (addendum 545 items 1 and 2, PR-B; addendum 542 item 2; #1127; money path))
 - **src/ingestion/college_nfl_retire.py (new):** `find()` (read-only), `fingerprint()`, `lines()`, `apply()`.
   - The set: `_nfl_members` less the placeholder by its primary id (545 Q6).
   - Every season (Q2).

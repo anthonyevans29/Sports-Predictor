@@ -4,6 +4,259 @@ Human-readable record of what shipped, newest first. Deep detail and the
 reasoning behind each change live in `BACKLOG.md`; this file is the summary.
 Every drop adds an entry going forward.
 
+## 2026-11-30 (#1220: 1219-verify-backup-samefile — the law-5 gate refuses the live database as its own backup (addendum 613 item 5; #1219; money path))
+- **cli.py `_verify_backup`:** a `--backup` that is the live database file itself or a hard link to it is refused, `REFUSED [check: not the live DB]`, exit 2, nothing written. It follows the data/ check. The live file(s) come from the new `_live_db_files()`: the sessions' bind and `settings.database_url`, read from SQLAlchemy's own parse (`url.database`).
+- **Covers all seven callers:** dedupe-matches, merge-teams, retire-orphans, dedupe-mlb-twins, clv-restate, kalshi-history place-held and place-chain.
+- **Tests:** tests/test_1219_verify_backup_samefile.py (30, new). Each command is pinned with the live path and a hard link. A genuine .backup copy still passes, and the order holds.
+- No other check, option or stored row changes. No prediction output changes.
+
+## 2026-11-30 (#1218: 609-612-records — Records of addenda 609 to 612)
+- **docs/ledger/entries/2026-11-30-609-612-records.md:** addenda 609, 610, 611 and 612, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on #838, #905, #1208, #1209, #746, #1210, #1020 and the new Issue #1216.
+  - #1210 and #1211 merged (612 item 1).
+  - #1208's Q8 fix pushed at f27548ec (610 item 2); the documents PR #1215 (611 item 2, 612 item 5).
+  - The read that missed 609 for an hour and a half, and the marker's fix.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1215: 611-host-backups-daily — the host's provider backup is daily; the laptop's copy is pulled by hand)
+- **docs/specs/hosting-h1.md** says what is now so, each line citing addendum 611:
+  - P1's backups line and H0-14's first layer read daily, by the operator's decision of 2026-11-30;
+  - H0-14's second layer reads as 611 item 1(b): the off-provider copy is pulled by hand by the architect's block, and the nightly job stays loaded;
+  - H0-2's line is as written, with one sentence that the daily choice is the operator's own.
+- By addendum 612 item 5: the provider's window, 03:00 to 07:00 ET; the first prune, reviewed and run on 2026-11-30; and the nightly prune applying only after the architect says its setting is on.
+- No price is written that the document did not already hold. Nothing else in the file moves.
+- Docs only. No code, test or CI change. Refs #1092.
+
+## 2026-11-30 (#1212: 497-step3-export-results — export-results, the mlb MLB call alone, exits 1 when a slate day's results export raised, after everything it printed and wrote before, with one named last line; a day with no graded game stays the routine state, its one line, exit 0; every soccer path and every other competition is unchanged, byte for byte (ARCHITECT 2026-11-24, addendum 497 item 2 step (3), Q1, Q2 and Q4; MONEY-PATH, not gate-class; #1102))
+- **cli.py export-results:** the `--days 1` path keeps `_export_results_day`'s return (it was discarded) and, on "failed", calls a new `_results_failed_exit(sport_enum, competition_code, [day])`; the `--days N` path calls it with the window's failed days after the `results window:` line. The helper acts for `Sport.MLB` with the code exactly `MLB` alone (`--sport mlb` or `baseball`, and the bare command's defaults; any `--days`): it prints `results_failed_line(failed)` with click.echo as the run's last line and raises SystemExit(1). For every other sport and competition it returns with nothing printed. No line printed before moves; no file write changes. The command's docstring gains its Exit paragraph.
+- **The line, pinned by a test:** `export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>` (the dates comma-separated, oldest first).
+- **The routine state (Q1):** a day with no graded game already prints one line that names it, `No graded games for <day> (not evaluated yet, or none that day).`, writes the file with count 0 and exits 0; it is unchanged, and its words are now pinned.
+- **The four texts (551 item 1(e); 557 item 3 Q1), prose only:** deploy/hosting/laptop_routine.py's docstring, README.md's routine paragraph, docs/CLI.md's laptop_routine row and docs/specs/h2-cutover-runbook.md's routine paragraph now name eight of the twelve commands that can end a real failure with exit 0, not nine; export-results (step 4, the mlb MLB call) leaves the list with its own note beside dedupe-matches'; dedupe's "the nine" reads "those above" / "them". docs/CLI.md's export-results row gains its Exit paragraph. `Step("4", ...)` and every line of laptop_routine.py's code are unchanged.
+- **tests/test_497_step3_export_results.py (25):** the mlb MLB call (`--sport mlb`, `--sport baseball`, the bare command, the routine's step 4 and mlb-morning's step; `--days 1`, `--date --out`, `--days 3` with every day, two earlier days, or one earlier day raising outside the writer): exit 1, and the output is the same run's with the helper made a no-op (the base command) plus the one last line; no failure: no new line, exit 0; graded games: unchanged, exit 0; the zero-game line literally, exit 0, the file written; soccer-morning-after's `--days 7`, soccer-refresh's bare call and `--days 3` with a failing writer: exit 0, output identical to the base and to the probe's lines; `MLB2` and soccer with code `MLB`: unchanged; an unknown code: exit 2; the words; no runner's reader (sp_run's retry classifier, exception line, count lines and SP-PAGE prefix, the laptop routine's SYNC_ECHO, closing's failure markers) takes the line for something else.
+- **tests/test_laptop_routine.py:** the docstring pin names the eight, checks export-results and dedupe-matches are not among them, and pins export-results' note.
+- **Not changed:** deploy/hosting/sp_run.py, chains.py, closing.py, bootstrap.py and laptop_routine.py's code; no stop rule or go_on; the soccer results export's swallow (added to #1102 by 497 Q2); src/walters/export.py; any prediction output, model or threshold.
+
+## 2026-11-30 (#1211: 607-608-records — Records of addenda 607 and 608)
+- **docs/ledger/entries/2026-11-30-607-608-records.md:** addenda 607 and 608, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on #1206, #1202, #1207 and #838.
+  - #1206 and #1207 merged (608 item 1).
+  - Main merged into #1208, the build line keeping its own stamp (607 item 4).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1210: 497-step2-improve — improve exits 1 when it could not score one of the models on the holdout, after printing everything it printed before; a holdout under 30 games is a routine state, one named line, exit 0; the verdict, every printed figure and every status written are unchanged (ARCHITECT 2026-11-24, addendum 497 item 2 step (2), Q1, Q4 and Q5; MONEY-PATH, not gate-class; #1102))
+- **src/walters/training.py:** `ImproveResult` gains one field, `outcome` (default None). improve() sets it on exactly two returns, as an added keyword and nothing else: `OUTCOME_HOLDOUT_TOO_SMALL` on the `holdout_size < 30` return and `OUTCOME_UNSCORED` on the `cand_loss is None or prod_loss is None` return. No condition, status write, loss, delta, threshold or reasoning moves.
+- **src/walters/training.py, new helpers below improve(), each line's words pinned by a test:**
+  - `holdout_too_small_line(n)`: `improve: nothing to compare (holdout too small: N < 30 games)`.
+  - `unscored_line(result)`: `improve: could not score one of the models on the holdout (N games): <which>`, where `<which>` is `candidate <v>`, `production <v>`, or `candidate <v> and production <v>`, by which loss is None.
+  - `improve_outcome(result)` returns the lines and the exit, read from `outcome` alone (never the reasoning): `EXIT_UNSCORED` (1) for the unscored outcome, 0 otherwise.
+- **cli.py improve:** prints everything it printed before, in the same order (the verdict, the reason, SP-PAGE when held, the table, the input-candidate block), then a new `_improve_outcome(result)` prints the outcome line last and raises SystemExit(1) on the unscored outcome. A REJECTED verdict on a comparison stays exit 0 (479 item 4(b)); a PASS, HELD or promoted, prints no new line; soccer's refusal stays exit 2. The command's docstring names the outcome line.
+- **The four texts (551 item 1(e); 557 item 3 Q1), prose only:** deploy/hosting/laptop_routine.py's docstring, README.md's routine paragraph, docs/CLI.md's laptop_routine row and docs/specs/h2-cutover-runbook.md's routine paragraph now name eight of the twelve commands that can end a real failure with exit 0, not nine; improve leaves the list and gets its own note beside dedupe-matches'. Dedupe's note reads "those above" / "them" in place of "the nine". The docstring's routine-exit paragraph and step 3's comment name the new SystemExit(1) as a failure, never routine; `Step("3", ...)` keeps `routine=frozenset()`. docs/CLI.md's improve row gains its Exit paragraph.
+- **tests/test_497_step2_improve.py (23):** nine scenarios (the holdout too small; the candidate, the production, both unscored; REJECTED; PASS held; PASS promoted; no production, held and promoted), each with the input evaluation due and forced: every line above the new last line is identical to the same run with the outcome helper made a no-op (the base command), a run with no new line prints exactly that, the exit is 1 only on the three unscored runs, and the statuses written are as before; the base's own lines literally; improve()'s result fields as before beside its outcome; soccer still exit 2; the words; no runner's reader (sp_run's retry classifier, exception line, count lines and SP-PAGE prefix, the laptop routine's SYNC_ECHO, closing's failure markers) takes a new line for something else.
+- **tests/test_laptop_routine.py:** the improve exit test reads the callback's last statement (`_improve_outcome(result)`) and the helper's one raise; the docstring pin names the eight, checks improve and dedupe-matches are not among them, and pins improve's note.
+- **tests/test_v22_normalisation_receipt.py and scripts/v22_normalisation_receipt.py:** docstring line cites into training.py moved with the added lines (the soccer holdout scorer 2100-2167, contexts at 2120-2121 and 2129, improve's calls at 1818-1819). No code line changes.
+- **Not changed:** deploy/hosting/sp_run.py, chains.py, closing.py, bootstrap.py and laptop_routine.py's code; no stop rule or go_on; no prediction output, model, threshold, holdout or comparison line; src/web/routes/admin.py's job (it calls training.improve() directly, not the CLI). No sp_run, stop rule or go_on changes.
+
+## 2026-11-30 (#1209: 746-pitcher-layer-retire — THE MLB PITCHER LAYER RETIRED FROM THE LIVE PRICE, PR ONE (ARCHITECT 2026-11-30, addendum 601 item 4(b)-(e), (g), (h), and of (f) A1, A2, A5, A12, A13, A15 with the corrected comments; 469; 190 item 4: "the 2027 model is the OFF arm"; GATE-CLASS; with 499 Q4's retired key))
+- **The live MLB price is the OFF arm's one call** (601 item 4(b)): `_generate_predictions_mlb` calls `predict_game(home_profile, away_profile, config, market_total_line)`: no pitcher, no factor adjustment, no shrink. The snapshot-fed resolver (`_resolve_pitcher` and its loads of `match_participants`, `pitcher_season_stats` and `bullpen_season_stats`) left `src/walters/training.py`; nothing else imported it (a closure). The park factor (H3) and the missing-starter shrink (P2) left the price with it. The book's TOTALS line is still passed (4(c)): it moves only the over/under. Expected runs, the over/under, one-run and blowup figures are that call's outputs. The market blend is NOT touched (4(d), (l)).
+- **The recorded run, quoted, no walk run** (601 item 4(j)): mlb-pitchers-v1, OFF 0.690177, ON 0.688769, 1,553 games (OFF − ON 0.0014 against the 0.0050 bar: REJECT, addendum 266).
+- **Shape D** (601 item 4(e)): factor_breakdown writes none of the layer's keys (`home_/away_pitcher`, `home_/away_starter_known`, `missing_starter_shrink`, `home_/away_pitcher_era`, `home_/away_starter_detail`, `home_/away_bullpen_era`, `home_/away_bullpen_detail`, `league_era`, `pitcher_anchor_mode`) and ONE key in their place: `pitcher_layer: "retired"` (`src/models/baseball.PITCHER_LAYER_KEY` / `PITCHER_LAYER_RETIRED`, `pitcher_layer_retired(fb)`), also in the export's input_quality MLB block. `park_factor` / `park_notes` are NOT WRITTEN on such a row (ARCHITECT 2026-11-30, addendum 610 item 3(1): "601 item 4(e)'s reason holds for them word for word: the price read no park"); the venue is still written. Until PR TWO, recheck's high/low-park split leaves such a row out (its "no park_factor stored" line when none has one) and the preview prints no park line for it; PR TWO names the group "no park term" (610 item 3(1)).
+- **The readers, on a row that carries the key** (601 item 4(f)): A1, the export passes `starter_known=True` in so many words and `tier_capped_by_starter` reads false (A22, `mlb_actionable.tier_of`, the same); A2, input_quality keeps `listed` and `kind` and writes `stats`, `shrink_w`, `starters_known` and `missing_starter_shrink` NULL; A5, `bullpen_swing_flag` and `max_bullpen_swing` NULL; A12, the closing's 380.1 stale-starters check is OFF for MLB by `FAMILIES["MLB"]["starters"] = False` (its code kept; no family runs it); A13, the closing page's starter note reads "no starter listed for X" without "the model shrinks for it" (a 2026 row unchanged); A15, the bulletin's starter line gains " · listed, not read by the model". A 2026 row (no key) reads as before everywhere.
+- **The MLB CSV** (ARCHITECT 2026-11-30, addendum 610 item 3(4)): `_to_csv`'s MLB shape gains ONE column, `pitcher_layer`, appended last so that no column moves: `retired` on a row that carries the key, empty on a row that does not; the listed ERA columns stay (A4); docs/CLI.md's `export-predictions` row says so. A change of an export's contract, riding this gate-class PR.
+- **Kept** (601 item 4(g), (b), (h)): "v2" (no row minted, nothing written to either database); the park table and `park_factor_adjustment`; `predict_game`'s and `_pitcher_multiplier`'s pitcher arguments; `classify_tier`'s argument; the ON arm in `backtest.run_backtest` and `src/walters/mlb_pitcher_asof.py`, pinned for the 2027 candidate.
+- **499 Q4's key**: mlb-pitchers-v1's stored test_set keyed into `registry.RETIRED_TEST_SETS` (declare instead "the MLB 2027 regular season as it accrues"; `RETIRED_BY` "ARCHITECT 2026-11-24, addendum 499 Q4"); docs/REGISTRY.md's table row.
+- **Text corrected** (section C): `src/models/baseball.py`'s module docstring, `classify_tier`'s docstring, the export's input_quality and pitcher-block comments, the closing's comment and docstrings, `data-freshness`'s docstring and its docs/CLI.md row (the price reads only the finished matches; the pitcher stats feed the export's listed-starter line; the bullpen stats nothing but their sync and the check), improve's replay docstring, backtest.py's, mlb_pitcher_asof.py's, mlb_pitchers_gate.py's and the as-of receipt's text, and docs/CLI.md (closing-run, the page's starter note, mlb-pitchers-gate). docs/specs/mlb-pitchers-v1.md, a frozen declaration, is NOT edited: its sentence on the live-equality test describes the harness of 10-31 as it was declared.
+- **Tests:** new tests/test_746_pitcher_layer_retired.py and tests/test_499_q4_retire_mlb_2026.py; the parity test (601 item 4(d)) and a frozen copy of the 2026 resolver in tests/test_mlb_pitchers_v1.py ("ON equals the live path" retired); tests/test_mlb_pitcher_season.py rewritten to (e) (its stand-in 2026 rows drop the retired key, as a 2026 row carries none); tests/test_closing_runs.py's 380.1 test and tests/test_bulletin.py's starter line rewritten to (f); the park pins in tests/test_746_pitcher_layer_retired.py and tests/test_mlb_pitchers_v1.py read the keys absent (610 item 3(1); main wrote park_factor 1.21 and round(home_xg_multiplier, 3)), and a CSV test pins the appended column (610 item 3(4)); tests/test_mlb_kalshi_only_suspended.py's K6 numbers move by (b) (610 item 3(2): yes) (receipted: the 2026 shrink on today's numbers gives origin/main's, bit for bit); tests/test_503_stale_predictions.py's three order tests set MLB's starters flag on for themselves.
+
+## 2026-11-30 (#1208: 483-item5-labels — the further surfaces of addendum 483 item 5 labelled from the registry)
+- **src/walters/registry.py:** certification_header and certification_since. One header line for the graded records, with since when from the entry's own certification text (law 4: "since: not read" when it is not there).
+- **deploy/hosting/closing.py:** every NFL desk row carries `certification`, read once per run. The phone page's NFL shadow lines say "uncertified" or "certification not read". The receipt keeps the word. MLB and SOCCER are unchanged.
+- **cli.py nfl-grade:** the header is the first line.
+- **src/walters/nfl_predict.py export-nfl-results:** one top-level field, `model_certification`.
+- **src/walters/export.py results-tally:** the NFL section opens with the header.
+- **tools/cockpit.html:** the Next-24h Model cell carries the window card's certification word.
+- **The two typed labels stay typed:** a comment at each (nfl_predict.CERTIFICATION, desk_policy's market-only hold).
+- **docs/CLI.md:** the four commands' rows.
+- **Tests:** tests/test_483_*.py added; four existing pins updated.
+- Labels only: no prediction, call or unit moves. The remainder of #1098 (addendum 483 item 5).
+
+## 2026-11-30 (#1207: 606-records — Records of addendum 606)
+- **docs/ledger/entries/2026-11-30-606-records.md:** addendum 606, quoted whole, with what DEV 1 did on it and where it landed.
+  - The placements on #1204 and #1205.
+  - #1204 and #1205 merged (606 items 2 to 4).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1206: 1202-ticker-order-by-family — the fill matcher reads a game ticker's team block BY FAMILY, the three-way soccer families home code first, the others away code first, FACUP no entry; the legacy "A vs B Winner?" title by family too; #1197 option A, the straight path skips ladder calls (ARCHITECT 2026-11-30, addendum 602 items 3 and 4(b), addendum 604 item 1; finding #1202; page and port, money path))
+- **The finding (602 item 2):** the matcher read every game ticker's team block as the away code, then the home code. The venue's soccer series put the home code first (602 item 2(b), the mirror's receipt). In a three-way family, a YES on a team took the other side's role, a NO on a team read as a NO on the other side, and the codes fit no logged game. Such a fill was booked outside the Desk.
+- **(i) The order, by family:** one table, `TICKER_FIRST_SIDE`, in the port (`src/walters/ledger_fills.py`) and on the page (`tools/cockpit.html`). EPL, UCL and UEFANL read HOME first; MLB, NFL, NCAAF and NHL read AWAY first.
+  - `ticker_role` / `tickerRole` and `_codes_fit` / `codesFit` read the block in the family's order. `game_fits` / `gameFits` hands the fill's family to the codes.
+  - FACUP has NO ENTRY (604 item 1(a): the mirror holds no event of it). A family with no entry takes no role and no codes from the ticker (null, never guessed), and its block fits no game. TIE still names the draw in every family.
+  - A NO on a team of a three-way family whose ticker gives no role (FACUP today) is composite with no role, and books "composite ... never a straight", outside the Desk. It is never flipped onto the other team as a straight.
+  - The legacy "A vs B Winner?" title is bound in the family's order (604 item 1(d)): AWAY vs HOME in the US families, HOME vs AWAY in a three-way family, nothing for a family with no entry (`_title_by_side` / `titleBySide`; the codes' weak-fit confirmation and `_contract_oriented` / `contractOriented`'s legacy guard read it). A soccer legacy title no longer fits the REVERSED game of the same teams.
+- **The pins:**
+  - MLB's order is pinned on real fixture tickers against the stored sides of `tests/fixtures/kalshi_476`'s README.
+  - The NFL's real fixture tickers pin the block shapes; its order rests on 602 item 2(b)'s receipt (19 of 19 away first). The fixtures carry no NFL home/away truth.
+  - NCAAF, NHL, EPL, UCL and UEFANL are pinned on synthetic tickers citing 602 item 2(b) and 604 item 1(a)'s counts. The expected order is a literal in the test, never derived from the code's sets.
+  - `kalshi_epl.txt` pins one thing only (604 item 1(c)): on its two real events the title's order is the ticker's.
+  - FACUP: no role from a YES, a NO composite, TIE still the draw, no fit by its codes.
+- **(iv) #1197, option A (602 item 3):** the straight path skips LADDER calls. A straight contract on a ladder's own side falls to the next agreeing straight. With none, it is `off_book_sports` under the category "on a ladder call's side as a straight contract — not its execution", `plausible: true`: kept, never dropped, outside the Desk.
+  - A ladder and a straight on one side book the fill to the straight, with no ambiguity flag.
+  - The composite NO (the ladder's own execution) still books to the ladder.
+  - Such a fill reads PRE_CLOSE_OFF_ARM in the early arm (pinned), or AFTER_RUN when opened at or after the closing run. It never reads SIDE_RELOGGED.
+  - A YES on the TIE of a DRAW-pick ladder now books under this category, outside the Desk; on main it booked to the ladder. 602 item 3(b) rules a DRAW ladder's execution with #1201; this case is named for that ruling.
+- **(v) Healing:** every reader re-derives the role from the ticker at classification. The page heals when it is republished from main, with no step of the operator's. The port's receipts heal on the laptop at merge and on the host at the tag that carries this. The side fields stored at import stay in browser storage and in the export, unread. Receipts produced before the fix are not healed.
+- **(iii) The tests and verify scripts:** every synthetic soccer ticker with a two-team block in tests/ and scripts/ is written home first, with a US case beside it. This includes the A54 matcher-day series in `tests/test_kalshi_matcher_day_rule.py`, which writes its block by path. The new synthetic pairings in the verify scripts use 2096 dates.
+- **Tests:** `tests/test_1202_ticker_order_by_family.py` (new, 39); `tests/test_fill_matcher_lane.py` (+4); `tests/test_early_arm.py` (+3: #1197's label, and an NFL case beside the soccer world); `tests/test_k_track_receipt.py` (+1, a soccer MATCHED); `tests/test_value_shadow_receipt.py` (+1, a soccer outside fill counted); the rest rewritten. `scripts/ledger_fills_parity_verify.py` adds the legacy-title, FACUP and soccer executed-CLV cases (74 checks).
+- The page's build stamp moves. No bar, date or held timer moves.
+
+## 2026-11-30 (#1205: 602-605-records — Records of addenda 602 to 605)
+- **docs/ledger/entries/2026-11-30-602-605-records.md:** addenda 602 to 605, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on each Issue and PR the headers name, 602 on #1202 once DEV 2 opened it.
+  - #1200 merged (605 item 1).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1204: 603-pd-step-done — lane pd's 60th cohort fixture step is done-marked (addendum 603; documents only))
+- **docs/roadmap.json, lane pd, step 1:** "done" takes 2026-11-27, with a receipt naming addendum 603, the host backup `sports_2026-11-30_093001.db` (mode=ro and immutable=1, statuses and kickoffs only), the release 16204 (ABD), the replacement 16267 (addendum 453 item 2) and FINISHED 60 of 60. The step's words are kept (addendum 600 item 2, Option A).
+- **Unchanged:** every other step, every moved line, the confirmation record step (2026-12-22) and earliest_live. No bar moves.
+
+## 2026-11-30 (#1200: 597-601-records — Records of addenda 597 to 601)
+- **docs/ledger/entries/2026-11-30-597-601-records.md:** addenda 597 to 601, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on each Issue and PR the headers name, 597 item 6 on #1197 once DEV 2 opened it.
+  - #1193 merged (597 items 3 and 4; 599 item 1).
+  - The one line on #1174: #1178 proven by the host's receipts (598 item 2).
+  - #1196 merged (600 item 1; 601 item 1).
+  - 601 item 4 placed on #746 and #97, item 5 on #1132.
+- **docs/roadmap.json:** two steps appended to lane mlb-retire (601 item 4(j)): the registry entry mlb-v2's own PR, due 2026-12-29, and PR TWO, the read-only surfaces, due 2027-01-15. No date moves.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-29 (#1196: 1190-sources-followup — docs/SOURCES.md takes #1189's last-round facts from #1122 (594 item 5))
+- **docs/SOURCES.md:** the five facts of #1189's last review round, each citing #1122 comment 7258796121:
+  - the hockey probes' key order;
+  - API-Basketball's own key;
+  - the CFBD probe's `--base` and `--key-env`;
+  - ncaa-cfbd-labels' hand run on the laptop;
+  - SportsDataIO's `--base-url`.
+- With #1189's round-2 three already on main, #1190 is complete.
+- Docs only. No code, test or CI change.
+
+## 2026-11-29 (#1195: 1194-nhl-probe-no-default-url — the NHL API probe's M1 asks only a --moneypuck-url given (593 item 5; DEV 4, Lane D; Closes #1194))
+- **scripts/nhl_api_probe.py:** the default MoneyPuck list is gone (it asked a page of the site, which 517 item 2(b) rules out). M1 asks only the URLs --moneypuck-url gives; without one it makes no request, prints that it did not run, and its need reads NOT RUN. The file holds no MoneyPuck URL.
+- **tests/test_nhl_api_probe.py:** 3 new (no request without the flag, that URL alone with it, no URL and no default in the file); 7 pass. **docs/CLI.md:** the row's M1 words.
+
+## 2026-11-29 (#1193: 589-596-records — Records of addenda 589 to 596)
+- **docs/ledger/entries/2026-11-29-589-596-records.md:** addenda 589 to 596, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on each Issue and PR the headers name.
+  - #1174 stands closed (590 item 1).
+  - #1185 merged (591 item 2).
+  - 593 item 4 carried out on #1189, and its last round's five P2s held on #1190.
+  - The five facts on #1122 (594 item 5).
+  - #1189 and #1191 merged (595 item 3).
+  - 596's items 1 to 3 on #1122 in one comment, the risks the operator accepted for the public forward record.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-29 (#1191: 1177-desk-home-ladder-words — a three-way HOME pick at the ladder edge reads its own words; a LADDER's caution class written down (ARCHITECT 2026-11-28, addendum 590 item 6; the reader finding ruled 2026-11-29, addendum 592 item 4; a Desk-output change))
+- **(a) The words (590 item 6(a)):** a three-way board's HOME pick at the ladder edge now reads "edge ≥ 10pp on home (3-way) → reduced-size straight (the double chance is for away and draw picks), half units", with the tag `ladder-size straight on a home pick` (`desk_policy.LADDER_HOME_TAG`).
+  - Its size, call and class are as before.
+  - A two-way row keeps "edge ≥ 10pp → reduced-size straight (2-way board: no DC instrument), half units" and `ladder-size on 2-way board`, byte for byte.
+  - "Three-way" is the branch's own flag, `mktHasDraw` (592 item 4(d) 1): a soccer row whose book carries no draw price keeps the two-way words.
+- **ONE TREATMENT, TWO NAMES (592 item 4(a)-(b)):** the Cockpit stores a call's tags as its rules. Its Ledger "by rule" table and `graded_per_rule` group by every rule string.
+  - From the tag that carries this change, a three-way home row at the ladder edge is logged under `ladder-size straight on a home pick`. Rows logged before it stay under `ladder-size on 2-way board`.
+  - These are one treatment under two names, before and after the tag that the release record names. Nothing rewrites a stored rule, and no reader maps one name onto the other. The page is unchanged.
+- **(b) The class (590 item 6(b), as built):** a LADDER under the big-edge caution reads caution, as a PLAY does. The class is the row's treatment, not its call. One comment line and one pin say so, and no row moves.
+- **The golden (#181's precedent):** exactly 36 rows move, 14 / 12 / 10 by seed, all SOCCER three-way HOME PLAY / caution / 0.5u. On each, `reasons[1]` and `tags[1]` change, 72 leaf values. No other field or row moves, and the capture metadata is untouched. Five docstrings, scripts/README.md and docs/CLI.md name the second amendment.
+- **Tests:** `tests/test_1177_desk_home_ladder_words.py` (new, 9).
+
+## 2026-11-29 (#1189: sources-md — docs/SOURCES.md from #1122 (addendum 521 item 4(b); 533 item 4; 547 item 4; 593 item 4) and setup_closing_watch.sh's trading-API and host comment corrected)
+- **docs/SOURCES.md, new:** each outside source the code can read, the terms it is read under, and the rulings that quote those terms. It is built from #1122 (DEV 3's list, comment 7151636911, the base) and nothing else, and opens with the architect's sentence (593 item 4(b)): the repository ships no data but the trimmed provider answers under tests/fixtures, which its tests read; one line per fixture folder gives its source and ruling from its README.
+  - 533 item 4's five readers are placed: the laptop's launchd jobs as 547 read them; Kalshi's trading-API read for each machine that makes it; sp-web's MLB routes; the window's MLB sync-odds; this repository's own origin.
+  - The export pull is marked as not installed on the laptop (547 item 4).
+  - The readers #1122 did not record (second_wave_read.py's `status` and `kalshi` modes, nfl_neutral_site_receipt.py), the trading-API probe's paths and demo key names, and SportsDataIO's key names are listed from DEV 1's comment on #1122 (593 item 4(d)); ntfy.sh and the trading API's two hosts are named as defaults with their overrides (#1190).
+- **scripts/setup_closing_watch.sh, comment only (547 item 4):** the header now says the watch places nothing, and its one read of Kalshi's trading API is the day's unit, on a day a slate or a closing runs; and that the host runs its own unit, sp-closing-watch, installed by deploy/hosting/install.sh, while this script installs the laptop's job alone (593 item 4(a)). One line added to the PR's head: 213 lines to 214.
+- No code, test or CI change. Refs #1122.
+
+## 2026-11-28 (#1188: 1182-ledger-outside-fills — every cited figure reads only the Desk's fills; fills outside the Desk kept in a class of their own (ARCHITECT 2026-11-27, addendum 583 item 2; ruled 2026-11-28, addendum 590 item 5; plan #1182))
+- **The class (590 item 5(a)):** one derived field, `fill_class`, computed at every read the way the book is.
+  - A fill is the Desk's when the matcher booked it system_matched under the id of a logged straight or ladder with units, not a shadow, of either engine (a VENUE call with units is a Desk call). Every other fill is outside the Desk.
+  - The port is `ledger_fills.desk_call` / `fill_class`, and `k_receipt._real_call` is the same predicate. The page twin is `deskCall` / `fillClass`. A node test holds the two equal, and the parity script compares the field.
+- **Executed CLV** (page and port) reads the Desk's fills. A row built without the class has it derived.
+- **The P and L (590 item 5(c)):**
+  - The copied block prints DESK TOTAL and OUTSIDE THE DESK, never summed, with no account line. Its fee, trailing-30-day and fee-class lines print once per class.
+  - The Realized card splits the same way and keeps one row, ACCOUNT SUM, labelled for reconciling with Kalshi's own statement and named as no figure of the record.
+  - Both totals are taken by the class, never by summing book rows.
+- **The K-receipt:**
+  - MATCHED, the funnel and the sums read the Desk class.
+  - It gains the class counts, and the count of system_matched fills on a call that is not a Desk call (printed when non-zero).
+  - It gains 583 item 2(d)'s one counts-only line (590 item 5(e)): the logged Desk calls with units, not void, that at least one Desk fill names, over the whole ledger.
+- **The early arm (590 item 5(d)):** the breach stays "any fill". Beside each breach, and on the HELD line of a breach not read, the read prints the games whose breach rests on a fill outside the Desk alone. The table and the JSON count them too.
+- **The value-shadow receipt:** no fill counts as a shadow's. One line apart counts the value-shadow games on which the ledger holds a fill outside the Desk, each fill given to its nearest game, keyed by game. The staked mark stays (590 item 5(b)).
+- **The QB-hold receipt:**
+  - "What was done" lists only the Desk's fills of a Desk call that is the row's game. This narrows 223 item 5(a) and 225 Q2; 583 item 2(e) and 590 item 5 supersede them.
+  - Other NFL fills on a row's game are counted apart, per kind. A Desk fill whose call the row cannot identify is its own count, never "outside".
+  - It refuses a non-numeric fill figure or call units.
+- **Tests:** `tests/test_1182_desk_class.py` (new). Pins moved by the ruling, each named in the PR: tests/test_qb_hold_receipt.py (12), tests/test_value_shadow_receipt.py (3), and tests/test_early_arm.py (the receipt JSON's key list).
+
+## 2026-11-28 (#1187: 1186-books-line — the BOOKS line in the closing book-gap receipt, and the model engine's count pin as built (ARCHITECT 2026-11-28, addendum 590 item 7: read-only, files only))
+- **The question (587 item 4, #1186):** at a PL close one row held one priced book where its slate held nine. The model engine sets no floor on books before a PLAY or a LADDER. The architect rules from the count.
+- **(b) THE BOOKS LINE:** `scripts/closing_book_gap_receipt.py` gains a per-family BOOKS section, read from the page alone (files only), for SOCCER (PL 2026/27) and NFL. It covers every counted row from the family's first closing page on the record, which it prints, and not only the stamped window. It gives:
+  - `market.bookmaker_count` (the complete books, the Desk's `books`) as 0, 1, 2, 3, 4 or more, and absent;
+  - `market.bookmaker_count_quoted` beside it ("not on the page" on NFL);
+  - the rows under four split by `desk.call`, with how many are PLAY or LADDER on the books' reference;
+  - 0 apart, by cause: the unpriced close (quoted, no book complete) and a Kalshi-only block (no book quoted);
+  - on NFL, a row whose `fair_source` is not 1X2 counted apart, and a line saying the unpriced close cannot be told from an NFL page (it writes no block for it), in place of a count;
+  - under `--from`/`--through`, the first page is named as the bound's, and a start whose latest page cannot be told is named as out.
+
+  It gives rows and distinct games and the JSON summary's `families.<FAM>.books`. It reads no new desk key, and no unit, order, amount or bookmaker name.
+- **(c) ONE PIN AS BUILT:** a model PLAY and a LADDER on one, two or three books give the same desk block, byte for byte, as on nine. Beside it, the one place the model chain reads the count: a floor PASS on fewer than three books turns noref (PASSCLASS). The pin rules nothing.
+- **Tests:** `tests/test_1186_books_line.py` (new, 24). Against main's receipt, 19 fail; the 5 that pass are the four as-built pins and the never-read check.
+
+## 2026-11-28 (#1185: 581-588-records — Records of addenda 581 to 588 and the v1.6.13 release record)
+- **docs/ledger/entries/2026-11-28-581-588-records.md:** addenda 581 to 588, each quoted whole, with what DEV 1 did on each and where it landed.
+- **docs/RELEASES.md, the release record:**
+  - **The row:** v1.6.13, cut 2026-11-28 17:09:39Z, commit 019a1e2f, tag object 57429b58, Release Issue #1184.
+  - **The entry:**
+    - the tag's ruling and its conditions (586 item 2);
+    - the fold #1181 (585 item 2, 586 item 1), cut once #1178, #1179 and #1180 were all on main (584 item 3(a));
+    - the tag and its message, read from git (587 item 1);
+    - the deploy, v1.6.12 to v1.6.13 at 17:10Z (588 items 1 and 2);
+    - what changed for the host, and the 4 PRs it carries.
+  - **PRODUCTION = v1.6.13**, from 2026-11-28T17:10Z (588 item 1).
+- **docs/specs/hosting-h1.md, section O:**
+  - the timers after v1.6.13's deploy;
+  - the pack's 27 timers, read again at v1.6.13;
+  - `SP_SYNC_HOLD` on production v1.6.13;
+  - the HELD LIST's tennis row, production v1.6.13;
+  - the host's MLB hold, which stands on v1.6.13 (588 item 1(c)).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1184.
+
+## 2026-11-28 (#1183: 1169-bulletin-qb-lines — the closing bulletin's QB lines name what they classify (ARCHITECT 2026-11-27, addendum 583 item 1: YES, (i), (ii) AND (iii); bulletin text alone, under the #896/#960 review))
+- **The finding (#1169, addendum 571 item 2(a)):** an NFL closing bulletin printed "QB: QB inputs clean" in THE CALL and "QB class: QB inputs clean" in THE TEAMS for a row whose inputs listed a quarterback and whose value shadow carried QB-flagged. Both lines print `closing.qb_class`, which reads the Desk row's tags alone, and the Desk writes its QB tags only when the chain sizes a PLAY; a floor PASS never carries one.
+- **(a), as ruled:** both lines now read `QB tag on the Desk's call: none` or the tags (qb_class's text, through `fv('desk.qb_class')`). Only when it is none and the chain's call is a PASS, the line adds `(the Desk's chain passed at KIND; QB tags are written only when it sizes a PLAY)`. Under NFL market-only (addendum 214) the chain's call and KIND are the row's `market_only_hold.would_call` and `would_pass_kind`; with no hold they are the row's `call` and `pass_kind` (desk_policy.chain_kind's rule). Where the chain's kind is not stored, the clause leaves it out: `(the Desk's chain passed; QB tags are written only when it sizes a PLAY)` (addendum 590 item 4); no kind is defaulted.
+- **(b):** a value shadow that carries QB-flagged gets its own line right after summary_block's value shadow line: `value shadow's own QB tag: QB-flagged (a QB is listed on either side)`. The summary's line is unchanged (321 item 4(c)).
+- **(c), (d):** no cohort name on these lines. One helper, `bulletin.qb_call_line`, serves both lines. `desk.market_only_hold.would_pass_kind` is added to `FREE_TEXT_FIELDS` because fv() refuses a field it does not name, and the bulletin had never printed this one. `closing.qb_class`, `QB_TEXT`, `summary_block`, `desk_rows`, `would_be_text`, `exec_cohorts` and the cohort are byte for byte; no other reader of these strings changes.
+- **Tests:** `tests/test_1169_bulletin_qb_lines.py` (new, 22). It covers the floor PASS with a QB listed (the clause at floor, and the value shadow's line after the verbatim one), the quarantine with QB-flagged (no clause), the sized PLAY with QB-flagged (market-only off, no clause), and market-only's chain PLAY (no clause, the would-be line verbatim). It also holds THE TEAMS' line equal to THE CALL's, and checks KIND through its own field, escaped. The pins #1169 lists are untouched.
+
+## 2026-11-26 (#1166: 503-pr2-stale-predictions — THE STALE PREDICTION AT A CLOSING, its own failure "stale predictions", SHIPPED OFF behind closing.py's own switch (ARCHITECT 2026-11-24, addendum 502 item 2 Q2 and addendum 503 item 1 Q1-Q2; DEV 2's plan on #1102, comment 7188115461; ARCHITECT 2026-11-26 08:02 ET, addendum 563, the four questions ruled; money path, not gate-class; no probability moves))
+- **It ships off** (addendum 563 item 2(a), verbatim): "OFF IT STILL COUNTS. With the switch off the check runs, fails nothing, and changes no page, no file, no exit and no notice. It prints one line and writes one key on the run's receipt: the rows it would have failed, each with its cause, or that there are none. That is the evidence the turn-on is ruled from."
+  - `STALE_PREDICTION_RULE = {"on": False}` in `deploy/hosting/closing.py`, the closing's own switch. It is tied to nothing (563 item 2(b)): not to the Desk's `STALE_PRICE_RULE` (#1161), which closing.py never imports or reads (C8). It is turned on only by an architect's addendum.
+  - Off, the one key is **`stale_predictions_would_fail`**: a list of the rows the check would have failed, each `{match_id, game, start_et, cause, computed_at, run_start}`, or `[]` for none. The one line is `· stale predictions (rule off, counted only: fails nothing): <n> row(s) would fail: match <id> (<start_et> <game>): <words>; ...`, or `... fails nothing): none would fail`.
+- **What it checks** (502 Q2, "stale exactly as a stale price is"; 503 Q1; 563 item 1): on MLB and SOCCER only (`FAMILIES[fam]["computed"]`: the export carries the stamp by contract there; NFL is untouched, with no check, no line and no key), every summary row R2 checks, PASS included. The stamp is the export's own `prediction.computed_at` (no DB read, no export field). It is read with `parse_utc`, as R2 reads a capture (a naive stamp is UTC, cut to its second). It is compared with `held`, the run's start (380.4). A stamp before the start or in the start's own second is stale. So is a missing, null or unreadable stamp (law 4).
+  - The cause is one of `computed before the run's start`, `no computed time` or `computed time unreadable`.
+- **On (an addendum's), it is its own failure** (563 item 3, Q2): `rec["failed"] = "stale predictions"`, with the rows in `rec["stale_predictions"]`. The failure is one of `OWN_CHECK_FAILURES`: the export is kept in logs/, and nothing is pushed or paged. No closing file is written (an earlier one stands). The exit is R2's: 1 by hand, and from the watch `_failed_exit` (NOTIFIED where a channel took the notice, else 1). The notice is `Closing <label>: FAILED: stale predictions · attempt k/3` through `failure_text`. A prediction is never put under R2's captured line.
+- **The words** (563 item 4, Q3): `✗ stale predictions: match <id> (<start_et> <game>): prediction computed <t>, before the run's start <s>` (t and s in whole seconds, Z, as R2 prints them); with no stamp `prediction carries no computed time`; with one that does not parse `prediction computed time unreadable`. Never "computed never".
+- **The order** (563 item 5, Q4): prices (R2), then predictions, then starters, each failing on its own. **A run that R2 fails returns before the prediction check**, so that run has no rows, no line and no key, on or off. Off, the count is taken and the run goes on to the starters.
+- **The one-second rule, as built:** stale when `stamp < start` (R2's comparison) or when the stamp falls in the start's own second (563 item 1's words). In every real run the start carries a fraction (it is read from the clock under the lock), and there the two are the same rule on the export's naive form. They differ only where the start is a whole second, or where a stamp carries its own offset and fraction.
+- **The dry run** lists the check for MLB and SOCCER: `predictions (503 PR 2: rule off, counted only)`.
+- **Unchanged:** R2's `stale_prices` and its docstring, byte for byte. Also unchanged: the slate (`_slate` never calls the check), the Desk, `export.py`, `nfl_predict.py`, the closing file's rows (each row as the export gave it), every page, and every exit while the switch is off. No probability, bar, date or held timer moves.
+- **Tests:** `tests/test_503_stale_predictions.py` (new) pins:
+  - the switch off as shipped (read by AST), tied to nothing, and no Desk import;
+  - the families' flags;
+  - the one-second boundary, with the start a whole second and with a fraction, and R2's comparison wherever the start carries a fraction;
+  - missing, null and unreadable, with their words;
+  - with the switch on, per family (MLB and SOCCER): its own failure, a PASS row, the boundary through a run, NFL untouched, the order with R2 and the starters, the watch's notice (attempts 1 and 3) and exit (NOTIFIED, or 1 where no channel took it), and success unchanged;
+  - the start is `held`, the moment the run holds its lock, never the run's end (the steps slowed a minute each; a stamp ten seconds after held is fresh);
+  - with the switch off: no outcome changes (exit, failed, pages, notices, push, files, Desk rows, compared fresh against stale, the two runs in one test, each in its own box), and the line and the key, with rows, with none and with unreadable;
+  - the dry run.
+- **The test frame** (563 item 6): `tests/test_closing_runs.py`'s export step stamps every MLB and SOCCER row's `prediction.computed_at` with that step's time, re-stamped at every export step and never NFL's (`stamp_predictions`). A test plants its own value through `box.computed` (a string, `None`, or `DROP_STAMP` for no key). The `box` fixture's body is now the plain function `make_box`, which the fixture calls, so one test can hold two boxes. No existing test's body changed.
+
 ## 2026-11-28 (#1180: 1089-db-copy-immutable — a --db copy opens mode=ro&immutable=1 with no fallback; the live file keeps its open (addendum 462 item 6, ruled by addendum 582 item 4; #1089))
 - **New, `src/walters/db_copy.py`:** the one rule, used by all 16 scripts.
   - `classify()` reads the app's configured database, matched by resolved path or by identity, as the live file, which keeps its open (#421's fallback included).

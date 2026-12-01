@@ -1,3 +1,0 @@
-## 2026-11-30 (#1204: 603-pd-step-done — lane pd's 60th cohort fixture step is done-marked (addendum 603; documents only))
-- **docs/roadmap.json, lane pd, step 1:** "done" takes 2026-11-27, with a receipt naming addendum 603, the host backup `sports_2026-11-30_093001.db` (mode=ro and immutable=1, statuses and kickoffs only), the release 16204 (ABD), the replacement 16267 (addendum 453 item 2) and FINISHED 60 of 60. The step's words are kept (addendum 600 item 2, Option A).
-- **Unchanged:** every other step, every moved line, the confirmation record step (2026-12-22) and earliest_live. No bar moves.

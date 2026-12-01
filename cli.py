@@ -771,12 +771,51 @@ def odds_audit_cmd():
                                          else "no source holds more than one capture session per match"))
 
 
+def _live_db_files() -> list:
+    """The live database's file(s) an --apply writes: the file the app's sessions are bound to, and the configured
+    database_url's (merge-teams opens that one directly). SQLite files that exist only; a non-file URL gives none.
+    The path is SQLAlchemy's own parse (url.database: the file the engine opens, escapes decoded by 2.1 and kept by
+    2.0), never the URL's string form, which 2.1 percent-encodes
+    '#', '@', ':' and non-ASCII; '~' is not expanded, as SQLite does not expand it (#1219's review)."""
+    from pathlib import Path
+
+    from sqlalchemy.engine import make_url
+
+    from src.db import database as _db
+
+    out = []
+    for url in (_db.SessionLocal.kw["bind"].url, settings.database_url):
+        try:
+            u = make_url(url) if isinstance(url, str) else url
+        except Exception:  # noqa: BLE001 - an unparseable URL names no file
+            continue
+        if u.get_backend_name() != "sqlite":
+            continue
+        raw = u.database or ""
+        raw = raw[len("file:"):] if raw.startswith("file:") else raw   # a mode=ro URI bind names its file so
+        if not raw or raw == ":memory:":
+            continue
+        p = Path(raw).resolve()
+        if p.is_file() and p not in out:
+            out.append(p)
+    # merge-teams opens settings.database_url.replace("sqlite:///", "") with sqlite3 itself, literally (percent escapes
+    # kept): that file is live too, named as the command names it (Codex P2 on #1220).
+    if settings.database_url.startswith("sqlite:///"):
+        lit = settings.database_url.replace("sqlite:///", "")
+        if lit and lit != ":memory:":
+            p = Path(lit).resolve()
+            if p.is_file() and p not in out:
+                out.append(p)
+    return out
+
+
 def _verify_backup(backup_path: str | None, table: str, model) -> str:
     """Law 5 gate for every --apply that writes: a .backup taken just before.
     Returns the verified path; otherwise raises click.UsageError naming WHICH
     check failed and the path it tried (ARCHITECT 2026-10-03: the operator's
     first dedupe --apply was refused without saying why). Checks, in order:
     given · found (after ~ expansion) · a file · not inside this project's data/ ·
+    not the live DB (the same file by path or hard link; addendum 613 item 5, #1219) ·
     opens read-only · integrity_check ok · <table> count equals the live DB's."""
     import sqlite3
     from pathlib import Path
@@ -797,6 +836,11 @@ def _verify_backup(backup_path: str | None, table: str, model) -> str:
     data_dir = (Path(__file__).resolve().parent / "data").resolve()
     if bp == data_dir or data_dir in bp.parents:
         raise click.UsageError(f"REFUSED [check: not under the project's data/]: {bp} is inside {data_dir} (law 5).")
+    for live in _live_db_files():                   # addendum 613 item 5 (#1219): the file, not only the place
+        if bp.samefile(live):
+            raise click.UsageError(f"REFUSED [check: not the live DB]: {bp} is the live database {live} (the same "
+                                   "file, by path or a hard link); --backup takes an independent .backup copy "
+                                   "(law 5); nothing written.")
     # Two open forms, tried in order; the receipt names which one read the backup (ARCHITECT 2026-10-03):
     #   1. read-only URI — Path.as_uri() + "?mode=ro" (Windows / space / # / ? safe);
     #   2. if the URI form raises: a plain sqlite3.connect(path) with PRAGMA query_only=ON (no writes).

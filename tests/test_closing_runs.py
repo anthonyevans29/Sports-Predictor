@@ -823,12 +823,44 @@ def test_c10_dry_run_prints_the_plan_and_touches_nothing(box, capsys):
 
 # ============================================================================================ 380.1 starters ==
 
-def test_380_1_stale_starters_are_a_failed_attempt_retried_and_a_missing_starter_is_paged(box):
+def starters_on(monkeypatch):
+    """The 380.1 check is OFF for MLB since the pitcher layer's retirement (601 item 4(f) A12); a test that pins the
+    check's own code (kept: stale_starters) sets the family's flag on for itself."""
+    monkeypatch.setitem(mc.FAMILIES["MLB"], "starters", True)
+
+
+def retire(doc):
+    """Every MLB row as the pitcher-less path writes it: prediction.factor_breakdown carries pitcher_layer "retired"
+    (601 item 4(e))."""
+    for p in doc["predictions"]:
+        p["prediction"]["factor_breakdown"] = {"pitcher_layer": "retired"}
+    return doc
+
+
+def test_601_a12_the_starters_check_is_off_for_mlb_by_the_familys_own_flag(box, capsys):
+    """ARCHITECT 2026-11-30, addendum 601 item 4(f) A12, verbatim: "THE STALE-STARTERS CHECK IS OFF FOR MLB, by the
+    family's own starters flag, never by a vacuous pass. 380.1 held a closing for a stale input; a starter is no longer
+    one." The flag is False for every family; a listed starter refreshed before the run's start fails nothing, the run
+    pages and pushes, and the dry run no longer names the check."""
+    assert {f: v["starters"] for f, v in mc.FAMILIES.items()} == {"MLB": False, "NFL": False, "SOCCER": False}
+    assert mc.run("MLB", dry_run=True, start=at(30), now=NOW) == 0
+    out = capsys.readouterr().out
+    assert "starters (380.1)" not in out and "missing, prices (R2, A5 legs)" in out
+    box.stale_sides = {(102, "away")}                       # 380.1's own case: a listed starter, refreshed too early
+    assert mc.watch(now=NOW, families=("MLB",)) == 0
+    r = runs()[-1]
+    assert "failed" not in r and "stale_starters" not in r and r["attempt"] == 1
+    assert len(call_pages(box)) == 1 and box.pushes == ["closing"]
+    assert "stale starters" not in capsys.readouterr().out
+
+
+def test_380_1_with_the_flag_on_stale_starters_are_a_failed_attempt_retried(box, monkeypatch):
     """380.1: "where the export row lists a starter, the stored starter row for that side was refreshed at or after
     the run's start. A starter refreshed earlier fails the run as stale starters, naming the game, the side and both
     times; nothing is pushed, no call is paged, and the export is moved as R6 says. A side with no starter listed is
-    not stale [...] On the page that game says so, on a line of its own under its call." A failed attempt, not a
-    refusal."""
+    not stale [...]" A failed attempt, not a refusal. The check's code is kept (601 item 4(f) A12 turns it off by the
+    flag); this pins it with the flag set on for this test."""
+    starters_on(monkeypatch)
     box.stale_sides = {(102, "away")}
     assert mc.watch(now=NOW, families=("MLB",)) == mc.NOTIFIED
     r = runs()[-1]
@@ -837,18 +869,37 @@ def test_380_1_stale_starters_are_a_failed_attempt_retried_and_a_missing_starter
                                     "start_et": "2026-10-11 13:03 ET", "side": "away", "team": "Clearwater Visitors",
                                     "refreshed_at": "2026-10-11T13:25:00Z", "run_start": "2026-10-11T16:25:00Z"}]
     assert r["export"].startswith("logs/") and box.pushes == [] and call_pages(box) == []
-    # the operator's fix: that side not listed (the model shrinks); the retry succeeds and the page says so
-    for p in box.docs["MLB"]["predictions"]:
+    for p in box.docs["MLB"]["predictions"]:                # the fix then: that side not listed; the retry succeeds
         if p["match_id"] == 102:
             p["pitchers"]["away"] = None
     assert mc.watch(now=NOW + timedelta(minutes=1), families=("MLB",)) == 0
+    assert runs()[-1]["attempt"] == 2
+
+
+@pytest.mark.parametrize("retired", [True, False], ids=["retired-row", "2026-row"])
+def test_601_a13_a_missing_starter_is_paged_with_its_fact_and_without_the_claim(box, retired):
+    """380.1: "A side with no starter listed is not stale [...] On the page that game says so, on a line of its own
+    under its call." ARCHITECT 2026-11-30, addendum 601 item 4(f) A13, verbatim: "the page's line keeps its fact and
+    loses its claim: "no starter listed for X"", on a row that carries pitcher_layer "retired". A 2026 row (no key)
+    was priced with the shrink and keeps its line as it was."""
+    doc = mlb_doc()
+    for p in doc["predictions"]:
+        if p["match_id"] == 102:
+            p["pitchers"]["away"] = None
+    box.docs["MLB"] = retire(doc) if retired else doc
+    assert mc.watch(now=NOW, families=("MLB",)) == 0
     lines = box.pages[-1]["body"].splitlines()
     i = next(n for n, x in enumerate(lines) if x.startswith("Clearwater Visitors @ Clearwater · PLAY Clearwater"))
     assert lines[i + 1].startswith("  exec ")                                        # the PLAY entry's own wrap
-    assert lines[i + 2:i + 4] == ["Clearwater Visitors @ Clearwater (PLAY Clearwater 1u) · no starter listed for "
-                                  "Clearwater Visitors", "  the model shrinks for it"]
+    note = "Clearwater Visitors @ Clearwater (PLAY Clearwater 1u) · no starter listed for Clearwater Visitors"
+    if retired:
+        assert lines[i + 2] == note and not lines[i + 3].startswith("  the model")
+        assert not any("shrinks" in x for x in lines)
+    else:
+        assert lines[i + 2:i + 4] == [note, "  the model shrinks for it"]
     assert all(len(x) <= 100 for x in lines)
-    assert runs()[-1]["attempt"] == 2
+    rows = {x["match_id"]: x for x in runs()[-1]["desk_rows"]}
+    assert rows[102]["starters_listed"] == {"home": True, "away": False}             # A14: the receipt's field kept
 
 
 def test_380_1_the_column_is_refreshed_at_and_sync_pitchers_stamps_it():

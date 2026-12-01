@@ -238,9 +238,10 @@ def _collect_rows(
                 p.player_source_id for ps in pitchers_by_match.values()
                 for p in ps if p.player_source_id
             }
-            # Keyed by (source_id, season) and read for the game's season (addendum 162 item 1(b)), with the
-            # model's own filter (era set, innings > 0): the row shows the stats the model used, never another
-            # season's, and no stats where the model had none.
+            # Keyed by (source_id, season) and read for the game's season (addendum 162 item 1(b)), with the 2026
+            # live path's own filter (era set, innings > 0): the row shows the stats that path read, never another
+            # season's, and no stats where it had none. Since the pitcher layer's retirement (ARCHITECT 2026-11-30,
+            # addendum 601 item 4(a), (f) A3) the price reads no pitcher: this block is WHAT WAS LISTED, information.
             pitcher_stats_by_source_season: dict[tuple[str, str], PitcherSeasonStats] = {}
             if pitcher_source_ids:
                 for ps in s.execute(
@@ -373,11 +374,19 @@ def _build_row(
         # produced. Lets post-mortems separate actionable picks from
         # coin-flips and see when the total is the stronger read.
         from src.web.preview import classify_tier, expression_signal, bullpen_swing_flag, close_game_flag
+        from src.models.baseball import pitcher_layer_retired
         fb_for_tier = pred.factor_breakdown or {}
-        starter_known_for_tier = (
-            fb_for_tier.get("home_starter_known", True)
-            and fb_for_tier.get("away_starter_known", True)
-        )
+        layer_retired = is_baseball and pitcher_layer_retired(fb_for_tier)
+        if layer_retired:
+            # 601 item 4(f) A1, IN SO MANY WORDS: the row carries pitcher_layer "retired", so the price read no
+            # starter and no missing-starter shrink pulled it. The cap was the shrink's label and the shrink is
+            # gone: starter_known is passed True, never left to a missing key's default (601 item 4(a)).
+            starter_known_for_tier = True
+        else:                                           # a 2026 row: the layer's own keys, as before
+            starter_known_for_tier = (
+                fb_for_tier.get("home_starter_known", True)
+                and fb_for_tier.get("away_starter_known", True)
+            )
         tier = (classify_tier(top_pick_prob, starter_known=starter_known_for_tier)
                 if top_pick_prob is not None else None)
         # Totals are only a candidate "stronger expression" when we had a real
@@ -403,8 +412,10 @@ def _build_row(
             "tier_capped_by_starter": tier["capped_by_starter"] if tier else None,
             "stronger_expression": expression["stronger"] if expression else "side",
             "totals_available": pred.over_under_line is not None,
-            "bullpen_swing_flag": bp_swing is not None,
-            "max_bullpen_swing": bp_swing["max_swing"] if bp_swing else None,
+            # 601 item 4(f) A5: on a retired row both are NULL, never false (law 4): the bullpen keys were the
+            # layer's and are not written (601 item 4(e)), so there is nothing to flag or measure.
+            "bullpen_swing_flag": None if layer_retired else bp_swing is not None,
+            "max_bullpen_swing": None if layer_retired else (bp_swing["max_swing"] if bp_swing else None),
             "close_game_flag": close_game is not None,
             "p_one_run": close_game["p_one_run"] if close_game else (fb_for_tier.get("p_one_run") if is_baseball else None),
             "p_blowup": fb_for_tier.get("p_blowup") if is_baseball else None,
@@ -559,13 +570,26 @@ def _build_row(
         }
 
         # ----- Input quality (information completeness, NOT a judgment).
-        # The model already widens uncertainty for missing starters; this
-        # block tells the CONSUMER how much information stood behind this
-        # row so thin rows can be discounted without touching probabilities.
+        # This block tells the CONSUMER how much information stood behind
+        # this row so thin rows can be discounted without touching
+        # probabilities. (The 2026 price shrank for missing starters; since the
+        # pitcher layer's retirement, ARCHITECT 2026-11-30, addendum 601 item
+        # 4(b), no price does: a retired row says so with pitcher_layer.)
         # Motivating case: two Kalshi-only games where the model said ~50/50
         # on thin inputs and nothing in the row said "trust this less".
         fb = (pred.factor_breakdown or {}) if pred is not None else {}
+        from src.models.baseball import PITCHER_LAYER_KEY, PITCHER_LAYER_RETIRED, pitcher_layer_retired
+        iq_retired = pitcher_layer_retired(fb)
+
         def _starter_quality(side_p, detail):
+            if iq_retired:
+                # 601 item 4(f) A2: WHAT WAS LISTED stays (listed, kind: information from the stored
+                # participants); WHAT THE PRICE READ of a starter is nothing, so stats and shrink_w are NULL, never
+                # false (law 4). No starter detail is written on such a row (601 item 4(e)), so ip, gs and
+                # ip_capped have no source and are not written.
+                if side_p is None:
+                    return {"listed": False, "stats": None, "shrink_w": None}
+                return {"listed": True, "kind": getattr(side_p, "kind", None), "stats": None, "shrink_w": None}
             if side_p is None:
                 return {"listed": False, "stats": False}
             q = {"listed": True,
@@ -583,16 +607,20 @@ def _build_row(
         row["input_quality"] = {
             "home_starter": _starter_quality(home_p, fb.get("home_starter_detail")),
             "away_starter": _starter_quality(away_p, fb.get("away_starter_detail")),
-            "starters_known": {
+            # 601 item 4(f) A2: NULL on a retired row (the price knew of no starter, it did not fail to), whole,
+            # not a per-side dict of nulls; the 2026 reading otherwise
+            "starters_known": (None if iq_retired else {
                 "home": bool(fb.get("home_starter_known")),
                 "away": bool(fb.get("away_starter_known")),
-            },
-            "missing_starter_shrink": fb.get("missing_starter_shrink"),
+            }),
+            "missing_starter_shrink": None if iq_retired else fb.get("missing_starter_shrink"),
             "book_odds": mkt.get("bookmaker_count") or 0,
             "kalshi": ("mismatched" if kal.get("status") == "mismatched"      # addendum 37 item 3
                        else "two_sided" if kal.get("normalized")
                        else "one_sided" if kal else "absent"),
         }
+        if iq_retired:                                  # 601 item 4(e): the one key, in input_quality's MLB block too
+            row["input_quality"][PITCHER_LAYER_KEY] = PITCHER_LAYER_RETIRED
     else:
         # Soccer: injury count per team
         home_inj = injuries_by_team.get(m.home_team_id, [])
@@ -839,6 +867,7 @@ def _summarize_kalshi(
 
 def _to_csv(rows: list[dict], sport: Sport) -> str:
     """Flatten headline columns into CSV. Loses nested data — use JSON for full."""
+    from src.models.baseball import PITCHER_LAYER_RETIRED, pitcher_layer_retired
     is_baseball = sport == Sport.MLB
     buf = StringIO()
 
@@ -861,6 +890,9 @@ def _to_csv(rows: list[dict], sport: Sport) -> str:
         columns.extend([
             "home_pitcher_name", "home_pitcher_era",
             "away_pitcher_name", "away_pitcher_era",
+            # ARCHITECT 2026-11-30, addendum 610 item 3(4): ONE column, appended LAST so that no column moves:
+            # "retired" on a row whose factor_breakdown carries pitcher_layer "retired", empty on a row that does not.
+            "pitcher_layer",
         ])
     else:
         # addendum 36 item 2: each side's rating source (model | default; empty = unlabelled) (Codex on #411)
@@ -930,6 +962,8 @@ def _to_csv(rows: list[dict], sport: Sport) -> str:
             if ap:
                 flat["away_pitcher_name"] = ap.get("name")
                 flat["away_pitcher_era"] = ap.get("era")
+            fb_csv = (pred or {}).get("factor_breakdown") or {}
+            flat["pitcher_layer"] = PITCHER_LAYER_RETIRED if pitcher_layer_retired(fb_csv) else ""
         else:
             inj = row.get("injuries") or {}
             flat["home_injuries"] = inj.get("home_count")

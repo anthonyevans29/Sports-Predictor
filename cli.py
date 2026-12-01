@@ -10455,15 +10455,20 @@ def card_cmd(sport: str, date: str):
 @click.option("--season", default="2026")
 def data_freshness_cmd(sport: str, season: str):
     """
-    Diagnose whether the model's INPUTS are current.
+    Diagnose whether MLB's stored results and pitching tables are current.
 
     A monotonic rise in holdout log-loss on an unchanged model can mean
-    inputs are quietly going stale. This checks the three things MLB
-    predictions depend on:
+    inputs are quietly going stale. This checks three things, all three of
+    which MLB predictions read in 2026:
       1. Finished matches — team run profiles are computed live from these,
          so if results aren't being ingested, profiles freeze.
       2. Bullpen stats refreshed_at / recent_refreshed_at.
       3. Pitcher stats refreshed_at.
+    Since the pitcher layer's retirement (ARCHITECT 2026-11-30, addendum 601
+    item 4(b)) the price reads only (1). (3) feeds the listed starter's
+    season line the export shows as information (601 item 4(f) A3), not the
+    price; (2) is read by no price and no export, only by its sync and by
+    this check. The check's output is kept as it is (601 item 4(f) A23).
 
     Reports the most-recent timestamp and how many rows are stale (older
     than 2 days) for each. Read-only.

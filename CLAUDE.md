@@ -220,7 +220,9 @@ become MORE binding under an income goal, never less."
   item 3 Q2); the plan must be back before the first 2027 game the live
   path prices (522 item 3(d)). The window's MLB sync-odds is outside
   SP_SKIP_FAMILIES and the sync hold: quiet only while no unfinished MLB
-  game is stored on the host (533 item 4(d)).
+  game is stored on the host (533 item 4(d)). The hold stands on v1.6.14,
+  production from 2026-12-01 14:58Z: "the MLB sync hold's line still names
+  MLB alone" (addendum 622 item 1(c)).
 - **Soccer**: soccer_elo_poisson **v22** on the 16,546-match / 24-comp
   pot; PL predictions live; positive-edge cohort (>=+5pp vs market) is
   6/16 — big anti-market edges are ANTI-PREDICTIVE; n=30 pre-committed
@@ -316,8 +318,10 @@ become MORE binding under an income goal, never less."
   soccer-v23's harness after v23 passes, at cup_exam's unchanged gate.
   EFL Step A 12-15 gates nothing. The exam
   harness + fix-v2 machinery stay merged. UNL: market-only today; lane
-  unl (#220) is CONFIRMING on the roadmap — the 60th cohort fixture 11-11,
-  the confirmation record 11-12, earliest_live 11-12.
+  unl (#220) is CONFIRMING on the roadmap — the 60th cohort fixture was
+  played 2026-11-16 (done); the override table's lines are ruled by
+  2027-01-08; the confirmation record and earliest_live are 2027-02-05
+  (moved by addendum 480 item 3).
 - **Tennis (ATP, WTA)**: market-only, no model, no call. Kalshi's two
   tour series (KXATPMATCH, KXWTAMATCH) are the fixture source and the
   results source: a settled market names its winner; a scalar

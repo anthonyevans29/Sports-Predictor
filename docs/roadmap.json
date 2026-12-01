@@ -1062,6 +1062,12 @@
           "what": "the next candidate's proposal on #656, no code (addendum 573 item 5)",
           "owner": "code",
           "due": "2026-12-04",
+          "done": {"date": "2026-11-28", "receipt": "#656 comment 7243866228 (2026-11-28T18:32:21Z); done-marked by ARCHITECT 2026-12-01 07:43 ET, addendum 617 item 5(c), held by addendum 618 item 3 and written with the lane's next step by addendum 619 item 4 (ARCHITECT 2026-12-01 08:52 ET)"}
+        },
+        {
+          "what": "the architect's ruling on the proposal's Q2 to Q6 (addendum 619 item 3): a declaration written before any result, or a written no",
+          "owner": "architect",
+          "due": "2026-12-10",
           "done": null
         }
       ],

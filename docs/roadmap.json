@@ -811,7 +811,7 @@
           "what": "the plan of addendum 469 item 3(a) on #746: every reader of the layer's fields outside the probability, each with what it shows today and what it would show after (no build)",
           "owner": "code",
           "due": "2026-12-04",
-          "done": null
+          "done": {"date": "2026-11-25", "receipt": "the plan's two comments on #746, 7167182567 and 7167187973 (2026-11-25T15:39Z), ruled by addendum 601 item 4; done-marked by ARCHITECT 2026-12-01 07:43 ET, addendum 617 item 5(b)"}
         },
         {
           "what": "the live MLB path prices pitcher-less, the OFF arm (addendum 469 item 3(b))",
@@ -1184,7 +1184,7 @@
           "what": "the design PR, nothing built behind it",
           "owner": "code",
           "due": "2026-12-01",
-          "done": null
+          "done": {"date": "2026-11-24", "receipt": "#1112, the design PR, opened 2026-11-24T17:53:20Z; done-marked by ARCHITECT 2026-12-01 07:43 ET, addendum 617 item 5(a): \"done 2026-11-24; the receipt is #1112, opened 17:53:20Z that day. Its ruling is the lane's next step, 12-03.\""}
         },
         {
           "what": "the architect's ruling on the design, the pilot's gate written",

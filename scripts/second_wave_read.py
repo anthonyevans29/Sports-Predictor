@@ -1265,7 +1265,8 @@ def pair_mode(a, say: Out, env=None, adapter: CountedKalshi | None = None) -> tu
         rec["retries_429"] = ad.retries_429
         rec["calls"] = [{"path": c["path"], "params": c["params"], "error": c["error"]} for c in ad.calls]
         return rc, rec, ad.made
-    rc = OK
+    # a code refused on its stored rows (two competition rows) refuses the run whether or not any series is read
+    rc = REFUSED if any(stored[c].get("refused") for c in codes) else OK
     say("\n  PAIRING ({} series, each against {} code(s); by TICKER first, the code it was found under second; "
         "counts only):".format(len(to_read), len(codes)))
     for t in to_read:

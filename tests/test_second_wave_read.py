@@ -954,6 +954,32 @@ def test_pairing_a_code_with_two_competition_rows_is_refused_never_pooled(monkey
     assert "against EL1: REFUSED: 2 competition rows" in out and "PAIRED 1" not in out
 
 
+def test_pairing_a_refused_code_refuses_the_run_even_when_no_series_is_read(monkeypatch, capsys, tmp_path):
+    """Codex on #1224 (P2): two competition rows under a code refuse the run although the listing serves no series
+    to read, so the series loop that otherwise raises the exit never runs."""
+    db = build_pair_copy(tmp_path / "copies" / "c.db")
+    con = sqlite3.connect(str(db))
+    cols = [r[1] for r in con.execute("PRAGMA table_info(competitions)")]
+    row = dict(zip(cols, con.execute("SELECT * FROM competitions WHERE code = 'EL1'").fetchone()))
+    row.update(id=99, sport="BASKETBALL")
+    con.execute("INSERT INTO competitions ({}) VALUES ({})".format(",".join(row), ",".join("?" * len(row))),
+                list(row.values()))
+    con.commit()
+    con.close()
+
+    def get(url, headers=None, params=None, timeout=None):
+        if url.endswith("/series"):      # one series, not soccer and not a GAME: nothing to read
+            return Resp({"series": [{"ticker": "KXSOMETHINGELSE", "title": "Synthetic", "category": "Sports",
+                                     "tags": ["Basketball"]}], "cursor": ""})
+        raise AssertionError("no series should be read: {}".format(url))
+    monkeypatch.setattr(requests, "get", get)
+    rc = swr.main(["pairing", "--db", str(db), "--codes", "EL1"])
+    out = capsys.readouterr().out
+    assert "REFUSED: 2 competition rows under the code" in out
+    assert "PAIRING (0 series" in out
+    assert rc == 2
+
+
 def test_pairing_a_code_with_no_competition_row_is_not_stored_never_unpaired(monkeypatch, capsys, tmp_path):
     db = build_pair_copy(tmp_path / "copies" / "c.db")
     con = sqlite3.connect(str(db))

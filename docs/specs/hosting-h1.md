@@ -36,7 +36,7 @@ proven standard (2026-09-28).
 | `sp_receipts.py` | The paste-ready table (H0-19). |
 | `sp_notify.py` | Failure and PASS-hold paging (H0-13): a push to the private ntfy.sh topic `NTFY_TOPIC` from `.env`. The receipt and journal are always written, so a held PASS pages AND logs. Startup validation (2026-09-29): an `NTFY_TOPIC` / `NTFY_CARD_TOPIC` containing whitespace is refused. `sp_run` fails loudly (`kind: config_error`, exit 2) and `deliver` never posts to it (`error: invalid_topic_whitespace`). The topic value is never printed. |
 | `sp_boot_receipt.py` | One receipt per boot (H0-3). |
-| `sp_prune.py` | Backup retention: 14 dailies (H0-14). Report-only until the first manual prune has been reviewed. |
+| `sp_prune.py` | Backup retention: 14 dailies (H0-14). Report-only until the first manual prune has been reviewed; that prune ran 2026-11-30 (addendum 612 item 3), and apply is ON on the host from 2026-12-01 (addendum 623 item 2). |
 | `pull_backup.py` + `scripts/setup_backup_pull.sh` | **Laptop side.** Nightly pull of the host's newest daily `.backup` over the tailnet into `~/sp-backups`. Verified against the sha256 sidecar plus an integrity check, and receipted (H0-14 second layer, $0). |
 | `pull_exports.py` + `scripts/setup_export_pull.sh` | **Laptop side.** Pulls the host's `exports/` over the tailnet into the laptop's `exports/host/`, never its own `exports/`. Host from `SP_HOST_ADDR`. Newest-wins by mtime, idempotent, all-or-nothing on an unreachable host. Receipted (pulled / unchanged / newest `window_24h.json`). On demand; the hourly launchd job at :10 is optional. |
 | `sp_deploy.py` | Fast-forward to merged `origin/main` only, with a receipt. |
@@ -77,7 +77,7 @@ set by `SP_IMPROVE_HOLD_ON_PASS=1`, which the chain template sets.
 | sp-nfl-prematch | nfl-prematch (was sp-nfl-predict / nfl-predict; ARCHITECT 2026-10-25, addendum 166 item 6(B): `predict-nfl` and `export-nfl-predictions` are retired, the closing watch's slate stage writes `nfl_predictions_<date>.json`): `sync-injuries` NFL, `capture-weather-nfl` | Thu 18:00, Sun 14:00 UTC | — |
 | sp-clv-capture | clv-capture | 08/12/16/20 America/New_York (H0-7 confirmed; DST follows the zone) | — |
 | sp-weekly-fullseason | weekly-fullseason (per `SP_FULLSEASON_LIST` line: `sync-teams`, then `sync-matches`, #765, ARCHITECT 2026-11-01, addendum 204 item 3(a); a failed `sync-teams` does not stop the chain: its `sync-matches` and every later line still run, the exit is the first failure's and the summary line names the step, addendum 207 item 4); then, last, `ncaa-cfbd-labels --year 2026` (ARCHITECT 2026-11-03, addendum 240 item 4(b): the host's one CFBD read a week, metered, after the list's syncs because its joins read our stored NCAA fixtures (so that, when the list carries `NCAA|2026`, the week's sync of them runs first; the host list's NCAA line is not verified here); `go_on`: its failure is a sync-step failure that stops nothing after it, receipted, the chain's exit the first failure's, so it pages; needs `CFBD_API_KEY` in host.env, else it refuses with exit 2; it runs only when the list resolves (setting set, file present, a competition listed), the daily backup succeeds and no earlier `sync-matches` fails, else that week's read waits for a hand run or the next Sunday) | Sun 06:00 UTC | daily |
-| sp-backup-prune | (retention, report-only) | daily 05:30 UTC | — |
+| sp-backup-prune | (retention; report-only until 2026-12-01, apply ON on the host from then, addendum 623 item 2) | daily 05:30 UTC | — |
 | sp-exports-squash | exports mirror weekly history squash (F2.5; a no-op until `SP_EXPORTS_MIRROR_REMOTE` is set) | Sun 06:10 UTC | — |
 | sp-intl-daily | intl-daily (the incremental intl sync, the v3 venue step, the UNL shadow export; then the cups' daily schedule read, `sync-matches` EFL, CL, UEL and FAC 2026/27, #707, ARCHITECT 2026-10-27, each cup's `sync-teams` immediately before it, #728, ARCHITECT 2026-11-01, addendum 204 item 3(b); a cup's failed `sync-teams` does not stop the chain: that cup's `sync-matches` and every later cup still run, the exit is the first failure's and the summary line names the step, addendum 207 item 4; then, LAST, `coverage --json`, #805, ARCHITECT 2026-11-03, addendum 225 item 5: read-only, it writes exports/coverage_<date>.json, which the step's mirror push carries to host/latest/coverage.json; its failure blocks no sync step, since none follows it, and the chain's exit carries it; a failed step that stops the chain before it, a cup's `sync-matches` or an intl step, or a failed daily backup before any step, sp_run then running no step, leaves that day without a host coverage file) | daily 07:20 UTC | daily |
 | sp-mlb-history | mlb-history (MLB PHASE A: the api-sports fallback's MLB history; sync only) | daily 10:30 UTC | daily |
@@ -1260,7 +1260,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
 
     | Timer | Held by | Lifts when |
     |---|---|---|
-    | `sp-tennis-daily.timer` | ARCHITECT 2026-11-08, addendum 288 item 5 | the architect's block (288 item 5). Its other condition, the tag that carries the map, is met: the map (#900, tennis-E) is in every tag from v1.6.6 on, and production is v1.6.13 from 2026-11-28 17:10Z (addendum 588 item 1; v1.6.12 before it from 2026-11-27 18:25Z, addendum 580 item 2; v1.6.10 before that, addendum 436 item 1(d)) |
+    | `sp-tennis-daily.timer` | ARCHITECT 2026-11-08, addendum 288 item 5 | the architect's block (288 item 5). Its other condition, the tag that carries the map, is met: the map (#900, tennis-E) is in every tag from v1.6.6 on, and production is v1.6.14 from 2026-12-01 14:58Z (addendum 622 item 1(b); v1.6.13 before it from 2026-11-28 17:10Z, addendum 588 item 1; v1.6.12 before that from 2026-11-27 18:25Z, addendum 580 item 2; v1.6.10 before those, addendum 436 item 1(d)) |
     | `sp-ncaamb-daily.timer` | ARCHITECT 2026-11-12, addendum 356 item 2 (entered when #957 merged, 2026-11-12 20:46Z) | the architect's enabling block after the host's NCAAMB load and stored certification |
 
     - **The rule that joins THE HELD LIST and `TIMERS_BY_BLOCK` (ARCHITECT 2026-11-12 12:25 ET, addendum 356 item 2,
@@ -1295,6 +1295,10 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
       On v1.6.13 (deployed 2026-11-28 17:10Z, from v1.6.12) the same (ARCHITECT 2026-11-28 12:10 ET, addendum 588
       item 1(c), verbatim in part): "22 timers expected and 22 active, none missing, none stray; the tennis timer
       disabled and the college basketball one not installed, as held; both availability timers active".
+      On v1.6.14 (deployed 2026-12-01 14:58Z, from v1.6.13) the same (ARCHITECT 2026-12-01 09:58 ET, addendum 622
+      item 1(c), verbatim in part): "the 22 names of the enabled list are the 22 active timers, none missing and none
+      stray; the tennis timer disabled and the NCAA men's timer not installed, as THE HELD LIST has them; both
+      availability timers active; no failed unit".
     - **`sp-availability-graph` on the host (ARCHITECT 2026-11-14 08:23 ET, addendum 378).**
       - **The install, 2026-11-14 13:08Z** (378 item 1(a), verbatim in part): "Successfully installed ladybug-0.22.3",
         pip exit 0, by the recorded hash, wheel only. The two unit files were installed, "byte-identical to the
@@ -1355,7 +1359,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         sp-chain@<chain>.service`) and says so in its block; sp-tennis-daily's block (288 item 5, when it comes) does
         NOT: its first run is its next 06:53Z firing, read the morning after — the laptop's daily step covers the days
         before." This corrects 330 item 2's "the next instance: its block says so" (Codex on #918, #920).
-        - Of the 27 timers the pack ships (read at v1.6.8, b3c5fbcf; v1.6.9, 482de3fd; v1.6.10, 67f02dfc; v1.6.11, 3b63269b; v1.6.12, 412003a7, and v1.6.13, 019a1e2f, add none), 24 carry `Persistent=true`;
+        - Of the 27 timers the pack ships (read at v1.6.8, b3c5fbcf; v1.6.9, 482de3fd; v1.6.10, 67f02dfc; v1.6.11, 3b63269b; v1.6.12, 412003a7; v1.6.13, 019a1e2f, and v1.6.14, 07de3583, add none), 24 carry `Persistent=true`;
           `sp-closing-watch.timer`, `sp-cup-observe.timer` and `sp-availability-observe.timer` carry `Persistent=false`.
           Read the unit under
           `deploy/hosting/systemd/` before the lift. What decides the catch-up is systemd's stamp,
@@ -1520,7 +1524,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         - **The durable answer, declared (332 item 3):** a per-competition sync hold that the step itself honors,
           `SP_SYNC_HOLD`. It shipped as its own small PR, #925 (Issue #921), merged 2026-11-11 and in every tag from
           v1.6.7; production v1.6.10 carried it (addendum 436 item 1(d)), production v1.6.12 from 2026-11-27 18:25Z
-          (addendum 580 item 2), and production v1.6.13 does from 2026-11-28 17:10Z (addendum 588 item 1). (333
+          (addendum 580 item 2), production v1.6.13 from 2026-11-28 17:10Z (addendum 588 item 1), and production
+          v1.6.14 does from 2026-12-01 14:58Z (addendum 622 item 1(b)). (333
           item 3(iii), verbatim): "SP_SYNC_HOLD (#921) honors the same path: its design covers intl-sync, or says in
           its body why not."
     - **The deploy's receipt:** 323 item 1 rules that the deploy's report of timers missing from `timers.enabled`
@@ -1622,8 +1627,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         reads `sync-teams HELD (SP_SYNC_HOLD)` and `sync-matches HELD (SP_SYNC_HOLD)`.
       - **Where it runs.** The laptop holds from #925's merge (main, 2026-11-11). The host holds from the tag that carries
         it, v1.6.7 (deployed 2026-11-12), and so on production v1.6.10 (addendum 436 item 1(d)), production v1.6.12
-        (from 2026-11-27 18:25Z; addendum 580 item 2) and production v1.6.13 (from 2026-11-28 17:10Z; addendum 588
-        item 1). Before v1.6.7 a host hold
+        (from 2026-11-27 18:25Z; addendum 580 item 2), production v1.6.13 (from 2026-11-28 17:10Z; addendum 588
+        item 1) and production v1.6.14 (from 2026-12-01 14:58Z; addendum 622 item 1(b)). Before v1.6.7 a host hold
         was the procedure above (timers), as 332 item 3 says.
       - **THE HOST HOLDS MLB (from 2026-11-25).** Why: the operator's Baseball API plan drops to the free tier from
         2026-11-25 until the new season (ARCHITECT 2026-11-24 18:27 ET, addendum 522 item 1), and the host's
@@ -1641,7 +1646,9 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         before v1.6.11's deploy (530 item 1(c)). v1.6.11 was never deployed by itself; the hold stands on v1.6.12 from its
         deploy (ARCHITECT 2026-11-27 13:26 ET, addendum 580 item 1(e), verbatim in part: "the MLB sync hold line stands,
         one line naming MLB"), and on v1.6.13 from its deploy (ARCHITECT 2026-11-28 12:10 ET, addendum 588 item 1(c),
-        verbatim in part: "the MLB sync hold line is one line naming MLB"). **Its lifting condition: the host holds MLB from 2026-11-25, lifted
+        verbatim in part: "the MLB sync hold line is one line naming MLB"), and on v1.6.14 from its deploy (ARCHITECT
+        2026-12-01 09:58 ET, addendum 622 item 1(c), verbatim in part: "the MLB sync hold's line still names MLB
+        alone"). **Its lifting condition: the host holds MLB from 2026-11-25, lifted
         only by the architect's block with the plan's renewal before the 2027 season** (531 item 1(d), whose words are
         "hosting-h1 section O and the release record say the host holds MLB from 2026-11-25, lifted only by my block
         with the plan's renewal before the 2027 season (522 item 4)"; corrected by ARCHITECT 2026-11-25 13:42 ET,
@@ -1684,8 +1691,9 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
   from tomorrow (idempotent)". TERMINAL (laptop), in the morning block, right after the fast-forward:
   `venv/bin/pip install -q -r requirements.txt`. The host is already covered: `sp_deploy.py` installs requirements.txt
   when it changed in the deployed range or the host has no install receipt for the target's file.
-- **Retention (H0-14).** 14 dailies. `sp-backup-prune` only reports
-  (`kind: prune`, `applied: false`).
+- **Retention (H0-14).** 14 dailies. `sp-backup-prune` only reported
+  (`kind: prune`, `applied: false`) until 2026-12-01; apply is ON from then
+  (addendum 623 item 2, below).
   - After the first time it lists files, delete those files by hand and
     review the result.
   - Only after that review, set `SP_PRUNE_APPLY=1` in host.env and record
@@ -1697,6 +1705,15 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     taken by hand: `SP_PRUNE_APPLY=1` is set only by the architect's own host
     block, which prints the env file's line and sets it (612 item 4), and the
     nightly prune stays report-only until the architect says it is on.
+  - **The setting is ON from 2026-12-01** (ARCHITECT 2026-12-01 10:03 ET,
+    addendum 623 item 2, verbatim in part): "THE PRUNE's SETTING IS ON (612
+    item 4 is done). (a) The host's env file held one line for the setting
+    and it read off. The block replaced that one line by the bare line that
+    turns it on [...] (b) AS THE CODE READS IT: apply is ON. The 05:30Z timer
+    deletes from tonight on, by the rule that stood: dailies older than 14
+    days outside the newest 14 files, event backups older than 30 days." The
+    first applied receipt names the files it deleted; #1216's plan takes it
+    as its first row (623 item 2(c)).
 - **Snapshot retention (#82): DESIGN ONLY, awaiting ruling.** The plan for
   `odds_snapshots` pruning and rollup is in
   [snapshot-retention.md](snapshot-retention.md). No prune exists; none
@@ -1824,7 +1841,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
 | H0-11 | NCAA timer ON, enabled with the rest (a live sport with Saturday slates). |
 | H0-12 | Resolved per law 1: the list is generated from a read-only DB query (T9), never assumed. A missing list fails loudly. |
 | H0-13 | ntfy.sh private topic (`NTFY_TOPIC` in `.env`): zero cost, no account, works from any unit. The receipts log stays the permanent record; a held PASS pages AND logs. |
-| H0-14 | Both layers. (1) DO backups ON, DAILY since 2026-11-30 by the operator's decision, weekly before it (ARCHITECT 2026-11-30 15:41 ET, addendum 611 item 1(a)) (droplet disaster recovery; a restore discards the live DB in favour of the newest `.backup`). (2) The off-provider copy is made BY HAND: the architect's OPERATOR block pulls the host's newest backup to the laptop with the job's own script at every host sitting, and whenever a read needs a fresher copy. The nightly laptop pull over the tailnet ($0) stays loaded as it is and works on a night the tailnet is reachable; a night it cannot reach the host is no longer a fault (addendum 611 items 1(b) and 1(c)). Host retention is 14 dailies. The first prune was reviewed and run on 2026-11-30 (ARCHITECT 2026-11-30 15:52 ET, addendum 612 item 3); the nightly prune applies only after the architect has said its setting, `SP_PRUNE_APPLY`, is on (612 items 4 and 5). |
+| H0-14 | Both layers. (1) DO backups ON, DAILY since 2026-11-30 by the operator's decision, weekly before it (ARCHITECT 2026-11-30 15:41 ET, addendum 611 item 1(a)) (droplet disaster recovery; a restore discards the live DB in favour of the newest `.backup`). (2) The off-provider copy is made BY HAND: the architect's OPERATOR block pulls the host's newest backup to the laptop with the job's own script at every host sitting, and whenever a read needs a fresher copy. The nightly laptop pull over the tailnet ($0) stays loaded as it is and works on a night the tailnet is reachable; a night it cannot reach the host is no longer a fault (addendum 611 items 1(b) and 1(c)). Host retention is 14 dailies. The first prune was reviewed and run on 2026-11-30 (ARCHITECT 2026-11-30 15:52 ET, addendum 612 item 3); the nightly prune applies only after the architect has said its setting, `SP_PRUNE_APPLY`, is on (612 items 4 and 5); it is on from 2026-12-01 (ARCHITECT 2026-12-01 10:03 ET, addendum 623 item 2). |
 | H0-15 | Manifest = .backup DB + .env + exports/ + receipts log. Row-count receipts cover every table (sqlite_master), so no hand list is needed. The laptop's `~/.sports_predictor_input_candidates.json` cadence stamp is outside the manifest, so the weekly input evaluation runs on the first host morning (nothing is consumable, so no effect). |
 | H0-16 | (a) only on a dashboard headroom receipt, else (b) designated days. Never (c). Encoded as `SP_PARALLEL_MODE`, with conservative default (b) and no days. |
 | H0-17 | Laptop is writer of record all week. |

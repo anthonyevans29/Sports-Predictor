@@ -817,7 +817,7 @@
           "what": "the live MLB path prices pitcher-less, the OFF arm (addendum 469 item 3(b))",
           "owner": "code",
           "due": "2026-12-18",
-          "done": null
+          "done": {"date": "2026-12-01", "receipt": "#1209, merged at 060434ef 2026-12-01T01:20:10Z (addendum 617 item 1), on the host with v1.6.14 from 14:58Z (addendum 622); done-marked by ARCHITECT 2026-12-02 08:47 ET, addendum 628 item 3"}
         },
         {
           "what": "the registry entry mlb-v2, its own small PR after the lane declaration on #97 of 2026-12-18, which writes its certification text; the tests that pin no MLB entry change there (addendum 601 item 4(i), 4(j))",

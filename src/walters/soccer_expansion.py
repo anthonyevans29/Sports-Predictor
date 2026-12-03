@@ -637,7 +637,8 @@ MISSING_REASONS = (("before_declared_at", "kicks off at or before the binding's 
                                             "(provider_orientation reversed): not priced, the row untouched"),
                    ("orientation_mismatch", "the provider's listing of the game's id names neither its pair nor the "
                                             "reverse (provider_orientation mismatch): not priced, the row untouched"))
-ORIENTATION_REASONS = ("orientation_reversed", "orientation_mismatch")   # the guard's two, printed by id (#1074)
+# the guard's two, printed by id (#1074); the same names as src/walters/training.ORIENTATION_REASONS (a test pins it)
+ORIENTATION_REASONS = ("orientation_reversed", "orientation_mismatch")
 
 
 def shadow_bindings() -> dict[str, dict]:
@@ -747,7 +748,8 @@ def shadow_entry(rows, fixture, constants: dict, opens_at: datetime | None, game
     league-season (for pending_before); `constants`: the binding's frozen rho and elo_goal_coeff.
     In order: kickoff at or before `opens_at` -> before_declared_at; a status other than SCHEDULED -> status_<value>;
     the provider's mark on the row (#1074: addendum 636 item 2, a game still to play that carries it is not priced;
-    read by src/ingestion/score_orientation's own readers) -> orientation_reversed / orientation_mismatch;
+    read by src/walters/training.orientation_reason, on score_orientation's own readers) -> orientation_reversed /
+    orientation_mismatch;
     a play-off round -> not_regular (predict_as_of never checks the fixture's own stage); a label the code cannot
     place REFUSES (ExpansionRefused; 184 item 1: never a skipped row; the export refuses the league before it gets
     here); then leagues_candidate.predict_as_of at the constants -> below_min_prior / no_strength, or the prediction.
@@ -770,7 +772,6 @@ def shadow_entry(rows, fixture, constants: dict, opens_at: datetime | None, game
     read's recompute: leagues_window.audit lists that difference as EXPECTED, a difference at 0 as a FINDING.
     prospective=False (the parity receipt, leagues_candidate.parity): a finished game, priced as of its kickoff; the
     window, status and mark checks are skipped, the pricing is the same function."""
-    from src.ingestion.score_orientation import provider_mismatch, provider_reversed
     from src.walters import leagues_candidate as lc
     from src.walters.leagues_window import not_final
     if prospective:
@@ -779,11 +780,10 @@ def shadow_entry(rows, fixture, constants: dict, opens_at: datetime | None, game
         st = str(getattr(fixture.status, "value", fixture.status) or "").lower()
         if st != "scheduled":
             return None, f"status_{st}"
-        ext = getattr(fixture, "external_ids", None)          # #1074 (636 item 2): read, never written
-        if provider_reversed(ext):
-            return None, "orientation_reversed"
-        if provider_mismatch(ext):
-            return None, "orientation_mismatch"
+        from src.walters.training import orientation_reason     # #1074 (636 item 2): the predict's own reader
+        why = orientation_reason(getattr(fixture, "external_ids", None))     # read, never written
+        if why is not None:
+            return None, why
     pl = placement(fixture.stage)
     if pl == "playoff":
         return None, "not_regular"

@@ -11,8 +11,8 @@ Synthetic rows on throwaway SQLite files only (tests/test_record_vs_close.py iso
 tests/test_leagues_export.py and tests/test_leagues_window.py, its registry a tmp file)."""
 from __future__ import annotations
 
-import logging
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -29,6 +29,7 @@ from tests.test_record_vs_close import _comp, iso_db  # noqa: F401  (a fixture: 
 from tests.test_record_vs_close import _game as _graded_game
 
 MARKS = [(REVERSED, "orientation_reversed"), (MISMATCH, "orientation_mismatch")]
+ROOT = Path(__file__).resolve().parent.parent
 SEASON = "2026/27"
 KICK = datetime(2026, 11, 8, 15, 0)
 
@@ -190,17 +191,51 @@ def test_the_predict_command_prints_the_held_lines_plain(iso_db):
     assert tr.take_orientation_receipts() == []                      # read once and cleared
 
 
-def test_the_held_lines_are_not_read_as_sync_lines():
-    """deploy/hosting/sp_run reads every step's output with the sync regexes: the guard's names are its own."""
-    import sys
-    sys.path.insert(0, "deploy/hosting")
+def test_the_held_lines_are_not_read_as_sync_lines(monkeypatch):
+    """deploy/hosting/sp_run reads every step's output with the sync regexes: the guard's names are its own. The lines
+    are the ones the guard's own helpers build, plus the shadow command's form."""
+    monkeypatch.syspath_prepend(str(ROOT / "deploy" / "hosting"))
     import sp_run
-    for line in ("predict_orientation_held 2 (orientation_reversed 1: 5 · orientation_mismatch 1: 7)",
-                 "predict_orientation_held_rows 1: match 5 prediction 9 (v21)",
-                 "evaluate_orientation_held 1 (orientation_reversed 1: 5 (prediction 9))",
-                 "    not priced: match 5 · kickoff 2027-03-06T16:00:00 · orientation_reversed (#1074: the provider's "
-                 "mark; the row untouched)"):
+    held = {"orientation_reversed": ["5"], "orientation_mismatch": ["7"]}
+    graded = {"orientation_reversed": {5: [9]}, "orientation_mismatch": {7: [10, 11]}}
+    with tr.orientation_echoed():
+        tr._orientation_grade_line(Sport.SOCCER, graded)
+    lines = [tr._held_line("predict_orientation_held", held), tr._held_line("predict_orientation_held", {}),
+             "predict_orientation_held_rows 1: match 5 prediction 9 (v21)", *tr.take_orientation_receipts(),
+             "    not priced: match 5 · kickoff 2027-03-06T16:00:00 · orientation_reversed (#1074: the provider's "
+             "mark; the row untouched)"]
+    assert lines[3].startswith("evaluate_orientation_held 2 (") and len(lines) == 5
+    for line in lines:
         assert not any(rx.search(line) for rx in sp_run._SYNC_LINES), line
+        assert not line.startswith("SP-PAGE")
+
+
+def test_one_set_of_reason_names_on_both_paths():
+    assert sx.ORIENTATION_REASONS == tr.ORIENTATION_REASONS
+    assert set(sx.ORIENTATION_REASONS) <= {k for k, _ in sx.MISSING_REASONS}
+
+
+def test_inside_orientation_echoed_no_warning_copy_is_logged(iso_db, caplog):
+    """The CLI prints the lines itself: inside orientation_echoed() they are kept, not also logged."""
+    _, marked, _ = _pl_world()
+    _mark(marked, REVERSED)
+    with tr.orientation_echoed():
+        tr._generate_predictions_soccer("PL", SEASON, model_version="v22")
+    assert not [w for w in _warnings(caplog) if "orientation" in w]
+    assert tr.take_orientation_receipts()[0] == f"predict_orientation_held 1 (orientation_reversed 1: {marked})"
+
+
+def test_the_predict_command_when_every_game_is_held_names_the_guard_not_strengths(iso_db):
+    from cli import cli
+    ids = _pl_world()
+    for mid in ids:
+        _mark(mid, MISMATCH)
+    out = CliRunner().invoke(cli, ["predict", "--sport", "soccer", "--competition", "PL", "--season", SEASON,
+                                   "--version", "v22"])
+    assert out.exit_code == 0, out.output
+    assert f"predict_orientation_held 3 (orientation_mismatch 3: {', '.join(map(str, ids))})" in out.output.splitlines()
+    assert "held by the orientation guard" in out.output and "Likely cause" not in out.output
+    assert _predictions() == {}
 
 
 # ============================================================================================== the grade --
@@ -240,6 +275,7 @@ def _outcomes():
 def test_grade_passes_over_marked_games_counts_and_names_them_every_run(iso_db, caplog):
     (clean, _), (rev, prev), (mis, pmis) = _grade_world(None, REVERSED, MISMATCH)
     before = _predictions()
+    rows_before = {m: _row(m) for m in (rev, mis)}
     assert tr.evaluate_finished(sport=Sport.SOCCER) == 1
     assert _outcomes() == [clean]
     line = (f"evaluate_orientation_held 2 (orientation_reversed 1: {rev} (prediction {prev}) · "
@@ -249,7 +285,7 @@ def test_grade_passes_over_marked_games_counts_and_names_them_every_run(iso_db, 
     assert tr.evaluate_finished(sport=Sport.SOCCER) == 0                # never graded while marked
     assert tr.take_orientation_receipts() == [line]                     # named again
     assert _predictions() == before                                     # nothing deleted
-    assert _row(rev)[1][PROVIDER_ORIENTATION_KEY] == REVERSED           # nothing flipped
+    assert _row(rev) == rows_before[rev] and _row(mis) == rows_before[mis]   # nothing flipped or touched
 
 
 @pytest.mark.parametrize("value, reason", MARKS)
@@ -258,6 +294,28 @@ def test_grade_each_mark_alone(iso_db, value, reason):
     assert tr.evaluate_finished(sport=Sport.SOCCER) == 0
     assert _outcomes() == []
     assert tr.take_orientation_receipts() == [f"evaluate_orientation_held 1 ({reason} 1: {mid} (prediction {pid}))"]
+
+
+def test_grade_names_only_what_it_would_grade(iso_db):
+    """Not named: a marked game already graded (its outcome stands; the guard reads at grading time) and a marked game
+    with no stored result (the grade skips it before the mark, as today)."""
+    from src.db.database import session_scope
+    from src.db.schema import Match
+    (done, _), (nores, _) = _grade_world(None, None)
+    assert tr.evaluate_finished(sport=Sport.SOCCER) == 2
+    tr.take_orientation_receipts()
+    _mark(done, REVERSED)
+    _mark(nores, MISMATCH)
+    with session_scope() as s:
+        s.get(Match, nores).full_time_result = None
+    from src.db.schema import PredictionOutcome
+    with session_scope() as s:                                            # re-open nores as ungraded
+        for oc in s.query(PredictionOutcome).all():
+            if oc.prediction.match_id == nores:
+                s.delete(oc)
+    assert tr.evaluate_finished(sport=Sport.SOCCER) == 0
+    assert tr.take_orientation_receipts() == ["evaluate_orientation_held 0"]
+    assert _outcomes() == [done]
 
 
 def test_grade_no_mark_prints_the_zero_line(iso_db):
@@ -326,14 +384,19 @@ def test_shadow_file_lists_a_marked_game_missing_with_its_reason(iso_db, ledger,
     assert _row(2102) == before                                                  # the row untouched
 
 
-def test_the_shadow_command_names_each_marked_game_by_id(iso_db, ledger, tmp_path, monkeypatch):
+@pytest.mark.parametrize("value, reason", MARKS)
+def test_the_shadow_command_names_each_marked_game_by_id(iso_db, ledger, tmp_path, monkeypatch, value, reason):
     import cli
-    now = _shadow_marked(ledger, REVERSED)
+    now = _shadow_marked(ledger, value)
     monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
     monkeypatch.setattr(sx, "utc_now_naive", lambda: now)
     r = CliRunner().invoke(cli.cli, ["export-soccer-expansion-shadow"])
+    # this world stores no PD game, so PD refuses by name and the command exits 2, as tests/test_leagues_export.py's
+    # test_7 pins; the guard changes no exit code
+    assert r.exit_code == 2 and "PD · refused: not stored" in r.output, r.output
     ko = (now + timedelta(hours=4)).isoformat()
-    assert (f"    not priced: match 2102 · kickoff {ko} · orientation_reversed (#1074: the provider's mark; the row "
-            "untouched)") in r.output.splitlines(), r.output
-    assert "missing orientation_reversed 1" in r.output
-    assert "match 2101" not in r.output
+    lines = r.output.splitlines()
+    assert (f"    not priced: match 2102 · kickoff {ko} · {reason} (#1074: the provider's mark; the row "
+            "untouched)") in lines, r.output
+    assert sum("not priced:" in x for x in lines) == 1                       # 2101 is priced, never named
+    assert f"missing {reason} 1" in r.output and "SA · exporting" in r.output

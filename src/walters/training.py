@@ -2384,12 +2384,25 @@ def _soccer_v23_shadow(s, mv, upcoming, competition_code: str, include_finished:
 # `training.py:<line>` the repo cites still names the line it named (#935's precedent, above).
 # ---------------------------------------------------------------------------
 from collections import deque  # noqa: E402  (the guard's own; kept at the end with it, so no line above moves)
+from contextlib import contextmanager  # noqa: E402
 
 ORIENTATION_REASONS = ("orientation_reversed", "orientation_mismatch")
 # The guard's plain receipt lines, read and cleared by the predict and evaluate commands (take_orientation_receipts);
 # bounded, so a long-lived process (the web app's refresh and admin jobs) that never reads them holds at most the last
-# few. Those callers get the lines as log warnings whenever a game is held or passed over.
+# few. Those callers get the lines as log warnings whenever a game is held or passed over; the two commands print the
+# lines themselves, plain, and run inside orientation_echoed(), so their console shows each line once.
 ORIENTATION_RECEIPT: deque = deque(maxlen=8)
+_ORIENTATION_WARN = [True]
+
+
+@contextmanager
+def orientation_echoed():
+    """Inside: the receipt lines are kept for the caller to print, with no warning copy (the CLI's console)."""
+    _ORIENTATION_WARN[0] = False
+    try:
+        yield
+    finally:
+        _ORIENTATION_WARN[0] = True
 
 
 def orientation_reason(external_ids) -> str | None:
@@ -2413,7 +2426,7 @@ def _held_line(name: str, held: dict) -> str:
 
 def _orientation_note(lines: list[str], warn: bool) -> None:
     ORIENTATION_RECEIPT.extend(lines)
-    if warn:
+    if warn and _ORIENTATION_WARN[0]:
         for line in lines:
             log.warning("%s", line)
 

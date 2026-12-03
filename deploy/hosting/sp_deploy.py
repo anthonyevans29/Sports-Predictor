@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -306,17 +307,33 @@ def install_requirements(target: str, target_sha: str, fingerprint: str, reason:
 
 
 MIGRATION_NAME = re.compile(r"^migrate_[A-Za-z0-9_]+\.py$")
+# A private store's migration (lane inferred-layer, docs/specs/inferred-layer.md 1.4). MIGRATION_NAME already matches
+# it; this one decides whether run_migrations backs up and locks the private stores before the first script. The same
+# pattern as src/private/store.MIGRATE_RE, written out here so a deploy without one imports nothing private.
+PRIVATE_MIGRATION_NAME = re.compile(r"^migrate_private_[A-Za-z0-9_]+\.py$")
 
 
 def run_migrations(scripts: list[str], expect_sha: str | None) -> int:
     """Backup, then each migration in order, all under one DB lock; the first failure stops
     the run. Receipted step by step. Only top-level migrate_*.py files of this checkout, and
     only when HEAD is still the release the plan was made for (`--expect`, Codex on #296:
-    after another deploy, the same names could hold different migration logic)."""
+    after another deploy, the same names could hold different migration logic).
+
+    THE PRIVATE STORES (lane inferred-layer PR 1; ARCHITECT 2026-12-03, addendum 634 item 5; spec 1.4 and 4; the PR 1
+    critique's F3 and F9): when a migrate_private_* file is in the list, after the sports backup and BEFORE the first
+    script, sp_private.backup_for_migration takes every store's source lock (non-blocking), backs every store up
+    under it, and holds the locks through the whole scripts loop, with SP_PRIVATE_LOCKS_HELD exported so the
+    migrate children migrate those stores without locking. It is decided up front: ANY held store lock, a refused
+    folder, a failed private backup or a failed import of sp_private returns 1 with "no migration ran" and a
+    receipt, before any script runs, sports migrations included (F9: a store skipped mid-run would stop the run
+    half-way after the child found its lock taken). The locks and the marker are released after the loop.
+    sp_private is imported lazily, only on that path, so a broken src/private never stops a deploy whose list
+    holds no private migration (F3). This is not sp-backup's unit: there a failed private backup leaves the unit
+    clean (642 item 3 Q2); here it stops the migrations (642 item 3)."""
     import sp_backup
     if not expect_sha:
         raise SystemExit("✗ --run-migrations needs --expect <sha> (the deploy prints it) — refusing.")
-    with c.db_lock():
+    with c.db_lock(), ExitStack() as private_locks:
         # validated UNDER the lock (Codex on #296): a concurrent deploy cannot swap the files between
         # the check and the run
         for m in scripts:
@@ -333,10 +350,24 @@ def run_migrations(scripts: list[str], expect_sha: str | None) -> int:
             print(f"✗ backup failed ({bk.get('error')}) — no migration ran")
             return 1
         print(f"✓ backup {bk['file']} integrity={bk['integrity']}")
+        private = [m for m in scripts if PRIVATE_MIGRATION_NAME.match(m)]
+        held = None
+        if private:
+            try:
+                # lazily: only a private migration needs it (F3)
+                import sp_private
+                held = private_locks.enter_context(sp_private.backup_for_migration())
+            except Exception as e:  # noqa: BLE001 - every private refusal stops the run before the first script
+                error = c.redact(f"{type(e).__name__}: {e}")
+                c.append_receipt({"kind": "migrations", "exit": 1, "step": "private-backup", "scripts": scripts,
+                                  "backup": bk["file"], "error": error})
+                print(f"✗ private backup refused ({error}) — no migration ran")
+                return 1
+            print(f"✓ private backup: {len(held)} store(s) backed up, locks held through the migrations: {held}")
         for i, m in enumerate(scripts):
-            r = subprocess.run([sys.executable, m], cwd=str(c.REPO))
+            r = subprocess.run([sys.executable, m], cwd=str(c.REPO))    # inherits the private locks' marker
             c.append_receipt({"kind": "migrations", "exit": r.returncode, "step": m, "index": i,
-                              "backup": bk["file"]})
+                              "backup": bk["file"], **({"private_held": held} if held is not None else {})})
             if r.returncode != 0:
                 print(f"✗ {m} exited {r.returncode} — stopped; not run: {scripts[i + 1:]}")
                 return r.returncode
@@ -363,10 +394,14 @@ def _blob(rev: str, path: str):
     return out.strip() if rc == 0 and out.strip() else None
 
 
-SCHEMA_FILE = "src/db/schema.py"
-SCHEMA_WARNING = ("src/db/schema.py changed in this range and the plan lists no new migration: no command can "
-                  "be generated (which migration covers the change is unknown); read the range's PRs before the DB is "
-                  "used. A schema change ships with its own new migrate_<what>.py (CONTRIBUTING.md; #950)")
+# The schema files whose change, with no new migration in the range, gets the warning: sports.db's and the private
+# stores' (lane inferred-layer PR 1; spec 1.4: "sp_deploy's schema warning ... reads src/private/schema.py too").
+SCHEMA_FILES = ("src/db/schema.py", "src/private/schema.py")
+SCHEMA_WARNING = ("src/db/schema.py or src/private/schema.py changed in this range and the plan lists no new "
+                  "migration: no command can be generated (which migration covers the change is unknown); read the "
+                  "range's PRs before the DB or a private store is used. A schema change ships with its own new "
+                  "migrate_<what>.py, or migrate_private_<what>.py for src/private/schema.py (CONTRIBUTING.md; #950; "
+                  "docs/specs/inferred-layer.md 1.4)")
 
 
 def migration_plan(before: str, after: str, changed: list[str]) -> dict:
@@ -382,13 +417,14 @@ def migration_plan(before: str, after: str, changed: list[str]) -> dict:
       the history does not place is appended and flagged. Migrations that were
       only modified are listed separately, never as runnable.
     - THE SCHEMA WARNING (ARCHITECT 2026-11-12 10:55 ET, addendum 354 item 2(b), #950): on a FORWARD deploy where
-      src/db/schema.py changed and the plan lists no new migration, `schema_changed_no_migration` is True and the
+      a schema file (SCHEMA_FILES: src/db/schema.py, and src/private/schema.py from inferred-layer PR 1) changed and
+      the plan lists no new migration, `schema_changed_no_migration` is True and the
       dry run and the deploy print one `!` line, with NO command: the plan cannot know which migration covers the
       change, and a guessed command is worse than none. v1.6.7's poll key rode an existing idempotent migration
       whose file did not change, so the plan was silent (#950); from 354 item 2(a) such a change ships with a new
       one-shot migrate_<what>.py, which the plan lists, orders and prints as it does every new migration."""
     found = [p for p in changed if p.startswith("migrate_") and p.endswith(".py")]
-    schema_changed = SCHEMA_FILE in changed
+    schema_changed = any(f in changed for f in SCHEMA_FILES)
     if not found:
         if schema_changed:
             # the ancestry check runs on this path ONLY when the schema changed, so a check that errors refuses

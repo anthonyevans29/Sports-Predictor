@@ -4850,12 +4850,13 @@ def test_950_the_dry_run_and_the_deploy_print_the_warning_with_no_command_and_re
     capsys.readouterr()
     assert sp_deploy.main(["--tag", "v1.0.1", "--dry-run"]) == 0
     dry = capsys.readouterr().out
-    assert "; ! src/db/schema.py changed in this range and the plan lists no new migration" in dry
+    assert "; ! src/db/schema.py or src/private/schema.py changed in this range and the plan lists no new migration" \
+           in dry
     assert "--run-migrations" not in dry
     assert sp_deploy.main(["--tag", "v1.0.1"]) == 0
     out = capsys.readouterr().out
-    assert "\n  ! src/db/schema.py changed in this range and the plan lists no new migration: no command can be " \
-           "generated" in out
+    assert "\n  ! src/db/schema.py or src/private/schema.py changed in this range and the plan lists no new " \
+           "migration: no command can be generated" in out
     assert "--run-migrations" not in out and "new migrations" not in out
     deploys = [r for r in receipts(sandbox) if r.get("kind") == "deploy"]
     assert deploys[-1]["schema_changed_no_migration"] is True and deploys[-1]["new_migrations"] == []
@@ -5228,3 +5229,186 @@ def test_backup_for_migration_refuses_on_a_failed_backup_and_unset_is_one_line(p
     with sp_private.backup_for_migration() as held:
         assert held == []
     assert capsys.readouterr().out.endswith("private: SP_PRIVATE_DIR unset — no private store\n")
+
+
+# ---- run_migrations' private backup and the schema warning (inferred-layer PR 1; spec 1.4; critique F3 and F9) ----
+
+# A migrate probe: from the child, it records whether each private store's lock is taken (a non-blocking flock that
+# fails), the marker it inherited, and which private backups exist before it runs. One JSON file per script.
+_PRIV_PROBE = ("import fcntl, json, os, sys\n"
+               "root = os.environ['SP_PRIVATE_DIR']\n"
+               "held = {}\n"
+               "for s in ('example_news', 'inferred_calls'):\n"
+               "    f = open(os.path.join(root, '.locks', s + '.lock'), 'a+')\n"
+               "    try:\n"
+               "        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+               "        held[s] = False\n"
+               "        fcntl.flock(f, fcntl.LOCK_UN)\n"
+               "    except BlockingIOError:\n"
+               "        held[s] = True\n"
+               "    f.close()\n"
+               "broot = sys.argv[1] if len(sys.argv) > 1 else os.environ['PROBE_BROOT']\n"
+               "backups = sorted(n for d in (os.listdir(broot) if os.path.isdir(broot) else [])\n"
+               "                 for n in os.listdir(os.path.join(broot, d)) if n.endswith('.db'))\n"
+               "json.dump({'held': held, 'marker': os.environ.get('SP_PRIVATE_LOCKS_HELD'), 'backups': backups,\n"
+               "           'parent': os.getppid()}, open(sys.argv[0] + '.json', 'w'))\n")
+
+
+def _priv_migrations_repo(monkeypatch, broot, names):
+    """c.REPO (the sandbox's tmp checkout) as a git repo holding a probe for each name; returns HEAD."""
+    import subprocess
+    for m in names:
+        (c.REPO / m).write_text(_PRIV_PROBE)
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(c.REPO), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    g("init", "-q")
+    g("add", "-A")
+    g("commit", "-q", "-m", "migrations")
+    monkeypatch.setenv("PROBE_BROOT", str(broot))
+    return g("rev-parse", "HEAD")
+
+
+def _probe(name):
+    return json.loads((c.REPO / f"{name}.json").read_text())
+
+
+def test_run_migrations_backs_up_and_holds_every_private_store_through_the_scripts(private, monkeypatch, capsys):
+    """Spec 1.4 and 4, critique F9: with a migrate_private_* file in the list, after the sports backup and before the
+    first script, every store is backed up under its source lock, and the locks are held through EVERY script, sports
+    ones included, with the marker naming them from the deploy's pid. Released after."""
+    import sp_deploy
+    root, broot = private
+    names = ["migrate_a.py", "migrate_private_0099.py"]
+    head = _priv_migrations_repo(monkeypatch, broot, names)
+    assert sp_deploy.run_migrations(names, head) == 0
+    for m in names:
+        p = _probe(m)
+        assert p["held"] == {"example_news": True, "inferred_calls": True}
+        assert p["marker"] == f"{os.getpid()}:example_news,inferred_calls"
+        assert p["backups"] == ["example_news_2026-12-03.db", "inferred_calls_2026-12-03.db"]   # before the 1st
+    out = capsys.readouterr().out
+    assert "✓ private backup: 2 store(s) backed up, locks held through the migrations: " \
+           "['example_news', 'inferred_calls']" in out
+    rs = receipts(root.parent)
+    kinds = [(r["kind"], r.get("source") or r.get("step")) for r in rs]
+    assert kinds == [("backup", None), ("private-backup", "example_news"), ("private-backup", "inferred_calls"),
+                     ("migrations", "migrate_a.py"), ("migrations", "migrate_private_0099.py")]
+    assert all(r["backup_kind"] == "premigrate" and r["exit"] == 0 for r in rs if r["kind"] == "private-backup")
+    assert all(r["private_held"] == ["example_news", "inferred_calls"] for r in rs if r["kind"] == "migrations")
+    assert pst.HELD_ENV not in os.environ                              # the marker is gone
+    for s in ("example_news", "inferred_calls"):                       # and the locks were released
+        with pst.source_lock(s, root):
+            pass
+
+
+def test_run_migrations_refuses_before_any_script_when_a_private_lock_is_held(private, monkeypatch, capsys):
+    """Critique F9: ANY held store lock is decided before the first script. The run returns 1 with "no migration
+    ran" and a receipt; no script runs, the sports migration included; no store is backed up."""
+    import sp_deploy
+    root, broot = private
+    names = ["migrate_a.py", "migrate_private_0099.py"]
+    head = _priv_migrations_repo(monkeypatch, broot, names)
+    with pst.source_lock("inferred_calls", root):
+        assert sp_deploy.run_migrations(names, head) == 1
+    assert not any((c.REPO / f"{m}.json").exists() for m in names)
+    out = capsys.readouterr().out
+    assert "! inferred_calls: lock held — not backed up, not migrated" in out
+    assert "— no migration ran" in out.splitlines()[-1] and "✗ private backup refused (Refused: " in out
+    assert list(broot.iterdir()) == []
+    rs = receipts(root.parent)
+    assert [(r["kind"], r.get("source") or r.get("step"), r["exit"]) for r in rs] == [
+        ("backup", None, 0), ("private-backup", "inferred_calls", 1), ("migrations", "private-backup", 1)]
+    assert "no migration ran" in rs[-1]["error"] and rs[-1]["scripts"] == names
+    with pst.source_lock("example_news", root):                       # the lock it had taken was released
+        pass
+
+
+def test_run_migrations_a_failed_private_backup_or_import_runs_no_migration(private, monkeypatch, capsys):
+    """642 item 3: run_migrations' private backup is not sp-backup's unit; a failed private backup stops the
+    migrations (return 1, no migration runs). A failed import of sp_private (critique F3) does the same."""
+    import sp_deploy
+    root, broot = private
+    names = ["migrate_private_0099.py"]
+    head = _priv_migrations_repo(monkeypatch, broot, names)
+    real = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "bad" if "inferred_calls" in str(p) else real(p))
+    assert sp_deploy.run_migrations(names, head) == 1
+    assert not (c.REPO / "migrate_private_0099.py.json").exists()
+    r = receipts(root.parent)[-1]
+    assert r["kind"] == "migrations" and r["step"] == "private-backup" and r["exit"] == 1
+    assert "private backup failed for inferred_calls; no migration ran" in r["error"]
+    monkeypatch.setattr(c, "copy_integrity", real)
+    monkeypatch.setitem(sys.modules, "sp_private", None)               # an unimportable sp_private
+    assert sp_deploy.run_migrations(names, head) == 1
+    assert not (c.REPO / "migrate_private_0099.py.json").exists()
+    r = receipts(root.parent)[-1]
+    assert r["kind"] == "migrations" and r["step"] == "private-backup" and "import of sp_private" in r["error"]
+    assert capsys.readouterr().out.rstrip().endswith("— no migration ran")
+
+
+def test_run_migrations_without_a_private_script_has_no_private_step(private, monkeypatch, capsys):
+    """Spec 1.4: the private backup runs only before a migrate_private_* file. Without one, sp_private is not even
+    imported (it is made unimportable here and the run still passes), no store is locked or backed up, and the
+    receipts are the ones they were before PR 1."""
+    import sp_deploy
+    root, broot = private
+    names = ["migrate_a.py"]
+    head = _priv_migrations_repo(monkeypatch, broot, names)
+    monkeypatch.setitem(sys.modules, "sp_private", None)
+    assert sp_deploy.run_migrations(names, head) == 0
+    p = _probe("migrate_a.py")
+    assert p["held"] == {"example_news": False, "inferred_calls": False} and p["marker"] is None
+    assert p["backups"] == []
+    rs = receipts(root.parent)
+    assert [r["kind"] for r in rs] == ["backup", "migrations"] and "private_held" not in rs[-1]
+    assert "private" not in capsys.readouterr().out
+
+
+def test_run_migrations_private_script_with_sp_private_dir_unset_is_one_line(sandbox, monkeypatch, capsys):
+    """SP_PRIVATE_DIR unset: nothing to back up or hold; the one line, and the scripts run."""
+    import sp_deploy
+    names = ["migrate_private_0099.py"]
+    (c.REPO / "migrate_private_0099.py").write_text("open('ran', 'w')\n")
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(c.REPO), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    g("init", "-q")
+    g("add", "-A")
+    g("commit", "-q", "-m", "m")
+    assert sp_deploy.run_migrations(names, g("rev-parse", "HEAD")) == 0
+    assert (c.REPO / "ran").exists()
+    out = capsys.readouterr().out
+    assert "private: SP_PRIVATE_DIR unset — no private store\n✓ private backup: 0 store(s)" in out
+    r = receipts(sandbox)[-1]
+    assert r["kind"] == "migrations" and r["exit"] == 0 and r["private_held"] == []
+
+
+def test_the_schema_warning_reads_the_private_schema_too(sandbox, monkeypatch):
+    """Spec 1.4: "sp_deploy's schema warning (SCHEMA_FILE, today src/db/schema.py only) reads src/private/schema.py
+    too". A forward change to src/private/schema.py with no new migration sets the warning; one that ships its own
+    migrate_private_<what>.py does not. The warning names both files."""
+    import sp_deploy
+    assert sp_deploy.SCHEMA_FILES == ("src/db/schema.py", "src/private/schema.py")
+    assert not hasattr(sp_deploy, "SCHEMA_FILE")
+    w = sp_deploy.SCHEMA_WARNING
+    assert "src/db/schema.py or src/private/schema.py changed in this range" in w
+    assert "migrate_private_<what>.py" in w and "no command can be generated" in w
+    repo, g, base = _schema_repo(sandbox, "p1")
+    (repo / "src" / "private").mkdir()
+    (repo / "src" / "private" / "schema.py").write_text("TABLES = ['inferred_observations']\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "a private column with no migration")
+    head = g("rev-parse", "HEAD")
+    monkeypatch.setattr(c, "REPO", repo)
+    plan = sp_deploy.migration_plan(base, head, ["src/private/schema.py"])
+    assert plan["forward"] and plan["schema_changed_no_migration"] is True and plan["run"] == []
+    (repo / "migrate_private_0002.py").write_text("print('the column')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "its migration")
+    head2 = g("rev-parse", "HEAD")
+    plan = sp_deploy.migration_plan(base, head2, ["migrate_private_0002.py", "src/private/schema.py"])
+    assert plan["run"] == ["migrate_private_0002.py"] and plan["schema_changed_no_migration"] is False

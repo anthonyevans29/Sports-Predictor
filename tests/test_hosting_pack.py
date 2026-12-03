@@ -5412,3 +5412,227 @@ def test_the_schema_warning_reads_the_private_schema_too(sandbox, monkeypatch):
     head2 = g("rev-parse", "HEAD")
     plan = sp_deploy.migration_plan(base, head2, ["migrate_private_0002.py", "src/private/schema.py"])
     assert plan["run"] == ["migrate_private_0002.py"] and plan["schema_changed_no_migration"] is False
+
+
+# -------------------------------------------------------- the carriers' pins (inferred-layer PR 1) ----
+# docs/specs/inferred-layer.md section 1: "The folders are outside the checkout and outside /var/backups/sports-
+# predictor. Each carrier is pinned by its own test, so a later change that would carry a private file off the host
+# fails CI". ARCHITECT 2026-12-03, addendum 634 item 5 ("the carriers' pins"). exports_mirror's pins are in
+# tests/test_exports_mirror.py. Synthetic only: tmp folders stand in for the private folders.
+
+RULED_STORES = "/var/lib/sports-predictor/private"
+RULED_BACKUPS = "/var/backups/sports-predictor-private"
+
+
+def test_the_ruled_private_folders_are_one_value_in_every_copy():
+    """pull_exports and sp_migrate stay stdlib-only, so they hold their own copy of the two ruled folders; each copy
+    equals src/private/store.py's (read here outside the sandbox, which points store's at a tmp folder)."""
+    assert pst.RULED_PRIVATE_DIR == RULED_STORES and pst.PRIVATE_BACKUP_DIR == RULED_BACKUPS
+    assert pull_exports.PRIVATE_DIR_RULED == RULED_STORES and pull_exports.PRIVATE_BACKUP_DIR == RULED_BACKUPS
+    assert sp_migrate.PRIVATE_DIR_RULED == RULED_STORES and sp_migrate.PRIVATE_BACKUP_DIR == RULED_BACKUPS
+
+
+# --- pull_backup: pins only, no code change
+
+def test_pull_backup_carrier_pins():
+    """Spec section 1: pull_backup's REMOTE_DIR and its daily pattern; it lists that one folder (`ls -1 REMOTE_DIR`)
+    and takes no option that could point it anywhere else (exactly --host, --user, --dest). The private backups folder
+    is the SIBLING of REMOTE_DIR, never inside it (by components: its name only starts with REMOTE_DIR's as a
+    string)."""
+    assert pull_backup.REMOTE_DIR == "/var/backups/sports-predictor"
+    assert pull_backup.DAILY.pattern == r"^sports_\d{4}-\d{2}-\d{2}(_\d{6})?\.db$"
+    src = inspect.getsource(pull_backup)
+    assert re.findall(r"add_argument\(\"(--?[\w-]+)\"", src) == ["--host", "--user", "--dest"]
+    assert 'f"ls -1 {REMOTE_DIR}"' in inspect.getsource(pull_backup.main)
+    assert not pst.inside(RULED_BACKUPS, pull_backup.REMOTE_DIR)
+    assert not pst.inside(RULED_STORES, pull_backup.REMOTE_DIR)
+    assert RULED_BACKUPS.startswith(pull_backup.REMOTE_DIR)          # why a string prefix would be wrong (F4)
+
+
+def test_pull_backup_never_selects_a_private_backup_name():
+    """Spec section 1: "The source name `sports` is reserved and refused, so no private file can ever match the backup
+    pull's pattern". Every private backup name (a plain day and a same-day repeat), even of a source whose name begins
+    with sports_ and a date, and the per-source folder names, are passed over by newest_daily."""
+    when = datetime(2026, 12, 3, 7, 20, 5, tzinfo=timezone.utc)
+    with pytest.raises(pst.Refused):
+        pst.check_source("sports")
+    names = []
+    for source in ("example_news", "inferred_calls", "sports_2026-12-01", "sports_x", "sports-2026-12-01"):
+        names += [pst.backup_name(source, when), pst.backup_name(source, when, repeat=True), source, f"{source}/"]
+        names += [n + ".sha256" for n in names[-4:-2]]
+    assert not [n for n in names if pull_backup.DAILY.match(n)], names
+    assert pull_backup.newest_daily(names) is None
+    assert pull_backup.newest_daily(names + ["sports_2026-12-02.db"]) == "sports_2026-12-02.db"
+
+
+# --- pull_exports: the --remote-dir refusal
+
+def _ssh_log(sandbox, monkeypatch):
+    """A fake ssh that only records that it ran (and the remote command), then runs it locally."""
+    log = sandbox / "ssh.log"
+    _fake_bin(sandbox, monkeypatch, scp=True,
+              ssh_mode=f"open({str(log)!r}, 'a').write(cmd + chr(10))")
+    return log
+
+
+def test_pull_exports_carrier_pins_and_top_level_only(sandbox, monkeypatch):
+    """Spec section 1: pull_exports' REMOTE_DIR and its top-level-only listing (`find ... -maxdepth 1 -type f`), in
+    source and by behaviour: a host exports/ holding inferred/x.md and a nested folder pulls neither. The --remote-dir
+    default is SP_HOST_EXPORTS, else REMOTE_DIR."""
+    assert pull_exports.REMOTE_DIR == "/opt/sports-predictor/exports"
+    src = inspect.getsource(pull_exports.main)
+    assert "-maxdepth 1 -type f" in src
+    assert 'default=os.environ.get("SP_HOST_EXPORTS") or REMOTE_DIR' in src
+    log = _ssh_log(sandbox, monkeypatch)
+    h = _host_exports(sandbox)
+    (h / "inferred").mkdir()
+    (h / "inferred" / "nhl_goalies.md").write_text("PRIVATE-DERIVED\n")
+    (h / "nested" / "deeper").mkdir(parents=True)
+    (h / "nested" / "deeper" / "x.json").write_text("{}")
+    assert pull_exports.main(_args(h, "--transport", "scp")) == 0
+    got = c.REPO / "exports" / "host"
+    assert sorted(p.name for p in got.iterdir()) == ["predictions_PL_2026-10-08.json", "window_24h.json"]
+    assert not list(got.rglob("nhl_goalies.md")) and not list(got.rglob("x.json"))
+    assert f"find {h} -maxdepth 1 -type f" in log.read_text()
+    # the default: SP_HOST_EXPORTS, else REMOTE_DIR (the fake ssh records the command; the listing itself fails here)
+    log.unlink()
+    monkeypatch.delenv("SP_HOST_EXPORTS", raising=False)
+    pull_exports.main(["--host", "sp-vps-1", "--transport", "scp"])
+    assert log.read_text().startswith(f"find {pull_exports.REMOTE_DIR} -maxdepth 1 ")
+    log.unlink()
+    monkeypatch.setenv("SP_HOST_EXPORTS", str(h))
+    assert pull_exports.main(["--host", "sp-vps-1", "--transport", "scp"]) == 0
+    assert log.read_text().startswith(f"find {h} -maxdepth 1 ")
+
+
+@pytest.mark.parametrize("remote_dir", [
+    RULED_STORES, RULED_STORES + "/", RULED_STORES + "/example_news/payloads",
+    RULED_BACKUPS, RULED_BACKUPS + "/example_news",
+    "/opt/sports-predictor/exports/../../../var/lib/sports-predictor/private",      # a `..` form
+    "/var/lib/sports-predictor/./private/.",
+    "//var/lib/sports-predictor/private",                                          # two leading slashes, same root
+    "/var/lib/sports-predictor/priv*",                                             # the host's shell would expand it
+    "exports", "../var/lib/sports-predictor/private", "~/exports", "$HOME/exports",
+    "/opt/sports-predictor/exports;ls",
+])
+def test_pull_exports_refuses_a_private_remote_dir_before_any_ssh(sandbox, monkeypatch, capsys, remote_dir):
+    """Spec section 1: "The --remote-dir override, which defaults to SP_HOST_EXPORTS, is pinned too, so a changed
+    override cannot point it under SP_PRIVATE_DIR". Equal to or under either private folder, after posixpath.normpath
+    and by components, or a form the check cannot judge (relative, a glob, ~, $, ;): exit 2, NO ssh run, no receipt,
+    nothing made. By the flag and by SP_HOST_EXPORTS alike."""
+    log = _ssh_log(sandbox, monkeypatch)
+    for argv in (["--host", "sp-vps-1", "--remote-dir", remote_dir], ["--host", "sp-vps-1"]):
+        if "--remote-dir" not in argv:
+            monkeypatch.setenv("SP_HOST_EXPORTS", remote_dir)
+        assert pull_exports.main(argv) == 2
+        assert "refusing --remote-dir" in capsys.readouterr().err
+        assert not log.exists() and receipts(sandbox) == []
+        assert not (c.REPO / "exports").exists()
+
+
+def test_pull_exports_remote_dir_check_is_by_components(sandbox, monkeypatch):
+    """PR 1 critique F4: a sibling whose name only starts with a private folder's is NOT under it, and the sports
+    backups folder (whose name the private backups folder starts with) is accepted; SP_PRIVATE_DIR, when this
+    machine's settings hold one, is refused too."""
+    ok = ["/opt/sports-predictor/exports", "/var/backups/sports-predictor", "/var/lib/sports-predictor/private-old",
+          "/var/lib/sports-predictor/privatex", "/var/backups/sports-predictor-privatex", "/srv/elsewhere/exports"]
+    for d in ok:
+        assert pull_exports.remote_dir_refusal(d) is None, d
+    monkeypatch.setenv("SP_PRIVATE_DIR", "/srv/elsewhere/private")
+    assert "is under the private folder /srv/elsewhere/private" in pull_exports.remote_dir_refusal(
+        "/srv/elsewhere/private/example_news")
+    assert pull_exports.remote_dir_refusal("/srv/elsewhere/exports") is None
+    assert "it is the private folder " + RULED_STORES in pull_exports.remote_dir_refusal(RULED_STORES + "//")
+
+
+# --- sp_migrate pack: exports/inferred/** left out; nothing under a private folder
+
+def _pack_private(sandbox, monkeypatch):
+    """tmp stand-ins for the two ruled folders on sp_migrate (read at call time), each holding one private file."""
+    stores, backups = sandbox / "priv-stores", sandbox / "priv-backups"
+    (stores / "example_news" / "payloads").mkdir(parents=True)
+    (stores / "example_news" / "payloads" / "page.md").write_text("PRIVATE\n")
+    (backups / "example_news").mkdir(parents=True)
+    (backups / "example_news" / "example_news_2026-12-03.db").write_text("PRIVATE\n")
+    monkeypatch.setattr(sp_migrate, "PRIVATE_DIR_RULED", str(stores))
+    monkeypatch.setattr(sp_migrate, "PRIVATE_BACKUP_DIR", str(backups))
+    return stores, backups
+
+
+def test_pack_leaves_exports_inferred_out(sandbox, monkeypatch, capsys):
+    """Spec section 1: "the pack leaves out exports/inferred/". Every file under it, at any depth, is absent from
+    MANIFEST.json's files and from the pack; a top-level file whose NAME starts with inferred, and the other
+    subfolders, still go (the pack's recursive copy is otherwise unchanged)."""
+    exp = c.REPO / "exports"
+    for rel in ("ok.json", "inferred_notes.json", "nested/y.json", "inferred/nhl_goalies.md",
+                "inferred/deeper/nhl_goalies.json"):
+        (exp / rel).parent.mkdir(parents=True, exist_ok=True)
+        (exp / rel).write_text("{}")
+    pk = sandbox / "pack"
+    assert sp_migrate.main(["pack", "--out", str(pk)]) == 0
+    man = json.loads((pk / "MANIFEST.json").read_text())
+    assert {k for k in man["files"] if k.startswith("exports/")} == {
+        "exports/ok.json", "exports/inferred_notes.json", "exports/nested/y.json"}
+    assert not (pk / "exports" / "inferred").exists()
+    assert "left out: 2 file(s) under exports/inferred/" in capsys.readouterr().out
+    assert sp_migrate.main(["verify", "--pack", str(pk)]) == 0
+
+
+def test_pack_refuses_an_out_inside_a_private_folder(sandbox, monkeypatch):
+    """An --out equal to or inside either private folder, directly or through a symlink, or inside SP_PRIVATE_DIR as
+    set: refused (SystemExit) before anything is made, and no receipt."""
+    stores, backups = _pack_private(sandbox, monkeypatch)
+    (sandbox / "link-to-stores").symlink_to(stores, target_is_directory=True)
+    other = sandbox / "set-private"
+    other.mkdir()
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(other))
+    for out in (stores, stores / "pack", backups / "example_news" / "pack", sandbox / "link-to-stores" / "pack",
+                other / "pack"):
+        with pytest.raises(SystemExit, match="REFUSED.*private folder"):
+            sp_migrate.main(["pack", "--out", str(out)])
+        assert not out.exists() or out == stores
+    assert not (stores / "pack").exists() and receipts(sandbox) == []
+    ok = sandbox / "priv-stores-sibling"                                  # a sibling by name only: packed
+    assert sp_migrate.main(["pack", "--out", str(ok)]) == 0
+
+
+def test_pack_refuses_an_export_that_resolves_into_a_private_folder(sandbox, monkeypatch):
+    """A file under exports/ that is a symlink into a private folder (or an exports/ that is itself such a link)
+    refuses the whole pack before anything is made: no pack folder, no receipt. A link into exports/inferred/ is
+    left out with the folder, never followed."""
+    stores, backups = _pack_private(sandbox, monkeypatch)
+    exp = c.REPO / "exports"
+    exp.mkdir()
+    (exp / "ok.json").write_text("{}")
+    pk = sandbox / "pack"
+    for name, target in (("leak.md", stores / "example_news" / "payloads" / "page.md"),
+                         ("leak.db", backups / "example_news" / "example_news_2026-12-03.db")):
+        (exp / name).symlink_to(target)
+        with pytest.raises(SystemExit, match="REFUSED: the export .*private folder"):
+            sp_migrate.main(["pack", "--out", str(pk)])
+        assert not pk.exists() and receipts(sandbox) == []
+        (exp / name).unlink()
+    (exp / "inferred").mkdir()
+    (exp / "inferred" / "x.md").symlink_to(stores / "example_news" / "payloads" / "page.md")
+    assert sp_migrate.main(["pack", "--out", str(pk)]) == 0
+    man = json.loads((pk / "MANIFEST.json").read_text())
+    assert {k for k in man["files"] if k.startswith("exports/")} == {"exports/ok.json"}
+    shutil.rmtree(exp)
+    (stores / "exports").mkdir()
+    (stores / "exports" / "a.json").write_text("{}")
+    exp.symlink_to(stores / "exports", target_is_directory=True)        # exports/ itself a link into the stores
+    with pytest.raises(SystemExit, match="private folder"):
+        sp_migrate.main(["pack", "--out", str(sandbox / "pack2")])
+    assert not (sandbox / "pack2").exists()
+
+
+def test_pack_private_folders_fall_back_to_the_ruled_constant(sandbox, monkeypatch):
+    """SP_PRIVATE_DIR unset (or empty): the ruled folder and the private backups folder. Set: that folder too, the
+    ruled one still kept."""
+    monkeypatch.delenv("SP_PRIVATE_DIR", raising=False)
+    real = [Path(os.path.realpath(p)) for p in (RULED_STORES, RULED_BACKUPS)]
+    assert sp_migrate.private_dirs() == real
+    monkeypatch.setenv("SP_PRIVATE_DIR", "  ")
+    assert sp_migrate.private_dirs() == real
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(sandbox / "p"))
+    assert sp_migrate.private_dirs() == [Path(os.path.realpath(sandbox / "p")), *real]

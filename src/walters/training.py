@@ -551,7 +551,7 @@ def _generate_predictions_soccer(
 
         if only_match_id is not None:
             upcoming = [m for m in upcoming if m.id == only_match_id]
-
+        upcoming = _orientation_hold(s, upcoming, include_finished)    # #1074: a marked game is not priced
         # Load current injuries by team_id — refreshed by `sync-injuries`.
         # If the table is empty (no sync yet), this just yields {}.
         from src.db.schema import Injury, Lineup, Player, PlayerSeasonStats
@@ -1336,7 +1336,7 @@ def evaluate_finished(sport: Sport = Sport.SOCCER) -> int:
     """
     from src.walters.evaluation import score_winner
 
-    written = 0
+    written, held = 0, {}           # held: #1074, the marked games the grade passes over (642 item 1)
     with session_scope() as s:
         stmt = (
             select(Prediction)
@@ -1354,8 +1354,8 @@ def evaluate_finished(sport: Sport = Sport.SOCCER) -> int:
             match = pred.match
             if match.home_score is None or match.away_score is None:
                 continue
-
-            # Sport-specific scoring
+            if _orientation_graded_out(sport, pred, match, held):    # #1074 (642 item 1 Q1(ii))
+                continue                                  # then the sport-specific scoring
             if sport == Sport.SOCCER:
                 if match.full_time_result is None:
                     continue
@@ -1488,7 +1488,7 @@ def evaluate_finished(sport: Sport = Sport.SOCCER) -> int:
             backfilled += 1
         if backfilled:
             log.info("CLV backfilled for %d outcomes (late closers).", backfilled)
-
+    _orientation_grade_line(sport, held)            # #1074: one plain line on a soccer grade
     log.info("Wrote %d new prediction outcomes.", written)
     return written
 
@@ -2369,3 +2369,111 @@ def _soccer_v23_shadow(s, mv, upcoming, competition_code: str, include_finished:
     arms = v23s.price_arms(s, gate, upcoming, now, competition_code, log)
     v23s.note(gate, v23s.stats(gate, upcoming, arms, now, competition_code, time.monotonic() - t0))
     return {mid: {v23s.FB_KEY: a} for mid, a in arms.items()}
+
+
+# ---------------------------------------------------------------------------
+# THE ORIENTATION GUARD (#1074). ARCHITECT 2026-12-03 08:38 ET, addendum 636 item 2, verbatim in part: "a game still to
+# play that carries the mark, reversed or mismatch, is not priced; it is counted and named by id on the console with
+# the reason ... Nothing is flipped and the stored row is not touched." Addendum 642 item 1 (13:58 ET), in part:
+# PLACEMENT "in the shared soccer predict function, as you say, so the web routes are covered too"; Q1(i) "the predict
+# skips the game and names on the console each marked game that still holds a Prediction row, with the row's id";
+# Q1(ii) "the grade passes over a game that carries the mark when it is graded, counts it and names it by id, so the
+# record holds no prediction made on an unconfirmed venue"; Q5 one reason per mark. The mark is read through
+# src/ingestion/score_orientation's own readers, never a copy of its key. Kept here, at the end of the module, and
+# hooked into _generate_predictions_soccer and evaluate_finished by edits that replace lines in place, so every
+# `training.py:<line>` the repo cites still names the line it named (#935's precedent, above).
+# ---------------------------------------------------------------------------
+from collections import deque  # noqa: E402  (the guard's own; kept at the end with it, so no line above moves)
+
+ORIENTATION_REASONS = ("orientation_reversed", "orientation_mismatch")
+# The guard's plain receipt lines, read and cleared by the predict and evaluate commands (take_orientation_receipts);
+# bounded, so a long-lived process (the web app's refresh and admin jobs) that never reads them holds at most the last
+# few. Those callers get the lines as log warnings whenever a game is held or passed over.
+ORIENTATION_RECEIPT: deque = deque(maxlen=8)
+
+
+def orientation_reason(external_ids) -> str | None:
+    """The guard's reason for a row carrying the provider's mark (642 Q5: one per mark), else None."""
+    from src.ingestion.score_orientation import provider_mismatch, provider_reversed
+    if provider_reversed(external_ids):
+        return "orientation_reversed"
+    if provider_mismatch(external_ids):
+        return "orientation_mismatch"
+    return None
+
+
+def _held_line(name: str, held: dict) -> str:
+    """"<name> 0", or "<name> N (orientation_reversed n: <items> · orientation_mismatch n: <items>)": N counts games and
+    a reason with none is left out (the form of src/ingestion/service._reasons_line). Each name is the guard's own, not
+    a sync line's, so deploy/hosting/sp_run never reads it as one."""
+    parts = [f"{why} {len(items)}: {', '.join(items)}" for why in ORIENTATION_REASONS if (items := held.get(why))]
+    n = sum(len(held.get(why) or ()) for why in ORIENTATION_REASONS)
+    return f"{name} {n}" + (f" ({' · '.join(parts)})" if parts else "")
+
+
+def _orientation_note(lines: list[str], warn: bool) -> None:
+    ORIENTATION_RECEIPT.extend(lines)
+    if warn:
+        for line in lines:
+            log.warning("%s", line)
+
+
+def take_orientation_receipts() -> list[str]:
+    """The guard's receipt lines since the last read, cleared (the predict and evaluate commands print them)."""
+    out = list(ORIENTATION_RECEIPT)
+    ORIENTATION_RECEIPT.clear()
+    return out
+
+
+def _orientation_hold(s, upcoming: list, include_finished: bool) -> list:
+    """636 item 2 at the production predict: `upcoming` without every game that carries the mark, before anything of
+    the pass reads it (the per-team inputs, the v23 shadow, the loop), so no marked game is priced and no row of it is
+    written or deleted. The held games are counted and named by reason; each one that still holds a Prediction row is
+    named with the row's id and version (642 Q1(i): that row is not touched here; the export withholding it is DEV 2's,
+    642 item 2). The report-only mode (include_finished: the cup exam and cup_coeff, which write nothing) is not the
+    production predict: it gets `upcoming` unchanged and notes nothing."""
+    if include_finished:
+        return upcoming
+    held: dict[str, list[str]] = {}
+    keep = []
+    for m in upcoming:
+        why = orientation_reason(m.external_ids)
+        if why is None:
+            keep.append(m)
+        else:
+            held.setdefault(why, []).append(str(m.id))
+    ids = [int(i) for why in ORIENTATION_REASONS for i in held.get(why, ())]
+    lines = [_held_line("predict_orientation_held", held)]
+    if ids:
+        rows = s.execute(select(Prediction.id, Prediction.match_id, Prediction.model_version)
+                         .where(Prediction.match_id.in_(ids))
+                         .order_by(Prediction.match_id, Prediction.id)).all()
+        lines.append(f"predict_orientation_held_rows {len(rows)}"
+                     + (": " + ", ".join(f"match {mid} prediction {pid} ({ver})" for pid, mid, ver in rows)
+                        if rows else ""))
+    _orientation_note(lines, warn=bool(ids))
+    return keep
+
+
+def _orientation_graded_out(sport, pred, match, held: dict) -> bool:
+    """642 Q1(ii) at the grade: True, and the caller passes over the prediction writing no outcome, when a soccer game
+    the grade would score (its scores and result stored) carries the mark; the game is collected by reason with the
+    prediction's id. It stays ungraded, so it is passed over and named again on every run while it carries the mark.
+    Every other sport is graded as before (the ruling names soccer)."""
+    if sport != Sport.SOCCER or match.full_time_result is None:
+        return False
+    why = orientation_reason(match.external_ids)
+    if why is None:
+        return False
+    held.setdefault(why, {}).setdefault(match.id, []).append(pred.id)
+    return True
+
+
+def _orientation_grade_line(sport, held: dict) -> None:
+    """The grade's one plain line on a soccer run, zero included: "evaluate_orientation_held N (<reason> n: <match>
+    (prediction <ids>), ...)"."""
+    if sport != Sport.SOCCER:
+        return
+    named = {why: [f"{mid} (prediction {', '.join(str(p) for p in pids)})" for mid, pids in games.items()]
+             for why, games in held.items()}
+    _orientation_note([_held_line("evaluate_orientation_held", named)], warn=bool(held))

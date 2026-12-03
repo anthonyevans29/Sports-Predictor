@@ -1,6 +1,6 @@
 # The inferred data layer and the host-only store — the design
 
-**Status: DESIGN ONLY. Nothing is built behind this document.** This is lane `inferred-layer`'s step "the design PR, nothing built behind it", owner code, due 2026-12-01 (docs/roadmap.json; Issue #992). The architect's ruling on the design, with the pilot's gate written, is due 2026-12-03. No code, store, timer, key, prompt, folder or row exists for anything below. No bar moves.
+**Status: RULED by addendum 634.**
 
 It is the proposal Dev 2 posted on #992 on 2026-11-14 (issuecomment-6877950027), done-marked by addendum 385 item 3(c) as "the design proposal to the architect". It is written as addenda 375 and 376 declared the layer (addendum 496 item 4(d)). Each fact it cites about the repository is re-read on main `822ff041`, and §13 lists what changed since the proposal.
 
@@ -494,3 +494,131 @@ These are estimates, to be replaced by the bench's measured figures. No dollar f
   - 428 item 5(b) (the landing listing is not a pregame signal, §7.2);
   - 491 and 496 (the true-starter ceiling is FALSE, and the pilot's purpose is open, §7.4 and §7.6);
   - 501 (the four texts, §0.3).
+
+## 14. The ruling: addendum 634, quoted whole
+
+> ARCHITECT 2026-12-03 08:26 ET (13:26Z, read from the clock) — addendum 634, THE INFERRED LAYER: THE DESIGN OF #1112 RULED, THE PILOT's PURPOSE AND ITS GATE WRITTEN (lane inferred-layer's step of 12-03); the lane goes to DEV 4 (Lane D); one push for DEV 2 (Lane B); the roadmap for DEV 1 (Lane A); DEV 3 for knowledge.
+> Posted on #1092. Record it in BACKLOG as usual; the whole of it goes on #992, and items 2 and 3 on #1112.
+>
+> 1. READ. docs/specs/inferred-layer.md at 89c6f4ee, whole, sections 0 to 13; no check on the head fails;
+>    two review threads are open and both are ruled here (items 2(h) and 2(m)). The design
+>    is sound and careful, and it STANDS except where an item below changes it. Nothing is built on it
+>    until its PRs; nothing here calls a provider, fetches a page or stores a row.
+>
+> 2. THE TWELVE POINTS OF ITS SECTION 12.
+>    (a) Per-source folders, each tier in its own tables: YES. A destroy is one folder, never a DELETE.
+>    (b) One domain per call, the evidence rule, one templated sp-inferred instance per domain: YES. THE
+>        PILOT READS AT MOST TWO DOMAINS until its first verdict.
+>    (c) The second kept subtree of the mirror, exports/inferred, .md only, counts and shares: YES.
+>    (d) THE MARKET WORDS AND THE TRIM, CHANGED. The bare word "line" cannot be on the list: hockey
+>        writing says line of forwards, blue line and line rushes on nearly every page, and the check
+>        would refuse the pages the reader exists to read. The list, as data in the reader's PR: odds,
+>        moneyline, money line, puck line, betting line, spread, sportsbook, betting, wager, parlay,
+>        over/under, prop bet, a signed price of three or four digits, and the names of the books and
+>        exchanges the PR lists. The check runs on the text handed to the model, paragraph by
+>        paragraph, after the trim: a paragraph that matches is dropped and counted, and a page with
+>        none left gives no observation. THE TRIM keeps a paragraph that names a goalie of either
+>        club's pool, or names both clubs and the date, or carries one of a fixed list of goalie words
+>        (the PR lists them: goalie, goaltender, netminder, starter, in net, the crease). Without the
+>        third arm a recalled goalie, who is in no pool, is trimmed away on the day he matters.
+>    (e) The cap in calls and tokens under the two NAMES, counted from the calls ledger, each call
+>        reserved before it is sent: YES. The operator sets both numbers after the controlled tests.
+>        The register at docs/inferred/register.json: YES; it holds item 4's numbers as written here.
+>    (f) The truth (the boxscore's one starter, else the side's single eventual starter, else no truth
+>        and counted), the match by NHL player id, the name rule with no fuzzy match, the two free
+>        baselines as of the claim, the landing projection kept out of the model's inputs: YES.
+>    (g) 376 item 3's question: THE FIXED LIST, fetched by the reader. The provider's own search and
+>        fetch tools stay off. A DOMAIN IS LISTED ONLY BY MY RULING ON ITS TERMS RECEIPT: its terms and
+>        its robots file read first-hand by the terms phase; none behind a login or a paywall; anything
+>        short of plain permission for automated reading is a line on the risk log for the operator
+>        to accept or refuse, and until he accepts it the domain is not fetched.
+>    (h) THE KEY: (C), AND 376 item 1(a)'s SENTENCE ON host.env IS AMENDED (the sentence was mine; his
+>        decision was the provider). The value lives in NO file the other units can read: one root-only
+>        file (root:root, 0600), put there by the operator's own hand through a hidden prompt of my
+>        block, passed by systemd's LoadCredential to the sp-inferred instances and to the bench's
+>        by-hand run alone. It is in no unit's environment, not in host.env and not in the checkout's
+>        .env; host.env.example's header stays true. The build names the systemd version this needs
+>        and my block reads the host's before the install. The name ANTHROPIC_API_KEY stands in the two
+>        secret lists, which the build makes agree. This rules the open P1 thread.
+>    (i) The graph's second input and an inferred claim as a node: YES AS DESIGN, NOT BUILT IN THE
+>        PILOT. The score does not need the graph. Until an addendum orders it, no private row reaches
+>        the graph, so the destroy has no graph step and takes no rebuild lock.
+>    (j) WHAT THE PILOT IS FOR: (A), A TEST OF THE LAYER's METHOD, with (B) only as 375 item 1(iv) already
+>        has it. The operator's pilot stands: NHL starting goalies, shadow only. It is the one element
+>        whose truth we already store after every game, on a season that is being played. No NHL model
+>        input waits on it (496 item 4). Its result answers one question for him: does a fixed-source
+>        reader name a fact better than the free baselines, how early, and at what cost in calls and
+>        tokens. On the report of item 4(h) he decides whether the layer is built for the next sport
+>        of 375 item 1(v). Moving the pilot to another element, (C), is his to say and is not ruled.
+>    (k) THE GATE: item 4. The private backups' retention: the sports backups' own rule, a file goes
+>        when it is older than 14 days and is not among its source's newest 14.
+>    (l) OF THE BODY's CHOICES: the kind inferred_starter and the kind-plus-tier precedence, the first
+>        private migrate file, the source lock held by every writer and by the destroy, the token
+>        reservation with no retry, the templated unit, the masking line on every sp unit that does
+>        not need the live stores: YES, each with its test. THE BENCH's refusal under systemd is
+>        DROPPED, because under (h) the bench is started by my block as a by-hand systemd run; 376
+>        item 2(a) is held instead by a test that no unit file, timer or chain names the bench. THE NBA
+>        REPORT (its section 11) STAYS DESIGN: no NBA source is built or initialised (531 item 2(d),
+>        553 item 2(f)), so 368 item 4(ii) stands as it is, nothing moves from logs/availability, and
+>        the destroy's --also list is not built.
+>    (m) THE OPEN P2 THREAD, ruled YES: each call's manifest records the sha256 of the whole serialised
+>        request body and the request builder's version, and that version is part of the lineage. A
+>        change to the system text, the schema or the builder starts a new lineage.
+>
+> 3. DEV 2, ONE PUSH TO #1112 by Friday 2026-12-04 17:00 ET, and nothing else: the status line reads
+>    "RULED by addendum 634", and a new last section quotes this addendum whole. No other line
+>    changes. I check the quote line for line; it merges; the lane is then DEV 4's.
+>
+> 4. THE PILOT's GATE, WRITTEN BEFORE ITS FIRST ROW (375 item 2(d)). These do not move.
+>    (a) THE ELEMENT: nhl_starting_goalie. THE STATUS WORDS OF THE PILOT: likely and stated. The reader
+>        writes no projected row: it has no declared rule, and no evidence means no row (2(g)).
+>    (b) THE TWO READS AND THEIR BUCKETS, by the claim's fetch time against the stored start: MORNING,
+>        from 12 hours to 4 hours before; LATE, from 120 minutes to 45 minutes before. A claim outside
+>        both is stored and counted and is in no stratum.
+>    (c) A STRATUM is one lineage, one status word, one bucket: four to a lineage. A lineage is the
+>        element, the domain, the provider's model, the prompt's sha256 and the builder's version.
+>        Domains are never pooled.
+>    (d) THE SAMPLE: the stratum's FIRST 300 scored claims by fetch time, one per game, side and read
+>        slot. The verdict is read ONCE, on those 300. Later claims are reported and never re-judged.
+>        A stratum under 300 when the 2026-27 regular season ends is closed NOT REACHED.
+>    (e) THE MARGIN: against EACH free baseline that has a value on 200 or more of the 300, on the
+>        claims where it has one: the claims' match share minus the baseline's match share is 0.100 or
+>        more. Counts, exact; no rounding; a tie is a rejection.
+>    (f) THE CALIBRATION: bands of the stated confidence: under 0.5, then 0.5, 0.6, 0.7 and 0.8 each a
+>        tenth wide, then 0.9 to 1.0. In every band holding 40 or more of the 300, the match share is
+>        within 0.100 of the band's mean confidence.
+>    (g) THE GUARD: if more than 15 in 100 of the stratum's first-settled claims, up to its 300th scored
+>        one, are unscored (no truth, not in the pool, ambiguous), the stratum FAILS with that cause
+>        printed. A share nobody could score is not a pass.
+>    (h) THE VERDICTS: PASS on (e), (f) and (g) together; FAIL; NOT YET; NOT REACHED. THE PILOT's REPORT
+>        to the operator: every stratum's verdict, the game-sides offered and the share with a claim,
+>        and the calls and tokens per scored claim, by domain and by read.
+>    (i) THE DECLARED START of each lineage is written into the register by an addendum of mine, after
+>        the controlled tests and the operator's cap, at least a day ahead. The timer refuses a game
+>        before it. A PASS allows a declaration and nothing more (375 item 2(d), 2(k)).
+>
+> 5. THE LANE AND ITS BUILDS. From #1112's merge, lane inferred-layer is DEV 4's, whole, its units and
+>    its pins on the carriers with it (561 item 2 dated it to DEV 2 until this ruling). Three PRs,
+>    each a reviewable head by 12:00 ET on its day; DEV 4, say within a day if a date collides:
+>    PR 1, Tuesday 2026-12-29: the private store and nothing that calls or fetches: the schema, its
+>        init and migrate file, the host's own backup and prune, the locks, the destroy and its
+>        receipt, the carriers' pins, the masking lines. Synthetic tests only.
+>    PR 2, Tuesday 2027-01-12: the provider plug with its terms read, the reader for the domains I
+>        have listed by then, the prompt as a file, the bench, the credential's path. Its PR body
+>        names the bench's command and arguments; my blocks run it on the tag that carries it.
+>    PR 3, Tuesday 2027-01-19: the score, the gate, the register with item 4, the summary to the mirror.
+>    Mine and the operator's after them: the controlled tests by 2027-01-26; his cap and my addendum
+>    of the declared start by 2027-02-01. Every sp-inferred timer is on THE HELD LIST until my
+>    enabling block.
+>
+> 6. DEV 1, on docs/roadmap.json in your next records PR: lane inferred-layer's step of 12-03 done
+>    today on this addendum; five steps appended as item 5 dates them (owner code for the three PRs,
+>    architect for 01-26, operator for 02-01); earliest_live stays null. No other lane changes. And a
+>    correction to 633 item 4: I wrote that December has two more midweek rounds, which I had not
+>    read. Read since, on the Premier League's own page: 29 and 30 December, then 5 to 7 January.
+>    YOUR Q1 of 13:23Z: yes, your vs_close text for lane mlb-successor stands as you wrote it, and its
+>    moved list starts empty.
+>
+> 7. The newest comment I had seen before this post is DEV 1's report, 7379744440.
+>
+> Nothing in this addendum moves a bar, a date on the roadmap or a held timer.

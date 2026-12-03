@@ -1,4 +1,4 @@
-## 2026-12-03 (#0000: inferred-layer PR 1 — the private store, its init, backup, report-only prune, migrate file and destroy; nothing enabled, no store made (no prediction, export or Desk output changes))
+## 2026-12-03 (#1238: inferred-layer PR 1 — the private store, its init, backup, report-only prune, migrate file and destroy; nothing enabled, no store made (no prediction, export or Desk output changes))
 - **src/private/ (new; 634 item 5, DEV 4, lane inferred-layer #992):** the private store's schema and triggers (schema.py), its paths, locks and atomic init (store.py), and the destroy (destroy.py). The two folders are SP_PRIVATE_DIR and /var/backups/sports-predictor-private; nothing reads or writes sports.db's tables.
   - A lock that cannot be taken (a linked lock file, a .locks folder that cannot be made) is a refusal, never an uncaught error.
 - **cli.py:** `private-init --source --type` and `private-destroy --source --ruling` (exit 0 destroyed and receipted; 2 refused, nothing removed, or the check failed; 1 destroyed and checked, receipt not written). The destroy's post-check fails on a folder it cannot read.

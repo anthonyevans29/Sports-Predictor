@@ -323,11 +323,17 @@ def payload_path(source: str, day, name: str) -> str:
 
 def payload_file(rel: str, source: str, root: Path | None = None) -> Path:
     """The absolute file of a relative payload path: the rule, then containment once resolved, so a symlinked
-    payloads/ or date folder that leads out of <source>/payloads/ is refused."""
+    payloads/ or date folder that leads out of <source>/payloads/ is refused. The payloads/ folder itself is checked
+    first (never a symlink, and inside the real <source>/ once resolved): resolving both sides of the final check
+    would otherwise accept a payloads/ link and everything beneath its target."""
     why = payload_path_refusal(rel, source)
     if why:
         raise Refused(why)
-    base = source_dir(source, root) / "payloads"
+    sdir = source_dir(source, root)
+    base = sdir / "payloads"
+    if base.is_symlink():
+        raise Refused(f"{base} is a symlink: a source's payloads folder is a real folder inside {sdir}, never a link")
+    _contained(base, sdir, "the payloads folder")
     p = base.parent.parent / PurePosixPath(rel)
     return _contained(p, base, "the payload")
 

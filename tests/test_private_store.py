@@ -806,6 +806,17 @@ def test_payload_file_refuses_a_symlink_out_of_the_payloads_folder(priv, tmp_pat
         priv.resolve() / "example_news" / "payloads" / "2026-12-04" / "x.html"
 
 
+def test_payload_file_refuses_a_symlinked_payloads_folder(priv, tmp_path):
+    """Codex review on #1238: a <source>/payloads that is itself a link resolves both sides of the final check to the
+    same outside folder, so the payloads folder is refused first (a link, or a folder outside the source)."""
+    _folder(priv / "example_news")
+    outside = _folder(tmp_path / "outside")
+    _folder(outside / "2026-12-03")
+    (priv / "example_news" / "payloads").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(st.Refused, match="payloads folder is a real folder"):
+        st.payload_file("example_news/payloads/2026-12-03/x.html", "example_news")
+
+
 # --- Backup names (#1114 item 13: one pattern for the backup, the prune and the destroy) -------------------------
 
 def test_backup_name_and_its_same_day_repeat():

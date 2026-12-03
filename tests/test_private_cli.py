@@ -611,14 +611,35 @@ def test_a_wants_folder_that_cannot_be_read_refuses(dhost, monkeypatch, tmp_path
     assert (root / "inferred_calls").is_dir() and _kinds(receipts) == []
 
 
-def test_no_graph_unit_is_read():
-    """634 item 2(i) / critique F18: the graph-active refusal is dropped (the graph unit cannot see either private
-    folder), so the destroy names no graph unit and no graph lock."""
+def test_no_graph_step_and_no_rebuild_lock():
+    """634 item 2(i): no graph step, no rebuild lock and no graph file check in the pilot."""
     import inspect
     src = inspect.getsource(pd)
     code = "\n".join(ln for ln in src.splitlines() if not ln.lstrip().startswith("#"))
     body = code.split('"""', 2)[2]                 # past the module docstring, which says why
-    assert "sp-availability-graph" not in body and "rebuild" not in body and "graph" not in body
+    assert "rebuild" not in body and ".rebuild.lock" not in body and "graph/" not in body
+
+
+@pytest.mark.parametrize("source,stype", [("example_news", "inferred"), ("inferred_calls", "ledger")])
+@pytest.mark.parametrize("word", ["active", "activating", "deactivating", "reloading"])
+def test_destroy_refuses_while_the_graph_unit_is_active(dhost, source, stype, word):
+    """Spec 4: "It also refuses while `sp-availability-graph.service` is active." Kept for both types."""
+    root, receipts, fake, _ = dhost
+    _make(source, stype)
+    fake.active["sp-availability-graph.service"] = word
+    _refused_destroy(_destroy("--source", source, *_ruling()), "sp-availability-graph.service")
+    assert (root / source).is_dir() and _kinds(receipts) == []
+    assert ["systemctl", "is-active", "sp-availability-graph.service"] in fake.calls
+
+
+@pytest.mark.parametrize("source,stype", [("example_news", "inferred"), ("inferred_calls", "ledger")])
+def test_destroy_reads_the_graph_unit_and_runs_when_it_is_inactive(dhost, source, stype):
+    root, receipts, fake, _ = dhost
+    _make(source, stype)
+    r = _destroy("--source", source, *_ruling())
+    assert r.exit_code == 0, r.output
+    assert "sp-availability-graph.service: inactive" in r.output
+    assert not (root / source).exists() and len(_kinds(receipts)) == 1
 
 
 # --- a destroy that runs -----------------------------------------------------------------------------------------------

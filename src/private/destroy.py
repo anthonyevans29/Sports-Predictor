@@ -18,9 +18,8 @@ architect's block alone runs it.
   does not exist; that is a definite "not enabled". `is-active` exits non-zero for inactive too. Only a runner that
   cannot run (exit 127), a listing that exits non-zero, or a word not in the lists below refuses (law 4).
 - NO GRAPH STEP (634 item 2(i)): no private row reaches the graph in the pilot, so there is no graph file to remove,
-  no rebuild lock and no `graph` field. The refusal while sp-availability-graph.service is active (spec 4) is DROPPED
-  too: by 642 item 3 Q1 the graph unit cannot see either private folder (InaccessiblePaths), so it guards nothing
-  (critique F18). No `--also` (634 item 2(l): no NBA source is built, so nothing moves from logs/availability/).
+  no rebuild lock and no `graph` field. The refusal while sp-availability-graph.service is active (spec 4) STAYS, for
+  both types: no ruling removes it (the conservative reading of spec 4), and it costs one read-only is-active call. No `--also` (634 item 2(l): no NBA source is built, so nothing moves from logs/availability/).
 - THE ORDER (spec 4): the units are read, then the source's lock is taken NON-BLOCKING and held to the end. Under it:
   the store is checked again, then everything is PRINTED before anything is removed (rows by table and the store's
   sha256; the claims per lineage, #1114 item 2; the payloads, the bench files and the receipts, counts and bytes;
@@ -189,12 +188,21 @@ def check_units(source: str, store_type: str, runner=None, wants_dirs=None) -> l
             raise Refused(f"sp-inferred@ units are running ({', '.join(running)}): the ledger is destroyed only while "
                           "no domain's timer or service is active (spec 4)")
         return [(f"sp-inferred@ timers enabled: none (timers.target.wants); sp-inferred@ units listed: {len(rows)}, "
-                 "none active")]
+                 "none active"), graph_line(runner)]
     timer, service = f"{UNIT_PREFIX}{source}.timer", f"{UNIT_PREFIX}{source}.service"
     enabled = unit_enabled(timer, runner)
     t_active = unit_active(timer, runner)
     s_active = unit_active(service, runner)
-    return [f"{timer}: {enabled}, {t_active}; {service}: {s_active}"]
+    return [f"{timer}: {enabled}, {t_active}; {service}: {s_active}", graph_line(runner)]
+
+
+GRAPH_UNIT = "sp-availability-graph.service"
+
+
+def graph_line(runner) -> str:
+    """Spec 4: "It also refuses while `sp-availability-graph.service` is active." Kept for both types (no ruling
+    removes it); read by the word, as every unit here."""
+    return f"{GRAPH_UNIT}: {unit_active(GRAPH_UNIT, runner)}"
 
 
 # ---------------------------------------------------------------------------

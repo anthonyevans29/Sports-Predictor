@@ -280,6 +280,11 @@ become MORE binding under an income goal, never less."
   regular-season games that start after its declaration, at the rule (the
   home-rate baseline's log-loss minus 0.010 on that cohort, the bands, a
   stability guard), never at the number 0.6866 (510 items 2(a), 4(b), 4(c)).
+  By the operator's decision of 2026-12-03 (639 item 1) lane nhl REOPENS as
+  "to declare": DEV 4's design proposal on #105 by 2027-01-05 and the
+  architect's ruling on it by 2027-01-19 (640 item 2), for a candidate tested
+  forward on 2027-28; no build, fit, figure, fetch or declaration is granted
+  by it and 2026-27 is no test of it (639 item 2(c)).
   MoneyPuck's listed files were reopened by the operator (517 item 1; the
   risk log #1122): fetched by the architect's block only, kept on the laptop
   in a gitignored folder, raw fields only as inputs, credited by name where

@@ -253,9 +253,9 @@ BROKEN = [
      "lane 'cups': state 'blocked' and no step left to do"),
     ("due dates never go backwards", lambda d: _lane(d, "ncaa")["steps"][4].__setitem__("due", "2026-11-07"),
      "lane 'ncaa' step 5: due 2026-11-07 goes backwards from step 4's 2026-11-08"),
-    # lane nhl's last step is the 12-03 run-and-verdict step since addendum 491 item 11 (earliest_live cleared)
+    # lane nhl's last step is the 2027-01-19 ruling step since addendum 640 item 3 (earliest_live cleared)
     ("earliest_live not before the last step's due", lambda d: _lane(d, "nhl").__setitem__("earliest_live", "2026-11-20"),
-     "lane 'nhl': earliest_live 2026-11-20 is before the last step's due date 2026-12-03"),
+     "lane 'nhl': earliest_live 2026-11-20 is before the last step's due date 2027-01-19"),
     ("every moved line has its six parts",
      lambda d: _lane(d, "ncaa")["moved"].append({"moved_on": "2026-10-20", "which": "steps[2].due", "was": "2026-10-20",
                                                  "now": "2026-10-22", "why": "late"}),
@@ -285,7 +285,7 @@ BROKEN = [
     ("a confirming lane has a step left",
      lambda d: [st.__setitem__("done", {"date": "2026-11-12", "receipt": "r"}) for st in _lane(d, "unl")["steps"]],
      "lane 'unl': state 'confirming' and no step left to do"),
-    ("a lane to declare has a step left",      # nfl-qb: nhl is closed since addendum 496
+    ("a lane to declare has a step left",      # nfl-qb (nhl was closed by addendum 496, reopened by 639)
      lambda d: [st.__setitem__("done", {"date": "2026-10-23", "receipt": "r"}) for st in _lane(d, "nfl-qb")["steps"]],
      "lane 'nfl-qb': state 'to declare' and no step left to do"),
     ("within a lane no two steps share a what (addendum 60 item 3)",
@@ -1035,8 +1035,8 @@ def test_the_real_roadmap_closes_lane_nhl_on_the_ceiling_verdict():
     Addendum 496 item 5: the run and its verdict done 2026-11-24, FALSE; the state as the file's rules name a lane whose
     route is closed ("A lane a ruling ends stays in the file, its state closed, with the ruling"). No date moves."""
     lane = _lane(_real(), "nhl")
-    assert lane["state"] == "closed" and lane["earliest_live"] is None
-    tail = lane["steps"][-3:]
+    assert lane["earliest_live"] is None
+    tail = lane["steps"][-5:-2]        # addendum 639 item 3 appends two steps after these three
     assert [st["due"] for st in tail] == ["2026-11-24", "2026-11-30", "2026-12-03"]
     assert [st["owner"] for st in tail] == ["architect", "code", "architect"]
     assert all(st["done"]["date"] == "2026-11-24" for st in tail)
@@ -1048,8 +1048,26 @@ def test_the_real_roadmap_closes_lane_nhl_on_the_ceiling_verdict():
     bar = lane["live_needs"].split("unchanged and not touched here: ", 1)[1]
     assert bar.startswith("PASS at the frozen bar on 600 or more regular-season games of 2026-27")
     assert "its number is read from the 600-game cohort at the run, never before" in bar
-    assert rm.next_step(lane) is None
     assert len(lane["moved"]) == 3     # no date of lane nhl moved for 491 to 496
+
+
+def test_the_real_roadmap_reopens_lane_nhl_to_declare_with_two_steps():
+    """ARCHITECT 2026-12-03 11:23 ET, addendum 639 item 3: "lane nhl's state goes from "closed" to "to declare"; two
+    steps appended, owner code due 2027-04-27 and owner architect due 2027-05-11, in item 2(a)'s and 2(b)'s words;
+    earliest_live stays null; its live_needs gains item 1's quote and item 2(c)." Addendum 640 item 3: "lane nhl's two
+    appended steps carry these dates, 2027-01-05 and 2027-01-19, not 639's. They were never on the roadmap, so no moved
+    line is owed"."""
+    lane = _lane(_real(), "nhl")
+    assert lane["state"] == "to declare" and lane["earliest_live"] is None
+    new = lane["steps"][-2:]
+    assert [(st["owner"], st["due"], st["done"]) for st in new] == [("code", "2027-01-05", None),
+                                                                   ("architect", "2027-01-19", None)]
+    assert "ONE DESIGN PROPOSAL, DEV 4, on #105" in new[0]["what"] and "addendum 640 item 2(a)" in new[0]["what"]
+    assert new[1]["what"].startswith("the ruling on that proposal: the builds dated and a declaration's draft")
+    assert rm.next_step(lane) == (len(lane["steps"]) - 1, new[0])
+    assert "Let's keep moving forward, even if it means we have to do more during the off season" in lane["live_needs"]
+    assert "NOT GRANTED BY THIS: a build, a fit, a figure, a fetch, a declaration." in lane["live_needs"]
+    assert len(lane["moved"]) == 3     # 640 item 3: no moved line is owed
 
 
 def test_the_real_roadmap_moves_the_nba_probe_step_to_the_host_sitting():

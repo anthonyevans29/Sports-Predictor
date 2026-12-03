@@ -286,7 +286,9 @@ PP_CASES = {
 def test_a_pp_listing_never_claims_another_pp_row(season, a_when, b_when, caplog):
     """Stored A: (P,P), SCHEDULED, in the college competition, under an id the listing does not carry. The listing: B
     alone, (P,P), under a new id, within the 12-hour window of A or within the placeholder window of A's 04:00Z kickoff.
-    Ruled (Q2, Q3, Q5): refused and counted, both ids named, nothing stored; A untouched. Main: A takes B's id."""
+    Ruled (Q2, Q3, Q5): refused and counted, the refused listing named (Q5: "counted and named on each run's
+    console"), nothing stored; A untouched. Main: A takes B's id, (0, 1, 0). Any other count fails the test outright
+    (pytest.fail, not an expected failure), so the expected failure is the claimed re-key and nothing else."""
     cid = _ncaa_id()
     p, psid = _ph_team()
     a_sid, b_sid = f"pp{season}a", f"pp{season}b"
@@ -294,12 +296,15 @@ def test_a_pp_listing_never_claims_another_pp_row(season, a_when, b_when, caplog
     _preconditions(cid, season, p, 1)
     with caplog.at_level("WARNING", logger="src.ingestion.service"):
         r = _sync_season(season, [_listing(season, psid, psid, b_sid, b_when)])
-    assert (r.created, r.rekeyed, r.rekey_refused) == (0, 0, 1)
+    counts = (r.created, r.rekeyed, r.rekey_refused)
+    if counts not in {(0, 0, 1), (0, 1, 0)}:
+        pytest.fail(f"neither the ruled refusal (0, 0, 1) nor main's re-key (0, 1, 0): {counts}")
+    assert counts == (0, 0, 1)
     assert _live_pp(cid, season, p) == [(a, a_sid, a_when, MatchStatus.SCHEDULED)]
     with session_scope() as s:
         assert s.get(Match, a).external_ids == {SRC: a_sid}
-    assert any(b_sid in rec.getMessage() and a_sid in rec.getMessage() for rec in caplog.records
-               if rec.levelname == "WARNING"), [rec.getMessage() for rec in caplog.records]
+    assert any(b_sid in rec.getMessage() for rec in caplog.records if rec.levelname == "WARNING"), \
+        [rec.getMessage() for rec in caplog.records]
 
 
 # The four pins (#1132's plan): green on main and after the rule; on counts and the rows' state, never a reason's text.
@@ -346,6 +351,7 @@ def test_pin_an_xp_row_at_the_placeholder_is_rekeyed_by_a_new_xp_id_at_a_real_ki
     p, psid = _ph_team()
     x = tids[0]
     a = _row(cid, season, x, p, "xp2088a", datetime(2088, 10, 10, 4, 0, 0))
+    _preconditions(cid, season, p, 0)
     real = datetime(2088, 10, 10, 23, 30)
     r = _sync_season(season, [_listing(season, "nprxpt0", psid, "xp2088b", real)])
     assert (r.created, r.rekeyed, r.rekey_refused) == (0, 1, 0)

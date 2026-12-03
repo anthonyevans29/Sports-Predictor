@@ -11704,5 +11704,39 @@ def private_init_cmd(source, store_type_):
     click.echo("PRIVATE-INIT-RECEIPT " + _json.dumps(rec, sort_keys=True))
 
 
+@cli.command("private-destroy")
+@click.option("--source", "source", required=True, metavar="NAME", help="The source to destroy.")
+@click.option("--ruling", "ruling", required=True, metavar='"addendum N item M"',
+              help="The architect's ruling this destroy runs on; written into the receipt. Empty is refused.")
+def private_destroy_cmd(source, ruling):
+    """THE INFERRED LAYER'S PRIVATE STORE: DESTROY ONE SOURCE (ARCHITECT 2026-12-03, addendum 634 items 2(i), 2(l)
+    and 5; docs/specs/inferred-layer.md section 4; 368 item 3(d) and item 5(iii); #1114 items 2 and 13). HOST ONLY;
+    the architect's block alone runs it. Refuses (exit 2, nothing removed) on an empty ruling, a bad name, the private
+    folders refused, no such source or store, an unreadable type, the source's sp-inferred@ timer enabled or its units
+    active (a ledger: any sp-inferred@ timer enabled or unit active; systemctl read by the word it prints), or the
+    source's lock held. Under the lock it PRINTS the rows by table and the store's sha256, the claims per lineage, the
+    payloads, bench files, receipts, every other entry and the private backups (lstat bytes), then removes
+    <SP_PRIVATE_DIR>/<source>/ and its private backups folder, CHECKS that nothing of them is left, and appends one
+    receipt (kind private-destroy). No graph step and no --also in the pilot (634 items 2(i) and 2(l)). Exit 0
+    destroyed; 2 refused, or the check failed (no receipt); 1 destroyed but the receipt line not written.
+    src/private/destroy.py."""
+    import sys as _sys
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: private-destroy runs on the host only (spec section 4: the architect's block runs it on "
+                   f"the host): {why}. Nothing was read or removed.")
+        raise SystemExit(2)
+    from src.private import destroy as _pd
+    # The receipt helper as private-init calls it: deploy/hosting on the path, then sp_common.append_receipt.
+    _sys.path.insert(0, str(_P(__file__).resolve().parent / "deploy" / "hosting"))
+    import sp_common as _spc
+    rc = _pd.run(source, ruling, write_receipt=_spc.append_receipt, echo=click.echo)
+    if rc:
+        raise SystemExit(rc)
+
+
 if __name__ == "__main__":
     cli()

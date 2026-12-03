@@ -310,6 +310,17 @@ HOST_ENV_DEFAULT = "/etc/sports-predictor/host.env"  # deploy/hosting/sp_common.
 # load_dotenv(PROJECT_ROOT / ".env")); sp_common._dotenv reads the same file (REPO / ".env"). tests/conftest.py points
 # it at a file that does not exist.
 DOTENV = Path(__file__).resolve().parents[2] / ".env"
+# A GAME WHOSE SIDES THE PROVIDER DISPUTES (ARCHITECT 2026-12-03 13:58 ET, addendum 642 item 2(b), verbatim: "THE DESK: a
+# row withheld for that reason, and for no other, gets a Desk block: PASS, no pick, no model price, the reason in words
+# ("venue unconfirmed: the provider's listing and the stored row disagree on the sides; no model price"). So the slate and
+# the closing page the rest of their games, and missing_from_export is not raised by it."). The export withholds the row's
+# prediction and writes `prediction_withheld` (the mark) and `prediction_reason` (src/walters/export.py _withheld_mark);
+# annotate gives such a row, keyed on that field alone, withheld_block. The two marks are score_orientation's REVERSED and
+# MISMATCH, written here as literals so this module imports nothing of the database (a test pins them to the readers).
+VENUE_UNCONFIRMED_KIND = "venue_unconfirmed"
+VENUE_UNCONFIRMED_REASON = ("venue unconfirmed: the provider's listing and the stored row disagree on the sides; "
+                            "no model price")
+WITHHELD_MARKS = ("reversed", "mismatch")
 NO_CALL_KINDS = ("started", SHADOW_LEAGUE_KIND,    # PASS rows with no order, no exec block, no value shadow
                  "no_series", "venue_unknown",      # + INTL v0 rules (4) and (3) (#325)
                  KALSHI_ONLY_SUSPENDED_KIND,        # + Q3 K1 (2026-10-08)
@@ -318,7 +329,8 @@ NO_CALL_KINDS = ("started", SHADOW_LEAGUE_KIND,    # PASS rows with no order, no
                  INJURIES_BOTH_EMPTY_KIND,          # + addendum 502 item 2 Q3, 503 item 1 Q3-Q4 (2026-11-24)
                  KICKOFF_CLOCK_KIND,                # + addendum 72 item 1 (2026-10-15)
                  HOST_FENCE_KIND,                   # + addendum 109 item 3 (2026-10-17)
-                 STALE_PRICE_KIND)                  # + #1102 PR2, the one text; addendum 555 item 1 (2026-11-25)
+                 STALE_PRICE_KIND,                  # + #1102 PR2, the one text; addendum 555 item 1 (2026-11-25)
+                 VENUE_UNCONFIRMED_KIND)            # + addendum 642 item 2 (2026-12-03); its row never reaches the chain
 # NFL MARKET-ONLY (ARCHITECT 2026-11-02 10:15 ET, addendum 214 item 2, RULED): "nfl_elo_v1's certification was earned
 # on defective data and is VOID on the evidence; the model is UNCERTIFIED as of this addendum. NFL goes MARKET-ONLY
 # (PAPER, exactly as NHL and NCAA: no model-edge call, no units, no position; the value shadow lines continue unstaked
@@ -2430,11 +2442,26 @@ def _kalshi_leg_guard_on() -> bool:
     return bool(GUARD["on"])
 
 
+def withheld_block(sport: str, now_ms: float) -> dict:
+    """The `desk` field of a row whose prediction the export withheld for the provider's dispute of its sides (addendum
+    642 item 2(b)): PASS, no pick, no model price, the reason in the ruled words. The model branch's keys of desk_block,
+    with no order, exec or value shadow, and the venue verdict every model row carries (the model sport's own line)."""
+    ven = venue_edge({"marketOnly": False, "sport": sport}, now_ms)
+    return {"engine": "model_edge", "call": "PASS", "units": 0, "cls": "pass",
+            "tier": None, "pick": None, "model_p": None, "market_ref": None, "reference": None,
+            "edge_pp": None, "pass_kind": VENUE_UNCONFIRMED_KIND, "tags": [VENUE_UNCONFIRMED_KIND],
+            "reasons": [VENUE_UNCONFIRMED_REASON], "reason": VENUE_UNCONFIRMED_REASON,
+            "shadow_units": 0, "exec": None, "value_shadow": None, "order": None,
+            "venue": venue_block(ven)}
+
+
 def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = None,
              counts_source: str = "parameter") -> dict:
     """Attach `desk` to every row the Desk sees, plus `desk_meta`. In place;
     returns the doc. Rows the Cockpit skips (non-scheduled fixtures, rows with
-    no probabilities) get no desk block."""
+    no probabilities) get no desk block, with one exception: a row the export
+    withheld for the provider's dispute of its sides (`prediction_withheld`,
+    addendum 642 item 2(b)) gets withheld_block."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
@@ -2445,6 +2472,13 @@ def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = No
         values = {id(r): v for r, v in ev["values"]}
         for r, ven in ev["venue"]:
             r["src"]["desk"] = desk_block(r, calls.get(id(r)), values.get(id(r)), ven)
+        if doc.get("engine") != "model_shadow":           # as normalize: a shadow file carries no Desk call
+            sport = (doc.get("sport") or "?").upper()
+            for p in doc.get("predictions") or []:
+                # keyed on the export's field alone, never on a missing probability: a probless row without it keeps
+                # no desk block, so missing_from_export still fails a run for every other cause (642 item 2(b))
+                if isinstance(p, dict) and p.get("prediction_withheld") in WITHHELD_MARKS:
+                    p["desk"] = withheld_block(sport, now_ms)
         unit = unit_meta()
     doc["desk_meta"] = {"policy_version": POLICY_VERSION,
                         "as_of": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

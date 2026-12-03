@@ -2823,3 +2823,72 @@ def test_a_settings_refusal_lifts_every_closing_it_reaches_from_the_bound(box, m
                           frozenset(tick["no_chain_fams"])) == 2 and seen == []          # sent: nothing bounds it
     assert mc.send_resend(item, NOW, late, ("NFL", "SOCCER"), frozenset(), frozenset({"NFL"})) == 2
     assert seen == [("SOCCER",)]                                             # a family refusal: the others still bound
+
+
+# ================================================== addendum 642 item 2: a game withheld for an unconfirmed venue ==
+
+def withheld(r, mark="reversed"):
+    """A row as the export writes it for a game still to play whose stored row carries the provider-orientation mark
+    (642 item 2(a)): its market and Kalshi blocks as now, its prediction withheld, the reason beside it."""
+    r["prediction"] = None
+    r["prediction_withheld"] = mark
+    r["prediction_reason"] = dp.VENUE_UNCONFIRMED_REASON
+    return r
+
+
+@pytest.mark.parametrize("mark", ["reversed", "mismatch"])
+def test_642_a_withheld_pl_game_is_a_pass_with_its_reason_and_the_others_page(box, capsys, mark):
+    """642 item 2(c): "a slate and a closing with one such Premier League game page the others and show that game as
+    PASS with the reason". The closing covers 401 and 402 (pl_doc); 402 is withheld: the run passes, Arsenal's PLAY
+    is paged, 402 is a Desk row, PASS, no pick, and the console names the reason. (A mismatch row reaching the export
+    is the Desk's case alone: today sync-matches fails the run before the export on such a listing; see the PR.)"""
+    k = {"comp": "PL", "series": "KXEPLGAME", "now": NOW}
+    box.docs["SOCCER"] = dp.annotate({"sport": "soccer", "predictions": [
+        row(401, "Arsenal", 0.55, fair_h=0.45, fair_d=0.27, draw=0.25, bid=0.44, ask=0.45, minutes=35, **k),
+        withheld(row(402, "Fulham", 0.40, fair_h=0.39, fair_d=0.30, draw=0.30, bid=0.38, ask=0.39, minutes=37, **k),
+                 mark),
+        row(403, "Chelsea", 0.40, fair_h=0.39, fair_d=0.30, draw=0.30, bid=0.38, ask=0.39, minutes=60, **k)]},
+        now=NOW)
+    assert mc.run("SOCCER", start=at(35), now=NOW) == 0
+    r = runs("SOCCER")[-1]
+    assert "failed" not in r and "missing" not in r
+    d402 = [x for x in r["desk_rows"] if x["match_id"] == 402]
+    assert len(d402) == 1 and d402[0]["call"] == "PASS" and d402[0]["call_text"] == "PASS" and d402[0]["units"] == 0
+    assert box.docs["SOCCER"]["predictions"][1]["desk"]["pick"] is None
+    body = call_pages(box)[-1]["body"]
+    assert "Arsenal Visitors @ Arsenal · PLAY Arsenal" in body and "PASS: 1 game" in body
+    assert "Fulham" not in body                                 # a PASS is counted, not named (C5), as any PASS
+    assert f"order  none (PASS: {dp.VENUE_UNCONFIRMED_REASON})" in capsys.readouterr().out
+
+
+def test_642_a_game_withheld_after_a_play_gets_the_was_line(box):
+    """B3 holds for the withheld game as for any PASS: a game whose last call was a PLAY and is now PASS has its own
+    line and makes the page high priority (an order may be working on the earlier call)."""
+    assert mc.run("SOCCER", start=at(35), now=NOW) == 0                          # Arsenal: PLAY in this file
+    doc = pl_doc()
+    doc["predictions"] = [withheld(p) if p["match_id"] == 401 else p for p in doc["predictions"]]
+    for p in doc["predictions"]:
+        p.pop("desk", None)
+    box.docs["SOCCER"] = dp.annotate(doc, now=NOW)
+    assert mc.run("SOCCER", start=at(35), now=NOW + timedelta(minutes=1)) == 0
+    pg = call_pages(box)[-1]
+    assert pg["priority"] == "high" and "Arsenal Visitors @ Arsenal · PASS · was PLAY Arsenal 0.5u" in pg["body"]
+
+
+def test_642_a_row_with_no_desk_for_any_other_cause_still_fails_the_run(box):
+    """642 item 2(b)/(c): the excuse is narrow. A covered row with no prediction and no withheld mark (a probless row:
+    annotate gives it no Desk block, as today) and a row whose mark is not one of the two names both still fail the
+    run 'missing from export'."""
+    for bad in ({"prediction_withheld": None}, {"prediction_withheld": "same"}, {}):
+        doc = pl_doc()
+        for p in doc["predictions"]:
+            p.pop("desk", None)
+            if p["match_id"] == 402:
+                p["prediction"] = None
+                p.update(bad)
+        box.docs["SOCCER"] = dp.annotate(doc, now=NOW)
+        assert "desk" not in [p for p in box.docs["SOCCER"]["predictions"] if p["match_id"] == 402][0]
+        n = len(runs("SOCCER"))
+        assert mc.run("SOCCER", start=at(35), now=NOW + timedelta(seconds=n)) == 1
+        r = runs("SOCCER")[-1]
+        assert r["failed"] == "missing from export" and [x["match_id"] for x in r["missing"]] == [402]

@@ -313,6 +313,30 @@ def mlb_stage(raw: str | None) -> str | None:
     return None
 
 
+# A GAME WHOSE SIDES THE PROVIDER DISPUTES GETS NO MODEL PRICE (ARCHITECT 2026-12-03 13:58 ET, addendum 642 item 2(a),
+# verbatim: "THE EXPORT: for a game still to play that carries the mark, reversed or mismatch, the row is written with its
+# market and Kalshi blocks as now, its prediction WITHHELD whatever Prediction row is stored, and the reason beside it, by
+# the mark's own readers (score_orientation)."). "Still to play" is read as every status but FINISHED (law 4: a LIVE or
+# POSTPONED marked row is withheld too); the mark itself survives a game's end (score_orientation.with_orientation_key),
+# so a played game keeps its prediction for the record. Listed for the architect's ruling on #1074.
+WITHHELD_PLAYED_STATUSES = frozenset({MatchStatus.FINISHED})
+# The families whose prediction export (_build_row) withholds: the Next-24h card (window.py) withholds on the same rows
+WITHHELD_SPORTS = frozenset({Sport.MLB, Sport.SOCCER})
+
+
+def _withheld_mark(m: Match) -> str | None:
+    """The mark that withholds `m`'s prediction ("reversed" | "mismatch"), read through score_orientation's own readers,
+    or None: an unmarked row, or a played one (WITHHELD_PLAYED_STATUSES)."""
+    from src.ingestion.score_orientation import MISMATCH, REVERSED, provider_mismatch, provider_reversed
+    if m.status in WITHHELD_PLAYED_STATUSES:
+        return None
+    if provider_reversed(m.external_ids):
+        return REVERSED
+    if provider_mismatch(m.external_ids):
+        return MISMATCH
+    return None
+
+
 def _build_row(
     s,
     m: Match,
@@ -355,7 +379,12 @@ def _build_row(
     row["line_move"] = lm
     row["late_news_flag"] = lm["flag"] if lm else None
 
-    # ----- Prediction
+    # ----- Prediction (withheld on a marked game still to play, addendum 642 item 2(a): the stored row, any row, is not
+    # read: pred and its outcome go to None here, so every field built from them below takes today's null path)
+    withheld = _withheld_mark(m)
+    if withheld:
+        pred = None
+        outcome = None
     if pred is None:
         row["prediction"] = None
     else:
@@ -452,6 +481,13 @@ def _build_row(
                       "tier_capped_by_starter", "p_one_run", "p_blowup",
                       "p_home_blowup", "p_away_blowup", "close_game_flag"):
                 row["prediction"].pop(k, None)
+
+    if withheld:
+        # 642 item 2(a)'s "the reason beside it", in the Desk's own words (one constant, desk_policy): the two keys ride
+        # only on a withheld row, so an unmarked row is byte-identical to today's
+        from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
+        row["prediction_withheld"] = withheld
+        row["prediction_reason"] = VENUE_UNCONFIRMED_REASON
 
     # ----- Outcome (scored matches only)
     # Tracked-but-unused signals ride alongside every row, clearly labelled so
@@ -695,7 +731,18 @@ def _build_row(
         # withholds the figures until the verdict (the fence, item 3: the row carries the result beside them).
         from src.walters.pl_availability import export_fields
         cand = export_fields(pred, row["competition"], m)
-        cand = {**(cand or {}), **_v23_fields(s, pred, row["competition"], m)}   # + soccer-v23's shadow (436 item 7)
+        if withheld and cand and "candidate_version" in cand:
+            # 642 item 2(a): a prediction IS stored and withheld; export_fields(None, ...) would say none is stored. The
+            # fence's own "withheld: <note>" form, the figures null (no candidate figure rides a disputed-sides row)
+            from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
+            cand = {**cand, "candidate_probabilities": None, "candidate_missing": None,
+                    "candidate_reason": f"withheld: {VENUE_UNCONFIRMED_REASON}"}
+        v23 = _v23_fields(s, pred, row["competition"], m)
+        if withheld and "v23_version" in v23:
+            # the same for soccer-v23's dormant shadow, were it on: no figure, the withheld reason, never "none stored"
+            from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
+            v23 = {**v23, "v23_probabilities": None, "v23_reason": f"withheld: {VENUE_UNCONFIRMED_REASON}"}
+        cand = {**(cand or {}), **v23}   # + soccer-v23's shadow (436 item 7)
         row.update(cand)
 
     return row

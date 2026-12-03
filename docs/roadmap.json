@@ -1196,12 +1196,64 @@
           "what": "the architect's ruling on the design, the pilot's gate written",
           "owner": "architect",
           "due": "2026-12-03",
+          "done": {"date": "2026-12-03", "receipt": "addendum 634 (ARCHITECT 2026-12-03 08:26 ET): the design of #1112 RULED, the pilot's purpose and its gate written (items 1, 2 and 4); done-marked by addendum 634 item 6, verbatim: \"lane inferred-layer's step of 12-03 done today on this addendum\""}
+        },
+        {
+          "what": "PR 1: the private store and nothing that calls or fetches: the schema, its init and migrate file, the host's own backup and prune, the locks, the destroy and its receipt, the carriers' pins, the masking lines; synthetic tests only; a reviewable head by 12:00 ET (addendum 634 item 5)",
+          "owner": "code",
+          "due": "2026-12-29",
+          "done": null
+        },
+        {
+          "what": "PR 2: the provider plug with its terms read, the reader for the domains the architect has listed by then, the prompt as a file, the bench, the credential's path; its PR body names the bench's command and arguments; a reviewable head by 12:00 ET (addendum 634 item 5)",
+          "owner": "code",
+          "due": "2027-01-12",
+          "done": null
+        },
+        {
+          "what": "PR 3: the score, the gate, the register with item 4, the summary to the mirror; a reviewable head by 12:00 ET (addendum 634 item 5)",
+          "owner": "code",
+          "due": "2027-01-19",
+          "done": null
+        },
+        {
+          "what": "the controlled tests (addendum 634 item 5)",
+          "owner": "architect",
+          "due": "2027-01-26",
+          "done": null
+        },
+        {
+          "what": "the operator's cap and the architect's addendum of the declared start (addendum 634 item 5; item 4(i))",
+          "owner": "operator",
+          "due": "2027-02-01",
           "done": null
         }
       ],
       "earliest_live": null,
       "live_needs": "Nothing inferred changes a call or a stake before its gates (addendum 375 item 2(k)). An element is scored by element, by status and by lead time, with calibration, against the best free baseline, on a sample and a margin written before its first row is stored, which do not move (2(d)); an element that passes may be DECLARED as an input to a candidate, which then runs at that sport's UNCHANGED gate (2(d)). Inferred context reaches a bulletin only after the pilot's first scored read (1(iv)). The store is host-only and apart from sports.db (1(ii)). The provider is the Claude API behind a plug, its key by NAME ANTHROPIC_API_KEY in host.env; no spend cap during the controlled tests, the daily cap set by the operator on their measured cost and in force before anything runs on a timer (addendum 376 item 1). After the pilot: NBA, NFL, soccer leagues, MLB and tennis at their 2027 seasons, college last (375 item 1(v)). The rules of 375 item 2 and the controlled-test rules of 376 item 2 are quoted in full on #992. Nothing is built or run on 375 or 376; no bar moves.",
       "vs_close": "n/a: a data layer, no model; nothing inferred is a model input until an element passes its gate and a candidate declares it (addendum 375 item 2(d))",
+      "moved": []
+    },
+    {
+      "lane": "mlb-successor",
+      "title": "MLB: a player-level successor to v2, researched in the off-season",
+      "issue": 1231,
+      "registry_id": null,
+      "competitions": [
+        "MLB"
+      ],
+      "state": "to declare",
+      "steps": [
+        {
+          "what": "the feasibility read of addendum 632 item 3: a data inventory, a coverage assessment, a permitted-source register and a written architectural proposal; no build, no gate run, no figure",
+          "owner": "code",
+          "due": "2026-12-22",
+          "done": null
+        }
+      ],
+      "earliest_live": null,
+      "live_needs": "ARCHITECT 2026-12-03 08:12 ET, addendum 632 item 3(h), verbatim: \"WHAT IT GRANTS: nothing but the read. No candidate is declared, no lane step beyond it is dated, and no fetch is ordered: a source's line on the risk log and a fetch by my block come after the read, if he accepts them.\" Item 3(f), verbatim: \"THE TEST, his words: \"Any successor requires a separately declared prospective evaluation, with the market used only as a reference and no Desk calls until its certification and confirmation requirements are satisfied.\" The proposal says where a ceiling probe would stand before any pregame pipeline is built (491's form: do the realised starter and lineup move the form past its bar at all), as a step proposed and not run.\"",
+      "vs_close": "not read: no candidate is declared and nothing is priced (addendum 632 item 3(h)); a successor's test uses the market only as a reference (632 item 3(f))",
       "moved": []
     }
   ]

@@ -14,6 +14,11 @@ Event backups (any `_pre…` suffix) never count as the day's daily backup.
 
 Never `cp` of the live file; never writes under data/ (law 5). The source is
 opened read-only. Exit 0 only when the copy is complete and integrity is ok.
+
+`daily` then backs up the private stores (sp_private.backup_all; addendum 642
+item 3 Q2): one line while SP_PRIVATE_DIR is unset, else a "private-backup"
+receipt per source. A private failure is receipted as failing and never
+changes this exit.
 """
 from __future__ import annotations
 
@@ -100,6 +105,38 @@ def todays_daily() -> Path | None:
     return None
 
 
+# The private stores' daily backup (lane inferred-layer, PR 1; ARCHITECT 2026-12-03, addendum 642 item 3 Q2): "while
+# the NAME is unset, one line and the exit unchanged. Once set, a failed private backup is (b): receipted as failing
+# under a kind of its own while the unit leaves clean. A shadow pilot's store does not hold the sports backup's unit."
+# The same words as sp_private.UNSET_LINE. They are kept here so that, while the name is unset, the daily run never
+# imports sp_private.
+PRIVATE_UNSET_LINE = "private: SP_PRIVATE_DIR unset — no private store"
+
+
+def private_configured() -> bool:
+    """SP_PRIVATE_DIR set and not empty, read as src.private.store.setting_value reads it (stripped). Unset and empty
+    both mean no private store."""
+    return bool((c.setting("SP_PRIVATE_DIR") or "").strip())
+
+
+def private_daily() -> None:
+    """The private backups, after the sports backup is done and receipted, whatever its exit (642 item 3 Q2).
+    sp_private is imported HERE, never at module level: run_backup's callers (sp_run, bootstrap, remove_allstar_rows,
+    sp_cutover, sp_deploy) import this module, and a broken src/private must stop none of them (critique F3). Any
+    failure, the import included, is a failing "private-backup" receipt. Nothing here changes main()'s exit."""
+    if not private_configured():
+        print(PRIVATE_UNSET_LINE)
+        return
+    try:
+        import sp_private
+        sp_private.backup_all("daily")
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - receipted as failing; the unit leaves clean (642 Q2)
+        rec = c.append_receipt({"kind": "private-backup", "backup_kind": "daily", "source": None, "file": None,
+                                "exit": 1, "sha256": None, "integrity": None, "bytes": None,
+                                "error": c.redact(f"{type(e).__name__}: {e}")})
+        print(f"✗ private-backup daily: error={rec['error']}")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("kind", choices=["daily", "prerefresh"])
@@ -110,7 +147,9 @@ def main(argv=None) -> int:
     print(f"{mark} backup {rec['backup_kind']}: {rec['file']} integrity={rec['integrity']} "
           f"sha256={(rec['sha256'] or '-')[:16]} bytes={rec['bytes']}"
           + (f" error={rec['error']}" if rec.get("error") else ""))
-    return rec["exit"]
+    if a.kind == "daily":           # daily only: prerefresh and run_backup's other callers back up no private store
+        private_daily()
+    return rec["exit"]              # the sports run's exit only (642 item 3 Q2)
 
 
 if __name__ == "__main__":

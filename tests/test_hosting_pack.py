@@ -29,6 +29,10 @@ import sp_prune  # noqa: E402
 import sp_receipts  # noqa: E402
 import sp_run  # noqa: E402
 
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import src.private.store as pst  # noqa: E402
+
 
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch):
@@ -43,6 +47,12 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "base_prefix", sys.prefix)
     for k in ("SP_PARALLEL_MODE", "SP_DESIGNATED_DAYS", "NTFY_TOPIC", "NTFY_SERVER", "SP_FULLSEASON_LIST"):
         monkeypatch.delenv(k, raising=False)
+    # the private store (lane inferred-layer, PR 1; critique F2): no private store unless a test makes one, and the
+    # private backups folder is a tmp path that does not exist, never the real /var/backups/sports-predictor-private
+    # (store.PRIVATE_BACKUP_DIR is read at call time from the module that defines it)
+    monkeypatch.delenv("SP_PRIVATE_DIR", raising=False)
+    monkeypatch.delenv(pst.HELD_ENV, raising=False)
+    monkeypatch.setattr(pst, "PRIVATE_BACKUP_DIR", str(tmp_path / "no-private-backups"))
     monkeypatch.setenv("SP_RECEIPTS", str(tmp_path / "log" / "receipts.jsonl"))
     monkeypatch.setenv("SP_LOCK", str(tmp_path / "lib" / "db.lock"))
     monkeypatch.setenv("SP_BACKUP_DIR", str(tmp_path / "backups"))
@@ -4849,3 +4859,372 @@ def test_950_the_dry_run_and_the_deploy_print_the_warning_with_no_command_and_re
     assert "--run-migrations" not in out and "new migrations" not in out
     deploys = [r for r in receipts(sandbox) if r.get("kind") == "deploy"]
     assert deploys[-1]["schema_changed_no_migration"] is True and deploys[-1]["new_migrations"] == []
+
+
+# ------------------------------------------------- the private stores' backup and prune (inferred-layer PR 1) ----
+# ARCHITECT 2026-12-03, addendum 634 items 2(k), 2(l) and 5; addendum 642 item 3 Q2 and Q4; #1114 item 13; the PR 1
+# critique's F2, F3 and F21. Synthetic stores only, in tmp folders (spec 6: never data/, never a real host path).
+
+import ast  # noqa: E402
+
+import sp_private  # noqa: E402
+
+PRIV_WHEN = datetime(2026, 12, 3, 7, 20, 5, tzinfo=timezone.utc)
+
+
+def _priv_folder(p, mode=0o700):
+    p.mkdir(parents=True, exist_ok=True)
+    os.chmod(p, mode)
+    return p
+
+
+@pytest.fixture
+def private(sandbox, monkeypatch):
+    """The sandbox plus a private folder and a private backups folder (0700) in tmp, SP_PRIVATE_DIR set, the clock
+    fixed, and two synthetic stores: `example_news` (inferred) and `inferred_calls` (the ledger). Returns
+    (the private folder, the private backups folder)."""
+    root = _priv_folder(sandbox / "private")
+    broot = _priv_folder(sandbox / "private-backups")
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(root))
+    monkeypatch.setattr(pst, "PRIVATE_BACKUP_DIR", str(broot))
+    monkeypatch.setattr(c, "utc_now", lambda: PRIV_WHEN)
+    pst.init_store("example_news", "inferred", root=root)
+    pst.init_store("inferred_calls", "ledger", root=root)
+    return root, broot
+
+
+def _kinds(tmp):
+    return [(r["kind"], r.get("source")) for r in receipts(tmp)]
+
+
+def test_private_daily_backup_runs_after_the_sports_backup_on_its_recipe(private, monkeypatch, capsys):
+    """Spec 2 and 634 2(k): each store gets a daily .backup to PRIVATE_BACKUP_DIR/<source>/<source>_YYYY-MM-DD.db
+    (#1114 item 13, option 1), mode 0600, with a .sha256 sidecar, its integrity read on the copy opened immutable (as
+    sp_backup's own). The sports backup and its receipt come first, unchanged (kind "backup"), and each source's
+    receipt is "private-backup"."""
+    root, broot = private
+    uris = _uris(monkeypatch)
+    assert sp_backup.main(["daily"]) == 0
+    assert _kinds(private[0].parent) == [("backup", None), ("private-backup", "example_news"),
+                                         ("private-backup", "inferred_calls")]
+    sports, *privs = receipts(private[0].parent)
+    assert sports["backup_kind"] == "daily" and sports["file"] == "sports_2026-12-03.db" and sports["exit"] == 0
+    for r in privs:
+        src = r["source"]
+        assert r["exit"] == 0 and r["integrity"] == "ok" and r["backup_kind"] == "daily"
+        assert r["file"] == f"{src}_2026-12-03.db"
+        d = broot / src
+        assert oct(d.stat().st_mode & 0o777) == "0o700"
+        assert sorted(x.name for x in d.iterdir()) == [r["file"], r["file"] + ".sha256"]   # no .partial left
+        f = d / r["file"]
+        assert oct(f.stat().st_mode & 0o777) == "0o600"
+        assert r["sha256"] == c.sha256_file(f) and r["bytes"] == f.stat().st_size
+        assert (d / (r["file"] + ".sha256")).read_text() == f"{r['sha256']}  {r['file']}\n"
+        assert pst.backup_re(src).match(r["file"])                    # the one pattern of backup, prune and destroy
+        assert any(u.endswith(f"{r['file']}.partial?mode=ro&immutable=1") for u in uris)
+        assert c.copy_integrity(f) == "ok" and pst.store_type(f) == pst.store_type(root / src / "store.db")
+    out = capsys.readouterr().out
+    assert out.index("✓ backup daily") < out.index("✓ private-backup daily example_news")
+    assert "SP_PRIVATE_DIR unset" not in out
+
+
+def test_a_second_private_backup_the_same_day_adds_hhmmss_and_never_overwrites(private):
+    root, broot = private
+    first = sp_private.backup_all("daily")
+    assert [r["exit"] for r in first] == [0, 0]
+    before = (broot / "example_news" / "example_news_2026-12-03.db").read_bytes()
+    again = sp_private.backup_all("daily")
+    assert [r["file"] for r in again] == ["example_news_2026-12-03_072005.db", "inferred_calls_2026-12-03_072005.db"]
+    assert (broot / "example_news" / "example_news_2026-12-03.db").read_bytes() == before
+    assert all(pst.backup_re(r["source"]).match(r["file"]) for r in again)
+
+
+def test_a_failed_private_backup_is_a_failing_receipt_and_the_unit_leaves_clean(private, monkeypatch):
+    """642 item 3 Q2: "a failed private backup is (b): receipted as failing under a kind of its own while the unit
+    leaves clean." The failing source's folder keeps no *.partial* (sp_backup's cleanup glob) and keeps its earlier
+    backups; the other source is still backed up."""
+    root, broot = private
+    d = _priv_folder(broot / "example_news")
+    keep = ["example_news_2026-12-01.db", "example_news_2026-12-01.db.sha256"]
+    for n in keep + ["example_news_2026-12-01.db.partial-shm"]:
+        (d / n).write_bytes(b"x")
+    real = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity",
+                        lambda p: "*** Page 2 is never used" if "example_news_" in Path(p).name else real(p))
+    assert sp_backup.main(["daily"]) == 0                              # the sports run's exit only
+    by = {r.get("source"): r for r in receipts(private[0].parent)}
+    assert by[None]["kind"] == "backup" and by[None]["exit"] == 0
+    bad = by["example_news"]
+    assert bad["kind"] == "private-backup" and bad["exit"] == 1 and "integrity_check" in bad["error"]
+    assert sorted(x.name for x in d.iterdir()) == keep
+    assert by["inferred_calls"]["exit"] == 0
+    assert sp_receipts.failed(bad) and not sp_receipts.failed(by["inferred_calls"])
+
+
+def test_the_private_backup_runs_when_the_sports_backup_failed_and_the_exit_stays_the_sports_one(private,
+                                                                                                 monkeypatch):
+    """642 item 3 Q2: the private backups run after the sports backup is done and receipted, whatever its exit, and
+    main() returns the sports run's exit (here 1), whatever the private ones did."""
+    real = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "bad" if Path(p).name.startswith("sports_") else real(p))
+    assert sp_backup.main(["daily"]) == 1
+    rs = receipts(private[0].parent)
+    assert rs[0]["kind"] == "backup" and rs[0]["exit"] == 1
+    assert [(r["kind"], r["exit"]) for r in rs[1:]] == [("private-backup", 0), ("private-backup", 0)]
+
+
+def test_a_held_source_lock_fails_that_source_only(private):
+    """Spec 4: the daily private backup holds the source's lock, taken non-blocking; a held lock is that source's
+    failure (never a wait), receipted, and the other source is still backed up."""
+    root, broot = private
+    with pst.source_lock("example_news", root):
+        assert sp_backup.main(["daily"]) == 0
+    by = {r.get("source"): r for r in receipts(private[0].parent)}
+    assert by["example_news"]["exit"] == 1 and "held" in by["example_news"]["error"]
+    assert by["example_news"]["file"] is None and not (broot / "example_news").exists()
+    assert by["inferred_calls"]["exit"] == 0
+
+
+def test_prerefresh_backs_up_no_private_store(private, capsys):
+    root, broot = private
+    assert sp_backup.main(["prerefresh"]) == 0
+    assert _kinds(private[0].parent) == [("backup", None)]
+    assert list(broot.iterdir()) == []
+    assert "private" not in capsys.readouterr().out
+    assert sp_backup.run_backup("daily")["exit"] == 0                  # run_backup alone never backs up a private store
+    assert _kinds(private[0].parent) == [("backup", None), ("backup", None)]
+
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_sp_private_dir_unset_or_empty_is_one_line_no_receipt_exit_unchanged(sandbox, monkeypatch, capsys, value):
+    """642 item 3 Q2: "while the NAME is unset, one line and the exit unchanged." An empty value is unset. sp_private
+    is not even imported."""
+    if value is not None:
+        monkeypatch.setenv("SP_PRIVATE_DIR", value)
+    monkeypatch.delitem(sys.modules, "sp_private", raising=False)
+    assert sp_backup.main(["daily"]) == 0
+    out = capsys.readouterr().out
+    assert [ln for ln in out.splitlines() if "private" in ln] == ["private: SP_PRIVATE_DIR unset — no private store"]
+    assert _kinds(sandbox) == [("backup", None)]
+    assert "sp_private" not in sys.modules
+    real = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "bad")
+    assert sp_backup.main(["daily"]) == 1                              # unchanged: the sports exit
+    monkeypatch.setattr(c, "copy_integrity", real)
+    assert sp_backup.private_configured() is False and sp_backup.PRIVATE_UNSET_LINE == sp_private.UNSET_LINE
+
+
+def test_the_unset_reads_agree(sandbox, monkeypatch):
+    """sp_backup.private_configured (read without importing sp_private) and store.setting_value say the same thing."""
+    for v in (None, "", "  ", "/x", " /x "):
+        if v is None:
+            monkeypatch.delenv("SP_PRIVATE_DIR", raising=False)
+        else:
+            monkeypatch.setenv("SP_PRIVATE_DIR", v)
+        assert sp_backup.private_configured() == (pst.setting_value() is not None) == sp_private.configured()
+
+
+def test_a_broken_src_private_does_not_stop_the_sports_backup(private, monkeypatch, capsys):
+    """Critique F3 and 642 item 3 Q2: sp_private (and with it src.private) is imported lazily inside main()'s daily
+    branch, so an import failure is caught and receipted as a failing private-backup while the sports backup and
+    the unit's exit are untouched. run_backup's callers never import it."""
+    monkeypatch.delitem(sys.modules, "sp_private", raising=False)
+    monkeypatch.setitem(sys.modules, "src.private.store", None)        # `import src.private.store` now fails
+    assert sp_backup.main(["daily"]) == 0
+    rs = receipts(private[0].parent)
+    assert [(r["kind"], r["exit"]) for r in rs] == [("backup", 0), ("private-backup", 1)]
+    assert rs[1]["source"] is None and "src.private.store" in rs[1]["error"]
+    assert "✗ private-backup daily: error=" in capsys.readouterr().out
+    assert sp_backup.run_backup("daily")["exit"] == 0
+    # no module-level import of sp_private (or src.private) in sp_backup or sp_prune: only inside a function
+    for mod in (sp_backup, sp_prune):
+        tree = ast.parse(Path(mod.__file__).read_text())
+        top = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+        names = {a.name for n in top for a in n.names} | {n.module for n in top if isinstance(n, ast.ImportFrom)}
+        assert not any(x and ("sp_private" in x or x.startswith("src")) for x in names), mod.__name__
+
+
+def test_a_refused_private_folder_is_one_failing_receipt(private, monkeypatch):
+    """Critique F14: a private folder not 0700 is refused (never chmod-ed here); that is one failing private-backup
+    receipt naming the cause, and the unit still leaves clean."""
+    root, broot = private
+    os.chmod(root, 0o755)
+    assert sp_backup.main(["daily"]) == 0
+    rs = receipts(private[0].parent)
+    assert [(r["kind"], r.get("source"), r["exit"]) for r in rs] == [("backup", None, 0), ("private-backup", None, 1)]
+    assert "0755" in rs[1]["error"] and list(broot.iterdir()) == []
+
+
+def test_find_sources_agrees_with_the_migrate_file(private):
+    """The backup and migrate_private_0001 read one same set of stores: a symlinked source folder and a store.db
+    that is not a regular file are refused; .locks, an .init-* staging folder, a stray file, a bad name and a folder
+    with no store.db are not sources."""
+    import migrate_private_0001 as mp
+    root, broot = private
+    other = _priv_folder(root.parent / "elsewhere")
+    (root / "linked").symlink_to(other)
+    _priv_folder(root / "dirstore" / "store.db")
+    _priv_folder(root / "empty_source")
+    _priv_folder(root / ".init-x-1")
+    _priv_folder(root / "Upper")
+    (root / "stray").write_text("x")
+    got = sp_private.find_sources(root)
+    assert got == mp.find_stores(root)
+    assert got[0] == ["example_news", "inferred_calls"]
+    assert [n for n, _ in got[1]] == ["dirstore", "linked"]
+    assert sp_backup.main(["daily"]) == 0
+    by = {r.get("source"): r for r in receipts(private[0].parent) if r["kind"] == "private-backup"}
+    assert by["linked"]["exit"] == 1 and by["dirstore"]["exit"] == 1
+    assert by["example_news"]["exit"] == 0 and by["inferred_calls"]["exit"] == 0
+    assert not (broot / "linked").exists() and not (broot / "empty_source").exists()
+
+
+def _seed_private_backups(broot, source, days, extra=()):
+    d = _priv_folder(broot / source)
+    for day in days:
+        (d / f"{source}_{day}.db").write_text("x")
+        (d / f"{source}_{day}.db.sha256").write_text("x")
+    for n in extra:
+        (d / n).write_text("x")
+    return d
+
+
+def test_private_prune_plan_is_14_14_per_source(tmp_path):
+    """634 item 2(k): "a file goes when it is older than 14 days and is not among its source's newest 14", per source
+    folder. `foo`'s rule never reaches a `foo_bar` name (#1114 item 13); a .partial, a .sha256, a stray name and an
+    impossible date are never planned."""
+    now = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+    days = [f"2026-11-{i:02d}" for i in range(1, 31)]
+    _seed_private_backups(tmp_path, "foo", days,
+                          extra=["foo_2026-11-10_101500.db", "foo_2026-09-01.db.partial", "foo_bar_2026-09-01.db",
+                                 "foo_2026-02-31.db", "notes.db"])
+    _seed_private_backups(tmp_path, "foo_bar", ["2026-09-01", "2026-11-29"])
+    _seed_private_backups(tmp_path, "few", ["2026-01-01", "2026-01-02"])   # old, but among its newest 14
+    _priv_folder(tmp_path / ".locks")
+    (tmp_path / "Bad").mkdir()
+    plan = {k: [p.name for p in v] for k, v in sp_private.prune_plan(tmp_path, now).items()}
+    assert set(plan) == {"foo", "foo_bar", "few"}
+    assert plan["foo"] == sorted([f"foo_2026-11-{i:02d}.db" for i in range(1, 17)] + ["foo_2026-11-10_101500.db"])
+    assert "foo_2026-11-17.db" not in plan["foo"]
+    assert plan["foo_bar"] == [] and plan["few"] == []
+    assert sp_private.PRIVATE_KEEP == 14 and sp_private.PRIVATE_RETAIN_DAYS == 14
+
+
+def test_private_prune_plan_passes_over_a_folder_that_vanishes_and_links(tmp_path, monkeypatch):
+    """Critique F21: a source folder removed mid-run (a destroy) is passed over; a linked folder or file is never
+    followed."""
+    now = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+    _seed_private_backups(tmp_path, "gone", ["2026-01-01"])
+    real = _seed_private_backups(tmp_path / "x", "real", [f"2026-10-{i:02d}" for i in range(1, 31)])
+    (tmp_path / "linked").symlink_to(real)
+    d = _seed_private_backups(tmp_path, "solo", [f"2026-10-{i:02d}" for i in range(1, 21)])
+    (d / "solo_2026-01-01.db").symlink_to(real / "real_2026-10-01.db")
+    listdir = os.listdir
+    monkeypatch.setattr(sp_private.os, "listdir",
+                        lambda p: (_ for _ in ()).throw(FileNotFoundError(p)) if str(p).endswith("gone")
+                        else listdir(p))
+    plan = sp_private.prune_plan(tmp_path, now)
+    assert "gone" not in plan and "linked" not in plan and "x" in plan and plan["x"] == []
+    assert [p.name for p in plan["solo"]] == [f"solo_2026-10-{i:02d}.db" for i in range(1, 7)]
+    assert sp_private.prune_plan(tmp_path / "absent", now) == {}
+
+
+def test_the_private_prune_is_report_only_and_sp_prune_apply_does_not_apply_it(private, monkeypatch, capsys):
+    """642 item 3 Q4: "report-only in code; my block reviews a first private prune and a small patch turns it on".
+    sp_prune.main runs it after the sports plan; its receipt is "private-prune" with "applied": false; SP_PRUNE_APPLY
+    (on since 12-01) applies the sports prune only."""
+    root, broot = private
+    monkeypatch.setattr(c, "utc_now", lambda: datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+    d = _seed_private_backups(broot, "example_news", [f"2026-11-{i:02d}" for i in range(1, 31)])
+    bk = _priv_folder(private[0].parent / "backups")
+    for i in range(1, 31):
+        (bk / f"sports_2026-11-{i:02d}.db").write_text("x")
+    monkeypatch.setenv("SP_PRUNE_APPLY", "1")
+    assert sp_prune.main() == 0
+    sports, priv = receipts(private[0].parent)
+    assert sports["kind"] == "prune" and sports["applied"] is True and len(sports["files"]) == 16
+    assert len(list(bk.glob("*.db"))) == 14                              # the sports prune applied
+    assert priv["kind"] == "private-prune" and priv["applied"] is False and priv["exit"] == 0
+    assert priv["files"]["example_news"] == [f"example_news_2026-11-{i:02d}.db" for i in range(1, 17)]
+    assert len(list(d.glob("*.db"))) == 30 and len(list(d.glob("*.sha256"))) == 30   # nothing deleted
+    assert "private: would delete (report-only): 16" in capsys.readouterr().out
+    assert sp_private.PRIVATE_PRUNE_APPLY is False
+    src = Path(sp_private.__file__).read_text()
+    assert ("# turned on by a small patch after the architect's block reviews a first private prune (642 item 3 Q4)\n"
+            "PRIVATE_PRUNE_APPLY = False\n") in src
+    assert "SP_PRUNE_APPLY" not in src.split("PRIVATE_PRUNE_APPLY = False", 1)[1]
+    # the small patch's effect, once made: the planned files and their sidecars go, nothing else
+    monkeypatch.setattr(sp_private, "PRIVATE_PRUNE_APPLY", True)
+    assert sp_prune.main() == 0
+    assert receipts(private[0].parent)[-1]["applied"] is True
+    assert sorted(p.name for p in d.glob("*.db")) == [f"example_news_2026-11-{i:02d}.db" for i in range(17, 31)]
+    assert len(list(d.glob("*.sha256"))) == 14
+
+
+def test_the_private_prune_unset_is_one_line_and_a_failure_is_its_own_failing_receipt(sandbox, monkeypatch, capsys):
+    """While SP_PRIVATE_DIR is unset the sports prune's receipt stays the last one (test_retention_default_is_14_
+    dailies_report_only stands unchanged). Once set, a broken src.private or an absent private backups folder is a
+    failing private-prune receipt and sp_prune.main still returns the sports prune's 0."""
+    assert sp_prune.main() == 0
+    assert _kinds(sandbox) == [("prune", None)]
+    assert "private: SP_PRIVATE_DIR unset — no private store" in capsys.readouterr().out
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(_priv_folder(sandbox / "private")))
+    assert sp_prune.main() == 0                                     # the sandbox's private backups folder is absent
+    r = receipts(sandbox)[-1]
+    assert r["kind"] == "private-prune" and r["exit"] == 1 and "does not exist" in r["error"]
+    monkeypatch.delitem(sys.modules, "sp_private", raising=False)
+    monkeypatch.setitem(sys.modules, "src.private.store", None)
+    assert sp_prune.main() == 0
+    r = receipts(sandbox)[-1]
+    assert r["kind"] == "private-prune" and r["exit"] == 1 and "src.private.store" in r["error"]
+    assert receipts(sandbox)[-2]["kind"] == "prune" and receipts(sandbox)[-2]["exit"] == 0
+
+
+def test_backup_for_migration_holds_every_lock_and_names_them_for_the_children(private):
+    """Spec 1.4 and 4: run_migrations' private backup takes each store's lock before it opens the store, backs every
+    store up (kind premigrate), and yields holding the locks with HELD_ENV naming them; on exit the locks and the
+    marker are released."""
+    root, broot = private
+    with sp_private.backup_for_migration() as held:
+        assert held == ["example_news", "inferred_calls"]
+        assert os.environ[pst.HELD_ENV] == f"{os.getpid()}:example_news,inferred_calls"
+        for s in held:
+            with pytest.raises(pst.Refused, match="held"):
+                with pst.source_lock(s, root):
+                    pass
+    assert pst.HELD_ENV not in os.environ
+    with pst.source_lock("example_news", root):                       # released
+        pass
+    rs = [r for r in receipts(private[0].parent) if r["kind"] == "private-backup"]
+    assert [(r["source"], r["backup_kind"], r["exit"]) for r in rs] == [("example_news", "premigrate", 0),
+                                                                        ("inferred_calls", "premigrate", 0)]
+    assert (broot / "example_news" / rs[0]["file"]).exists()
+
+
+def test_backup_for_migration_refuses_before_any_backup_when_a_lock_is_held(private, capsys):
+    """Critique F9: a held store is decided before the first script. Nothing is backed up, the held store is printed
+    and receipted, every lock taken is released, and Refused says no migration ran."""
+    root, broot = private
+    with pst.source_lock("inferred_calls", root):
+        with pytest.raises(pst.Refused, match="no migration ran"):
+            with sp_private.backup_for_migration():
+                raise AssertionError("must not be reached")
+    assert "! inferred_calls: lock held — not backed up, not migrated" in capsys.readouterr().out
+    assert list(broot.iterdir()) == []
+    rs = receipts(private[0].parent)
+    assert [(r["kind"], r["source"], r["exit"]) for r in rs] == [("private-backup", "inferred_calls", 1)]
+    with pst.source_lock("example_news", root):                       # the lock it had taken was released
+        pass
+
+
+def test_backup_for_migration_refuses_on_a_failed_backup_and_unset_is_one_line(private, monkeypatch, capsys):
+    root, broot = private
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "bad")
+    with pytest.raises(pst.Refused, match="private backup failed for example_news, inferred_calls; no migration ran"):
+        with sp_private.backup_for_migration():
+            raise AssertionError("must not be reached")
+    assert pst.HELD_ENV not in os.environ
+    monkeypatch.delenv("SP_PRIVATE_DIR")
+    with sp_private.backup_for_migration() as held:
+        assert held == []
+    assert capsys.readouterr().out.endswith("private: SP_PRIVATE_DIR unset — no private store\n")

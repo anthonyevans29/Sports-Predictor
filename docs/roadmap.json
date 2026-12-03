@@ -332,7 +332,7 @@
       "issue": 105,
       "registry_id": null,
       "competitions": ["NHL"],
-      "state": "closed",
+      "state": "to declare",
       "steps": [
         {
           "what": "candidate nine's two receipts (addendum 157 item 2): (a) GSAx feasibility from the stored shot table and (b) the starter timing probe of the NHL API on three game days, read-only scripts in one PR, the consoles on #105",
@@ -414,10 +414,22 @@
             "date": "2026-11-24",
             "receipt": "the operator ran the architect's block at 14:47Z on main 822ff041, on a fresh copy of the laptop's database, exit 0; the console reached the verdict line once; it is kept on the laptop at logs/nhl_ceiling_probe_2026-11-24_094720.txt. THE VERDICT IS FALSE: beats_margin(leave-one-out log-loss 0.6912, home-rate baseline 0.6966) = FALSE (it needed 0.6866 or less); the goalie term in this form is closed (491 item 6(a)). ARCHITECT 2026-11-24 09:48 ET, addendum 496 items 1, 2(c) and 5 (recorded on #105, comment 7141133086)"
           }
+        },
+        {
+          "what": "the design proposal (addendum 639 item 2(a), its date by addendum 640 item 2(a)), verbatim but for its date: \"ONE DESIGN PROPOSAL, DEV 4, on #105, by Tuesday 2027-01-05 12:00 ET: no code, no fit, no figure on any stored game. It starts from DEV 3's two reads (7146331897 and 7176490553) and 638 item 1(b)'s four answers\"; it names 639 item 2(a)(i) to (vi): the form or forms, every input realised or known before the game, form B's situation time and its probe (proposed, not run), the selection on seasons before 2025 only, the harness edits (listed, not made), and the calendar from a ruling to a declaration before the first regular-season game of 2027-28",
+          "owner": "code",
+          "due": "2027-01-05",
+          "done": null
+        },
+        {
+          "what": "the ruling on that proposal: the builds dated and a declaration's draft, or a written no (addendum 639 item 2(b), its date by addendum 640 item 2(b))",
+          "owner": "architect",
+          "due": "2027-01-19",
+          "done": null
         }
       ],
       "earliest_live": null,
-      "live_needs": "CLOSED 2026-11-24 (ARCHITECT 2026-11-24 09:48 ET, addendum 496): the true-starter ceiling, declared by addendum 491 as a probe of one run and not a candidate, ran ONCE on 2026-11-24 and read FALSE: leave-one-out 0.6912 against 0.6866 (beats_margin against the home-rate baseline 0.6966). Addendum 496 item 4, verbatim in part: \"(a) I build no as-of estimate and no projected starter of this quantity as an NHL model input. (b) NHL stays MARKET-ONLY and the model track stays suspended. v7 stays the failed-gate shadow. NHL 2025 stays retired; this was its ninth read and its last. (c) The reopening condition is no longer a goalie or lineup source. A new NHL candidate needs a new idea in another form, declared by its own addendum on 2026-27 as it accrues (600 games or more), at the unchanged gate.\" What the inferred layer's NHL pilot is for is ruled on 2026-12-03 (496 item 4(d)). The bar for such a candidate, unchanged and not touched here: PASS at the frozen bar on 600 or more regular-season games of 2026-27 (the NHL API's game type 2; the included ids and counts listed in the run's receipt), CONFIRMED, and a Desk policy ruling. The bar is the harness's criterion set as written in src/walters/nhl_backtest.py: the candidate's test log-loss at or under the home-rate baseline's minus 0.010 (LL_MARGIN), the calibration bands, the ratings range; its number is read from the 600-game cohort at the run, never before (0.6866 was the rule's value on the retired 2025 cohort, not the rule). A candidate whose state is not an Elo rating declares its own stability guards with its declaration (addendum 157 item 3).",
+      "live_needs": "CLOSED 2026-11-24 (ARCHITECT 2026-11-24 09:48 ET, addendum 496): the true-starter ceiling, declared by addendum 491 as a probe of one run and not a candidate, ran ONCE on 2026-11-24 and read FALSE: leave-one-out 0.6912 against 0.6866 (beats_margin against the home-rate baseline 0.6966). Addendum 496 item 4, verbatim in part: \"(a) I build no as-of estimate and no projected starter of this quantity as an NHL model input. (b) NHL stays MARKET-ONLY and the model track stays suspended. v7 stays the failed-gate shadow. NHL 2025 stays retired; this was its ninth read and its last. (c) The reopening condition is no longer a goalie or lineup source. A new NHL candidate needs a new idea in another form, declared by its own addendum on 2026-27 as it accrues (600 games or more), at the unchanged gate.\" What the inferred layer's NHL pilot is for is ruled on 2026-12-03 (496 item 4(d)). The bar for such a candidate, unchanged and not touched here: PASS at the frozen bar on 600 or more regular-season games of 2026-27 (the NHL API's game type 2; the included ids and counts listed in the run's receipt), CONFIRMED, and a Desk policy ruling. The bar is the harness's criterion set as written in src/walters/nhl_backtest.py: the candidate's test log-loss at or under the home-rate baseline's minus 0.010 (LL_MARGIN), the calibration bands, the ratings range; its number is read from the 600-game cohort at the run, never before (0.6866 was the rule's value on the retired 2025 cohort, not the rule). A candidate whose state is not an Elo rating declares its own stability guards with its declaration (addendum 157 item 3). REOPENED TO DECLARE by ARCHITECT 2026-12-03 11:23 ET, addendum 639 (its two dates by 11:25 ET, addendum 640). The operator, 11:23 ET (639 item 1), verbatim: \"Let's keep moving forward, even if it means we have to do more during the off season\". 639 item 2(c), verbatim: \"NOT GRANTED BY THIS: a build, a fit, a figure, a fetch, a declaration. The test is forward on 2027-28, 600 or more regular-season games that start after the declaration, at the rule (510 items 2(a) and 4(c)). 2026-27 is no test of it. NHL 2025 stays retired. Nothing reads the files' 2025-26 or 2026-27 games for a figure. The goalie term stays closed. NHL is market-only until a candidate is certified and has met its confirmation.\"",
       "vs_close": "behind. The shadow (v7) reads 0.6747 against the market's 0.6482 over the 64 games graded to 2026-10-13 (my read of the laptop's shadow exports on the mirror). The bar certifies better than the schedule, not better than the market.",
       "moved": [
         {

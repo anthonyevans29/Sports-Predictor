@@ -330,9 +330,14 @@ def _remove_tree(p: Path) -> None:
 
 def leftovers(source: str, folder: Path, bdir: Path, broot: Path) -> list:
     """What the check finds still there (spec 4): the folder, the backups folder, and any entry of the source's
-    backup pattern anywhere under PRIVATE_BACKUP_DIR (links are named, never followed)."""
+    backup pattern anywhere under PRIVATE_BACKUP_DIR (links are named, never followed). A folder the walk cannot
+    read is listed too, as not read: the check claims only what it read (law 4), so it fails rather than pass it."""
     left = [str(p) for p in (folder, bdir) if os.path.lexists(p)]
-    for d, dirs, files in os.walk(broot, followlinks=False):
+
+    def unread(e: OSError) -> None:                # os.walk drops a scandir error silently without this
+        left.append(f"{e.filename} (not read: {type(e).__name__}: {e.strerror or e})")
+
+    for d, dirs, files in os.walk(broot, onerror=unread, followlinks=False):
         left += [os.path.join(d, n) for n in sorted(dirs + files) if is_backup_name(source, n)]
     return left
 
@@ -348,6 +353,7 @@ def run(source: str, ruling: str, *, write_receipt, echo=print, runner=None, wan
     if not ruling:
         return refuse("--ruling is empty: the destroy runs only on a ruling, named as \"addendum N item M\" "
                       "(368 item 5(iii))")
+    removing = False
     try:
         st.check_source(source)
         root = st.private_dir()
@@ -367,6 +373,7 @@ def run(source: str, ruling: str, *, write_receipt, echo=print, runner=None, wan
                 raise Refused(f"the inventory could not be read ({type(e).__name__}: {e})") from None
             for line in _lines(source, store_type, ruling, folder, bdir, inv) + [f"  units: {u}" for u in unit_lines]:
                 echo(line)
+            removing = True
             echo(f"REMOVING {folder} and {bdir}"
                  + (f" and {len(inv['loose'])} loose file(s) in {broot}" if inv["loose"] else ""))
             errors = []
@@ -401,5 +408,9 @@ def run(source: str, ruling: str, *, write_receipt, echo=print, runner=None, wan
                 return 1
     except st.Refused as e:                         # Refused, NotConfigured and this module's Refused
         return refuse(e)
+    except OSError as e:                            # before the removal, an error is a refusal: exit 1 means destroyed
+        if removing:
+            raise
+        return refuse(f"{type(e).__name__}: {e}")
     echo("PRIVATE-DESTROY-RECEIPT " + json.dumps(rec, sort_keys=True))
     return 0

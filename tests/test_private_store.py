@@ -707,7 +707,8 @@ def test_containment_is_by_component_never_by_string_prefix():
 def test_the_ruled_backups_folder_is_accepted_and_a_real_child_of_the_sports_backups_refused(priv, monkeypatch):
     """F4 through private_backup_dir: the ruled sibling passes the overlap check; a child of REMOTE_DIR does not."""
     monkeypatch.setattr(st, "PRIVATE_BACKUP_DIR", "/var/backups/sports-predictor-private")
-    assert st.private_backup_dir(must_exist=False) == Path("/var/backups/sports-predictor-private")
+    # realpath both sides: on the macOS laptop /var is a link to /private/var (review nit)
+    assert st.private_backup_dir(must_exist=False) == Path(os.path.realpath("/var/backups/sports-predictor-private"))
     monkeypatch.setattr(st, "PRIVATE_BACKUP_DIR", "/var/backups/sports-predictor/private")
     with pytest.raises(st.Refused, match="REMOTE_DIR"):
         st.private_backup_dir(must_exist=False)
@@ -866,6 +867,29 @@ def test_source_lock_a_second_take_in_this_process_is_refused_then_free_after(pr
     with st.source_lock("example_news"):              # released on exit
         pass
 
+
+
+def test_a_lock_file_that_cannot_be_opened_is_a_refusal_never_an_oserror(priv, tmp_path, monkeypatch):
+    """A linked lock file (O_NOFOLLOW: ELOOP) and a .locks folder that cannot be made are refusals: a caller that reads
+    an exit code (the destroy, the migrate file, the backups) never sees an uncaught OSError (review finding)."""
+    elsewhere = tmp_path / "lock-target"
+    elsewhere.write_text("")
+    _folder(priv / ".locks")
+    (priv / ".locks" / "example_news.lock").symlink_to(elsewhere)
+    with pytest.raises(st.Refused, match="cannot be opened"):
+        with st.source_lock("example_news"):
+            pass
+    (priv / ".locks" / f"{ps.LEDGER_SOURCE}.lock").symlink_to(elsewhere)
+    with pytest.raises(st.Refused, match="cannot be opened"):
+        with st.ledger_lock(wait_s=0.0):
+            pass
+
+    def no_folder(root=None):
+        raise PermissionError("synthetic: the lock folder cannot be made")
+    monkeypatch.setattr(st, "locks_dir", no_folder)
+    with pytest.raises(st.Refused, match="cannot be taken"):
+        with st.source_lock("other_news"):
+            pass
 
 _CHILD = """
 import sys

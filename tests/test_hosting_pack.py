@@ -5111,6 +5111,26 @@ def test_private_prune_plan_is_14_14_per_source(tmp_path):
     assert sp_private.PRIVATE_KEEP == 14 and sp_private.PRIVATE_RETAIN_DAYS == 14
 
 
+def test_private_prune_plan_keeps_a_file_younger_than_14_days_outside_the_newest_14(tmp_path):
+    """The age half of 634 item 2(k), on its own (review finding: no fixture told the halves apart). 20 files over
+    the last 10 days, the _HHMMSS same-day repeats among them (run_migrations' premigrate copies and a second run land
+    there): more than 14, none older than 14 days, so none is planned."""
+    now = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+    days = [f"2026-11-{i:02d}" for i in range(21, 31)]
+    _seed_private_backups(tmp_path, "foo", days, extra=[f"foo_{d}_101500.db" for d in days])
+    assert len(list((tmp_path / "foo").glob("*.db"))) == 20
+    assert sp_private.prune_plan(tmp_path, now) == {"foo": []}
+
+
+def test_private_prune_plan_age_boundary_is_strictly_older_than_14_days(tmp_path):
+    """A file 14 days old exactly is kept; at 14 days and one second it goes (now - day > 14 days; a backup's day is
+    its name's date at 00:00Z). The 11-16 file is outside the newest 14 (11-17..11-30), so only its age decides."""
+    _seed_private_backups(tmp_path, "foo", [f"2026-11-{i:02d}" for i in range(16, 31)])
+    exactly = datetime(2026, 11, 30, 0, 0, 0, tzinfo=timezone.utc)
+    assert sp_private.prune_plan(tmp_path, exactly) == {"foo": []}
+    plan = sp_private.prune_plan(tmp_path, exactly + timedelta(seconds=1))
+    assert [p.name for p in plan["foo"]] == ["foo_2026-11-16.db"]
+
 def test_private_prune_plan_passes_over_a_folder_that_vanishes_and_links(tmp_path, monkeypatch):
     """Critique F21: a source folder removed mid-run (a destroy) is passed over; a linked folder or file is never
     followed."""
@@ -5180,6 +5200,45 @@ def test_the_private_prune_unset_is_one_line_and_a_failure_is_its_own_failing_re
     assert r["kind"] == "private-prune" and r["exit"] == 1 and "src.private.store" in r["error"]
     assert receipts(sandbox)[-2]["kind"] == "prune" and receipts(sandbox)[-2]["exit"] == 0
 
+
+@pytest.mark.parametrize("masked", ["absent", "mode-0000"])
+def test_the_private_prune_runs_while_its_unit_masks_sp_private_dir(private, monkeypatch, masked):
+    """sp-backup-prune carries InaccessiblePaths=-<SP_PRIVATE_DIR> (642 item 3 Q1): inside that unit the private
+    folder is a mode-0000 node that is not sp's, or absent (the dash). prune_report reads it with must_exist=False
+    (the overlap refusals only), so the nightly private prune still writes its passing report-only receipt (review
+    finding: no test reached that case)."""
+    root, broot = private
+    monkeypatch.setattr(c, "utc_now", lambda: datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+    _seed_private_backups(broot, "example_news", [f"2026-11-{i:02d}" for i in range(1, 31)])
+    if masked == "absent":
+        monkeypatch.setenv("SP_PRIVATE_DIR", str(root.parent / "private-not-made"))
+    else:
+        masked_dir = _priv_folder(root.parent / "private-masked", 0o000)
+        monkeypatch.setenv("SP_PRIVATE_DIR", str(masked_dir))
+    try:
+        assert sp_prune.main() == 0
+    finally:
+        if masked != "absent":
+            os.chmod(masked_dir, 0o700)
+    r = receipts(private[0].parent)[-1]
+    assert r["kind"] == "private-prune" and r["exit"] == 0 and r["applied"] is False, r
+    assert r["files"]["example_news"] == [f"example_news_2026-11-{i:02d}.db" for i in range(1, 17)]
+
+
+def test_a_symlinked_source_backups_folder_is_that_source_s_failing_receipt(private, tmp_path):
+    """backup_source_dir refuses PRIVATE_BACKUP_DIR/<source> as a link (review finding: plan section 4, each refusal
+    has a test): that source's private-backup receipt fails and nothing is written or chmod-ed in the link's target;
+    the other source is backed up."""
+    root, broot = private
+    target = tmp_path / "backups-elsewhere"
+    target.mkdir(mode=0o755)
+    os.chmod(target, 0o755)
+    (broot / "example_news").symlink_to(target, target_is_directory=True)
+    recs = {r["source"]: r for r in sp_private.backup_all("daily")}
+    assert recs["example_news"]["exit"] == 1 and "is a symlink" in recs["example_news"]["error"]
+    assert recs["inferred_calls"]["exit"] == 0
+    assert list(target.iterdir()) == [] and oct(target.stat().st_mode & 0o777) == "0o755"
+    assert (broot / "example_news").is_symlink()
 
 def test_backup_for_migration_holds_every_lock_and_names_them_for_the_children(private):
     """Spec 1.4 and 4: run_migrations' private backup takes each store's lock before it opens the store, backs every
@@ -5514,6 +5573,7 @@ def test_pull_exports_carrier_pins_and_top_level_only(sandbox, monkeypatch):
     "/var/lib/sports-predictor/priv*",                                             # the host's shell would expand it
     "exports", "../var/lib/sports-predictor/private", "~/exports", "$HOME/exports",
     "/opt/sports-predictor/exports;ls",
+    RULED_STORES + "\n", "/opt/sports-predictor/exports\n",                        # "$" would let a final newline in
 ])
 def test_pull_exports_refuses_a_private_remote_dir_before_any_ssh(sandbox, monkeypatch, capsys, remote_dir):
     """Spec section 1: "The --remote-dir override, which defaults to SP_HOST_EXPORTS, is pinned too, so a changed

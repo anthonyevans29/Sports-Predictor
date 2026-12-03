@@ -56,8 +56,9 @@ PRIVATE_BACKUP_DIR = "/var/backups/sports-predictor-private"
 # What a --remote-dir may hold: an absolute path of plain characters. The remote shell runs `find <dir>`, so a glob,
 # a `~`, a `$VAR` or a space would be expanded THERE, after the check, and could reach a private folder the check
 # never saw (`/var/lib/sports-predictor/priv*`); a relative path is resolved against a home folder the laptop cannot
-# see. Both are refused, never guessed.
-SAFE_REMOTE_DIR = re.compile(r"^/[A-Za-z0-9._/-]*$")
+# see. Both are refused, never guessed. Matched by fullmatch: "$" also matches before a final newline, which the
+# host's shell would read as the end of the `find` command.
+SAFE_REMOTE_DIR = re.compile(r"/[A-Za-z0-9._/-]*")
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")   # export names; nothing shell-active
 STAGING = ".incoming"
@@ -102,7 +103,7 @@ def remote_dir_refusal(remote_dir: str) -> str | None:
     sibling (PR 1 critique F4). A `..` form is normalised first, so it cannot walk into a private folder. A symlink ON
     THE HOST cannot be resolved from here; the folders are outside every carrier's own default path (spec section 1).
     """
-    if not SAFE_REMOTE_DIR.match(remote_dir):
+    if not SAFE_REMOTE_DIR.fullmatch(remote_dir):
         return (f"refusing --remote-dir {remote_dir!r}: it must be an absolute path of plain characters "
                 "(letters, digits, '.', '_', '-', '/'), or the host's shell could expand it past the private-folder "
                 "check")

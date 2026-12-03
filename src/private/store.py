@@ -384,9 +384,23 @@ def held_marker(sources):
             os.environ[HELD_ENV] = prev
 
 
+def _lock_path(source: str, root: Path | None) -> Path:
+    """lock_file, with an OSError (the .locks folder cannot be made or set 0700) turned into Refused: a lock that
+    cannot be taken is a refusal before anything is done, never an uncaught error (an exit code a caller reads)."""
+    try:
+        return lock_file(source, root)
+    except OSError as e:
+        raise Refused(f"the lock of {source!r} cannot be taken: its folder cannot be made ({type(e).__name__}: {e}); "
+                      "nothing done") from None
+
+
 @contextmanager
 def _flock(p: Path, wait_s: float, held_msg: str):
-    fd = _open_lock(p)
+    try:
+        fd = _open_lock(p)
+    except OSError as e:                             # O_NOFOLLOW on a link (ELOOP), a file it cannot open (EACCES)
+        raise Refused(f"the lock file {p} cannot be opened ({type(e).__name__}: {e}): a lock is a regular file this "
+                      "user can open, never a link; nothing done") from None
     try:
         deadline = time.monotonic() + wait_s
         while True:
@@ -410,7 +424,7 @@ def source_lock(source: str, root: Path | None = None, *, inherited_ok: bool = F
     if inherited_ok and held_by_caller(check_source(source)):
         yield None
         return
-    p = lock_file(source, root)
+    p = _lock_path(source, root)
     with _flock(p, 0.0, f"the lock of {source!r} ({p}) is held by another process; nothing done"):
         yield p
 
@@ -421,7 +435,7 @@ def ledger_lock(root: Path | None = None, wait_s: float | None = None):
     call is refused and counted by its caller, never dropped silently). A reader holding both takes its domain's
     lock first. Its callers are PR 2's."""
     wait_s = LEDGER_WAIT_S if wait_s is None else wait_s
-    p = lock_file(ps.LEDGER_SOURCE, root)
+    p = _lock_path(ps.LEDGER_SOURCE, root)
     with _flock(p, wait_s, f"the ledger's lock ({p}) is still held after {wait_s:g}s; this write is refused"):
         yield p
 

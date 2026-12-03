@@ -239,6 +239,23 @@ def test_a_held_lock_skips_that_store_reports_it_and_exits_1(mig, priv, no_migra
     assert _migrations(priv / "free_news" / "store.db") == [(FILE, "migrate")]
 
 
+def test_a_lock_that_cannot_be_opened_skips_that_store_and_the_others_still_run(mig, priv, no_migrate_repo, capsys,
+                                                                                tmp_path):
+    """A linked lock file is that store's refusal, reported; the run goes on to the next store (review finding)."""
+    st.init_store("linked_news", "inferred", repo=no_migrate_repo)
+    st.init_store("free_news", "inferred", repo=no_migrate_repo)
+    lock = priv / ".locks" / "linked_news.lock"
+    lock.unlink()
+    (tmp_path / "lock-target").write_text("")
+    lock.symlink_to(tmp_path / "lock-target")
+    assert mig.main() == 1
+    out = capsys.readouterr().out
+    assert "linked_news skipped, not migrated" in out and "cannot be opened" in out
+    assert "Traceback" not in out and "1 migrated (free_news)" in out
+    assert _migrations(priv / "linked_news" / "store.db") == []
+    assert _migrations(priv / "free_news" / "store.db") == [(FILE, "migrate")]
+
+
 def test_a_held_lock_in_another_process_is_skipped(mig, priv, no_migrate_repo, capsys):
     st.init_store("held_news", "inferred", repo=no_migrate_repo)
     holder = subprocess.Popen(

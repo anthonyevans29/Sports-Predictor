@@ -433,6 +433,47 @@ def test_destroy_refuses_while_the_source_lock_is_held(dhost):
     assert _kinds(receipts) == []
 
 
+
+def test_destroy_refuses_a_lock_file_that_cannot_be_opened_and_removes_nothing(dhost, tmp_path):
+    """A linked lock file (ELOOP under O_NOFOLLOW) is a refusal, exit 2: never an OSError's exit 1, the code that says
+    "destroyed, receipt not written" (review finding)."""
+    root, receipts, _, _ = dhost
+    _make("example_news")
+    _backups("example_news")
+    lock = root / ".locks" / "example_news.lock"
+    if lock.exists():
+        lock.unlink()
+    (tmp_path / "lock-target").write_text("")
+    lock.symlink_to(tmp_path / "lock-target")
+    _refused_destroy(_destroy("--source", "example_news", *_ruling()), "cannot be opened")
+    assert (root / "example_news" / "store.db").is_file() and (_broot() / "example_news").is_dir()
+    assert _kinds(receipts) == []
+
+
+def test_an_oserror_before_the_removal_is_a_refusal(dhost, monkeypatch):
+    root, receipts, _, _ = dhost
+    _make("example_news")
+
+    def boom(*a, **k):
+        raise PermissionError("synthetic: before the removal")
+    monkeypatch.setattr(pd, "check_units", boom)
+    r = _destroy("--source", "example_news", *_ruling())
+    _refused_destroy(r, "PermissionError", "synthetic: before the removal")
+    assert (root / "example_news" / "store.db").is_file() and _kinds(receipts) == []
+
+
+def test_destroy_refuses_a_symlinked_backups_folder_and_leaves_the_store(dhost, tmp_path):
+    """PRIVATE_BACKUP_DIR/<source> as a link (backup_source_dir): refused before anything is removed; the store and
+    the link's target are untouched (review finding: plan section 4, each refusal has a test)."""
+    root, receipts, _, _ = dhost
+    _make("example_news")
+    target = _folder(tmp_path / "backups-elsewhere")
+    (target / f"example_news_{DAY}.db").write_bytes(b"x")
+    (_broot() / "example_news").symlink_to(target, target_is_directory=True)
+    _refused_destroy(_destroy("--source", "example_news", *_ruling()), "is a symlink")
+    assert (root / "example_news" / "store.db").is_file() and (target / f"example_news_{DAY}.db").is_file()
+    assert (_broot() / "example_news").is_symlink() and _kinds(receipts) == []
+
 # --- the units, by the word (critique F8) ------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("word", ["enabled", "enabled-runtime", "linked", "static", "indirect", "alias"])
@@ -709,6 +750,26 @@ def test_a_backup_of_the_source_in_another_folder_fails_the_check(dhost):
     assert r.exit_code == 2 and "PRIVATE-DESTROY CHECK FAILED" in r.output and str(stray) in r.output
     assert stray.exists() and _kinds(receipts) == []
 
+
+def test_a_folder_the_check_cannot_read_fails_it(dhost, monkeypatch):
+    """The check claims only what it read (law 4): a folder under the backups folder that the walk cannot read fails
+    the check, exit 2, no receipt, named as not read (os.walk drops the error without onerror; review nit). Root
+    ignores modes, so the read error is made by a patched scandir."""
+    _root, receipts, _, _ = dhost
+    _make("foo")
+    other = _folder(_broot() / "other")
+    (other / f"foo_{DAY}.db").write_bytes(b"s")
+    real = os.scandir
+
+    def scandir(path="."):                       # rmtree passes a descriptor: only a path is compared
+        if not isinstance(path, int) and os.fspath(path) == str(other):
+            raise PermissionError(13, "Permission denied", str(other))
+        return real(path)
+    monkeypatch.setattr(os, "scandir", scandir)
+    r = _destroy("--source", "foo", *_ruling())
+    assert r.exit_code == 2 and "PRIVATE-DESTROY CHECK FAILED" in r.output, r.output
+    assert f"{other} (not read: PermissionError" in r.output and "No receipt was written" in r.output
+    assert _kinds(receipts) == []
 
 def test_a_removal_error_fails_the_check(dhost, monkeypatch):
     _root, receipts, _, _ = dhost

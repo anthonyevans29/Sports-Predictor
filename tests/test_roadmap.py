@@ -165,7 +165,8 @@ def test_lanes_data_is_the_print_as_data_with_no_eta_for_an_undated_lane(tmp_pat
                                                                  "tennis-market-only",    # addendum 261 item 2(e)
                                                                  "ncaa",                  # addendum 302 item 3
                                                                  "nhl",                   # addendum 375 item 3(a)
-                                                                 "inferred-layer"}        # addendum 375 item 3(c)
+                                                                 "inferred-layer",        # addendum 375 item 3(c)
+                                                                 "mlb-successor"}         # addendum 632 item 5: earliest_live null
     # ncaa: since ARCHITECT 2026-11-09 09:35 ET, addendum 302 item 3, the one run's step done on the #79 console and the
     # two on-PASS steps cleared by the FAIL; ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1): state "to declare"
     # with ONE dated step, the 2027 candidate's declaration due 2027-02-01 (owner architect): its next step
@@ -322,6 +323,7 @@ BROKEN = [
 # ARCHITECT 2026-11-05 11:40 ET, addendum 261 item 1: "LANE basketball-market-only (Issue: Code files it; competitions
 # NBA, NCAAMB, WNBA; Sport.BASKETBALL = "basketball")".
 # ARCHITECT 2026-11-23 15:51 ET, addendum 472 item 1: lane mlb-retire on #746, "competitions ["MLB"]".
+# ARCHITECT 2026-12-03 08:12 ET, addendum 632 item 5: lane mlb-successor on #1231, "competitions MLB".
 RULED_COMPETITIONS = {"unl": ["UNL"], "pd": ["PD"], "leagues": ["PD", "SA", "BL1", "FL1", "ELC"], "ncaa": ["NCAA"],
                       "nhl": ["NHL"], "cups": ["CL", "EFL", "UEL"], "nfl-qb": ["NFL"], "nfl-v2": ["NFL"],
                       "nfl-confirm": ["NFL"], "mlb-pitchers": ["MLB"], "pl-availability": ["PL"],
@@ -330,7 +332,8 @@ RULED_COMPETITIONS = {"unl": ["UNL"], "pd": ["PD"], "leagues": ["PD", "SA", "BL1
                       "basketball-market-only": ["NBA", "NCAAMB", "WNBA"],   # addendum 261 item 1: market-only
                       "tennis-market-only": ["ATP", "WTA"],   # addendum 261 item 2: "competitions ATP, WTA"
                       "inferred-layer": None,   # addendum 375 item 3(c): a data layer across sports, no competitions ruled
-                      "mlb-retire": ["MLB"]}   # addendum 472 item 1: competitions ["MLB"]
+                      "mlb-retire": ["MLB"],   # addendum 472 item 1: competitions ["MLB"]
+                      "mlb-successor": ["MLB"]}   # addendum 632 item 5: competitions MLB
 
 
 def test_each_lane_carries_the_ruled_competitions():

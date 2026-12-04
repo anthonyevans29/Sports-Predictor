@@ -2091,3 +2091,28 @@ def test_509_a_page_try_of_the_same_text_writes_no_page_line_and_a_new_text_does
     rs = receipts()
     assert [(r["held"], (r.get("held_page") or {}).get("text"), r.get(mc.NOTICE_NOT_TAKEN)) for r in rs] == [
         ("A", "HELD for A", True), ("A2", None, None), ("B", "HELD for B", True)]
+
+
+def test_642_a_slate_with_one_withheld_pl_game_pages_the_others_and_shows_it_as_pass(box, monkeypatch):
+    """642 item 2(c), the slate's half: one Premier League game whose stored row carries the provider-orientation
+    mark is exported with its prediction withheld and the reason (item 2(a)); the Desk gives it a PASS with the
+    ruled words (item 2(b)), so the slate passes, pages its PLAY and counts the withheld game as a PASS, and the
+    linked file carries that game's reason."""
+    from tests.test_closing_runs import withheld
+    the_day(box, monkeypatch, games=DAY + [(801, "PL", 5 * 60, "SCHEDULED", "Villa"),
+                                           (802, "PL", 5 * 60, "SCHEDULED", "Fulham")])
+    k = {"comp": "PL", "series": "KXEPLGAME", "now": BASE, "minutes": 5 * 60}
+    box.docs["SOCCER"] = dp.annotate({"sport": "soccer", "predictions": [
+        row(801, "Villa", 0.55, fair_h=0.45, fair_d=0.27, draw=0.25, bid=0.44, ask=0.45, **k),
+        withheld(row(802, "Fulham", 0.40, fair_h=0.39, fair_d=0.30, draw=0.30, bid=0.38, ask=0.39, **k))]}, now=BASE)
+    assert tick(et(9, 30), ("SOCCER",)) == 0
+    s = slates("SOCCER")[-1]
+    assert s["exit"] == 0 and "failed" not in s and box.pushes == ["slate"]
+    page = slate_pages(box, "SOCCER")[-1]["body"]
+    assert page.splitlines()[0].startswith("SLATE SOCCER 2026-10-18: 2 rows · PLAY 1 · PASS 1 · "), page
+    linked = json.loads((box.repo / s["slate_file"]["file"]).read_text())
+    w = [p for p in linked["predictions"] if p["match_id"] == 802][0]
+    assert w["prediction"] is None and w["prediction_withheld"] == "reversed"
+    assert w["prediction_reason"] == dp.VENUE_UNCONFIRMED_REASON
+    assert (w["desk"]["call"], w["desk"]["pick"], w["desk"]["model_p"]) == ("PASS", None, None)
+    assert w["desk"]["pass_kind"] == dp.VENUE_UNCONFIRMED_KIND and w["desk"]["reason"] == dp.VENUE_UNCONFIRMED_REASON

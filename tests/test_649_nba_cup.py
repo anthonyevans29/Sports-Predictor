@@ -252,6 +252,18 @@ def test_4_a_twin_of_an_ft_game_and_its_canc_twin_names_both_league_12_ids(capsy
     assert a.last_extra[422]["twins"] == [("5001", ["31", "33"])]
 
 
+@pytest.mark.parametrize("cup_ts,twin", [
+    (T0 - 3600, False),       # 23:30Z 11-04 against 00:30Z 11-05: one ET day (11-04), two UTC days: kept
+    (T0 + 23 * 3600, True),   # 23:30Z 11-05 against 00:30Z 11-05: two ET days, one UTC day: a twin
+])
+def test_4_the_twin_day_is_the_utc_day_never_a_local_one(capsys, cup_ts, twin):
+    # 649 item 2(d) names the UTC day; NBA tip-offs cluster on the UTC midnight, so the boundary is pinned both ways
+    a = adapter_with(fake(nba=[game(31, home=101, away=102, ts=T0)], cup=[cup_game(5001, 102, 101, ts=cup_ts)]))
+    assert [m.source_id for m in a.list_matches("NBA", "2026")] == (["31"] if twin else ["31", "5001"])
+    (ln,) = cup_line(capsys.readouterr().out)
+    assert ("twins of league 12 refused 1: 5001 (twin of 31) ·" if twin else "twins of league 12 refused 0 ·") in ln
+
+
 def test_4_with_no_twin_the_line_reads_0(capsys):
     a = adapter_with(fake(cup=[cup_game(5001, 101, 103, ts=T0)]))          # same day, a different pair: no twin
     assert [m.source_id for m in a.list_matches("NBA", "2026")] == ["31", "32", "5001"]
@@ -282,6 +294,7 @@ def _boom_on_422(real):
 @pytest.mark.parametrize("case,which,detail", [
     ("absent", "absent", "/leagues serves 0 leagues with id 422"),
     ("renamed", "renamed", "'NBA Cup Synthetic'"),
+    ("renamed, case only", "renamed", "'NBA CUP'"),                       # the exact served name: case counts
     ("several leagues", "several leagues", "/leagues serves 2 leagues with id 422"),
     ("no season", "no season for 2026", "REFUSED: no served season starts with '2026'"),
     ("several seasons", "several seasons for 2026", "REFUSED: 2 served seasons start with '2026'"),
@@ -291,6 +304,7 @@ def _boom_on_422(real):
 def test_6_any_cup_failure_leaves_league_12s_list_exactly_as_without_the_cup(monkeypatch, capsys, case, which, detail):
     leagues = {"absent": [league()],
                "renamed": [league(), cup_league(name="NBA Cup Synthetic")],
+               "renamed, case only": [league(), cup_league(name="NBA CUP")],
                "several leagues": [league(), cup_league(), cup_league()],
                "no season": [league(), cup_league(seasons=(2024, 2025))],
                "several seasons": [league(), cup_league(seasons=(2026, "2026-2027"))]}.get(case)

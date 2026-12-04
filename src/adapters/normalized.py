@@ -90,6 +90,12 @@ class NormalizedMatch:
     # external_ids["kalshi_kickoff"] on every sync; the tennis capture never captures a row whose stored source is not a
     # served key. Filled by kalshi_tennis only; None everywhere else, so nothing changes for any other adapter.
     kickoff_source: str | None = None
+    # THE ROW'S FURTHER PROVIDER KEYS (ARCHITECT 2026-12-04, addendum 649 item 2(e): "A CUP GAME IS TOLD FROM A LEAGUE
+    # GAME ON ITS ROW: the served week label is kept as served"). {external_ids key: value as served}, merged into the
+    # row's external_ids by the ingestion service. Filled by api_basketball's NBA Cup branch (league 422) only, as
+    # {"api_basketball_week": <the served week label, null included>}; None everywhere else (league 12's rows
+    # included), so nothing changes for any other adapter or league.
+    extra_ids: dict | None = None
 
 
 @dataclass

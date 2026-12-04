@@ -1,5 +1,7 @@
 # --- Web layer ---
 fastapi>=0.110.0
+opentelemetry-api<1.46   # fastapi 0.165.1's request telemetry calls _logs.get_logger(name, version, provider, schema_url=);
+                         # 1.46.0 (2026-12-04 17:20Z) takes one argument, so every request raised TypeError (#1245's smoke)
 uvicorn[standard]>=0.27.0
 jinja2>=3.1.0
 python-multipart>=0.0.9   # form handling for any POST endpoints

@@ -1295,7 +1295,23 @@ class IngestionService:
             return [m for m in rows if m.status not in retired and m.utc_date is not None
                     and nm.utc_date is not None and holds(m)]
 
+        # #1132 (ARCHITECT 2026-11-30, addendum 601 item 5; 2026-12-03, addendum 638 item 4(b)). Q2, verbatim: "(P,P)
+        # ONLY. A named side ties a listing to one game; the (X,P) re-key stays as ruled." Q3, verbatim: "BOTH PASSES.
+        # A listing that names the placeholder on both sides names no team, so it is no natural key in either window.
+        # This adds one refusal to the 12-hour rule and to the placeholder window; the order of the two passes (33 item
+        # 1) stands." Q4: an id in a stored row's own history is read before the natural key, as today (above). Q5:
+        # "The refused listing is counted and named on each run's console" (rekey_refused; the caller's warning names
+        # its id); the stored row is untouched. P is the provider's TBD team by its own id (addendum 500 Q2), through
+        # the shared definition.
+        from src.ingestion.placeholder import is_placeholder_team
+
+        pp = is_placeholder_team(nm.home_team_source_id) and is_placeholder_team(nm.away_team_source_id)
+
         def decide(same, swapped, what):
+            if pp:
+                rows = sorted({m.id for m in same + swapped})
+                return None, (f"it names the placeholder team on both sides, so it is no natural key{what}: stored "
+                              f"row(s) {rows} not claimed (#1132, addendum 601 item 5 Q2/Q3)")
             if len(same) > 1:
                 return None, f"{len(same)} stored rows match its natural key{what} (ambiguous: {[m.id for m in same]})"
             if same:

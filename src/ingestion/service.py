@@ -1302,16 +1302,21 @@ class IngestionService:
         # 1) stands." Q4: an id in a stored row's own history is read before the natural key, as today (above). Q5:
         # "The refused listing is counted and named on each run's console" (rekey_refused; the caller's warning names
         # its id); the stored row is untouched. P is the provider's TBD team by its own id (addendum 500 Q2), through
-        # the shared definition.
+        # the shared definition. The college competition only (the placeholder window's set, as the placeholder fill's,
+        # 527 item 2 answer 2): #1132 is the college finding and no ruling names the NFL, whose 12-hour pass reads
+        # as on main (named on the PR for the architect). A row created earlier in this run has no id yet (no
+        # autoflush): it is named as such, never sorted against a stored id.
         from src.ingestion.placeholder import is_placeholder_team
 
-        pp = is_placeholder_team(nm.home_team_source_id) and is_placeholder_team(nm.away_team_source_id)
+        pp = placeholder_window and is_placeholder_team(nm.home_team_source_id) \
+            and is_placeholder_team(nm.away_team_source_id)
 
         def decide(same, swapped, what):
             if pp:
-                rows = sorted({m.id for m in same + swapped})
-                return None, (f"it names the placeholder team on both sides, so it is no natural key{what}: stored "
-                              f"row(s) {rows} not claimed (#1132, addendum 601 item 5 Q2/Q3)")
+                rows = list({id(m): m for m in same + swapped}.values())
+                named = ", ".join(str(m.id) if m.id is not None else "a row created in this run" for m in rows)
+                return None, (f"it names the placeholder team on both sides, so it is no natural key{what}: row(s) "
+                              f"{named} not claimed (#1132, addendum 601 item 5 Q2/Q3)")
             if len(same) > 1:
                 return None, f"{len(same)} stored rows match its natural key{what} (ambiguous: {[m.id for m in same]})"
             if same:

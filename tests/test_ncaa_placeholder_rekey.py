@@ -423,3 +423,43 @@ def test_pin_two_new_pp_listings_in_one_run_create_the_first_and_refuse_the_seco
     assert [(x[1], x[2]) for x in _live_pp(cid, season, p)] == [("pp2092b1", first)]
     named = [rec.getMessage() for rec in caplog.records if rec.levelname == "WARNING"]
     assert any("pp2092b2" in m for m in named) and not any("pp2092b1 NOT created" in m for m in named), named
+    # the rule's own refusal, not only the older still-listed guard (which also refuses the second on main)
+    assert any("pp2092b2" in m and "placeholder team on both sides" in m for m in named), named
+
+
+def test_a_pp_listing_meeting_a_stored_row_and_a_row_created_this_run_is_refused_not_crashed(caplog):
+    """Review (P1): the second listing's candidates are a stored (P,P) row (an id) and the first listing's row,
+    created this run and not yet flushed (no id). Refused and named, the run whole: (1, 0, 1)."""
+    season = "2079"
+    cid = _ncaa_id()
+    p, psid = _ph_team()
+    a = _row(cid, season, p, p, "pp2079a", datetime(2079, 10, 10, 19, 0))
+    _preconditions(cid, season, p, 1)
+    with caplog.at_level("WARNING", logger="src.ingestion.service"):
+        r = _sync_season(season, [_listing(season, psid, psid, "pp2079b1", datetime(2079, 10, 10, 6, 0)),     # 13h
+                                  _listing(season, psid, psid, "pp2079b2", datetime(2079, 10, 10, 12, 30))])  # 6.5h
+    assert (r.created, r.rekeyed, r.rekey_refused) == (1, 0, 1)
+    assert [x[1] for x in _live_pp(cid, season, p)] == ["pp2079a", "pp2079b1"]
+    with session_scope() as s:
+        assert s.get(Match, a).external_ids == {SRC: "pp2079a"}
+    msg = [rec.getMessage() for rec in caplog.records if rec.levelname == "WARNING" and "pp2079b2" in rec.getMessage()]
+    assert len(msg) == 1 and f"row(s) {a}, a row created in this run" in msg[0], msg
+
+
+def test_the_nfl_competition_keeps_its_12_hour_pass_for_a_pp_listing():
+    """Not ruled for the NFL (#1132 is the college finding; 601 item 5 names no other competition): the refusal reads
+    the college competition only, as the placeholder fill does (527 item 2 answer 2), so the NFL reads as on main,
+    (0, 1, 0). Named on the PR for the architect; this pin moves only with a ruling."""
+    season = "2078"
+    _world("NPRNFL", "pn")                       # the NFL-side competition of this module
+    p, psid = _ph_team()
+    with session_scope() as s:
+        cid = s.execute(select(Competition).where(Competition.code == "NPRNFL")).scalars().first().id
+    a = _row(cid, season, p, p, "pn2078a", datetime(2078, 10, 10, 19, 0))
+    r = IngestionService(FakeAdapter([NormalizedMatch(
+        sport=Sport.NFL, competition_code="NPRNFL", season=season, utc_date=datetime(2078, 10, 10, 20, 0),
+        status=MatchStatus.SCHEDULED, home_team_source_id=psid, away_team_source_id=psid, source=SRC,
+        source_id="pn2078b", status_raw="NS")])).sync_matches("NPRNFL", season)
+    assert (r.created, r.rekeyed, r.rekey_refused) == (0, 1, 0)
+    with session_scope() as s:
+        assert s.get(Match, a).external_ids[SRC] == "pn2078b"

@@ -409,9 +409,15 @@ def stored_collision(con, say) -> tuple[int, dict]:
     return OK, {"ncaamb_rows": len(sets["NCAAMB"]), "nba_rows": len(sets["NBA"]), "shared": []}
 
 
-def _ext(raw) -> dict:
-    """A stored external_ids value as a dict (the column is JSON; a str on a raw sqlite3 read). Anything else is {}."""
-    ext = json.loads(raw) if isinstance(raw, str) else raw
+def _ext(raw) -> dict | None:
+    """A stored external_ids value as a dict (the column is JSON; a str on a raw sqlite3 read); valid JSON that is not
+    an object is {}. A str that is not JSON at all is None: UNREADABLE, counted on its own by the caller and never
+    taken for a row without the key (law 4), so one malformed value neither raises out of the stored phase nor is
+    counted under league 12."""
+    try:
+        ext = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return None
     return ext if isinstance(ext, dict) else {}
 
 
@@ -497,11 +503,17 @@ def stored_phase(db: str, seasons: list[str], say, comp: str = COMPETITION) -> t
         # stop, `worst` untouched. NCAAMB has no EXTRA_LEAGUES entry and prints no such line.
         if comp in EXTRA_LEAGUES:
             own, cup = str(LEAGUES[comp][0]), str(EXTRA_LEAGUES[comp][0][0])
-            n_cup = sum(1 for r in rs if WEEK_KEY in _ext(r[9]))
-            by_league = {own: len(rs) - n_cup, cup: n_cup}
+            exts = [(r[0], _ext(r[9])) for r in rs]
+            bad = [mid for mid, e in exts if e is None]            # unreadable: counted on their own, no league
+            n_cup = sum(1 for _, e in exts if e is not None and WEEK_KEY in e)
+            by_league = {own: len(rs) - n_cup - len(bad), cup: n_cup}
             say(f"  rows by league (649 item 2(h); the Cup's key on the row, 649 item 2(e)): league {own} "
-                f"{by_league[own]} · league {cup} {by_league[cup]}")
+                f"{by_league[own]} · league {cup} {by_league[cup]}"
+                + (f" · external_ids unreadable (no league counted) {len(bad)}: match "
+                   + ", ".join(str(m) for m in bad) if bad else ""))
             out["seasons"][ours]["by_league"] = by_league
+            if bad:
+                out["seasons"][ours]["by_league_unreadable"] = bad
         # #965 (ARCHITECT 2026-11-12, addendum 359 item 3): for NCAAMB, a season with no stored row or no linked team
         # certifies nothing: its own line and exit, never a pass; the NBA's stored phase is left as certified
         if comp == "NCAAMB" and (not rs or not teams.get(ours, 0)):

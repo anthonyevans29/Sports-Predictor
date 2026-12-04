@@ -505,6 +505,24 @@ def test_13_the_stored_receipt_counts_rows_by_league_and_its_exit_is_unchanged(t
     assert "NBA 2026 (stored): 8 rows" in out
 
 
+def test_13_an_unreadable_external_ids_is_counted_on_its_own_and_the_exit_is_unchanged(tmp_path, capsys):
+    import sqlite3
+    from scripts import nba_certification_receipt as R
+    path = _copy_with_cup(tmp_path, CUP_WEEK)
+    con = sqlite3.connect(str(path))                                         # the tmp_path copy only, never data/
+    (mid,) = con.execute("SELECT MIN(id) FROM matches WHERE json_extract(external_ids, '$.api_basketball_week') "
+                         "IS NULL AND json_type(external_ids, '$.api_basketball_week') IS NULL").fetchone()
+    con.execute("UPDATE matches SET external_ids = '{not json' WHERE id = ?", (mid,))
+    con.commit()
+    con.close()
+    code, out, tail = _receipt(capsys, path)                                 # no JSONDecodeError out of the phase
+    assert code == R.OK, out
+    assert tail["seasons"]["2026"]["by_league"] == {"12": 6, "422": 1}      # never taken for a league-12 row
+    assert tail["seasons"]["2026"]["by_league_unreadable"] == [mid]
+    assert (f"  rows by league (649 item 2(h); the Cup's key on the row, 649 item 2(e)): league 12 6 · league 422 1 "
+            f"· external_ids unreadable (no league counted) 1: match {mid}") in out.splitlines()
+
+
 def test_13_ncaamb_stored_receipt_prints_no_by_league_line(tmp_path, capsys):
     from scripts import nba_certification_receipt as R
     path = _copy_with_cup(tmp_path, CUP_WEEK)

@@ -1,4 +1,4 @@
-## 2026-12-03 (#0000: 642-venue-unconfirmed-withhold — a game whose sides the provider disputes gets no model price: the export withholds it, the Desk passes it with the reason (money path; no stored row written))
+## 2026-12-03 (#1237: 642-venue-unconfirmed-withhold — a game whose sides the provider disputes gets no model price: the export withholds it, the Desk passes it with the reason (money path; no stored row written))
 - **src/walters/export.py (ARCHITECT addendum 642 item 2(a), DEV 2, #1074):** an MLB or soccer row of a game still to play whose stored row carries the provider-orientation mark (`reversed` or `mismatch`, read by `score_orientation`'s own readers) is written with its market and Kalshi blocks as now and its prediction withheld, whatever Prediction row is stored. Two new keys ride on that row alone: `prediction_withheld` (the mark) and `prediction_reason`.
   - "Still to play" is built as every status but FINISHED; listed for the ruling.
   - A PL row's candidate keys read `withheld: <reason>`, never "no v22 prediction is stored"; soccer-v23's dormant shadow likewise.

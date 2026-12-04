@@ -185,6 +185,15 @@ BULLETIN_TIMEOUT_S = 90
 BULLETIN_OUT_DIR = "exports/bulletins"
 BULLETIN_TAIL_LINES = 4                  # the receipt keeps the console's last lines, redacted, each cut at 300
 CODE_ROOT = Path(__file__).resolve().parents[2]
+# THE BACKUP SOURCE's CAPTURE (ARCHITECT 2026-12-03, addendum 645 items 2-3; the plan #1244 as ruled by addendum 654
+# item 2): deploy/hosting/odds_capture.py, run by capture_hook as ONE child-process argv (Q16: never an import, never an
+# open of its file or its tables), on the host alone, for these families alone, cut at CAPTURE_TIMEOUT_S (645 item 3(b):
+# its own short timeout; the closing is never cost).
+CAPTURE_FAMILIES = ("NFL", "SOCCER")
+CAPTURE_TIMEOUT_S = 20
+CAPTURE_SCRIPT = "odds_capture.py"
+CAPTURE_KIND = "odds_capture"
+CAPTURE_LOCK_WAIT_S = 30        # a queued capture (Q14) waits at most this long for the chain lock after the closings
 # A6 (MLB only): "the MLB feed" is the statsapi base the MLB adapter uses (a test pins the two together).
 FEED_BASE = "https://statsapi.mlb.com/api/v1"
 FEED_PROBE = FEED_BASE + "/sports/1"
@@ -794,6 +803,165 @@ def bulletin_hook(stage: str, path: str, fam: str, rec: dict, head: str, title: 
         rec.setdefault("bulletin", b)
         rec["bulletin_failed"] = True
         rec["bulletin"].setdefault("error", c.redact(f"{type(e).__name__}: {e}")[:300])
+
+
+# ------------------------------------------------------------------------------------------- the capture's hook --
+def run_capture(argv: list[str]) -> int:
+    """The capture's subprocess boundary (tests replace it): `python deploy/hosting/odds_capture.py <argv>` of this
+    code's checkout, in the closing's checkout, in a session of its own, its console DISCARDED (#1244 (b): the child
+    prints nothing of the service's answer and the parent keeps none of it), cut at CAPTURE_TIMEOUT_S: still running
+    then, its whole process group is killed and subprocess.TimeoutExpired raised. Any other exception (an interrupt
+    included) kills the group first. Its exit."""
+    p = subprocess.Popen([sys.executable, str(Path(__file__).resolve().parent / CAPTURE_SCRIPT), *argv], cwd=c.REPO,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    try:
+        return p.wait(timeout=CAPTURE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        _kill_group(p)
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
+    except BaseException:
+        _kill_group(p)
+        raise
+
+
+def _capture_line(run_id: str) -> dict | None:
+    """The child's own receipt line for this closing run (kind odds_capture, its run id), from the receipts log's
+    tail (the child appends it last); None when there is none."""
+    try:
+        with open(c.receipts_path(), "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - (1 << 18)))
+            tail = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    for raw in reversed(tail):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and d.get("kind") == CAPTURE_KIND and d.get("run_id") == run_id:
+            return d
+    return None
+
+
+def capture_hook(fam: str, rec: dict, run_id: str, tick: dict | None) -> None:
+    """THE CAPTURE (645 item 3; #1244 as ruled by 654 item 2). Called by _under_lock after a closing's own receipt line
+    is written (_finish) and before it returns 0, under the chain lock. Nothing here touches rec, the closing's exit,
+    its page, its receipt line or its seconds; nothing raises.
+      * Only the families of CAPTURE_FAMILIES, on the host (mirror_role() == "host"): elsewhere nothing, no line.
+      * Q1: a closing that failed after its page (exit 0 with failed), or whose closing file or push failed, is not
+        captured: one odds_capture line names the reason (CLOSING_FAILED, CLOSING_FILE_FAILED, PUSH_FAILED).
+      * Q14 (CHANGED by 654: "a capture never delays another closing of the same tick"), AS BUILT, the first of the
+        two forms: a watch-started run (it has the tick) does not ask here; it queues its capture in tick["captures"],
+        and watch() runs the tick's queued captures AFTER the tick's last due closing and before its slate stage
+        (run_tick_captures), each under the chain lock again. So no closing of the tick waits on a capture, and a
+        capture is never lost to a later closing of the tick that is refused, superseded or fails. A run by hand has
+        no tick: it asks here, under the lock it holds."""
+    try:
+        if fam not in CAPTURE_FAMILIES or mirror_role() != "host":
+            return
+        job = {"family": fam, "run_id": run_id, "closing_file": (rec.get("closing_file") or {}).get("file")}
+        why = ("CLOSING_FAILED" if rec.get("failed") else "CLOSING_FILE_FAILED" if rec.get("closing_file_failed")
+               else "PUSH_FAILED" if rec.get("push_failed") else None)
+        if why is not None:
+            c.append_receipt({"kind": CAPTURE_KIND, **job, "code": why, "asked": False, "exit": 0})
+            print(f"· odds capture {fam}: {why} — not asked")
+            return
+        if tick is not None:
+            tick.setdefault("captures", []).append(job)
+            print(f"· odds capture {fam}: queued for after the tick's closings")
+            return
+        _capture(job)
+    except BaseException as e:  # noqa: BLE001 - the hook never fails the closing it rides
+        _capture_said(fam, f"not run ({type(e).__name__})")
+
+
+def _capture_said(fam: str, what: str) -> None:
+    try:
+        print(f"· odds capture {fam}: {what}")
+    except BaseException:  # noqa: BLE001
+        pass
+
+
+def _capture(job: dict) -> None:
+    """One capture child (run_capture), bounded, under the chain lock its caller holds. Its own receipt line is the
+    record. A child that timed out, raised or wrote no line gets one line from here (TIMEOUT, CHILD_ERROR), holding
+    the bound or its exit only, and `asked` null: the parent cannot tell whether the request went (it never opens the
+    capture's file, Q16)."""
+    fam, run_id = job["family"], job["run_id"]
+    t0 = time.time()
+    argv = ["--family", fam, "--run-id", run_id, "--closing-file", job["closing_file"]]
+    try:
+        rc = run_capture(argv)
+        err = None
+    except subprocess.TimeoutExpired:
+        rc, err = None, "TIMEOUT"
+    except BaseException as e:  # noqa: BLE001 - the closing is never cost
+        rc, err = None, f"CHILD_ERROR {type(e).__name__}"
+    secs = round(time.time() - t0, 1)
+    got = _capture_line(run_id)
+    if got is None:
+        got = {"kind": CAPTURE_KIND, **job, "code": "TIMEOUT" if err == "TIMEOUT" else "CHILD_ERROR",
+               "asked": None, "exit": 0, "child_exit": rc, "seconds": secs}
+        if err == "TIMEOUT":
+            got.update(bound_s=CAPTURE_TIMEOUT_S, killed=True)
+        elif err:
+            got["detail"] = err.split(" ", 1)[1]
+        c.append_receipt(got)
+    _capture_said(fam, f"{got.get('code')}"
+                  + (f" · {got['paired']} of {got.get('games')} paired" if got.get("paired") is not None else "")
+                  + f" · {secs}s")
+
+
+def _capture_line_for(job: dict, code: str, detail: str) -> None:
+    """One coded odds_capture line for a queued capture that is not asked (never raises)."""
+    try:
+        c.append_receipt({"kind": CAPTURE_KIND, **job, "code": code, "asked": False, "exit": 0, "detail": detail})
+    except BaseException:  # noqa: BLE001
+        pass
+    _capture_said(job.get("family"), f"{code} — not asked")
+
+
+def capture_guard_s() -> int:
+    """How far ahead a queued capture looks for another closing (Q14's second clause): its worst case (the lock wait,
+    the bound and the drain) and one watch tick, so a capture never holds the watch past the tick in which another
+    closing's attempt would start."""
+    return CAPTURE_LOCK_WAIT_S + CAPTURE_TIMEOUT_S + 5 + WATCH_CADENCE_S
+
+
+def run_tick_captures(tick: dict, fams: tuple[str, ...] = (), now=None) -> None:
+    """Q14 as built, BOTH clauses (654: "either it runs after the tick's last due closing, or it is skipped, counted and
+    coded when another family is due in that tick"): the tick's queued captures run after its last due closing, in the
+    order their closings ran, and each is SKIPPED, coded CLOSING_DUE, when another closing of `fams` is still open
+    with its T-35 inside capture_guard_s() of the clock read again (`now`: the watch's clock): a closing that failed
+    in this tick and will be retried, or one about to come due. So a capture never holds the watch into the tick in
+    which another closing's attempt would start (the slate stage's guard, closing_ahead, is the precedent). Each
+    capture that runs takes the chain lock again, waiting at most CAPTURE_LOCK_WAIT_S (else one NO_LOCK line, nothing
+    asked). Never raises; the tick's exit is never changed."""
+    for job in tick.pop("captures", None) or []:
+        try:
+            at = now() if now is not None else clock()
+            ahead = closing_ahead(fams, at) if fams else None
+            if ahead is not None and ahead["run_at"] <= at + timedelta(seconds=capture_guard_s()):
+                _capture_line_for(job, "CLOSING_DUE", f"{ahead['family']} {iso_z(ahead['start'])} is open")
+                continue
+            with acquire_lock(CAPTURE_LOCK_WAIT_S):
+                _capture(job)
+        except TimeoutError:
+            _capture_line_for(job, "NO_LOCK", f"the chain lock was held past {CAPTURE_LOCK_WAIT_S}s")
+        except BaseException as e:  # noqa: BLE001 - nothing of the tick is cost
+            _capture_said(job.get("family"), f"not run ({type(e).__name__})")
+
+
+def drop_tick_captures(tick: dict, why: str) -> None:
+    """A tick that ends in a raise asks nothing more: each queued capture is one coded line (TICK_ERROR)."""
+    for job in tick.pop("captures", None) or []:
+        _capture_line_for(job, "TICK_ERROR", why)
 
 
 def run_step(argv: list[str], run_id: str) -> tuple[int, list[str], float]:
@@ -2590,6 +2758,7 @@ def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, tri
              (rec.get("closing_file") or {}).get("file", "?"))
           + f" · push exit {rec['push']['exit']}"
           + (" (FAILED: receipted and notified)" if rec.get("push_failed") else ""))
+    capture_hook(fam, rec, run_id, tick)   # 645 item 3: after the closing's own line, under the lock; never costs it
     return 0
 
 
@@ -2759,21 +2928,28 @@ def watch(dry_run: bool = False, now: datetime | None = None, families: tuple[st
             rc = worse(rc, notice_exit(record_miss(fam, start, inside_why, tick=tick_q)))
     todo = sorted(((g["start"], fam) for fam, d in plans for g in d["due"]))
     feed_probe: dict = {}             # this tick's MLB feed answer, kept for its slate stage (_tick_feed)
-    for s, fam in todo:
-        start = iso_z(s)
-        if FAMILIES[fam]["feed"] and not _family_refusal(fam):
-            ok, detail = feed_answers()
-            feed_probe.update(ok=ok, detail=detail)
-            if not ok:                # B6: one miss per first pitch; later ticks keep trying, silently
-                miss = record_miss(fam, start, "feed unreachable", detail=detail, text=FEED_MISS_TEXT, tick=tick_q)
-                if isinstance(miss, dict):
-                    print(f"✗ {FEED_MISS_TEXT} ({detail}) — nothing run; miss recorded for {fam} {start}; the "
-                          "watch keeps trying")
-                rc = worse(rc, notice_exit(miss))
-                continue
-        r = run(family=fam, start=start, trigger="watch", now=clock() if fixed_now is None else utc(fixed_now),
-                tick=tick_q)
-        rc = worse(rc, r)
+    try:
+        for s, fam in todo:
+            start = iso_z(s)
+            if FAMILIES[fam]["feed"] and not _family_refusal(fam):
+                ok, detail = feed_answers()
+                feed_probe.update(ok=ok, detail=detail)
+                if not ok:                # B6: one miss per first pitch; later ticks keep trying, silently
+                    miss = record_miss(fam, start, "feed unreachable", detail=detail, text=FEED_MISS_TEXT,
+                                       tick=tick_q)
+                    if isinstance(miss, dict):
+                        print(f"✗ {FEED_MISS_TEXT} ({detail}) — nothing run; miss recorded for {fam} {start}; the "
+                              "watch keeps trying")
+                    rc = worse(rc, notice_exit(miss))
+                    continue
+            r = run(family=fam, start=start, trigger="watch", now=clock() if fixed_now is None else utc(fixed_now),
+                    tick=tick_q)
+            rc = worse(rc, r)
+    except BaseException as e:        # 645: a queued capture is never lost unrecorded; the raise goes on as before
+        drop_tick_captures(tick_q, f"the tick raised {type(e).__name__} after its closing")
+        raise
+    # 645 / Q14 (654): the queued captures, after the tick's last due closing, each skipped while another is due
+    run_tick_captures(tick_q, fams, (lambda: clock()) if fixed_now is None else (lambda: utc(fixed_now)))
     # THE SLATE RUN (ARCHITECT 2026-10-18, addendum 126 item 2(a)): after the tick's closings, which keep their T-35
     # (a closing is the row that counts; the slate is the morning file). `now` is the tick's time (the ET day, the due
     # test, the first tick and queued_at); a run is late by its own start (ran_at, _slate_late). Each slate run reads

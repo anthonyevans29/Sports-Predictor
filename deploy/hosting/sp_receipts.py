@@ -112,6 +112,10 @@ def _key_line(r: dict) -> str:
                 + (f"; LATE {r.get('late_minutes')} min" if r.get("late") else ""))
     if k == "slate_miss":
         return f"{r.get('family')} {r.get('date')} slate MISSED: {r.get('reason')}"
+    if k == cl.CAPTURE_KIND:          # 645 item 3 (#1244, Q13): the capture's line holds our own states only
+        return (f"{r.get('family')} odds capture {r.get('code')}" + (" asked" if r.get("asked") else " not asked" if r.get("asked") is False else " asked unknown")
+                + (f"; {r['paired']} of {r.get('games')} paired" if r.get("paired") is not None else "")
+                + (f"; {r['detail']}" if r.get("detail") else ""))
     if k == "deploy":
         return (f"{r.get('from_release') or r.get('from_sha')} -> {r.get('to_release') or r.get('to_sha')}"
                 f" ({r.get('to_sha')})")

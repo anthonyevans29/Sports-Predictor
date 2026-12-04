@@ -1012,3 +1012,54 @@ def test_the_module_s_own_opener_carries_the_no_redirect_handler():
     hs = oc.OPENER.handlers
     assert any(isinstance(h, oc._NoRedirect) for h in hs)
     assert not any(type(h) is urllib.request.HTTPRedirectHandler for h in hs)
+
+
+# ============================================================================== the PR's first review (Codex) ==
+
+def test_a_served_game_the_service_shows_as_started_never_pairs_and_spoils_ours(cap):
+    """Our kickoff 15:00 and asked 14:25 (no STARTED), but the service's kickoff is 14:00, inside the window: in play
+    by its schedule. Nothing of it is stored; the pairing line counts it."""
+    cap.answer = (200, {"x-requests-remaining": "480"},
+                  [event("ev1", "9001", "9002", ko=T0 - timedelta(minutes=25)), event("ev2", "9004", "9003"),
+                   event("ev3", "9005", "9006")], None)
+    rec = cap.run()
+    pr = cap.lines()[-1]
+    assert rec["code"] == "OK" and 501 in pr["unpaired"] and 501 not in pr["paired"]
+    assert pr["served_started"] == 1 and pr["ambiguous"] == 0
+    assert "ev1" not in [x.get("event_id") for x in cap.lines() if x["type"] == "game"]
+    assert sorted(pr["paired"]) == [502, 503]
+
+
+def test_a_served_kickoff_just_after_the_ask_still_pairs(cap):
+    cap.answer = (200, {"x-requests-remaining": "480"},
+                  [event("ev1", "9001", "9002", ko=T0 + timedelta(seconds=1))], None)
+    cap.run()
+    assert 501 in cap.lines()[-1]["paired"] and cap.lines()[-1]["served_started"] == 0
+
+
+@pytest.mark.parametrize("torn", [b'{"type": "answer', b'{"type": "ans', b'{"type": "a', b'{"type": "', b'{"ty',
+                                  b'{"type": "answer", "ts": "2026-12-05T14:2'])
+def test_an_answer_line_cut_anywhere_in_or_before_its_type_refuses_cap_credits(cap, torn):
+    with open(cap.file, "a") as f:
+        f.write(json.dumps({"type": "answer", "status": 200, "headers": {"x-requests-remaining": "50"}}) + "\n")
+    with open(cap.file, "ab") as f:
+        f.write(torn)
+    rec = cap.run()
+    assert (rec["code"], rec["asked"]) == ("CAP_CREDITS", False) and not cap.asked
+
+
+@pytest.mark.parametrize("torn,kinds", [
+    ('{"type": "ask', {"ask"}), ('{"type": "as', {"ask"}), ('{"type": "a', {"ask", "answer"}),
+    ('{"type": "an', {"answer"}), ('{"type": "ask", "ts', {"ask"}), ('{"type": "game", "run', set()),
+    ('{"type": "g', set()), ('{"type": "pairing', set()), ('{"type": "refusal", "ts": "2026', set()),
+    ('{', {"ask", "answer"}), ('', set()), ('garbage', set()), ('{"headers": {"x', {"answer"})])
+def test_torn_types_reads_what_a_cut_line_may_have_been(torn, kinds):
+    assert oc.torn_types(torn) == kinds
+
+
+def test_a_torn_game_line_after_a_good_answer_never_blocks_the_next_capture(cap):
+    with open(cap.file, "a") as f:
+        f.write(json.dumps({"type": "answer", "status": 200, "headers": {"x-requests-remaining": "480"}}) + "\n")
+    with open(cap.file, "ab") as f:
+        f.write(b'{"type": "game", "run_id": "r", "books": [')
+    assert cap.run()["code"] == "OK"

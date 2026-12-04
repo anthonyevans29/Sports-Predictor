@@ -1,7 +1,7 @@
 ## 2026-12-04 (#1255: 645-odds-capture — the backup source's capture on the host, NFL and the Premier League; no prediction, export or Desk output changes)
 - **deploy/hosting/odds_capture.py (new):** host only. After a clean NFL or Premier League closing it asks the backup service once and appends to the host's own file (`SP_ODDS_CAPTURE_FILE`).
   - The lines it writes: an ask line, an answer line with the credits headers, one line per paired game (654 Q6's fields), a pairing line, or a refusal line.
-  - Pairing goes through the host's tables (`SP_ODDS_CAPTURE_TABLES`, 654 Q11/Q12 reading B, so no served name is in the repo). The kickoff must be within 2 h, with exactly one fit both ways.
+  - Pairing goes through the host's tables (`SP_ODDS_CAPTURE_TABLES`, 654 Q11/Q12 reading B, so no served name is in the repo). The kickoff must be within 2 h, with exactly one fit both ways. A served game the service shows as already started never pairs.
   - The hard cap is read from that file: 12 asks a UTC day, and none under 50 remaining credits.
   - The key goes in a header and a redirect is never followed.
   - Receipt kind `odds_capture`: our own states only, exit 0 always.

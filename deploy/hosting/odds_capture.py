@@ -200,13 +200,39 @@ def append_line(p: Path, line: dict, mask: Mask) -> None:
 _ASK_MARK = re.compile(r'"type":\s*"ask"')
 _ANSWER_MARK = re.compile(r'"type":\s*"answer"|"headers":\s*\{')
 _TS = re.compile(r'"ts":\s*"(\d{4}-\d{2}-\d{2})')
+_LEAD = '{"type": "'                    # append_line writes every line's type first, in json.dumps' own spacing
+_COUNTED = ("ask", "answer")
+
+
+def torn_types(text: str) -> set[str]:
+    """What a line that does not parse may have been, of the two the cap counts (law 4: an unknown counts against the
+    cap, never for it). Read by its leading type: cut inside or before the type's value, it is every type that value
+    could still begin, so `{"type": "a` is both an ask and an answer and `{"ty` is unknown, so both. A line with no
+    such lead (another writer's) is read by its marks."""
+    t = text.strip()
+    if not t:
+        return set()
+    if len(t) <= len(_LEAD):
+        if _LEAD.startswith(t):
+            return set(_COUNTED)
+    elif t.startswith(_LEAD):
+        part = re.match(r"[a-z_]*", t[len(_LEAD):]).group(0)
+        closed = t[len(_LEAD) + len(part):len(_LEAD) + len(part) + 1] == '"'
+        return {x for x in _COUNTED if (x == part if closed else x.startswith(part))}
+    got = set()
+    if _ASK_MARK.search(t):
+        got.add("ask")
+    if _ANSWER_MARK.search(t):
+        got.add("answer")
+    return got
 
 
 def file_lines(p: Path) -> list[dict]:
     """The capture file's lines, read as bytes and decoded per line (a torn multi-byte character never stops a read).
-    A line that does not parse but carries an ask's mark is kept as an ask (law 4: an unknown counts against the cap,
-    never for it), dated by its own ts where one is readable, else counted today; one with an answer's mark is kept as
-    an answer whose credits are unknown (cap_check refuses on it)."""
+    A line that does not parse and may have been an ask (torn_types) is kept as an ask (law 4: an unknown counts
+    against the cap, never for it), dated by its own ts where one is readable, else counted today; one that may have
+    been an answer is kept as an answer whose credits are unknown (cap_check refuses on it); one that may have been
+    either is kept as both."""
     out = []
     try:
         with open(p, "rb") as f:
@@ -215,10 +241,11 @@ def file_lines(p: Path) -> list[dict]:
                 try:
                     d = json.loads(text)
                 except ValueError:
-                    if _ASK_MARK.search(text):
+                    kinds = torn_types(text)
+                    if "ask" in kinds:
                         m = _TS.search(text)
                         out.append({"type": "ask", "ts": m.group(1) if m else None, "torn": True})
-                    elif _ANSWER_MARK.search(text):
+                    if "answer" in kinds:
                         out.append({"type": "answer", "torn": True})      # its credits are unknown
                     continue
                 if isinstance(d, dict):
@@ -372,13 +399,16 @@ def fetch(req: urllib.request.Request) -> tuple[int | None, dict, bytes | None, 
 
 
 # ----------------------------------------------------------------------------------------------------- pairing --
-def pair(events: list, games: list[dict], names: dict, draw: bool) -> dict:
+def pair(events: list, games: list[dict], names: dict, draw: bool, asked: datetime | None = None) -> dict:
     """645 item 3(e): a served game pairs to ours by BOTH names through the table and the kickoff within PAIR_WINDOW,
     either way round, when it fits exactly one of our games and no other served game fits that one (a served game
     that fits several of ours counts against each of them); anything else is counted (ambiguous: the served games
     involved) and never stored under a guess (the Kalshi matcher's rule). Returns {match_id: (event, orientation)},
-    orientation "same" (served home is our home) or "swapped", and the counts."""
+    orientation "same" (served home is our home) or "swapped", and the counts. A served game whose own kickoff is at or
+    before `asked` (the time asked) is in play by the service's schedule: it never pairs and spoils every game of ours
+    it fits (counted served_started), so a schedule that differs from ours never stores an in-play price as a close."""
     fits: dict[int, list] = {}
+    started: set = set()
     served_not_ours = 0
     many: list = []                     # served games that fit more than one of ours
     for ev in events:
@@ -401,15 +431,18 @@ def pair(events: list, games: list[dict], names: dict, draw: bool) -> dict:
             continue
         if len(cand) > 1:
             many.append(id(ev))
+        if asked is not None and ko <= asked:
+            started.add(id(ev))
         for mid, orient in cand:        # every fit counts against a game, a many-fit served game's included
             fits.setdefault(mid, []).append((ev, orient))
-    paired, bad = {}, set(many)
+    paired, bad = {}, set(many) | started
     for mid, evs in fits.items():
         if len(evs) == 1 and id(evs[0][0]) not in bad:
             paired[mid] = evs[0]
         else:
             bad.update(id(e) for e, _ in evs)
-    return {"paired": paired, "served_not_ours": served_not_ours, "ambiguous": len(bad)}
+    return {"paired": paired, "served_not_ours": served_not_ours, "ambiguous": len(bad - started),
+            "served_started": len(started)}
 
 
 def side_of(outcome: str, ev: dict, orientation: str, draw: bool) -> str | None:
@@ -506,13 +539,14 @@ def capture(family: str, run_id: str, rel: str, now: datetime | None = None) -> 
                            "headers": hdr, "error": err, "served": len(events) if events is not None else None}, mask)
         if err:
             raise Refusal(err, "the answer is in the capture's file")
-        got = pair(events, games, table["names"], FAMILY[family]["draw"])
+        got = pair(events, games, table["names"], FAMILY[family]["draw"], now)
         by = {g["match_id"]: g for g in games}
         for mid, (ev, orient) in sorted(got["paired"].items()):
             append_line(path, game_line(by[mid], ev, orient, FAMILY[family]["draw"], asked_at, run_id, rel), mask)
         append_line(path, {"type": "pairing", "ts": c.iso(), "family": family, "run_id": run_id,
                            "paired": sorted(got["paired"]), "unpaired": sorted(set(ids) - set(got["paired"])),
-                           "served_not_ours": got["served_not_ours"], "ambiguous": got["ambiguous"]}, mask)
+                           "served_not_ours": got["served_not_ours"], "ambiguous": got["ambiguous"],
+                           "served_started": got["served_started"]}, mask)
         rec.update(code="OK", paired=len(got["paired"]), unpaired=len(ids) - len(got["paired"]))
     except Refusal as r:
         rec["code"] = r.code

@@ -74,8 +74,8 @@ sys.path.insert(0, str(ROOT))
 
 # requests, the adapter contract and the schema's enums only: nothing here opens the database
 from src.adapters.api_basketball import (  # noqa: E402
-    _STATUS, KEY_NAMES, LEAGUES, REMAINING_HEADER, APIBasketballAdapter, Refused, kickoff_utc, map_status,
-    served_short, side_total,
+    _STATUS, EXTRA_LEAGUES, KEY_NAMES, LEAGUES, REMAINING_HEADER, WEEK_KEY, APIBasketballAdapter, Refused, kickoff_utc,
+    map_status, served_short, side_total,
 )
 from src.db.schema import MatchStatus  # noqa: E402
 
@@ -409,6 +409,12 @@ def stored_collision(con, say) -> tuple[int, dict]:
     return OK, {"ncaamb_rows": len(sets["NCAAMB"]), "nba_rows": len(sets["NBA"]), "shared": []}
 
 
+def _ext(raw) -> dict:
+    """A stored external_ids value as a dict (the column is JSON; a str on a raw sqlite3 read). Anything else is {}."""
+    ext = json.loads(raw) if isinstance(raw, str) else raw
+    return ext if isinstance(ext, dict) else {}
+
+
 def stored_phase(db: str, seasons: list[str], say, comp: str = COMPETITION) -> tuple[int, dict]:
     import sqlite3
 
@@ -485,6 +491,17 @@ def stored_phase(db: str, seasons: list[str], say, comp: str = COMPETITION) -> t
         out["seasons"][ours] = {"rows": len(rs), "teams": teams.get(ours, 0), "by_status": dict(st),
                                 "finished_null": len(fin_null), "ft_twin_excluded": sorted(excl),
                                 "games": len(rs) - len(excl), "coverage_basis": basis}
+        # 649 item 2(h) (ARCHITECT 2026-12-04): "THE STORED CERTIFICATION for the NBA says how many rows came from each
+        # league, and its stops are unchanged". A row carrying WEEK_KEY (present, any value, null included: 2(e)'s
+        # label as served) came from the Cup's league; every other row from the code's own league. A count only: no
+        # stop, `worst` untouched. NCAAMB has no EXTRA_LEAGUES entry and prints no such line.
+        if comp in EXTRA_LEAGUES:
+            own, cup = str(LEAGUES[comp][0]), str(EXTRA_LEAGUES[comp][0][0])
+            n_cup = sum(1 for r in rs if WEEK_KEY in _ext(r[9]))
+            by_league = {own: len(rs) - n_cup, cup: n_cup}
+            say(f"  rows by league (649 item 2(h); the Cup's key on the row, 649 item 2(e)): league {own} "
+                f"{by_league[own]} · league {cup} {by_league[cup]}")
+            out["seasons"][ours]["by_league"] = by_league
         # #965 (ARCHITECT 2026-11-12, addendum 359 item 3): for NCAAMB, a season with no stored row or no linked team
         # certifies nothing: its own line and exit, never a pass; the NBA's stored phase is left as certified
         if comp == "NCAAMB" and (not rs or not teams.get(ours, 0)):

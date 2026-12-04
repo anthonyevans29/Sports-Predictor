@@ -1827,8 +1827,11 @@ def predict_cmd(sport: str, competition_code: str, season: str, version: str | N
     from src.walters.training import generate_predictions
     from src.db.schema import Competition, Match, MatchStatus, Sport
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
-    n = generate_predictions(competition_code, season, model_version=version, sport=sport_enum)
+    from src.walters.training import orientation_echoed
+    with orientation_echoed():                              # #1074: its lines printed once, plain, below
+        n = generate_predictions(competition_code, season, model_version=version, sport=sport_enum)
     _v23_shadow_receipts()                                  # soccer-v23's shadow: one line on a PL pass (436 item 7)
+    held = _orientation_held_count(_orientation_receipts())  # #1074: the marked games held, zero included
     if n == 0:
         # Diagnose: is the season missing? all matches finished? no strengths?
         with session_scope() as s:
@@ -1863,9 +1866,16 @@ def predict_cmd(sport: str, competition_code: str, season: str, version: str | N
                 f"[dim]Tip: today is {utc_now_naive().strftime('%Y-%m-%d')}. "
                 f"Try a more recent season.[/dim]"
             )
+        elif held >= scheduled:
+            console.print(
+                f"[yellow]Every one of the {scheduled} scheduled matches was held by the orientation guard "
+                f"(#1074; predict_orientation_held above): none priced.[/yellow]"
+            )
         else:
             console.print(
-                f"[yellow]Found {scheduled} scheduled matches but predicted 0. "
+                f"[yellow]Found {scheduled} scheduled matches"
+                + (f" ({held} held by the orientation guard, #1074, above)" if held else "")
+                + " but predicted 0. "
                 f"Likely cause: no historical scoring data to estimate team strengths. "
                 f"Sync more finished matches.[/yellow]"
             )
@@ -2897,7 +2907,10 @@ def evaluate_cmd(sport: str):
     from src.walters.training import evaluate_finished
     from src.db.schema import Sport
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
-    n = evaluate_finished(sport=sport_enum)
+    from src.walters.training import orientation_echoed
+    with orientation_echoed():                              # #1074: its line printed once, plain, below
+        n = evaluate_finished(sport=sport_enum)
+    _orientation_receipts()                                 # #1074: the marked games passed over, a soccer grade
     console.print(f"[green]✓ Evaluated {n} predictions.[/green]")
 
 
@@ -7985,7 +7998,8 @@ def export_soccer_expansion_shadow_cmd(hours):
     (desk_policy.not_host_reason, on the fence's own reading: host.env, the environment, the checkout's .env) is
     host: laptop, unset, a value that is neither, and an unreadable host.env each refuse with their own reason. The
     role, never SP_WRITER_OF_RECORD and never host_fenced (whose switch is off). Per league it prints the binding's
-    state, the rows and the missing fixtures by reason.
+    state, the rows and the missing fixtures by reason, and names by id each game the orientation guard left unpriced
+    (#1074: "not priced: match <id> · kickoff <utc> · orientation_reversed | orientation_mismatch").
     D7, ARCHITECT 2026-10-30 12:45 ET, addendum 185, verbatim: "AN UNPLACED STAGE LABEL ON A DAILY CHAIN: exit 2
     stands (184 item 1); the export is the chain's LAST step so the syncs before it complete; the other leagues' rows
     are written before the refusal exits; the chain's failure page is the signal and the label is placed by a receipt
@@ -8025,6 +8039,10 @@ def export_soccer_expansion_shadow_cmd(hours):
                                              + f" · rows {n.get('priced', 0)} · missing "
                                              + (", ".join(f"{k} {v}" for k, v in sorted(miss.items())) or "none")
                                              if b["state"] == sx.SHADOW_EXPORTING else ""))
+        for x in doc["missing"]:                            # #1074 (636 item 2): each marked game by id
+            if x["competition"] == code and x["reason"] in sx.ORIENTATION_REASONS:
+                print(f"    not priced: match {x['match_id']} · kickoff {x['utc_date']} · {x['reason']} (#1074: "
+                      "the provider's mark; the row untouched)")
         if b["state"].startswith(sx.SHADOW_REFUSED):
             refused.append(code)
         elif b["state"] == sx.SHADOW_EXPORTING:
@@ -11239,6 +11257,27 @@ def _v23_shadow_receipts(read_if_none: bool = False) -> None:
             lines = [v23s.read_gate(s).receipt()]
     for line in lines:
         click.echo(line)
+
+
+def _orientation_receipts() -> list[str]:
+    """THE ORIENTATION GUARD's receipt (#1074; ARCHITECT 2026-12-03, addendum 636 item 2 and addendum 642 item 1): the
+    lines the soccer predict pass and the soccer grade noted (src/walters/training.take_orientation_receipts), printed
+    plain (a match id list is never read as markup): "predict_orientation_held N (...)" and, when a held game still
+    holds a Prediction row, "predict_orientation_held_rows M: match <id> prediction <row id> (<version>), ...";
+    "evaluate_orientation_held N (...)". An MLB pass notes nothing."""
+    from src.walters.training import take_orientation_receipts
+    lines = take_orientation_receipts()
+    for line in lines:
+        click.echo(line)
+    return lines
+
+
+def _orientation_held_count(lines) -> int:
+    """N of the predict's "predict_orientation_held N ..." line (0 when none was printed: an MLB pass)."""
+    for line in lines:
+        if line.startswith("predict_orientation_held "):
+            return int(line.split(" ")[1])
+    return 0
 
 
 def _closing():

@@ -112,7 +112,7 @@ its catch-up with --apply on the laptop.
   `API_AMERICAN_FOOTBALL_KEY`, then `API_FOOTBALL_KEY` (#1122, comment 7258796121).
 - **Basketball, v1.basketball.api-sports.io** (src/adapters/api_basketball.py; `API_BASKETBALL_KEY`, then
   `API_FOOTBALL_KEY`, the same order in scripts/basketball_source_probe.py; #1122, comment 7258796121). Host:
-  nba-daily (enabled), ncaamb-daily (held, not installed), the window when their rows are in it, and weekly-fullseason
+  nba-daily (enabled), ncaamb-daily (enabled 2026-12-04, addendum 648 item 1(e)), the window when their rows are in it, and weekly-fullseason
   if its list has NBA or NCAAMB lines. Laptop: routine steps 6 and 7 and the `--weekly` pass. By hand:
   scripts/basketball_source_probe.py, section (i); scripts/nba_certification_receipt.py, to run on the laptop.
 - **Baseball, v1.baseball.api-sports.io** (src/adapters/api_baseball.py, src/ingestion/mlb_apisports.py;
@@ -150,7 +150,7 @@ its catch-up with --apply on the laptop.
   variants, sync-matches ATP and WTA, kalshi-probe, kalshi-replay and kalshi-history
   (src/ingestion/kalshi_sync.py, src/ingestion/kalshi_history.py). No key.
 - **Host:** the soccer, NFL, NHL, NBA and NCAA chains, the window, the freshen chains and the closings;
-  tennis-daily and ncaamb-daily are held; the bootstrap's run (deploy/hosting/bootstrap.py) by hand.
+  ncaamb-daily from 2026-12-04 (addendum 648 item 1(e)); tennis-daily is held; the bootstrap's run (deploy/hosting/bootstrap.py) by hand.
 - **Laptop:** routine steps 5 and 14.1 to 15.2; mlb-closing's sync-kalshi.
 - **By hand:** scripts/kalshi_event_probe.py, scripts/kalshi_history_probe.py, scripts/basketball_source_probe.py
   (section iii), scripts/tennis_source_probe.py, scripts/tennis_certification_receipt.py, and

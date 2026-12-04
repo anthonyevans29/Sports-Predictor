@@ -24,7 +24,7 @@ CUP_SEASONS = (2024, 2026, 2025)                       # whole years, out of ord
 CUP_WEEK = "Synthetic Cup Quarter-finals"              # a synthetic label: not a whole number, so matchday stays None
 D0 = datetime.fromtimestamp(T0, tz=timezone.utc).date().isoformat()
 D1 = datetime.fromtimestamp(T0 + DAY, tz=timezone.utc).date().isoformat()
-NOT_READ_TAIL = "· reads not made 1; the league-12 read goes on and is written as today"
+NOT_READ_TAIL = "· Cup listings not read 1; the league-12 read goes on and is written as today"
 
 
 def cup_league(name="NBA Cup", seasons=CUP_SEASONS):
@@ -108,7 +108,7 @@ def test_2_a_cup_only_game_is_returned_once_under_nba_with_its_label_and_no_matc
     assert type(f.calls[-1][1]["season"]) is int                            # sent as served, never re-typed
     out = capsys.readouterr().out
     assert cup_line(out) == ["api_basketball NBA Cup (league 422, season 2026): 1 listed · 1 added under NBA · twins "
-                             "of league 12 refused 0 · ids shared with league 12 0 · not read 0"]
+                             "of league 12 refused 0 · ids shared with league 12 refused 0 · not read 0"]
     assert a.last_extra[422]["added"] == ["5001"] and a.last_extra[422]["season"] == 2026
 
 
@@ -236,8 +236,20 @@ def test_4_a_twin_is_refused_and_named_and_the_next_days_game_is_kept(capsys, ho
     assert [m.source_id for m in ms] == ["31", "5002"]
     assert cup_line(capsys.readouterr().out) == [
         "api_basketball NBA Cup (league 422, season 2026): 2 listed · 1 added under NBA · twins of league 12 refused "
-        "1: 5001 (twin of 31) · ids shared with league 12 0 · not read 0"]
-    assert a.last_extra[422]["twins"] == [("5001", "31")]
+        "1: 5001 (twin of 31) · ids shared with league 12 refused 0 · not read 0"]
+    assert a.last_extra[422]["twins"] == [("5001", ["31"])]
+
+
+def test_4_a_twin_of_an_ft_game_and_its_canc_twin_names_both_league_12_ids(capsys):
+    # league 12 serves an FT game and its CANC twin on one UTC day (272 item 3), the CANC one second: the Cup's line
+    # names both ids in served order, never the last one alone
+    nba = [game(31, short="FT", long="Game Finished", home=101, away=102, ts=T0, hs=100, as_=90),
+           game(33, short="CANC", long="Game Cancelled", home=102, away=101, ts=T0 + 1800)]
+    a = adapter_with(fake(nba=nba, cup=[cup_game(5001, 101, 102, ts=T0 + 3600)]))
+    assert [m.source_id for m in a.list_matches("NBA", "2026")] == ["31", "33"]
+    (ln,) = cup_line(capsys.readouterr().out)
+    assert "twins of league 12 refused 1: 5001 (twin of 31 and 33) ·" in ln
+    assert a.last_extra[422]["twins"] == [("5001", ["31", "33"])]
 
 
 def test_4_with_no_twin_the_line_reads_0(capsys):
@@ -382,17 +394,56 @@ def test_10_through_the_cli_the_ncaamb_row_has_no_week_key(monkeypatch, bb_db):
     assert not [c for c in f.calls if c[1].get("league") == 422]
 
 
-# ---- 11. the shared-id count is a receipt only -----------------------------------------------------------------------
+# ---- 11. a Cup id shared with league 12 is refused: league 12's row of that id is written as today ----------------
 
-def test_11_a_cup_id_shared_with_league_12_is_counted_and_not_dropped(capsys):
+def test_11_a_cup_id_shared_with_league_12_is_refused_counted_and_named(capsys):
     no_kickoff = cup_game(5004, 101, 104, ts=None, date="")
     f = fake(cup=[cup_game(31, 103, 104, ts=T0 + 2 * DAY), cup_game(5003, 102, 104, ts=T0 + 3 * DAY), no_kickoff])
     a = adapter_with(f)
-    assert [m.source_id for m in a.list_matches("NBA", "2026")] == ["31", "32", "31", "5003"]
+    assert [m.source_id for m in a.list_matches("NBA", "2026")] == ["31", "32", "5003"]   # one listing, one id once
     assert cup_line(capsys.readouterr().out) == [
-        "api_basketball NBA Cup (league 422, season 2026): 3 listed · 2 added under NBA · twins of league 12 "
-        "refused 0 · ids shared with league 12 1: 31 · not read 1: 5004"]
-    assert a.last_extra[422]["shared"] == ["31"]
+        "api_basketball NBA Cup (league 422, season 2026): 3 listed · 1 added under NBA · twins of league 12 "
+        "refused 0 · ids shared with league 12 refused 1: 31 · not read 1: 5004"]
+    assert a.last_extra[422]["shared"] == ["31"] and a.last_extra[422]["added"] == ["5003"]
+
+
+@pytest.mark.parametrize("cup31", [
+    {"home": 103, "away": 104, "ts": T0 + 2 * DAY},                         # a different pair: no mismatch stamp
+    {"home": 101, "away": 102, "ts": T0 + 2 * DAY},                         # the same pair, another day: no rewrite
+])
+def test_11_end_to_end_a_shared_id_leaves_league_12s_row_of_that_id_as_today(monkeypatch, bb_db, cup31):
+    from sqlalchemy import text
+    from src.db.database import session_scope
+
+    def row31():
+        with session_scope() as s:
+            return s.execute(text("SELECT m.utc_date, m.status, m.home_team_id, m.away_team_id, m.external_ids "
+                                  "FROM matches m WHERE json_extract(m.external_ids, '$.api_basketball') = '31'")).all()
+
+    _setup(monkeypatch, fake())                                              # league 12 alone first: the row as today
+    _sync("sync-matches", "--competition", "NBA", "--season", "2026")
+    today = row31()
+    _use(monkeypatch, fake(cup=[cup_game(31, **cup31)]))
+    out = _sync("sync-matches", "--competition", "NBA", "--season", "2026")
+    assert "ids shared with league 12 refused 1: 31" in out
+    assert row31() == today and len(today) == 1
+    assert json.loads(today[0][4]) == {"api_basketball": "31"}                # no week key, no mismatch stamp
+    assert set(_rows()) == {"31", "32"}
+
+
+def test_last_extra_is_cleared_first_so_a_refused_call_leaves_no_earlier_cup_result():
+    f = fake(cup=[cup_game(5001, 103, 101, ts=T0 + 2 * DAY)])
+    a = adapter_with(f)
+    a.list_matches("NBA", "2026")
+    assert a.last_extra[422]["added"] == ["5001"]
+    with pytest.raises(Refused):
+        a.list_matches("NBA", None)                                          # refused before any read
+    assert a.last_extra == {}
+    f.fail_nba = True
+    a.last_extra = {422: {"stale": 1}}
+    with pytest.raises(RuntimeError):
+        a.list_matches("NBA", "2026")                                        # league 12's listing raises
+    assert a.last_extra == {}
 
 
 # ---- 13. the stored receipt counts rows by league --------------------------------------------------------------------

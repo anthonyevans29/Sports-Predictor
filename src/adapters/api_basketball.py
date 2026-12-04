@@ -158,6 +158,11 @@ def side_total(scores: Any, side: str):
     return x.get("total") if isinstance(x, dict) else x
 
 
+def _twin_key(m: NormalizedMatch) -> tuple:
+    """649 item 2(d)'s twin key: the UTC day (utc_date is naive UTC) and the two team ids, either way round."""
+    return m.utc_date.date(), frozenset((m.home_team_source_id, m.away_team_source_id))
+
+
 def league_parts(item: dict) -> tuple[dict, list]:
     """(league, seasons) of a /leagues item, flat or nested under "league" (the probe's league_parts); each season
     as served, read from a {"season": ...} item or a bare value."""
@@ -349,6 +354,7 @@ class APIBasketballAdapter(DataAdapter):
     def list_matches(self, competition_code: str, season: str | None = None,
                      date_from: str | None = None,
                      date_to: str | None = None) -> list[NormalizedMatch]:
+        self.last_extra = {}                 # first: a call that refuses or raises leaves no earlier call's Cup result
         served = self.provider_season(competition_code, season)
         code = str(competition_code).upper()
         ours = str(season).strip()
@@ -362,7 +368,6 @@ class APIBasketballAdapter(DataAdapter):
         dropped: dict[str, list] = {}
         out = self._games(data.get("response") or [], code, ours, dropped)
         self._report_dropped("games", dropped)
-        self.last_extra = {}
         for lid, name in EXTRA_LEAGUES.get(code, ()):
             out = self._read_extra(lid, name, code, ours, date_from, date_to, out)
         return out
@@ -443,7 +448,10 @@ class APIBasketballAdapter(DataAdapter):
         the code's own league, AFTER it. "THE CUP READ NEVER COSTS THE NBA's": the whole body is one fence that never
         raises; on any failure one NOT READ line says which and `base` (league 12's list) comes back unchanged.
         A Cup game with the same UTC day and the same two team ids, either way round, as a game of `base` is a TWIN:
-        dropped, counted and named (2(d)). Kept rows are stamped with OUR code and season and carry the served week
+        dropped, counted and named by every league-12 id of that key (an FT game and its CANC twin both, 272 item 3)
+        (2(d)). A Cup game that is no twin but carries a provider id of `base` is REFUSED too, counted and named: the
+        service finds a row by (provider id, season), so it would rewrite or mismatch-stamp league 12's row of that id,
+        which 2(c) says is written as today (the ledger's Q2 asks the architect whether this stands). Kept rows are stamped with OUR code and season and carry the served week
         label under extra_ids[WEEK_KEY] (2(e)). A one-day ask sends the same date (2(f))."""
         lid12 = LEAGUES[code][0]
         stage = "read failed"
@@ -461,25 +469,30 @@ class APIBasketballAdapter(DataAdapter):
             items = data.get("response") or []
             dropped: dict[str, list] = {}
             cup = self._games(items, code, ours, dropped, week_key=WEEK_KEY)
-            # 2(d): the twin key, against league 12's normalized list of THIS ask
-            seen = {(m.utc_date.date(), frozenset((m.home_team_source_id, m.away_team_source_id))): m.source_id
-                    for m in base}
+            # 2(d): the twin key (the UTC day, the two team ids either way round), against league 12's normalized
+            # list of THIS ask; every league-12 id of a key is kept, in served order, so none is overwritten
+            seen: dict[tuple, list[str]] = {}
+            for m in base:
+                seen.setdefault(_twin_key(m), []).append(m.source_id)
             ids12 = {m.source_id for m in base}
             kept: list[NormalizedMatch] = []
-            twins: list[tuple[str, str]] = []
+            twins: list[tuple[str, list[str]]] = []
+            shared: list[str] = []
             for m in cup:
-                twin = seen.get((m.utc_date.date(), frozenset((m.home_team_source_id, m.away_team_source_id))))
-                if twin is not None:
-                    twins.append((m.source_id, twin))
+                twin = seen.get(_twin_key(m))
+                if twin:
+                    twins.append((m.source_id, list(twin)))
+                elif m.source_id in ids12:      # no twin, but league 12's row of this id would take it: refused
+                    shared.append(m.source_id)
                 else:
                     kept.append(m)
-            shared = [m.source_id for m in cup if m.source_id in ids12]    # a receipt only (not dropped)
             not_read = [str(i) for v in dropped.values() for i in v if i is not None]
             n_drop = sum(len(v) for v in dropped.values())
             print(f"api_basketball {name} (league {lid}, season {served}): {len(items)} listed · {len(kept)} added "
                   f"under {code} · twins of league {lid12} refused {len(twins)}"
-                  + (": " + ", ".join(f"{c} (twin of {t})" for c, t in twins) if twins else "")
-                  + f" · ids shared with league {lid12} {len(shared)}" + (": " + ", ".join(shared) if shared else "")
+                  + (": " + ", ".join(f"{c} (twin of {' and '.join(t)})" for c, t in twins) if twins else "")
+                  + f" · ids shared with league {lid12} refused {len(shared)}"
+                  + (": " + ", ".join(shared) if shared else "")
                   + f" · not read {n_drop}" + (": " + ", ".join(not_read) if not_read else ""), flush=True)
             self.last_extra[lid] = {"season": served, "listed": len(items), "added": [m.source_id for m in kept],
                                     "twins": twins, "shared": shared, "not_read": dropped}
@@ -495,8 +508,8 @@ class APIBasketballAdapter(DataAdapter):
         """649 item 2(c): "the adapter prints one line that says which, counts it, and the league-12 read goes on and
         is written as today"."""
         self.last_extra[lid] = {"not_read": which, "detail": detail}
-        print(f"api_basketball {name} (league {lid}): NOT READ: {which} ({detail}) · reads not made 1; the "
-              f"league-{lid12} read goes on and is written as today", flush=True)
+        print(f"api_basketball {name} (league {lid}): NOT READ: {which} ({detail}) · Cup listings not read 1; "
+              f"the league-{lid12} read goes on and is written as today", flush=True)
 
     def _report_dropped(self, what: str, dropped: dict[str, list]) -> None:
         """Law 4: a listing the adapter cannot place is counted on a printed line, never silent."""

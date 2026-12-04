@@ -451,8 +451,9 @@ class APIBasketballAdapter(DataAdapter):
         dropped, counted and named by every league-12 id of that key (an FT game and its CANC twin both, 272 item 3)
         (2(d)). A Cup game that is no twin but carries a provider id of `base` is REFUSED too, counted and named: the
         service finds a row by (provider id, season), so it would rewrite or mismatch-stamp league 12's row of that id,
-        which 2(c) says is written as today (the ledger's Q2 asks the architect whether this stands). Kept rows are stamped with OUR code and season and carry the served week
-        label under extra_ids[WEEK_KEY] (2(e)). A one-day ask sends the same date (2(f))."""
+        which 2(c) says is written as today (the ledger's Q2 asks the architect whether this stands). Kept rows are
+        stamped with OUR code and season and carry the served week label under extra_ids[WEEK_KEY] (2(e)). A one-day
+        ask sends the same date (2(f))."""
         lid12 = LEAGUES[code][0]
         stage = "read failed"
         try:

@@ -258,8 +258,8 @@ def _live_pp(cid, season, p):
 
 
 def _preconditions(cid, season, p, n_pp):
-    """Asserted with pytest.fail, never assert: under the strict expected failure below (raises=AssertionError) a
-    precondition that does not hold fails the test outright instead of passing for the case's failure."""
+    """Asserted with pytest.fail, never assert: written for #1233's strict expected failure (raises=AssertionError), so
+    a precondition that does not hold fails the test outright; kept so after the rule (638 item 4(b))."""
     with session_scope() as s:
         ph = [t.id for t in s.execute(select(Team).where(Team.sport == Sport.NFL)).scalars()
               if is_placeholder_team((t.external_ids or {}).get(SRC))]
@@ -279,16 +279,16 @@ PP_CASES = {
 }
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="#1132 (addendum 601 item 5 Q1): on main a new-id (P,P) listing re-keys the lone stored "
-                          "(P,P) row of another game; the rule is a later PR, after the architect reads this result")
+# THE RULE (addendum 638 item 4(b), verbatim: "It turns the strict mark into a pass"): the expected failure of #1233
+# is a pass. The result it recorded (638 item 4(a)): "the claim is confirmed on main in all four cases, (0, 1, 0) where
+# (0, 0, 1) is ruled".
 @pytest.mark.parametrize("season,a_when,b_when", list(PP_CASES.values()), ids=list(PP_CASES))
 def test_a_pp_listing_never_claims_another_pp_row(season, a_when, b_when, caplog):
     """Stored A: (P,P), SCHEDULED, in the college competition, under an id the listing does not carry. The listing: B
     alone, (P,P), under a new id, within the 12-hour window of A or within the placeholder window of A's 04:00Z kickoff.
     Ruled (Q2, Q3, Q5): refused and counted, the refused listing named (Q5: "counted and named on each run's
-    console"), nothing stored; A untouched. Main: A takes B's id, (0, 1, 0). Any other count fails the test outright
-    (pytest.fail, not an expected failure), so the expected failure is the claimed re-key and nothing else."""
+    console"), nothing stored; A untouched. Before the rule A took B's id, (0, 1, 0) (#1233's strict expected failure,
+    read by 638 item 4(a)). Any other count fails the test outright (pytest.fail)."""
     cid = _ncaa_id()
     p, psid = _ph_team()
     a_sid, b_sid = f"pp{season}a", f"pp{season}b"
@@ -359,3 +359,107 @@ def test_pin_an_xp_row_at_the_placeholder_is_rekeyed_by_a_new_xp_id_at_a_real_ki
         m = s.get(Match, a)
         assert m.external_ids[SRC] == "xp2088b" and m.external_ids[f"{SRC}_prev"] == ["xp2088a"]
         assert (m.home_team_id, m.away_team_id, m.utc_date) == (x, p, real)
+
+
+# The rule's three pins (ARCHITECT 2026-12-03, addendum 638 item 4(b), verbatim: "pins your three unpinned cases: an id
+# in a stored row's own history stays exempt (Q4); a row with one named side is still re-keyed in the 12-hour pass
+# (Q2); two new listings in one run with no stored row read (1, 0, 1), the first created and the second refused and
+# named."). On counts and the rows' state, and the refused listing's id on the console (Q5).
+
+def test_pin_q4_an_id_in_a_stored_pp_rows_own_history_goes_back_to_that_row():
+    """Q4, verbatim: "YES, EXEMPT: an id in a stored row's own history is the provider's record of that game and is
+    read before the natural key, as today." Stored A: (P,P) under pp2089a2, pp2089a1 in its history; the listing (P,P)
+    under pp2089a1 within 12 hours: A takes it back, (0, 1, 0)."""
+    season = "2089"
+    cid = _ncaa_id()
+    p, psid = _ph_team()
+    a_when = datetime(2089, 10, 10, 19, 0)
+    a = _row(cid, season, p, p, "pp2089a2", a_when)
+    with session_scope() as s:
+        m = s.get(Match, a)
+        m.external_ids = {SRC: "pp2089a2", f"{SRC}_prev": ["pp2089a1"]}
+    _preconditions(cid, season, p, 1)
+    r = _sync_season(season, [_listing(season, psid, psid, "pp2089a1", datetime(2089, 10, 10, 20, 0))])
+    assert (r.created, r.rekeyed, r.rekey_refused) == (0, 1, 0)
+    assert [x[:2] for x in _live_pp(cid, season, p)] == [(a, "pp2089a1")]
+    with session_scope() as s:
+        assert s.get(Match, a).external_ids[f"{SRC}_prev"] == ["pp2089a1", "pp2089a2"]
+
+
+@pytest.mark.parametrize("named", ["home", "away"])
+def test_pin_q2_a_row_with_one_named_side_is_rekeyed_in_the_12_hour_pass(named):
+    """Q2, verbatim: "(P,P) ONLY. A named side ties a listing to one game; the (X,P) re-key stays as ruled." Stored A at
+    a real kickoff, one side named and one P; the listing the same pair under a new id an hour later: re-keyed by the
+    12-hour pass, (0, 1, 0), whichever side is named."""
+    season = "2090" if named == "home" else "2091"
+    cid, tids = _world("NCAA", f"q2{named[0]}")
+    p, psid = _ph_team()
+    x, xsid = tids[0], f"nprq2{named[0]}t0"
+    h, a_ = (x, p) if named == "home" else (p, x)
+    hs, as_ = (xsid, psid) if named == "home" else (psid, xsid)
+    a_when, b_when = datetime(int(season), 10, 10, 19, 0), datetime(int(season), 10, 10, 20, 0)
+    a = _row(cid, season, h, a_, f"q2{season}a", a_when)
+    _preconditions(cid, season, p, 0)
+    r = _sync_season(season, [_listing(season, hs, as_, f"q2{season}b", b_when)])
+    assert (r.created, r.rekeyed, r.rekey_refused) == (0, 1, 0)
+    with session_scope() as s:
+        m = s.get(Match, a)
+        assert m.external_ids[SRC] == f"q2{season}b" and m.external_ids[f"{SRC}_prev"] == [f"q2{season}a"]
+        assert (m.home_team_id, m.away_team_id, m.utc_date) == (h, a_, b_when)
+
+
+def test_pin_two_new_pp_listings_in_one_run_create_the_first_and_refuse_the_second(caplog):
+    """638 item 4(b): "two new listings in one run with no stored row read (1, 0, 1), the first created and the second
+    refused and named." No stored (P,P) row; two (P,P) listings an hour apart under two new ids."""
+    season = "2092"
+    cid = _ncaa_id()
+    p, psid = _ph_team()
+    _preconditions(cid, season, p, 0)
+    first = datetime(2092, 10, 10, 19, 0)
+    with caplog.at_level("WARNING", logger="src.ingestion.service"):
+        r = _sync_season(season, [_listing(season, psid, psid, "pp2092b1", first),
+                                  _listing(season, psid, psid, "pp2092b2", datetime(2092, 10, 10, 20, 0))])
+    assert (r.created, r.rekeyed, r.rekey_refused) == (1, 0, 1)
+    assert [(x[1], x[2]) for x in _live_pp(cid, season, p)] == [("pp2092b1", first)]
+    named = [rec.getMessage() for rec in caplog.records if rec.levelname == "WARNING"]
+    assert any("pp2092b2" in m for m in named) and not any("pp2092b1 NOT created" in m for m in named), named
+    # the rule's own refusal, not only the older still-listed guard (which also refuses the second on main)
+    assert any("pp2092b2" in m and "placeholder team on both sides" in m for m in named), named
+
+
+def test_a_pp_listing_meeting_a_stored_row_and_a_row_created_this_run_is_refused_not_crashed(caplog):
+    """Review (P1): the second listing's candidates are a stored (P,P) row (an id) and the first listing's row,
+    created this run and not yet flushed (no id). Refused and named, the run whole: (1, 0, 1)."""
+    season = "2079"
+    cid = _ncaa_id()
+    p, psid = _ph_team()
+    a = _row(cid, season, p, p, "pp2079a", datetime(2079, 10, 10, 19, 0))
+    _preconditions(cid, season, p, 1)
+    with caplog.at_level("WARNING", logger="src.ingestion.service"):
+        r = _sync_season(season, [_listing(season, psid, psid, "pp2079b1", datetime(2079, 10, 10, 6, 0)),     # 13h
+                                  _listing(season, psid, psid, "pp2079b2", datetime(2079, 10, 10, 12, 30))])  # 6.5h
+    assert (r.created, r.rekeyed, r.rekey_refused) == (1, 0, 1)
+    assert [x[1] for x in _live_pp(cid, season, p)] == ["pp2079a", "pp2079b1"]
+    with session_scope() as s:
+        assert s.get(Match, a).external_ids == {SRC: "pp2079a"}
+    msg = [rec.getMessage() for rec in caplog.records if rec.levelname == "WARNING" and "pp2079b2" in rec.getMessage()]
+    assert len(msg) == 1 and f"row(s) {a}, a row created in this run" in msg[0], msg
+
+
+def test_the_nfl_competition_keeps_its_12_hour_pass_for_a_pp_listing():
+    """Not ruled for the NFL (#1132 is the college finding; 601 item 5 names no other competition): the refusal reads
+    the college competition only, as the placeholder fill does (527 item 2 answer 2), so the NFL reads as on main,
+    (0, 1, 0). Named on the PR for the architect; this pin moves only with a ruling."""
+    season = "2078"
+    _world("NPRNFL", "pn")                       # the NFL-side competition of this module
+    p, psid = _ph_team()
+    with session_scope() as s:
+        cid = s.execute(select(Competition).where(Competition.code == "NPRNFL")).scalars().first().id
+    a = _row(cid, season, p, p, "pn2078a", datetime(2078, 10, 10, 19, 0))
+    r = IngestionService(FakeAdapter([NormalizedMatch(
+        sport=Sport.NFL, competition_code="NPRNFL", season=season, utc_date=datetime(2078, 10, 10, 20, 0),
+        status=MatchStatus.SCHEDULED, home_team_source_id=psid, away_team_source_id=psid, source=SRC,
+        source_id="pn2078b", status_raw="NS")])).sync_matches("NPRNFL", season)
+    assert (r.created, r.rekeyed, r.rekey_refused) == (0, 1, 0)
+    with session_scope() as s:
+        assert s.get(Match, a).external_ids[SRC] == "pn2078b"

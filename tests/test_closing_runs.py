@@ -338,6 +338,10 @@ def make_box(tmp_path, monkeypatch):
     monkeypatch.setattr(mc, "run_bulletin", lambda argv: b.bulletins.append(list(argv)) or (
         0, "BULLETIN faked: 0 file(s) written"))
     b.bulletin_on = lambda: monkeypatch.setattr(mc, "run_bulletin", real_bulletin)
+    # THE CAPTURE (addendum 645 item 3; #1244): its child process is faked as not started (it runs on the host role
+    # alone, and these boxes are the laptop's); tests/test_odds_capture_645.py drives the hook and the real child
+    b.captures = []
+    monkeypatch.setattr(mc, "run_capture", lambda argv: b.captures.append(list(argv)) or 0)
     real_append = c.append_receipt
 
     def watched_append(rec):

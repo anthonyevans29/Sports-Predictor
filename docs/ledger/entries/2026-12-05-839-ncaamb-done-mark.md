@@ -43,4 +43,5 @@
   - `check-roadmap` against origin/main passes, so no existing date moves.
   - The two step texts are equal to 660 item 2(a) and 2(b).
   - Each quoted span in the receipt is equal to 659's and 648's text.
+- **The pinning test, updated to the ruling:** `tests/test_basketball_source_probe.py`'s lane test pins the lane's steps. Its list now carries the mark (659 item 1) and the two appended steps (660 item 2(a), 2(b)). Its docstring says the WNBA is a dated step by 660, and three new pins read the receipt and the two step texts. CI's first run on c5a78c6a failed on this one test (1 failed, 10129 passed), as the ruled change requires.
 - Refs #839.

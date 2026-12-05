@@ -41,7 +41,10 @@ HOW EACH FIGURE IS MADE
     (src/walters/export.py; src/walters/nfl_predict.py). Absent: no reference figure, counted. A value that is not a
     finite number is read as absent, never as a figure (law 4); so is a Kalshi value.
   * KALSHI: desk_policy.kal_from_prediction on the row, the Desk's own read (soccer market.kalshi.prob when
-    normalized; NFL kalshi_prob and its complement). Absent: no Kalshi figure, counted.
+    normalized; NFL kalshi_prob and its complement). Absent: no Kalshi figure, counted. The raw values are read
+    first: a value that is not a number from 0 to 1 (a string or a bool, which that helper's float() would make a
+    price; a number out of range, which it never checks), or a normalized flag that is not a bool, is no figure,
+    counted apart. Soccer's Kalshi is always read on its three legs, whatever our own draw reference holds.
   * A DIFFERENCE is (ours less the capture's) on the pick, in percentage points, our side as exported (4 places), the
     capture's unrounded. Its SIZE is its absolute value. THE MIDDLE is the median (the mean of the two middle sizes on
     an even count); THE 90th CENTILE is the nearest rank, the ceil(0.9 n)-th smallest size.
@@ -137,7 +140,7 @@ def read_lines(p: Path) -> tuple[list[dict], int]:
                 continue
             try:
                 d = json.loads(text)
-            except ValueError:
+            except (ValueError, RecursionError):   # RecursionError: JSON nested past the interpreter's limit
                 torn += 1
                 continue
             if isinstance(d, dict):
@@ -150,23 +153,29 @@ def read_lines(p: Path) -> tuple[list[dict], int]:
 def _load(p: Path):
     try:
         doc = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError):
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
         return None
     return doc if isinstance(doc, dict) else None
 
 
 def closing_doc(rel, run_id, cache: dict):
     """This run's own closing page: exports/<name> when its closing.run_id is run_id, else logs/<run_id>.<name> (the
-    earlier page closing.py keeps on a second page). None when neither is this run's."""
+    earlier page closing.py keeps on a second page). None when neither is this run's, and at once when either is not a
+    string (a list or an object is no cache key, and no writer of ours writes one)."""
+    if not isinstance(rel, str) or not isinstance(run_id, str):
+        return None
     key = (rel, run_id)
     if key in cache:
         return cache[key]
     doc = None
-    if isinstance(rel, str) and isinstance(run_id, str) and _RUN.fullmatch(run_id):
+    if _RUN.fullmatch(run_id):
         parts = rel.split("/")
         if len(parts) == 2 and parts[0] == "exports" and _NAME.fullmatch(parts[1]):
             for p in (c.REPO / "exports" / parts[1], c.REPO / "logs" / f"{run_id}.{parts[1]}"):
-                if p.is_symlink() or not p.is_file():
+                try:                       # a name past the file system's limit (ENAMETOOLONG) is a page not found
+                    if p.is_symlink() or not p.is_file():
+                        continue
+                except OSError:
                     continue
                 d = _load(p)
                 if d is not None and isinstance(d.get("closing"), dict) and d["closing"].get("run_id") == run_id:
@@ -267,6 +276,34 @@ def our_reference(fam: str, row: dict) -> dict:
         return {}
     fp = _dict(mk.get("fair_prob"))
     return {k: _num(fp.get(k)) for k in OUTCOMES[fam]}
+
+
+def _price(v) -> bool:
+    n = _num(v)
+    return n is not None and 0.0 <= n <= 1.0
+
+
+def kalshi_raw_ok(row: dict) -> bool:
+    """The row's raw Kalshi values are prices (numbers 0 to 1) or absent, read BEFORE the Desk's own helper, whose
+    float() would make a string or a bool a price and which checks no range (law 4: an unknown is never a figure).
+    The row's kalshi_prob; market.kalshi's normalized flag (a bool or absent: "false" is truthy to the helper) and
+    each value of its prob. The writers: nfl_predict's round(kal["home"], 4); export's prob, normalized to 1."""
+    raw = row.get("kalshi_prob")
+    if raw is not None and not _price(raw):
+        return False
+    k = _dict(row.get("market")).get("kalshi")
+    if k is None:
+        return True
+    if not isinstance(k, dict):
+        return False
+    if k.get("normalized") is not None and not isinstance(k.get("normalized"), bool):
+        return False
+    prob = k.get("prob")
+    if prob is None:
+        return True
+    if not isinstance(prob, dict):
+        return False
+    return all(v is None or _price(v) for v in prob.values())
 
 
 def whole(fam: str, ours: dict) -> bool:
@@ -389,7 +426,11 @@ def one_close(fam: str, x: dict, dp) -> dict:
         return out
     ours = our_reference(fam, row)
     fair = {k: v for k, v in ours.items() if v is not None}
-    k = dp.kal_from_prediction(row, _dict(row.get("market")), fair or None)
+    kal_ok = kalshi_raw_ok(row)
+    # The helper reads its third argument only for whether a DRAW leg is wanted (desk_policy.kal_from_prediction):
+    # soccer is always three legs, so a page whose own draw reference is absent never gets a two-leg Kalshi.
+    legs = {"DRAW": 1.0} if fam == "SOCCER" else (fair or None)
+    k = dp.kal_from_prediction(row, _dict(row.get("market")), legs) if kal_ok else None
     kp = _num(_dict(k).get(pick))
     out["band"] = band(x["kickoff"], row)
     if out["band"] is None:
@@ -401,6 +442,8 @@ def one_close(fam: str, x: dict, dp) -> dict:
             out["apart"].append("our reference absent")
         if kp is not None:
             out["kal"] = (kp - cap[pick]) * 100
+        elif not kal_ok:
+            out["apart"].append("Kalshi value not a price")
         else:
             out["apart"].append("Kalshi absent")
     if not whole(fam, ours):

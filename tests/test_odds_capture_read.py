@@ -495,7 +495,8 @@ def test_a_row_without_a_whole_reference_is_never_swapped_into_a_changed_call(ca
 
 @pytest.mark.parametrize("bad", [{"books": 5}, {"books": True}, {"books": [{"key": "a", "prices": 7}]},
                                  {"books": [{"key": "a", "prices": [{"price": 10 ** 400, "side": "home"}]}]},
-                                 {"asked_at": "0001-01-01T00:00:00+14:00"}, {"kickoff": "0001-01-01T00:00:00+14:00"}])
+                                 {"asked_at": "0001-01-01T00:00:00+14:00"}, {"kickoff": "0001-01-01T00:00:00+14:00"},
+                                 {"closing_file": []}, {"closing_file": {}}, {"run_id": []}, {"run_id": {"a": 1}}])
 def test_a_line_of_a_shape_no_writer_writes_is_counted_never_a_crash(cap, capsys, bad):
     soccer_world(cap)
     ln = [x for x in cap.lines() if x.get("type") == "game" and x["match_id"] == 501][0]
@@ -565,3 +566,131 @@ def test_an_error_inside_one_close_is_counted_by_its_type_and_the_rest_are_read(
     code, _, res = run_read(capsys)
     pl = res["families"]["SOCCER"]
     assert code == 0 and pl["apart"]["close unreadable (KeyError)"] == 1 and pl["rerun"] == 2
+
+
+@pytest.mark.parametrize("field", ["closing_file", "run_id"])
+@pytest.mark.parametrize("v", [[], {}, ["exports/closing_SOCCER_2026-12-05T1500Z.json"]])
+def test_a_closing_identifier_that_is_not_a_string_is_counted_and_the_rest_are_read(cap, capsys, field, v):
+    """A list or an object in closing_file or run_id is no cache key: the close is counted apart and the file's other
+    closes are read, never one TypeError for the whole read (Codex, #1258 round 1). With its name whole it still
+    holds its place in its family's 40 (page not found there); with its name not a string it has no family."""
+    soccer_world(cap)
+    assert rd.closing_doc(v, RUN_ID, {}) is None and rd.closing_doc("exports/closing_SOCCER_x.json", v, {}) is None
+    ln = [x for x in cap.lines() if x.get("type") == "game" and x["match_id"] == 501][0]
+    with open(cap.file, "a") as f:
+        f.write(json.dumps({**ln, field: v}) + "\n")
+    code, _, res = run_read(capsys)
+    pl = res["families"]["SOCCER"]
+    assert code == 0 and pl["rerun"] == 2
+    if field == "closing_file":
+        assert pl["read"] == 2 and res["apart"].get("closing page of no family read") == 1
+    else:
+        assert pl["read"] == 3 and pl["apart"].get("closing page not found for the line's run") == 1
+
+
+@pytest.mark.parametrize("v,kept", [("0.6", True), (True, True), (False, True), ([0.6], False), ({"HOME": 0.6}, False)])
+def test_an_nfl_kalshi_value_that_is_not_a_number_is_never_a_figure(cap, capsys, v, kept):
+    """kalshi_prob is read raw before the Desk's helper, whose float() makes "0.6" 0.6 and True 1.0 (Codex, #1258
+    round 1): counted apart, no Kalshi figure; our reference's figure stands. A list or an object there also stops
+    the Desk's own re-run (its float() raises), so that close is counted by its error's type and every figure of it
+    is dropped (the backstop), never a figure."""
+    cap.closing("NFL", NFL_RUN, [601], name="closing_NFL_2026-12-05T1500Z.json")
+    cap.answer = (200, {"x-requests-remaining": "470"}, [event("evN", "51", "52", draw=False)], None)
+    assert cap.run("NFL", NFL_RUN)["code"] == "OK"
+    doc = page(cap, "NFL", NFL_RUN, [nrow(601, 0.70, 0.70, stamp=_z(KO - timedelta(minutes=200)), kalshi_prob=0.66)])
+    doc["predictions"][0]["kalshi_prob"] = v
+    (cap.repo / "exports" / "closing_NFL_2026-12-05T1500Z.json").write_text(json.dumps(doc))
+    code, _, res = run_read(capsys)
+    nfl = res["families"]["NFL"]
+    assert code == 0 and nfl["kalshi"]["over 180"]["n"] == 0 and "Kalshi absent" not in nfl["apart"]
+    if kept:
+        assert nfl["reference"]["over 180"]["n"] == 1 and nfl["apart"].get("Kalshi value not a price") == 1
+    else:
+        assert nfl["reference"]["over 180"]["n"] == 0 and nfl["apart"] == {"close unreadable (TypeError)": 1}
+
+
+@pytest.mark.parametrize("v", [True, "0.47", [0.47]])
+def test_a_soccer_kalshi_value_that_is_not_a_number_is_never_a_figure(cap, capsys, v):
+    """market.kalshi.prob is read raw: kal_normalize takes a bool for an int (True is 1), so a bool there would be a
+    price; any value that is not a number is counted apart, never a figure (Codex, #1258 round 1)."""
+    doc = soccer_world(cap)
+    doc["predictions"][0]["market"]["kalshi"]["prob"]["DRAW"] = v
+    (cap.repo / "exports" / "closing_SOCCER_2026-12-05T1500Z.json").write_text(json.dumps(doc))
+    code, _, res = run_read(capsys)
+    pl = res["families"]["SOCCER"]
+    assert code == 0 and pl["kalshi"]["under 60 minutes"]["n"] == 0 and pl["reference"]["under 60 minutes"]["n"] == 1
+    assert pl["apart"].get("Kalshi value not a price") == 1
+
+
+def test_the_raw_kalshi_check_reads_both_places():
+    assert rd.kalshi_raw_ok({}) and rd.kalshi_raw_ok({"kalshi_prob": 0.6}) and rd.kalshi_raw_ok({"kalshi_prob": None})
+    assert rd.kalshi_raw_ok({"market": {"kalshi": {"prob": {"HOME": 0.5, "DRAW": None, "AWAY": 0.3}}}})
+    assert rd.kalshi_raw_ok({"market": {"kalshi": None}}) and rd.kalshi_raw_ok({"market": {"kalshi": {"x": 1}}})
+    for bad in ({"kalshi_prob": "0.6"}, {"kalshi_prob": True}, {"kalshi_prob": float("nan")},
+                {"market": {"kalshi": {"prob": {"HOME": True}}}}, {"market": {"kalshi": {"prob": [0.5]}}},
+                {"market": {"kalshi": {"prob": {"HOME": "0.5"}}}}):
+        assert not rd.kalshi_raw_ok(bad), bad
+
+
+@pytest.mark.parametrize("v", [5.0, -0.3, 1.5, 1e308, -1e308])
+def test_an_nfl_kalshi_value_out_of_range_is_never_a_figure(cap, capsys, v):
+    """A number the Desk's helper takes without a range check (5.0 was a 438pp figure, 1e308 an infinite one) is
+    counted apart, never a figure (#1258 round 1, the fix's own review)."""
+    cap.closing("NFL", NFL_RUN, [601], name="closing_NFL_2026-12-05T1500Z.json")
+    cap.answer = (200, {"x-requests-remaining": "470"}, [event("evN", "51", "52", draw=False)], None)
+    assert cap.run("NFL", NFL_RUN)["code"] == "OK"
+    doc = page(cap, "NFL", NFL_RUN, [nrow(601, 0.70, 0.70, stamp=_z(KO - timedelta(minutes=200)), kalshi_prob=0.66)])
+    doc["predictions"][0]["kalshi_prob"] = v
+    (cap.repo / "exports" / "closing_NFL_2026-12-05T1500Z.json").write_text(json.dumps(doc))
+    code, out, res = run_read(capsys)
+    nfl = res["families"]["NFL"]
+    assert code == 0 and nfl["kalshi"]["over 180"]["n"] == 0 and nfl["apart"].get("Kalshi value not a price") == 1
+    assert "inf" not in out.lower()
+
+
+@pytest.mark.parametrize("prob,flag", [({"HOME": 50.0}, True), ({"HOME": -0.47}, True), ({}, "false"), ({}, 1)])
+def test_a_soccer_kalshi_out_of_range_or_a_flag_not_a_bool_is_never_a_figure(cap, capsys, prob, flag):
+    doc = soccer_world(cap)
+    k = doc["predictions"][0]["market"]["kalshi"]
+    k["prob"].update(prob)
+    k["normalized"] = flag
+    (cap.repo / "exports" / "closing_SOCCER_2026-12-05T1500Z.json").write_text(json.dumps(doc))
+    code, _, res = run_read(capsys)
+    pl = res["families"]["SOCCER"]
+    assert code == 0 and pl["kalshi"]["under 60 minutes"]["n"] == 0 and pl["apart"].get("Kalshi value not a price") == 1
+
+
+@pytest.mark.parametrize("draw", [None, "x"])
+def test_soccer_kalshi_is_read_on_three_legs_when_our_draw_is_absent(cap, capsys, draw):
+    """The Desk's helper normalizes over two legs when the fair it is handed has no DRAW: a page whose draw reference
+    is absent got a two-leg Kalshi (20.41pp for 3.02). Soccer is always read on three."""
+    doc = soccer_world(cap)
+    doc["predictions"][0]["market"]["selections"]["DRAW"]["fair_prob"] = draw
+    (cap.repo / "exports" / "closing_SOCCER_2026-12-05T1500Z.json").write_text(json.dumps(doc))
+    code, _, res = run_read(capsys)
+    pl = res["families"]["SOCCER"]
+    assert code == 0 and pl["kalshi"]["under 60 minutes"]["middle"] == round(abs(0.47 - F_SAME["HOME"]) * 100, 2)
+
+
+def test_a_line_nested_past_the_limit_is_a_torn_line_never_a_crash(cap, capsys):
+    soccer_world(cap)
+    with open(cap.file, "a") as f:
+        f.write("[" * 100000 + "]" * 100000 + "\n")
+        f.write(json.dumps({"type": "game", "x": json.loads("[" * 50 + "]" * 50)})[:-1] + ', "y": '
+                + "[" * 100000 + "]" * 100000 + "}\n")
+    code, _, res = run_read(capsys)
+    assert code == 0 and res["families"]["SOCCER"]["read"] == 3
+
+
+@pytest.mark.parametrize("field,v", [("closing_file", "exports/closing_SOCCER_" + "A" * 300 + ".json"),
+                                     ("run_id", "R" * 300)])
+def test_a_name_past_the_file_systems_limit_is_a_page_not_found_never_a_crash(cap, capsys, field, v):
+    soccer_world(cap)
+    (cap.repo / "logs").mkdir(exist_ok=True)
+    assert rd.closing_doc("exports/closing_SOCCER_" + "A" * 300 + ".json", RUN_ID, {}) is None
+    ln = [x for x in cap.lines() if x.get("type") == "game" and x["match_id"] == 501][0]
+    with open(cap.file, "a") as f:
+        f.write(json.dumps({**ln, field: v}) + "\n")
+    code, _, res = run_read(capsys)
+    pl = res["families"]["SOCCER"]
+    assert code == 0 and pl["read"] == 3 and pl["apart"].get("closing page not found for the line's run") == 1

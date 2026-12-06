@@ -269,3 +269,40 @@ def test_desk_rescore_with_the_switch_off_prints_no_thin_close_line(tmp_path):
     r = CliRunner().invoke(cli.cli, ["desk-rescore", str(f), "--out", str(tmp_path / "r.md")])
     assert r.exit_code == 0, r.output
     assert "thin close" not in r.output and "THIN CLOSE" not in r.output
+
+
+def _published_pair(n):
+    with dp.thin_close_rule_off():                  # the file as published, before an addendum turns the rule on
+        doc = annotate([books(soccer_play(), n), books(soccer_ladder(), n)])
+    assert [p["desk"]["call"] for p in doc["predictions"]] == ["PLAY", "LADDER"]
+    return doc
+
+
+def test_rescore_counts_a_published_ladder_the_rule_turns_and_no_other_ladder(monkeypatch):
+    """650 item 1(g) reads "how many published calls it turns", and the rule turns a LADDER (item 1(a)). A published
+    LADDER is re-scored only where the current Desk turns it PASS thin_close; with the switch off, or on four books,
+    the receipt reads the published PLAYs alone, as since #87."""
+    assert [x.get("published_call") for x in dp.rescore(_published_pair(2))] == ["PLAY"]           # switch off
+    monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", True)
+    rows = dp.rescore(_published_pair(2))
+    assert [(x["published_call"], x["verdict"], x["addendum_call"]) for x in rows] == [
+        ("PLAY", "thin close", "PASS"), ("LADDER", "thin close", "PASS")]
+    assert rows[1]["pass_reason"] == REASON.format(2) and rows[1]["addendum_units"] == 0
+    assert [(x["published_call"], x["verdict"]) for x in dp.rescore(_published_pair(4))] == [("PLAY", "unchanged")]
+
+
+def test_desk_rescore_names_a_turned_ladder_apart_from_the_plays(monkeypatch, tmp_path):
+    import cli
+    f = tmp_path / "closing.json"
+    f.write_text(json.dumps(_published_pair(3)))
+    monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", True)
+    r = CliRunner().invoke(cli.cli, ["desk-rescore", str(f), "--out", str(tmp_path / "r.md")])
+    assert r.exit_code == 0, r.output
+    assert "· 1 PLAY(s) · 1 LADDER(s) the thin close now turns · unit basis" in r.output
+    assert "1 PLAY(s) re-scored · 0 would have been halved under #87 v1.1 rule 3" in r.output
+    assert ("1 soccer PLAY(s) now PASS on a thin close (fewer than four complete bookmakers at the close; addendum 650 "
+            "item 1) — not counted as halved") in r.output
+    assert ("1 soccer LADDER(s) now PASS on a thin close (addendum 650 item 1(a)); a published LADDER is re-scored "
+            "only for this rule, and is not among the PLAY(s) re-scored") in r.output
+    lad = [ln for ln in r.output.splitlines() if "· LADDER published" in ln]
+    assert len(lad) == 1 and lad[0].endswith("→ PASS · THIN CLOSE")

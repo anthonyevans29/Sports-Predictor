@@ -2693,12 +2693,17 @@ def _rescore(doc: dict) -> list[dict]:
         base = {id(r["src"]): (r, c) for r, c in evaluate(clean, now_ms, counts)["calls"]}
     new = {id(r["src"]): (r, c) for r, c in evaluate(clean, now_ms, counts)["calls"]}
     for d, i in published:
-        if d.get("call") != "PLAY":
+        if d.get("call") not in ("PLAY", "LADDER"):
             continue
         src = clean["predictions"][i]
         if id(src) not in new:
             continue
         r, c = new[id(src)]
+        # addendum 650 item 1(g) reads "how many published calls it turns", and the rule turns a LADDER too (item 1(a)).
+        # A published LADDER is re-scored only where the current Desk turns it PASS thin_close, so every other
+        # verdict's receipt reads the published PLAYs alone, as since #87.
+        if d.get("call") == "LADDER" and c.get("passKind") != THIN_CLOSE_KIND:
+            continue
         _, b = base[id(src)]
         # ARCHITECT 2026-10-08, addendum 15 item 2 (RULED, verbatim): "A cost is the cost of an order. The
         # desk-rescore line carries the exec cost and exec edge of the row's own exec block under the current Desk,
@@ -2717,7 +2722,7 @@ def _rescore(doc: dict) -> list[dict]:
                     # labelled as the hold's (record only, never a live edge)
                     "hold_raw_edge_pp": (c.get("koHold") or {}).get("raw_edge_pp"),
                     "published_units": d.get("units"), "v11_units": b["units"], "addendum_units": c["units"],
-                    "addendum_call": c["call"],
+                    "addendum_call": c["call"], "published_call": d.get("call"),
                     # the PASS's own reason (the host fence's names the machine's role: host, unset or the value)
                     "pass_reason": (c.get("reasons") or [None])[0] if c["call"] == "PASS" else None,
                     # a published PLAY the CURRENT quarantine now shadows is its own transition, never "halved"

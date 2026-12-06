@@ -6091,7 +6091,7 @@ def desk_rescore_cmd(files, out_path):
         console.print(f"[red]REFUSED: {tgt} exists — a receipt is never overwritten.[/red]")
         raise SystemExit(2)
     lines = [f"DESK RESCORE (#87 v1.1 addendum, rule 3) · run {stamp}"]
-    n = halved = quarantined = suspended = fenced = non_positive = both_empty = stale = 0
+    n = halved = quarantined = suspended = fenced = non_positive = both_empty = stale = thin = 0
     for f in files:
         doc = _json.load(open(f))
         meta = doc.get("desk_meta") or {}
@@ -6110,6 +6110,7 @@ def desk_rescore_cmd(files, out_path):
             non_positive += x["verdict"] == "exec non-positive"      # addendum 305: its own too
             both_empty += x["verdict"] == "injuries both empty"      # addendum 503 item 1 Q3: its own too
             stale += x["verdict"] == "stale price"                   # #1102 PR2 (addendum 555 item 1 Q6): its own too
+            thin += x["verdict"] == "thin close"                     # addendum 650 item 1(f): its own too
             xe = "—" if x["exec_edge_pp"] is None else f"{x['exec_edge_pp']:+.1f}pp"
             xc = "no executable quote" if x["exec_cost"] is None else f"cost {x['exec_cost']:.3f}"
             if x["verdict"] == "kalshi-only suspended":     # addendum 15 item 2: a suspended row is not priced
@@ -6150,6 +6151,9 @@ def desk_rescore_cmd(files, out_path):
         lines.append(f"{stale} PLAY(s) now PASS on a stale price (captured before the run's start, never captured or "
                      f"its capture time unreadable, or the run's start unreadable; #1102, 513 Q2) — not counted as "
                      f"halved")
+    if thin:
+        lines.append(f"{thin} soccer PLAY(s) now PASS on a thin close (fewer than four complete bookmakers at the close; "
+                     f"addendum 650 item 1) — not counted as halved")
     print("\n".join(lines))
     tgt.parent.mkdir(parents=True, exist_ok=True)
     try:                                    # EXCLUSIVE create: two runs racing on one name never overwrite (Codex)

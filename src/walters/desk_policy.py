@@ -242,6 +242,35 @@ STALE_BOOKS = "books price"
 STALE_LEG = "Kalshi {} leg"
 STALE_KALSHI = "Kalshi price"                                            # addendum 555 item 1 Q1: no leg to name
 RUN_START_UNREADABLE = object()                    # run_start_reading's answer for an F1 that is not the CLI's form
+# A THIN CLOSE GETS NO CALL (#1186; ARCHITECT 2026-12-04 09:36 ET, addendum 650 item 1, RULED on DEV 2's map 7317160109:
+# behaviour (iii), "no call on that row, Desk-only, placed LAST"). Verbatim where quoted:
+#   (a) "on a soccer row whose reference is the books, a PLAY or a LADDER becomes PASS when the close's session holds
+#       fewer than four complete books. It drops the call and holds nothing, as stale_price does, and its kind joins
+#       NO_CALL_KINDS." So _no_call (PASS, units 0; no order, exec block, value shadow or parlay leg; no hold).
+#   (b) "THE COUNT is the complete books of the close's own session, as the Desk already reads it; never the quoted
+#       count. FOUR." That is r["books"], market.bookmaker_count (src/walters/export.py _summarize_market: the complete
+#       books of close_1x2's last pre-kickoff session); bookmaker_count_quoted is never read here. A count that is not
+#       a whole number (absent, null, a string: an older or hand-made file) is not read as thin, as PASSCLASS reads it.
+#   (c) "ITS REASON, ruled: "PASS: N complete bookmaker(s) at the close, fewer than four; no call on a thin reference
+#       (addendum 650)."" The kind is named by the precedents (stale_price, kickoff_clock): "thin_close".
+#   (d) "SCOPE: soccer. Not MLB (K1 stands as it is) and not the NFL (market-only). Placed last, it turns a staked call
+#       and nothing else, so a floor, a no-reference or a shadow PASS keeps its own kind." The sport SOCCER alone
+#       (INTL is its own sport and is not named); last on desk_call's return, after the stale-price rule, so a row both
+#       stale and thin keeps stale_price. "Whose reference is the books": a call on the kalshi-only reference is not
+#       turned.
+#   (e) "NOTHING ELSE MOVES: the close, the grading close, the export and the results rows keep the thin close as
+#       stored, and close.py's written rule stands."
+#   (f) "THE PR IS THE RULE ALONE [...]: its switch OFF in base_v11, the golden unmoved, its own desk_meta flag, its
+#       rescore verdict and counter, its tests."
+#   (g) "I TURN IT ON by an addendum that names the tag, after the merge and after I have read desk-rescore over this
+#       season's published soccer closings with the switch on". So the switch ships off, as the stale-price rule's did.
+# TWO COUNTS STAND SIDE BY SIDE (650 item 1(b)): THIN_CLOSE["minBooks"] (four) turns a staked soccer call into a
+# no-call; PASSCLASS["minBooks"] (three) only RELABELS a floor PASS as noref, "what it is"; neither reads the other.
+THIN_CLOSE_RULE = {"on": False}
+THIN_CLOSE_KIND = "thin_close"
+THIN_CLOSE = {"minBooks": 4, "sports": ("SOCCER",)}
+THIN_CLOSE_REASON = ("PASS: {} complete bookmaker(s) at the close, fewer than four; no call on a thin reference "
+                     "(addendum 650).")                                  # addendum 650 item 1(c), verbatim
 # AN EMPTY NFL INJURY LIST IS UNREAD (ARCHITECT 2026-10-11, addendum 40 item 4, RULED): "An NFL team with no stored
 # injury row is a list we could not read, not a team with nobody hurt. A flag we could not look up is not a flag that
 # is off (addendum 23, A2). Where either team's list is empty, the Desk sizes an NFL PLAY as it sizes a QB-flagged
@@ -330,6 +359,7 @@ NO_CALL_KINDS = ("started", SHADOW_LEAGUE_KIND,    # PASS rows with no order, no
                  KICKOFF_CLOCK_KIND,                # + addendum 72 item 1 (2026-10-15)
                  HOST_FENCE_KIND,                   # + addendum 109 item 3 (2026-10-17)
                  STALE_PRICE_KIND,                  # + #1102 PR2, the one text; addendum 555 item 1 (2026-11-25)
+                 THIN_CLOSE_KIND,                   # + addendum 650 item 1(a) (2026-12-04)
                  VENUE_UNCONFIRMED_KIND)            # + addendum 642 item 2 (2026-12-03); its row never reaches the chain
 # NFL MARKET-ONLY (ARCHITECT 2026-11-02 10:15 ET, addendum 214 item 2, RULED): "nfl_elo_v1's certification was earned
 # on defective data and is VOID on the evidence; the model is UNCERTIFIED as of this addendum. NFL goes MARKET-ONLY
@@ -381,6 +411,9 @@ NFL_MARKET_ONLY_VENUE_REASON = "NFL market-only (addendum 214): no units, no pos
 QUOTE_AGE_RULE = {"on": True}
 QUOTE_AGE_REASON = "book quote age unknown: no reference"
 PARLAY_LABEL = "independence estimate: Π of single-game prices (legs assumed uncorrelated)"
+# PASSCLASS's minBooks (three) RELABELS a floor PASS on a thin reference as noref; it turns no call. The thin-close
+# rule's THIN_CLOSE["minBooks"] (four) turns a staked soccer call into PASS (addendum 650 item 1(b): "the two numbers
+# stand side by side and the code's comment says what each is").
 PASSCLASS = {"minBooks": 3, "rerunMin": 60}
 POSTSEASON = {"reviewN": 30}
 KALSHI_ONLY = {"maxSpreadC": 2, "sizeMult": 0.5, "reviewN": 30,
@@ -723,11 +756,12 @@ def base_v11():
     was_nfl_mo = NFL_MARKET_ONLY_RULE["on"]    # addendum 214: the frozen battery's NFL rows predate it
     was_xnp = EXEC_NON_POSITIVE["on"]          # addendum 305: postdates the frozen battery (moot with EXEC_RULES off)
     was_stale = STALE_PRICE_RULE["on"]         # #1102 PR2: the one text, "own switch off in base_v11"
+    was_thin = THIN_CLOSE_RULE["on"]           # addendum 650 item 1(f): "its switch OFF in base_v11, the golden unmoved"
     EXEC_RULES["on"] = STARTED_RULE["on"] = MLB_QUARANTINE["on"] = QUOTE_AGE_RULE["on"] = False
     KALSHI_ONLY_MLB_SUSPENDED["on"] = INJURIES_ONE_SIDED_RULE["on"] = INJURY_EMPTY_RULE["on"] = False
     SKEW_TEST_VENUE_RULE["on"] = KICKOFF_CLOCK_RULE["on"] = HOST_FENCE_RULE["on"] = False
     NFL_MARKET_ONLY_RULE["on"] = EXEC_NON_POSITIVE["on"] = False
-    STALE_PRICE_RULE["on"] = False
+    STALE_PRICE_RULE["on"] = THIN_CLOSE_RULE["on"] = False
     try:
         yield
     finally:
@@ -737,7 +771,7 @@ def base_v11():
         INJURY_EMPTY_RULE["on"], SKEW_TEST_VENUE_RULE["on"] = was_inj, was_skew
         KICKOFF_CLOCK_RULE["on"], HOST_FENCE_RULE["on"] = was_clock, was_fence
         NFL_MARKET_ONLY_RULE["on"], EXEC_NON_POSITIVE["on"] = was_nfl_mo, was_xnp
-        STALE_PRICE_RULE["on"] = was_stale
+        STALE_PRICE_RULE["on"], THIN_CLOSE_RULE["on"] = was_stale, was_thin
 
 
 @contextmanager
@@ -886,6 +920,18 @@ def stale_price_rule_off():
         yield
     finally:
         STALE_PRICE_RULE["on"] = was
+
+
+@contextmanager
+def thin_close_rule_off():
+    """The Desk without the thin-close rule (addendum 650 item 1), for comparing a file with and without it. The switch
+    ships off (650 item 1(g)), so today this changes nothing; it holds once an addendum turns the rule on."""
+    was = THIN_CLOSE_RULE["on"]
+    THIN_CLOSE_RULE["on"] = False
+    try:
+        yield
+    finally:
+        THIN_CLOSE_RULE["on"] = was
 
 
 def has_started(r, now_ms: float) -> bool:
@@ -1321,9 +1367,11 @@ def desk_call(r, now_ms: float, postseason_graded: int = 0, intl_graded: int = 0
     """The Desk's call for ONE model-sport row: the v1.1 policy (_desk_call), then Q3 K1 (ARCHITECT 2026-10-08):
     an MLB row whose reference would be the kalshi-only mid is PASS with no reference; its would-be call is kept
     in `koHold` for the record (K3). Then NFL market-only (addendum 214): every NFL row is PASS (nfl_market_only).
-    Then, last, the stale-price rule (#1102 PR2) on that return: `run_start` is evaluate's run_start_reading of the
-    file's F1 (None: no run start, the rule is off for the file; the default, for the callers that pass none)."""
-    return stale_price(r, nfl_market_only(r, _desk_call_k1(r, now_ms, postseason_graded, intl_graded)), run_start)
+    Then the stale-price rule (#1102 PR2) on that return: `run_start` is evaluate's run_start_reading of the
+    file's F1 (None: no run start, the rule is off for the file; the default, for the callers that pass none). Then,
+    last, the thin-close rule (addendum 650 item 1) on what is left."""
+    return thin_close(r, stale_price(r, nfl_market_only(r, _desk_call_k1(r, now_ms, postseason_graded, intl_graded)),
+                                     run_start))
 
 
 # ------------------------------------------------------------ the stale-price rule (#1102 PR2) --
@@ -1491,6 +1539,28 @@ def stale_price_meta(doc: dict) -> str:
     if rs is None:
         return "off: no run start"
     return "on: run start unreadable" if rs is RUN_START_UNREADABLE else "on"
+
+
+# ------------------------------------------------------------ the thin-close rule (addendum 650 item 1) --
+
+def thin_close_count(r) -> int | None:
+    """The complete books of the close's own session (650 item 1(b)) when the row carries it as a whole number; None
+    otherwise (absent, null, a bool, a float, a string: never read as thin)."""
+    n = r["books"]
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
+
+
+def thin_close(r, c: dict) -> dict:
+    """Addendum 650 item 1, last on desk_call's return: a soccer PLAY or LADDER on the books' reference whose close
+    holds fewer than four complete books is PASS thin_close by _no_call, with the ruled reason; it holds nothing (item
+    1(a)). The switch off, another sport, any other call (a floor, no-reference, shadow or another no-call PASS keeps
+    its own kind, item 1(d)), a call on the kalshi-only reference, or a count that is not a whole number: unchanged."""
+    if not THIN_CLOSE_RULE["on"] or r["sport"] not in THIN_CLOSE["sports"] or c["call"] not in STALE_STAKED_CALLS:
+        return c
+    n = thin_close_count(r)
+    if c.get("kalOnly") or n is None or n >= THIN_CLOSE["minBooks"]:
+        return c
+    return _no_call(r, THIN_CLOSE_KIND, THIN_CLOSE_REASON.format(n))
 
 
 def nfl_market_only(r, c: dict) -> dict:
@@ -2512,6 +2582,9 @@ def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = No
                         # #1102 PR2: "on" | "on: run start unreadable" | "off: no run start" | "off" (switch off, any
                         # start); the switch ships off (addendum 555 item 1(a)), so every file reads "off" today
                         "stale_price_rule": stale_price_meta(doc),
+                        # addendum 650 item 1(f): a soccer PLAY or LADDER on fewer than four complete books is PASS
+                        # thin_close; the switch ships off (item 1(g)), so every file reads false today
+                        "thin_close_rule": THIN_CLOSE_RULE["on"],
                         # addendum 37 item 3 (2026-10-10): legs of two events are never a pair (read in the export)
                         "kalshi_leg_guard": _kalshi_leg_guard_on(),
                         # addendum 179 (v1.2): the day's unit, its state and the fractions (the label is the order's)
@@ -2666,6 +2739,9 @@ def _rescore(doc: dict) -> list[dict]:
                                 # #1102 PR2 (addendum 555 item 1 Q6, 503's pattern): the stale-price switch,
                                 # which addendum_off holds, so a published PLAY it now passes would read 0u = 0u "unchanged"
                                 "stale price" if c.get("passKind") == STALE_PRICE_KIND else
+                                # addendum 650 item 1(f): its own verdict; addendum_off holds the switch as it is, so a
+                                # published PLAY it now passes would read 0u = 0u "unchanged"
+                                "thin close" if c.get("passKind") == THIN_CLOSE_KIND else
                                 "halved" if c["units"] < b["units"] else "unchanged" if c["units"] == b["units"]
                                 else "raised")})
     return out

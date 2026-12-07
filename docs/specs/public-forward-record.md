@@ -11,7 +11,8 @@ second restricted hand-off (B3), and B5's step 8 reads a record from its capture
 push leaves for merge by Tue 2026-12-15, and PR 2, the code, is ordered only then (668 item 2(d); 663 item 6(d)).
 Addendum 669 item 6 ordered a third push, B5's step 6 walking the scope chain over captured bytes, and until the merge
 read a finding of that one kind is fixed the same way: a fourth push so fixed step 9's chain-start check, which read
-the first scope from the live file, and a fifth step 9b, which read earlier slots' states from live settlement files.
+the first scope from the live file, a fifth step 9b, which read earlier slots' states from live settlement files, and a sixth step 9's branch for a
+previous slot not witnessed, which read only its live file.
 
 - **Rests on:** ARCHITECT addendum 590 item 8(a) (the plan's recommended options taken); addendum 591 item 1 (the
   operator's "Commitment only"); addendum 596 items 2, 3 and 4 (the outside services accepted, the rules from the
@@ -1107,7 +1108,12 @@ absent and changed; a capture of other bytes before one that holds it; a first l
 those two). Under the same rule, in bash, step 9b on made-up slot folders: an earlier line the lists carry as VOID
 with no live file, and with the live line changed to SETTLED (VOID both times); no list carrying it, with the live
 file VOID (VOID); the lists carrying SETTLED and a later VOID line only in the live file (VOID); neither (no
-settlement line); and no history built (a warning, then the live file). The whole block passes `bash -n`.
+settlement line); and no history built (a warning, then the live file). Under the same rule, in bash, step 9's branch
+for a P not witnessed at that stand-in: a capture taken after the kickoff holding Q, with the live file absent,
+changed and the same; a capture of other bytes before it; a first listed capture that cannot be fetched (CHAIN-OK in
+those five, as that capture holds it); no capture holding Q with the live file holding it, and no listing with the
+live file holding it (CHAIN-OK by the live file); nothing holding Q (no CHAIN-OK); and the only capture unfetched,
+or no listing, with no live file (UNDECIDED). The whole block passes `bash -n`.
 No network fetch was made.
 
 ```
@@ -1137,7 +1143,7 @@ done
 [ -e caps.sha ] && sort -u caps.sha | wc -l   # 1: WITNESSED, and m.txt is the slot's manifest
 #    2 or more: VOID two-versions, and no manifest of the slot counts; no caps.sha: no capture holds a manifest for
 #    the slot, and m.txt is absent: nothing below can count. The slot is UNASKED if the settlement's witness mark
-#    says UNASKED, or if step 9 shows its manifest built and not published (no CHAIN-OK), whatever the mark says;
+#    says UNASKED, or if step 9 shows its manifest built and not published (no CHAIN-OK, no UNDECIDED), whatever the mark says;
 #    and UNWITNESSED for any other mark, WITNESSED included (rule text section 6)
 [ -e m.txt ] && curl -fsS -o live.txt "$B/slots/$S.txt" &&
   { cmp -s live.txt m.txt && echo LIVE-SAME || echo "LIVE DIFFERS: reported, never used"; }
@@ -1315,12 +1321,31 @@ elif [ -e p/caps.sha ] && [ "$(sort -u p/caps.sha | wc -l)" -eq 1 ]; then   # P 
   [ "$(sha256sum p/m.txt | cut -d' ' -f1)" = "$Q" ] && echo CHAIN-OK
   curl -fsS -o prev.live.txt "$B/slots/$P.txt" &&
     { cmp -s prev.live.txt p/m.txt && echo LIVE-SAME || echo "LIVE DIFFERS: reported, never used"; }
-else                                    # P not witnessed (UNWITNESSED, UNASKED or VOID): the published file decides
-  curl -fsS -o prev.live.txt "$B/slots/$P.txt" && [ "$(sha256sum prev.live.txt | cut -d' ' -f1)" = "$Q" ] &&
-    echo "CHAIN-OK: published, P not witnessed"
+else                                    # P not witnessed (UNWITNESSED, UNASKED or VOID): was Q published at P?
+  #  A capture of P's address taken at any time, after the kickoff included, whose bytes have the SHA-256 Q shows it
+  #  was published (rule text section 4: late if it must be); it witnesses nothing, which step 2 alone decides. The
+  #  live file decides only when no capture read holds it (669 item 6).
+  U=""; [ -e p/cdx.txt ] || { U=1; echo "NO LISTING READ FOR $P (step 2)"; }
+  for TS in $(awk '{ print $(2) }' p/cdx.txt 2>/dev/null); do   # step 2's listing for P, without the K1 filter
+    rm -f prev9cap.txt
+    if curl -fsS -o prev9cap.txt "https://web.archive.org/web/${TS}id_/$B/slots/$P.txt"; then
+      [ "$(sha256sum prev9cap.txt | cut -d' ' -f1)" = "$Q" ] && { mv prev9cap.txt prev.txt; break; }
+      echo "$TS does not hold $Q"
+    else U=1; echo "FETCH FAILED for $TS: not read"; fi
+  done
+  curl -fsS -o prev.live.txt "$B/slots/$P.txt" || rm -f prev.live.txt
+  if [ -e prev.txt ]; then
+    echo "CHAIN-OK: published, P not witnessed, as $TS holds it"
+    { [ -e prev.live.txt ] && { cmp -s prev.live.txt prev.txt && echo LIVE-SAME || echo "LIVE DIFFERS: reported, never used"; }; } ||
+      echo "NO LIVE FILE: reported, never used"
+  elif [ -e prev.live.txt ] && [ "$(sha256sum prev.live.txt | cut -d' ' -f1)" = "$Q" ]; then
+    echo "CHAIN-OK: published, P not witnessed, by the live file (no capture read holds it)"
+  elif [ -n "$U" ]; then echo "UNDECIDED: a listing or capture of $P is unread; until it is, P is not shown built and not published"
+  fi
 fi
-#    no CHAIN-OK: when P's witnessed manifest has another hash, or no file with the hash Q is published at P, the
-#    manifest Q names was built and not published (rule text section 4): P's games played within an hour of it are
+#    no CHAIN-OK: when P's witnessed manifest has another hash, or no capture read and no live file at P holds Q, the
+#    manifest Q names was built and not published (rule text section 4), save after an UNDECIDED line, which decides
+#    nothing until what it names is read: P's games played within an hour of it are
 #    NO-LINE publisher. A CHAIN-OK for a P with no witnessed manifest says only that it was published: P's lines still
 #    count as its own step 2 says (UNWITNESSED, UNASKED or VOID)
 #    Exactly one chain start (rule text section 4; 663 item 5, #1199 item 1). Walk back, as step 9b does, from the
@@ -1347,7 +1372,9 @@ grep '^none ' starts.txt 2>/dev/null | sort -u | sed 's/^none /NO PUBLIC EVIDENC
 # 9b. One line per fixture that is not void (rule text section 4). Walk the whole chain back from its newest
 #    manifest by prev_slot, as step 9 does for P, each slot in a folder of its own: c.1/ the newest, c.2/ the one it
 #    names, and so on to the first. Each folder's m.txt is that slot's witnessed manifest (step 2), or, for a slot
-#    with none, the live file at its address when its SHA-256 is the prev the manifest after it names. Then list
+#    with none, the bytes a capture of its address holds, taken at any time, whose SHA-256 is the prev the manifest
+#    after it names, or, with no capture read that holds them, the live file at its address when its SHA-256 is that
+#    prev (step 9). Then list
 #    every line of the fixture, the oldest built first, each with its current state from its slot's date's file:
 #    that file as the captured reveal lists carry it, never the live file, which fills only a line no list read
 #    carries (rule text section 9; 669 item 6). So in each folder first, as step 9 runs step 2 in p/, run step 10's

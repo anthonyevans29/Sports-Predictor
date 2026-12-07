@@ -1,0 +1,17 @@
+# FORM C (ARCHITECT 2026-12-07, addendum 669 item 3, of 650 item 3): the Premier League's midweek grading run, the PL
+# steps of the morning-after chain alone: the PL sync, evaluate, the seven-day PL results export and, LAST,
+# results-tally --host-export. No shadow export and no expansion league: off SYNC_CHAIN_TIMERS, outside the
+# sp-soccer-* glob (185 D2 unchanged). On T11's TIMERS_BY_BLOCK and THE HELD LIST: the architect's OPERATOR block
+# enables it after a tag carries it (docs/specs/hosting-h1.md).
+# H0-3: no timer fires inside the 04:15-05:15 UTC reboot buffer (tests/test_hosting_pack.py).
+[Unit]
+Description=sports-predictor timer: sp-pl-midweek-grade
+
+[Timer]
+OnCalendar=Wed,Thu,Fri *-*-* 09:50:00 UTC
+Unit=sp-chain@pl-midweek-grade.service
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

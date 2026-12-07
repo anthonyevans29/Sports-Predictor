@@ -205,7 +205,44 @@ def test_each_reader_of_a_sale_names_the_other_and_the_difference():
     lr, sa = lf.lot_reading.__doc__, early_arm._sale.__doc__
     assert "early_arm._sale" in lr and "lot_reading" in sa
     for doc in (lr, sa):
-        assert "670 item 1 R4" in doc and "close fee of zero" in doc and "no exit and no close time" in doc
+        assert "670 item 1 R4" in doc and "no close fee above zero" in doc and "no close time" in doc and "infinite" in doc
+
+
+def _sale_shape(v):
+    return {True: "sale", False: "no sale", None: "not read"}[v]
+
+
+def test_the_readers_differ_only_where_the_docstrings_say():
+    """Every shape over a grid of exits and close fees: where lot_reading and _sale disagree on a sale, the case is one
+    the two docstrings name (an exit inside 0 and 1 with no close fee above zero; no readable exit, no close fee above
+    zero and no close time; an infinite close fee), and each named case occurs."""
+    from src.walters import early_arm
+    vals = [None, 0, 1, 0.5, 0.02, -0.01, -0.5, 1.5, float("inf"), float("nan"), "x", True]
+    seen = set()
+    for x in vals:
+        for cf in vals:
+            for closed in (None, "2026-09-28T18:00:00Z"):
+                fx = {"exit": x, "close_fee": cf, "closed": closed}
+                lr, sa = lf.lot_reading(fx), early_arm._sale(fx)
+                agree = (lr == S and sa is True) or (lr == T and sa is False) or (lr == N and sa is None)
+                if agree:
+                    continue
+                xn, cn = lf._lot_num(x), lf._lot_num(cf)
+                fee_above = cn is not None and cn > 0
+                case = ("inside" if xn is not None and 0 < xn < 1 and not fee_above else
+                        "open" if xn is None and not fee_above and not closed and cf != float("inf") else
+                        "infinite" if cf == float("inf") else None)
+                assert case, (fx, lr, _sale_shape(sa))
+                assert (lr, sa) == {"inside": (S, None), "open": (N, False), "infinite": (N, True)}[case], fx
+                seen.add(case)
+    assert seen == {"inside", "open", "infinite"}
+
+
+def test_a_huge_integer_is_no_value_on_the_port_as_on_the_page(tmp_path):
+    big = json.loads("{\"exit\": 1" + "0" * 400 + ", \"close_fee\": 0}")
+    assert lf.lot_reading(big) == N and not lf.lot_sold_by_exit_alone(big)
+    assert lf.lot_sold_by_exit_alone(json.loads("{\"exit\": 0.5, \"close_fee\": 1" + "0" * 400 + "}"))
+    assert lf.lot_counts([big])[N] == 1
 
 
 def test_the_arms_reader_is_not_changed():

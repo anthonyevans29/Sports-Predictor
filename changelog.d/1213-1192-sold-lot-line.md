@@ -13,10 +13,11 @@
   - The empty guard prints the block when every sport fill was sold.
 - **Divergence named, not changed (ruled by addendum 670 item 1 R4):** `early_arm._sale` and `lot_reading` disagree on two shapes of the same stored fill. (1) An exit strictly inside 0 and 1 with a close fee of zero: the early arm reads it not read (None); 597 item 5(a) reads it sold. (2) A null exit with no close time: the early arm reads it no sale (False) from `closed`; 597 item 5(a) makes the close time no evidence and `lot_reading` reads it not established. The ledger's reading is `lot_reading`'s; `_sale` answers the arm's narrower question and its code is not changed. Each docstring now names the other reader and the difference.
 - **#1214's six readings, ruled by addendum 670 item 1 (ARCHITECT 2026-12-07), in one push with main taken:**
-  - R1: values of no shape stay not established. Both printed parentheticals (the lot line and the exposure headline) and the exposure card's note now say "a null or unreadable exit or close fee".
+  - R1: values of no shape stay not established. Both printed parentheticals (the lot line and the exposure headline) now say "a null or unreadable exit or close fee"; the exposure card's note now says "null or unreadable" where it said "null".
   - R2: a null exit with a close fee above zero reads sold, as built.
   - R3: one sold count, worded as a reading. `lot_sold_by_exit_alone` / `lotSoldByExitAlone` and the key `sold_by_exit_alone` in `lot_counts` / `lotCounts` count the sold lots whose close fee is not above zero (zero, null or unreadable), so the exit inside 0 and 1 alone decided. The line says "K of them by the exit alone, which also fits a settlement at a part value". The sub-count is never a fourth reading, and the exposure is unchanged.
-  - R4: the two docstrings name each other; `_sale`'s body is pinned unchanged by a test.
+  - R4: the two docstrings name each other and where they differ (an exit inside 0 and 1 with no close fee above zero; no readable exit, no close fee above zero and no close time; an infinite close fee), and a test holds every disagreement over a grid of shapes to those three; `_sale`'s body is pinned unchanged by a test.
+  - The port reads an integer too large for a float as no value, as the page reads the same JSON literal (Infinity, then no value); before, `_lot_num` raised.
   - R5: the exposure headline says "of every sport fill past the exclusions".
   - R6: `lot_reading`'s docstring states that one row is one close leg, as an assumption.
   - The tests and the three verify scripts take the new words and the sub-count (the parity script compares it page against port).

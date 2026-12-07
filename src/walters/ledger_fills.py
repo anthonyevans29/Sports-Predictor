@@ -107,10 +107,14 @@ LOT_SOLD_BY_EXIT_ALONE = "sold_by_exit_alone"   # a sub-count of LOT_SOLD, never
 
 
 def _lot_num(v):
-    """A stored number, or None: a missing key, a null, a bool, a string or a non-finite value reads as no value."""
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+    """A stored number, or None: a missing key, a null, a bool, a string or a non-finite value reads as no value. An
+    integer too large for a float (a long JSON literal, which the page's JSON.parse reads as Infinity) is no value too."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
         return None
-    return v
+    try:
+        return v if math.isfinite(v) else None
+    except OverflowError:
+        return None
 
 
 def lot_reading(fx: dict) -> str:
@@ -122,9 +126,10 @@ def lot_reading(fx: dict) -> str:
     an assumption (addendum 670 item 1 R6), not a check: a row that carried more than one close leg would be read as one.
 
     The other reader of a sale is early_arm._sale, which answers the arm's narrower question, whether the arm paid to
-    leave, and keeps its own unread state; the two differ where an exit inside 0 and 1 carries a close fee of zero (SOLD
-    here, not read there) and where a row has no exit and no close time (NOT_ESTABLISHED here, no sale there), and
-    neither feeds the other (670 item 1 R4)."""
+    leave, and keeps its own unread state; the two differ where an exit inside 0 and 1 carries no close fee above zero
+    (SOLD here, not read there), where a row has no readable exit, no close fee above zero and no close time
+    (NOT_ESTABLISHED here, no sale there), and where a close fee is infinite (no value here, a sale there), and neither
+    feeds the other (670 item 1 R4)."""
     x, cf = _lot_num(fx.get("exit")), _lot_num(fx.get("close_fee"))
     if cf is not None and cf > 0:
         return LOT_SOLD

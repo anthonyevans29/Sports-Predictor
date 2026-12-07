@@ -1819,6 +1819,16 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
   item 4; a refused league exits 2 after the file is written, D7). The round's slate file is the closing
   watch's slate stage's, in the midweek form (`closing.soccer_window`: a Wednesday to Friday day prices the day to the
   day + 3).
+  The round's GRADE is the one amendment (ARCHITECT 2026-12-07, addendum 669 item 3, ruling Form C of addendum 650
+  item 3): a timed grading run alone, the Premier League alone. Chain `pl-midweek-grade`, timer
+  `sp-pl-midweek-grade.timer` (`sp-chain@pl-midweek-grade.service`), Wed, Thu and Fri at 09:50 UTC, backup daily
+  (669 item 3 Q2): `sync-matches --competition PL --season 2026/27`, `evaluate --sport soccer`, `export-results
+  --sport soccer --competition PL --days 7`, `results-tally --host-export`, last. It is not on `SYNC_CHAIN_TIMERS`,
+  its name is outside the `sp-soccer-*` glob (185 D2's pin is not edited, 669 item 3 Q1), it runs no shadow export,
+  syncs no expansion league and carries no branch. Saturday stays out (650 item 3(c)). It is a TIMERS_BY_BLOCK
+  timer, held until the architect's OPERATOR block enables it after a tag carries it; the build PR writes THE HELD
+  LIST's row and its `HELD=` line in the commit that adds the timer file (669 item 3 Q4). Until it is enabled, the
+  host grades a midweek round on Sunday (650 item 3(d)).
 - **Seasons (H0-8).**
   - NHL turns itself on at 2026-09-29, the 2026-27 opening day (operator-confirmed
     2026-09-28; the old 2026-10-07 was 2025-derived).
@@ -1856,7 +1866,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
 | H0-7 | CONFIRMED: 08/12/16/20 America/New_York. The operation's clock is Eastern, and DST follows the zone. |
 | H0-8 | Resolved per H0-6's principle (operator control). NHL is encoded as `active_from` (ruled 2026-09-29, the 2026-27 opening day; host override `SP_NHL_ACTIVE_FROM`, amended 2026-09-28); MLB off is an operator `systemctl disable` after the World Series, BACKLOG-recorded. |
 | H0-9 | results-tally at the end of mlb-morning. |
-| H0-10 | Resolved: operator-started `soccer-prematch --set` runs; no midweek timers. |
+| H0-10 | Resolved: operator-started `soccer-prematch --set` runs; no midweek timers, except one for a grading run alone (amended 2026-12-07, addendum 669 item 3, Form C of addendum 650 item 3): `sp-pl-midweek-grade.timer`, Wed, Thu and Fri 09:50 UTC, the Premier League only, held until the architect's enabling block. |
 | H0-11 | NCAA timer ON, enabled with the rest (a live sport with Saturday slates). |
 | H0-12 | Resolved per law 1: the list is generated from a read-only DB query (T9), never assumed. A missing list fails loudly. |
 | H0-13 | ntfy.sh private topic (`NTFY_TOPIC` in `.env`): zero cost, no account, works from any unit. The receipts log stays the permanent record; a held PASS pages AND logs. |

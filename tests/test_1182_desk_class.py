@@ -197,7 +197,7 @@ def _totals(tmp_path):
     js = "\n".join([_books_const(html), _const(html, "CLASS_TOTALS"), _const(html, "TOTALS_NOTE"),
                     _const(html, "ACCOUNT_SUM_LABEL"), _const(html, "LOT_SALE_SENTENCE"), stubs]
                    + [_fn(html, n) for n in ("esc", "fillAgg", "trailing30", "feeClassSummary", "lotReading",
-                                             "lotCounts", "deskLotLine", "byClass", "realizedLines", "realizedHTML")]
+                                             "lotSoldByExitAlone", "lotCounts", "deskLotLine", "byClass", "realizedLines", "realizedHTML")]
                    + [f"const L={json.dumps({'fills': TOTAL_FILLS})};",
                       "console.log(JSON.stringify({lines:realizedLines(L), html:realizedHTML(L)}));"])
     f = tmp_path / "totals.js"

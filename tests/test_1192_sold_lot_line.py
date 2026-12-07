@@ -11,6 +11,13 @@ says how many: an exposure may be overstated and said so, never understated in s
 record. (d) ONE PR, the page and its port together, money path, synthetic fills only, no amount anywhere; the browser
 scripts' checks with it."
 
+#1214's six readings, ruled by addendum 670 item 1 (ARCHITECT 2026-12-07): R1 values of no shape stay not established and
+both printed parentheticals say "a null or unreadable exit or close fee"; R2 a null exit with a close fee above zero reads
+sold, as built; R3 the lot line says how many of the sold count rest on the exit alone ("K of them by the exit alone,
+which also fits a settlement at a part value"), page and port together, the exposure unchanged; R4 lot_reading and
+early_arm._sale each name the other and the difference, _sale unchanged; R5 "of every sport fill past the exclusions";
+R6 one row is one close leg, an assumption said in lot_reading's docstring.
+
 The port (src/walters/ledger_fills.py lot_reading, lot_counts, LOT_READINGS) and the page (tools/cockpit.html lotReading,
 lotCounts, LOT_READINGS) run on the same synthetic cases and must agree. Synthetic only: invented tickers and ids; no
 ledger export is read. The tests count; no test sums money and no amount is asserted."""
@@ -133,9 +140,88 @@ def test_the_parity_script_compares_the_reading():
 def test_lot_counts_keeps_every_reading_and_never_folds_the_third():
     fs = [fx for _, fx, _ in CASES]
     c = lf.lot_counts(fs)
-    assert set(c) == set(lf.LOT_READINGS)
-    assert c == {w: sum(1 for _, _, x in CASES if x == w) for w in lf.LOT_READINGS}
-    assert lf.lot_counts([]) == {"sold": 0, "settled": 0, "not_established": 0}
+    assert set(c) == set(lf.LOT_READINGS) | {lf.LOT_SOLD_BY_EXIT_ALONE}
+    assert {w: c[w] for w in lf.LOT_READINGS} == {w: sum(1 for _, _, x in CASES if x == w) for w in lf.LOT_READINGS}
+    assert sum(c[w] for w in lf.LOT_READINGS) == len(CASES)          # the sub-count is never a fourth reading
+    assert c[lf.LOT_SOLD_BY_EXIT_ALONE] == len(BY_EXIT_ALONE)
+    assert lf.lot_counts([]) == {"sold": 0, "settled": 0, "not_established": 0, "sold_by_exit_alone": 0}
+
+
+# ---- 670 item 1 R3: the sold count's sub-count by the exit alone ------------------------------------------------------
+
+# The CASES that read sold with no close fee above zero: the exit inside 0 and 1 alone decided (a zero, null, absent fee).
+BY_EXIT_ALONE = {"exit 0.5, close fee 0: an exit strictly inside reads sold whatever the fee",
+                 "exit 0.5, close fee null: the exit alone decides", "exit 0.5, close fee absent", "exit 0.01, close fee 0",
+                 "exit 0.99, close fee 0", "an open time and a close time, exit 0.5"}
+
+
+def test_the_sub_count_reads_only_sold_lots_with_no_fee_above_zero():
+    got = {name for name, fx, _ in CASES if lf.lot_sold_by_exit_alone(fx)}
+    assert got == BY_EXIT_ALONE
+    for name, fx, want in CASES:
+        if name in BY_EXIT_ALONE:
+            assert want == S
+    # a fee above zero decides on its own, whatever the exit: never by the exit alone
+    assert not lf.lot_sold_by_exit_alone({"exit": 0.5, "close_fee": 0.01})
+    # an unreadable fee does not decide: the exit alone does
+    assert lf.lot_sold_by_exit_alone({"exit": 0.5, "close_fee": "0.01"})
+
+
+@needs_node
+def test_the_page_and_the_port_carry_the_sub_count_together(tmp_path):
+    html = _html()
+    fills = [fx for _, fx, _ in CASES] + [{"exit": 0.5, "close_fee": "0.01"}, {"exit": 0.5, "close_fee": 0.01}]
+    js = "\n".join([_fn(html, "lotReading"), _fn(html, "lotSoldByExitAlone"), _fn(html, "lotCounts"),
+                    f"const F={json.dumps(fills)};",
+                    "console.log(JSON.stringify({each:F.map(lotSoldByExitAlone),counts:lotCounts(F)}));"])
+    f = tmp_path / "by_exit.js"
+    f.write_text(js)
+    got = json.loads(subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout)
+    assert got["each"] == [lf.lot_sold_by_exit_alone(fx) for fx in fills]
+    assert got["counts"] == lf.lot_counts(fills)
+    assert got["counts"]["sold_by_exit_alone"] == len(BY_EXIT_ALONE) + 1
+
+
+def test_the_exposure_is_unchanged_by_the_sub_count():
+    """670 item 1 R3: "The exposure is unchanged: such a lot is closed either way and leaves the sums." """
+    body = _fn(_html(), "fillExposure")
+    assert "lotSoldByExitAlone" not in body and "sold_by_exit_alone" not in body
+    assert 'if(lr==="sold"){ soldOut++; continue; }' in body
+
+
+# ---- 670 item 1 R1, R4, R6: the words and the docstrings --------------------------------------------------------------
+
+def test_both_parentheticals_say_null_or_unreadable_and_the_old_words_are_gone():
+    html = _html()
+    assert "(a null or unreadable exit or close fee: its own count)" in _fn(html, "deskLotLine")
+    assert "(a null or unreadable exit or close fee), kept in" in _fn(html, "exposureHeadline")
+    assert "a null exit, or a null close fee on an exit of 0 or 1" not in html
+    assert "open for the architect's ruling" not in html
+    assert "open for the architect's ruling" not in inspect.getsource(lf)
+
+
+def test_each_reader_of_a_sale_names_the_other_and_the_difference():
+    from src.walters import early_arm
+    lr, sa = lf.lot_reading.__doc__, early_arm._sale.__doc__
+    assert "early_arm._sale" in lr and "lot_reading" in sa
+    for doc in (lr, sa):
+        assert "670 item 1 R4" in doc and "close fee of zero" in doc and "no exit and no close time" in doc
+
+
+def test_the_arms_reader_is_not_changed():
+    """670 item 1 R4: "early_arm's _sale IS NOT CHANGED". Its body, past the docstring, is the one #1213 found."""
+    from src.walters import early_arm
+    body = inspect.getsource(early_arm._sale).split('"""')[-1]
+    assert body == ("\n    cf, ex = _num(fx.get(\"close_fee\")), _num(fx.get(\"exit\"))\n"
+                    "    if cf is not None and cf > 0:\n        return True\n"
+                    "    if ex is None and not fx.get(\"closed\"):\n        return False\n"
+                    "    if cf is not None and cf == 0 and ex in (0.0, 1.0):\n        return False\n"
+                    "    return None\n")
+
+
+def test_one_row_one_close_leg_is_said_as_an_assumption():
+    doc = lf.lot_reading.__doc__
+    assert "One row is one close leg" in doc and "assumption" in doc and "670 item 1 R6" in doc
 
 
 # ---- the line under the Desk's total (597 item 5(b)) -----------------------------------------------------------------
@@ -144,7 +230,8 @@ def _fx(cls, fid, **lot):
     return {**T82._fx("system_matched" if cls == "desk" else "off_book_sports", cls, 1.0, 0.01, 0.0, 0.0, fid), **lot}
 
 
-# The Desk: 2 sold (a fee; an exit inside), 1 settled, 2 not established (no exit; no close fee on an exit of 1).
+# The Desk: 2 sold (a fee; an exit inside, the one by the exit alone), 1 settled, 2 not established (no exit; no close
+# fee on an exit of 1).
 # Outside the Desk: 3 sold and 1 settled, none of them counted by the line.
 LOT_FILLS = [_fx("desk", "d1", exit=1.0, close_fee=0.03), _fx("desk", "d2", exit=0.5, close_fee=0),
              _fx("desk", "d3", exit=1.0, close_fee=0), _fx("desk", "d4", exit=None, close_fee=0),
@@ -153,11 +240,12 @@ LOT_FILLS = [_fx("desk", "d1", exit=1.0, close_fee=0.03), _fx("desk", "d2", exit
              _fx("outside_the_desk", "o3", exit=None, close_fee=0.01), _fx("outside_the_desk", "o4", exit=0, close_fee=0)]
 
 
-def _want(sold, settled, ne):
-    return (f"the Desk's fills by how each lot closed: {sold} sold before settlement ({SENTENCE_594}) · {settled} settled "
-            "(an exit of 0 or 1 with a close fee of zero: a reading, not proof) · "
-            f"{ne} not established (a null exit, or a null close fee on an exit of 0 or 1: its own count) — read from "
-            "each fill's exit and close fee, the close time no evidence (addendum 597 item 5)")
+def _want(sold, by_exit, settled, ne):
+    return (f"the Desk's fills by how each lot closed: {sold} sold before settlement ({SENTENCE_594}; {by_exit} of them by "
+            "the exit alone, which also fits a settlement at a part value) · "
+            f"{settled} settled (an exit of 0 or 1 with a close fee of zero: a reading, not proof) · "
+            f"{ne} not established (a null or unreadable exit or close fee: its own count) — read from "
+            "each fill's exit and close fee, the close time no evidence (addendum 597 item 5; 670 item 1)")
 
 
 def _with(fills, tmp_path):
@@ -177,7 +265,7 @@ def test_the_sentence_is_594s_verbatim():
 def test_the_copied_block_prints_the_line_directly_under_the_desk_total(tmp_path):
     lines = _with(LOT_FILLS, tmp_path)["lines"]
     i = next(i for i, ln in enumerate(lines) if ln.startswith("DESK TOTAL"))
-    assert lines[i + 1] == _want(2, 1, 2)
+    assert lines[i + 1] == _want(2, 1, 1, 2)
     assert lines[i + 2].startswith("OUTSIDE THE DESK")            # under the Desk's total, never under both
     assert sum(1 for ln in lines if ln.startswith("the Desk's fills by how each lot closed")) == 1
     assert not any(ln.startswith("TOTAL") for ln in lines)
@@ -186,7 +274,7 @@ def test_the_copied_block_prints_the_line_directly_under_the_desk_total(tmp_path
 @needs_node
 def test_the_card_prints_the_line_in_the_row_under_the_desk_total(tmp_path):
     h = _with(LOT_FILLS, tmp_path)["html"]
-    esc = _want(2, 1, 2).replace("'", "&#39;")
+    esc = _want(2, 1, 1, 2).replace("'", "&#39;")
     row = f'<tr class="lotline"><td colspan="8" class="note">{esc}</td></tr>'
     assert h.count(row) == 1
     i, j, k = h.index("<td>DESK TOTAL</td>"), h.index(row), h.index("<td>OUTSIDE THE DESK</td>")
@@ -197,7 +285,7 @@ def test_the_card_prints_the_line_in_the_row_under_the_desk_total(tmp_path):
 @needs_node
 def test_a_desk_with_no_fills_prints_three_zeros_and_outside_sales_are_never_counted(tmp_path):
     lines = _with([f for f in LOT_FILLS if f["fill_class"] != "desk"], tmp_path)["lines"]
-    assert _want(0, 0, 0) in lines
+    assert _want(0, 0, 0, 0) in lines
 
 
 @needs_node
@@ -205,8 +293,9 @@ def test_the_line_prints_no_amount(tmp_path):
     got = _with(LOT_FILLS, tmp_path)
     line = next(ln for ln in got["lines"] if ln.startswith("the Desk's fills by how each lot closed"))
     assert "$" not in line and not re.search(r"\d\.\d", line)
-    # its only numbers are the three counts, then the "0 or 1" of its own words and the addendum's citation
-    assert re.findall(r"\d+", line) == ["2", "1", "0", "1", "2", "0", "1", "597", "5"]
+    # its only numbers are the counts (sold, by the exit alone, settled, not established), the "0 or 1" of its own words
+    # and the addenda's citations
+    assert re.findall(r"\d+", line) == ["2", "1", "1", "0", "1", "2", "597", "5", "670", "1"]
     card = got["html"][got["html"].index('class="lotline"'):]
     card = card[:card.index("</tr>")]
     assert "$" not in card
@@ -214,7 +303,7 @@ def test_the_line_prints_no_amount(tmp_path):
 
 def test_the_line_and_its_helpers_hold_no_dollar_sign():
     html = _html()
-    for name in ("lotReading", "lotCounts", "deskLotLine"):
+    for name in ("lotReading", "lotSoldByExitAlone", "lotCounts", "deskLotLine"):
         assert "$" not in _fn(html, name).replace("${", ""), name
     assert "$" not in _const(html, "LOT_SALE_SENTENCE")
 
@@ -249,9 +338,10 @@ def test_a_sold_lot_comes_out_of_the_sums_and_a_lot_not_established_stays_in(tmp
 @needs_node
 def test_the_headline_says_how_many_came_out_and_how_many_stayed_in(tmp_path):
     head = U._run(tmp_path, [], fills=EXPO)["head"]
-    assert ("how each lot closed, of every sport fill read here, the Desk's and outside alike (addendum 597 item 5(c)): "
-            "2 fill(s) sold before settlement, out of the sums · 1 fill(s) not established (a null exit, or a null close fee "
-            "on an exit of 0 or 1), kept in: the exposure may be overstated by them · no figure of the record") in head
+    assert ("how each lot closed, of every sport fill past the exclusions, the Desk's and outside alike (addendum 597 "
+            "item 5(c); 670 item 1 R5): 2 fill(s) sold before settlement, out of the sums · 1 fill(s) not established (a "
+            "null or unreadable exit or close fee), kept in: the exposure may be overstated by them · no figure of the "
+            "record") in head
     # the role exclusion stays first: the undecidable sold fill counts there, never as a sale
     assert "1 fill(s) excluded (contract role not decided by the ticker)" in head
 

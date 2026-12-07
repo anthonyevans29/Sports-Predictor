@@ -2368,8 +2368,10 @@ function fillClass(m,byId){ return m.book==="system_matched"&&m.call_id!=null&&d
 // exactly 0 or 1 with a close fee of zero, a reading and not proof (a resting sell filled at the extreme with no fee
 // looks the same). NOT ESTABLISHED: a null decides (no exit; no close fee on an exit of 0 or 1, a pre-split import,
 // #93), its own count, never folded (law 4). A value of no other shape (an exit outside 0 to 1, a negative close fee,
-// a non-number) also reads not established here: the BUILDER's reading beyond 597's "by a null", open for the
-// architect's ruling, its label narrower than its count until then. The close time is no evidence and is never printed. The port is ledger_fills.lot_reading;
+// a non-number) also reads not established: "VALUES OF NO SHAPE: KEEP THEM NOT ESTABLISHED (law 4), and widen both
+// printed parentheticals to say so: 'a null or unreadable exit or close fee'" (ARCHITECT 2026-12-07, addendum 670 item 1
+// R1). A null exit with a close fee above zero reads sold, as built (670 item 1 R2). One row is one close leg, an
+// assumption (670 item 1 R6). The close time is no evidence and is never printed. The port is ledger_fills.lot_reading;
 // tests/test_1192_sold_lot_line.py holds the two equal.
 const LOT_READINGS=["sold","settled","not_established"];
 function lotReading(f){
@@ -2456,12 +2458,19 @@ const ACCOUNT_SUM_LABEL="ACCOUNT SUM (for reconciling with Kalshi's own statemen
 // sold before settlement, settled, not established. Law 4: the third is its own count, never folded. Under the Desk's
 // total, in the copied block and on the card, with the sentence of 594 item 4(c)." Counts only, never an amount.
 const LOT_SALE_SENTENCE="the unit record reads each of those calls held to settlement while this section reads the sale";
-function lotCounts(fs){ const c={sold:0,settled:0,not_established:0}; for(const x of fs) c[lotReading(x)]++; return c; }
+// 670 item 1 R3: "ONE COUNT, WORDED AS A READING ... the lot line says how many of that count rest on the exit alone ...
+// The page and the port carry the sub-count together." sold_by_exit_alone: a sold lot whose close fee is not above zero
+// (zero, null or unreadable), so its exit inside 0 and 1 alone decided; a sub-count of sold, never a fourth reading.
+function lotSoldByExitAlone(f){ const cf=typeof f.close_fee==="number"&&isFinite(f.close_fee)?f.close_fee:null;
+  return lotReading(f)==="sold"&&!(cf!=null&&cf>0); }
+function lotCounts(fs){ const c={sold:0,settled:0,not_established:0,sold_by_exit_alone:0};
+  for(const x of fs){ c[lotReading(x)]++; if(lotSoldByExitAlone(x)) c.sold_by_exit_alone++; } return c; }
 function deskLotLine(fs){ const c=lotCounts(fs);
-  return `the Desk's fills by how each lot closed: ${c.sold} sold before settlement (${LOT_SALE_SENTENCE}) · `
+  return `the Desk's fills by how each lot closed: ${c.sold} sold before settlement (${LOT_SALE_SENTENCE}; `
+    +`${c.sold_by_exit_alone} of them by the exit alone, which also fits a settlement at a part value) · `
     +`${c.settled} settled (an exit of 0 or 1 with a close fee of zero: a reading, not proof) · ${c.not_established} not established `
-    +`(a null exit, or a null close fee on an exit of 0 or 1: its own count) — read from each fill's exit and close fee, `
-    +`the close time no evidence (addendum 597 item 5)`; }
+    +`(a null or unreadable exit or close fee: its own count) — read from each fill's exit and close fee, `
+    +`the close time no evidence (addendum 597 item 5; 670 item 1)`; }
 function byClass(fs){ return CLASS_TOTALS.map(([k,lab,who])=>({k,lab,who,fs:fs.filter(x=>(x.fill_class==="desk"?"desk":"outside_the_desk")===k)})); }
 function realizedHTML(L){
   const fs=classifyFills(L); if(!fs.length) return '<div class="note">No Kalshi fills imported.</div>';
@@ -2678,9 +2687,9 @@ function exposureHeadline(x){ const s=x.summary;
     +(s.partial?` · ${s.partial} team-outcome(s) partly converted (no cap read)`:"")
     +(x.excludedRole?` · ${x.excludedRole} fill(s) excluded (contract role not decided by the ticker)`:"")
     +(x.excludedEvent?` · ${x.excludedEvent} fill(s) excluded (event identity ambiguous)`:"")
-    +` · how each lot closed, of every sport fill read here, the Desk's and outside alike (addendum 597 item 5(c)): `
+    +` · how each lot closed, of every sport fill past the exclusions, the Desk's and outside alike (addendum 597 item 5(c); 670 item 1 R5): `
     +`${x.soldOut} fill(s) sold before settlement, out of the sums · ${x.notEstablishedIn} fill(s) not established `
-    +`(a null exit, or a null close fee on an exit of 0 or 1), kept in: the exposure may be overstated by them · no figure of the record`; }
+    +`(a null or unreadable exit or close fee), kept in: the exposure may be overstated by them · no figure of the record`; }
 function exposureHTML(L){
   const x=fillExposure(L,fillOrderIndex(rows,fileParlays)); if(!x.games.length&&!x.excluded&&!x.soldOut) return "";
   const $$=v=>(v<0?"−$":"$")+Math.abs(v).toFixed(2);
@@ -2698,7 +2707,7 @@ function exposureHTML(L){
     +`<div class="tablewrap"><table id="exposureTable"><thead><tr><th>settlement event (ticker)</th><th>fills</th><th>gross stake</th><th>fees</th>`
     +`<th>hedge offset</th><th>cash at risk</th><th>per team-outcome (${esc(head)})</th></tr></thead>`
     +`<tbody>${trs}</tbody></table></div>`+(x.games.length>25?`<div class="note">top 25 of ${x.games.length} by cash at risk</div>`:"")
-    +`<div class="note">Cash at risk = gross + fees − the worst outcome's payout; a hedge offset counts only contracts of the SAME settlement event that pay on EVERY outcome (a tie leaves a home/away pair unhedged in soccer; a doubleheader is two events). Units by the stamp, never a date (addendum 197): each fill is matched by its ticker to the loaded Desk rows whose order names it; of those, the latest row whose page time is before the fill opened produced it (the closing row stands over the slate row), and that row's own unit label converts it ("1u = $N" → the fill's entry cost, fees left out, ÷ N; "1u = N contracts" → its contracts ÷ N) — a v1.1 row by its v1.1 label, a v1.2 row by its day's label. A fill no loaded page carries the order of (an off-book bet included), or carries it only after the fill opened, is contracts only, labelled; so is a fill whose row's label does not read or whose latest rows differ. No fill is read on the game's day or a file's date. A team-outcome with any contracts-only fill has no cap comparison. The cap stays units-based and is NOT applied here. A fill its own fields read as sold before settlement (a close fee above zero, or an exit strictly between 0 and 1) is out of the sums; a fill whose exit, or whose close fee on an exit of 0 or 1, is null is not established and stays in, so the exposure may be overstated and the headline says by how many fills, never understated in silence (addendum 597 item 5(c)). The close time is no evidence. No figure here is a figure of the record.</div>`;
+    +`<div class="note">Cash at risk = gross + fees − the worst outcome's payout; a hedge offset counts only contracts of the SAME settlement event that pay on EVERY outcome (a tie leaves a home/away pair unhedged in soccer; a doubleheader is two events). Units by the stamp, never a date (addendum 197): each fill is matched by its ticker to the loaded Desk rows whose order names it; of those, the latest row whose page time is before the fill opened produced it (the closing row stands over the slate row), and that row's own unit label converts it ("1u = $N" → the fill's entry cost, fees left out, ÷ N; "1u = N contracts" → its contracts ÷ N) — a v1.1 row by its v1.1 label, a v1.2 row by its day's label. A fill no loaded page carries the order of (an off-book bet included), or carries it only after the fill opened, is contracts only, labelled; so is a fill whose row's label does not read or whose latest rows differ. No fill is read on the game's day or a file's date. A team-outcome with any contracts-only fill has no cap comparison. The cap stays units-based and is NOT applied here. A fill its own fields read as sold before settlement (a close fee above zero, or an exit strictly between 0 and 1) is out of the sums; a fill whose exit, or whose close fee on an exit of 0 or 1, is null or unreadable is not established and stays in, so the exposure may be overstated and the headline says by how many fills, never understated in silence (addendum 597 item 5(c)). The close time is no evidence. No figure here is a figure of the record.</div>`;
 }
 function realizedLines(L){
   const fs=classifyFills(L); if(!fs.length) return ["REALIZED (Kalshi fills): none imported"];

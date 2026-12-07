@@ -155,12 +155,13 @@ def no_amount(s):
     return re.sub(r"[-\u2212+]?\$[\d,.]+", "$(masked)", s)
 
 
-def lot_line(sold, settled, ne):
-    """597 item 5(b): the line under the Desk's total, its exact words (counts only)."""
-    return (f"the Desk's fills by how each lot closed: {sold} sold before settlement ({LOT_SENTENCE}) · {settled} settled "
-            "(an exit of 0 or 1 with a close fee of zero: a reading, not proof) · "
-            f"{ne} not established (a null exit, or a null close fee on an exit of 0 or 1: its own count) — read from "
-            "each fill's exit and close fee, the close time no evidence (addendum 597 item 5)")
+def lot_line(sold, by_exit, settled, ne):
+    """597 item 5(b), 670 item 1 R1 and R3: the line under the Desk's total, its exact words (counts only)."""
+    return (f"the Desk's fills by how each lot closed: {sold} sold before settlement ({LOT_SENTENCE}; {by_exit} of them by "
+            "the exit alone, which also fits a settlement at a part value) · "
+            f"{settled} settled (an exit of 0 or 1 with a close fee of zero: a reading, not proof) · "
+            f"{ne} not established (a null or unreadable exit or close fee: its own count) — read from "
+            "each fill's exit and close fee, the close time no evidence (addendum 597 item 5; 670 item 1)")
 
 
 def main():
@@ -310,7 +311,7 @@ def main():
         # #1192 (597 item 5(b)): the lot line directly under DESK TOTAL. The CSV's fills all close at 0 or 1 with no
         # close fee (settled, as a reading); LEGACY carries no close fee key (a pre-split shape): not established.
         nd = sum(1 for f in cls if f["fill_class"] == "desk")
-        want = lot_line(0, nd - 1, 1)
+        want = lot_line(0, 0, nd - 1, 1)
         di = next(i for i, ln in enumerate(realized) if ln.startswith("DESK TOTAL"))
         check(f"#1192: the lot line sits directly under DESK TOTAL in the copied block: 0 sold, {nd - 1} settled, 1 "
               "not established (LEGACY), with 594 item 4(c)'s sentence, no amount",
@@ -325,9 +326,9 @@ def main():
               rd == {"q-fee": ("desk", "sold"), "q-exit": ("desk", "sold"), "q-set": ("desk", "settled"),
                      "q-null": ("desk", "not_established"), "q-out": ("outside_the_desk", "sold")}, str(rd))
         qi = next(i for i, ln in enumerate(q["lines"]) if ln.startswith("DESK TOTAL"))
-        want_q = lot_line(2, 1, 1)
-        check("#1192: the copied block says 2 sold before settlement, 1 settled, 1 not established under DESK TOTAL "
-              "(the outside sale never counted), no amount",
+        want_q = lot_line(2, 1, 1, 1)
+        check("#1192: the copied block says 2 sold before settlement (1 of them by the exit alone, 670 item 1 R3), "
+              "1 settled, 1 not established under DESK TOTAL (the outside sale never counted), no amount",
               q["lines"][qi + 1] == want_q and "$" not in want_q, no_amount(q["lines"][qi + 1]))
         card_row = '<tr class="lotline"><td colspan="8" class="note">' + want_q.replace("'", "&#39;") + "</td></tr>"
         hi = q["html"].index("<td>DESK TOTAL</td>")

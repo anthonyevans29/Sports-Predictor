@@ -156,7 +156,7 @@ def main():
         check("#1192: the CSV's fills (exit 0, close fee 0) read settled: 0 out, 0 not established, and the headline "
               "says both counts",
               x.get("soldOut") == 0 and x.get("notEstablishedIn") == 0 and "0 fill(s) sold before settlement, out of the sums · "
-              "0 fill(s) not established (a null exit, or a null close fee on an exit of 0 or 1), kept in" in page.evaluate(
+              "0 fill(s) not established (a null or unreadable exit or close fee), kept in" in page.evaluate(
                   f"exposureHeadline(fillExposure(loadLedger(),{B10}))"), json.dumps([x.get("soldOut"), x.get("notEstablishedIn")]))
         lot = page.evaluate("""(()=>{const L=loadLedger(); const by=t=>L.fills.find(f=>f.ticker===t);
             by('KXNFLGAME-26SEP28DALPHI-PHI').close_fee=0.02;          // sold by a close fee: its game's only fill
@@ -180,10 +180,10 @@ def main():
         hd = lot["head"]
         clause = hd[hd.find("how each lot closed"):] if "how each lot closed" in hd else "(no lot clause in the headline)"
         check("#1192: the headline says how many came out and how many stayed in, no figure of the record, no amount",
-              clause == "how each lot closed, of every sport fill read here, the Desk's and outside alike (addendum 597 "
-              "item 5(c)): 2 fill(s) sold before settlement, out of the sums · 1 fill(s) not established (a null exit, or a "
-              "null close fee on an exit of 0 or 1), kept in: the exposure may be overstated by them · no figure of the "
-              "record"
+              clause == "how each lot closed, of every sport fill past the exclusions, the Desk's and outside alike "
+              "(addendum 597 item 5(c); 670 item 1 R5): 2 fill(s) sold before settlement, out of the sums · 1 fill(s) not "
+              "established (a null or unreadable exit or close fee), kept in: the exposure may be overstated by them · no "
+              "figure of the record"
               and "$" not in clause, clause)
         rev = page.evaluate(f"(()=>{{const L=loadLedger(); L.fills=L.fills.slice().reverse(); return fillExposure(L,{B10});}})()")
         check("load-order invariance: reversed fills give the identical result", rev == x)

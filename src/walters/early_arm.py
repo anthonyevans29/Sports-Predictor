@@ -411,7 +411,12 @@ def _straight_play(c: dict | None, role) -> bool:
 
 def _sale(fx: dict) -> bool | None:
     """A SALE (True: close_fee > 0), NO SALE (False: close_fee 0 on an exit of 0 or 1, a settlement; or no exit and no
-    close yet, open), else None: NOT READ (close_fee missing, or 0 on an exit strictly between 0 and 1), law 4."""
+    close yet, open), else None: NOT READ (close_fee missing, or 0 on an exit strictly between 0 and 1), law 4.
+
+    The ledger's reading of how a lot closed is ledger_fills.lot_reading, not this: this answers the arm's narrower
+    question, whether the arm paid to leave, and the two differ where an exit inside 0 and 1 carries a close fee of zero
+    (not read here, SOLD there) and where a row has no exit and no close time (no sale here, NOT_ESTABLISHED there);
+    neither feeds the other (addendum 670 item 1 R4)."""
     cf, ex = _num(fx.get("close_fee")), _num(fx.get("exit"))
     if cf is not None and cf > 0:
         return True

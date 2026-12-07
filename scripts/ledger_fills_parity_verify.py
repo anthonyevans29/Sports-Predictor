@@ -238,8 +238,10 @@ def main():
           and all(f["lot_reading"] == P.LOT_SETTLED for x in (py, js) for f in x
                   if str(f.get("id", "")).startswith("sub-1")))
     plots = P.lot_counts([f for f in py if f.get("fill_class") == P.DESK])
-    check(f"#1192: the Desk's three counts, page {jlots} = port {plots}, the outside sale never counted",
+    check(f"#1192: the Desk's three counts and the sold count's by-exit-alone sub-count, page {jlots} = port {plots}, the "
+          "outside sale never counted",
           jlots == plots and plots[P.LOT_SOLD] == 2 and plots[P.LOT_NOT_ESTABLISHED] == 2
+          and plots[P.LOT_SOLD_BY_EXIT_ALONE] == 1                 # x-sexit, by the exit alone (670 item 1 R3)
           and all(pby[i]["fill_class"] == P.DESK for i in ("x-sfee", "x-sexit", "x-nexit", "legacy-1"))
           and pby["x-osold"]["fill_class"] == P.OUTSIDE_THE_DESK)
     ppos = P.executed_positions(L)["pos"]

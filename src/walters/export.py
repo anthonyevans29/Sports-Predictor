@@ -238,9 +238,10 @@ def _collect_rows(
                 p.player_source_id for ps in pitchers_by_match.values()
                 for p in ps if p.player_source_id
             }
-            # Keyed by (source_id, season) and read for the game's season (addendum 162 item 1(b)), with the
-            # model's own filter (era set, innings > 0): the row shows the stats the model used, never another
-            # season's, and no stats where the model had none.
+            # Keyed by (source_id, season) and read for the game's season (addendum 162 item 1(b)), with the 2026
+            # live path's own filter (era set, innings > 0): the row shows the stats that path read, never another
+            # season's, and no stats where it had none. Since the pitcher layer's retirement (ARCHITECT 2026-11-30,
+            # addendum 601 item 4(a), (f) A3) the price reads no pitcher: this block is WHAT WAS LISTED, information.
             pitcher_stats_by_source_season: dict[tuple[str, str], PitcherSeasonStats] = {}
             if pitcher_source_ids:
                 for ps in s.execute(
@@ -312,6 +313,30 @@ def mlb_stage(raw: str | None) -> str | None:
     return None
 
 
+# A GAME WHOSE SIDES THE PROVIDER DISPUTES GETS NO MODEL PRICE (ARCHITECT 2026-12-03 13:58 ET, addendum 642 item 2(a),
+# verbatim: "THE EXPORT: for a game still to play that carries the mark, reversed or mismatch, the row is written with its
+# market and Kalshi blocks as now, its prediction WITHHELD whatever Prediction row is stored, and the reason beside it, by
+# the mark's own readers (score_orientation)."). "Still to play" is read as every status but FINISHED (law 4: a LIVE or
+# POSTPONED marked row is withheld too); the mark itself survives a game's end (score_orientation.with_orientation_key),
+# so a played game keeps its prediction for the record. Listed for the architect's ruling on #1074.
+WITHHELD_PLAYED_STATUSES = frozenset({MatchStatus.FINISHED})
+# The families whose prediction export (_build_row) withholds: the Next-24h card (window.py) withholds on the same rows
+WITHHELD_SPORTS = frozenset({Sport.MLB, Sport.SOCCER})
+
+
+def _withheld_mark(m: Match) -> str | None:
+    """The mark that withholds `m`'s prediction ("reversed" | "mismatch"), read through score_orientation's own readers,
+    or None: an unmarked row, or a played one (WITHHELD_PLAYED_STATUSES)."""
+    from src.ingestion.score_orientation import MISMATCH, REVERSED, provider_mismatch, provider_reversed
+    if m.status in WITHHELD_PLAYED_STATUSES:
+        return None
+    if provider_reversed(m.external_ids):
+        return REVERSED
+    if provider_mismatch(m.external_ids):
+        return MISMATCH
+    return None
+
+
 def _build_row(
     s,
     m: Match,
@@ -354,7 +379,12 @@ def _build_row(
     row["line_move"] = lm
     row["late_news_flag"] = lm["flag"] if lm else None
 
-    # ----- Prediction
+    # ----- Prediction (withheld on a marked game still to play, addendum 642 item 2(a): the stored row, any row, is not
+    # read: pred and its outcome go to None here, so every field built from them below takes today's null path)
+    withheld = _withheld_mark(m)
+    if withheld:
+        pred = None
+        outcome = None
     if pred is None:
         row["prediction"] = None
     else:
@@ -373,11 +403,19 @@ def _build_row(
         # produced. Lets post-mortems separate actionable picks from
         # coin-flips and see when the total is the stronger read.
         from src.web.preview import classify_tier, expression_signal, bullpen_swing_flag, close_game_flag
+        from src.models.baseball import pitcher_layer_retired
         fb_for_tier = pred.factor_breakdown or {}
-        starter_known_for_tier = (
-            fb_for_tier.get("home_starter_known", True)
-            and fb_for_tier.get("away_starter_known", True)
-        )
+        layer_retired = is_baseball and pitcher_layer_retired(fb_for_tier)
+        if layer_retired:
+            # 601 item 4(f) A1, IN SO MANY WORDS: the row carries pitcher_layer "retired", so the price read no
+            # starter and no missing-starter shrink pulled it. The cap was the shrink's label and the shrink is
+            # gone: starter_known is passed True, never left to a missing key's default (601 item 4(a)).
+            starter_known_for_tier = True
+        else:                                           # a 2026 row: the layer's own keys, as before
+            starter_known_for_tier = (
+                fb_for_tier.get("home_starter_known", True)
+                and fb_for_tier.get("away_starter_known", True)
+            )
         tier = (classify_tier(top_pick_prob, starter_known=starter_known_for_tier)
                 if top_pick_prob is not None else None)
         # Totals are only a candidate "stronger expression" when we had a real
@@ -403,8 +441,10 @@ def _build_row(
             "tier_capped_by_starter": tier["capped_by_starter"] if tier else None,
             "stronger_expression": expression["stronger"] if expression else "side",
             "totals_available": pred.over_under_line is not None,
-            "bullpen_swing_flag": bp_swing is not None,
-            "max_bullpen_swing": bp_swing["max_swing"] if bp_swing else None,
+            # 601 item 4(f) A5: on a retired row both are NULL, never false (law 4): the bullpen keys were the
+            # layer's and are not written (601 item 4(e)), so there is nothing to flag or measure.
+            "bullpen_swing_flag": None if layer_retired else bp_swing is not None,
+            "max_bullpen_swing": None if layer_retired else (bp_swing["max_swing"] if bp_swing else None),
             "close_game_flag": close_game is not None,
             "p_one_run": close_game["p_one_run"] if close_game else (fb_for_tier.get("p_one_run") if is_baseball else None),
             "p_blowup": fb_for_tier.get("p_blowup") if is_baseball else None,
@@ -441,6 +481,13 @@ def _build_row(
                       "tier_capped_by_starter", "p_one_run", "p_blowup",
                       "p_home_blowup", "p_away_blowup", "close_game_flag"):
                 row["prediction"].pop(k, None)
+
+    if withheld:
+        # 642 item 2(a)'s "the reason beside it", in the Desk's own words (one constant, desk_policy): the two keys ride
+        # only on a withheld row, so an unmarked row is byte-identical to today's
+        from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
+        row["prediction_withheld"] = withheld
+        row["prediction_reason"] = VENUE_UNCONFIRMED_REASON
 
     # ----- Outcome (scored matches only)
     # Tracked-but-unused signals ride alongside every row, clearly labelled so
@@ -559,13 +606,26 @@ def _build_row(
         }
 
         # ----- Input quality (information completeness, NOT a judgment).
-        # The model already widens uncertainty for missing starters; this
-        # block tells the CONSUMER how much information stood behind this
-        # row so thin rows can be discounted without touching probabilities.
+        # This block tells the CONSUMER how much information stood behind
+        # this row so thin rows can be discounted without touching
+        # probabilities. (The 2026 price shrank for missing starters; since the
+        # pitcher layer's retirement, ARCHITECT 2026-11-30, addendum 601 item
+        # 4(b), no price does: a retired row says so with pitcher_layer.)
         # Motivating case: two Kalshi-only games where the model said ~50/50
         # on thin inputs and nothing in the row said "trust this less".
         fb = (pred.factor_breakdown or {}) if pred is not None else {}
+        from src.models.baseball import PITCHER_LAYER_KEY, PITCHER_LAYER_RETIRED, pitcher_layer_retired
+        iq_retired = pitcher_layer_retired(fb)
+
         def _starter_quality(side_p, detail):
+            if iq_retired:
+                # 601 item 4(f) A2: WHAT WAS LISTED stays (listed, kind: information from the stored
+                # participants); WHAT THE PRICE READ of a starter is nothing, so stats and shrink_w are NULL, never
+                # false (law 4). No starter detail is written on such a row (601 item 4(e)), so ip, gs and
+                # ip_capped have no source and are not written.
+                if side_p is None:
+                    return {"listed": False, "stats": None, "shrink_w": None}
+                return {"listed": True, "kind": getattr(side_p, "kind", None), "stats": None, "shrink_w": None}
             if side_p is None:
                 return {"listed": False, "stats": False}
             q = {"listed": True,
@@ -583,16 +643,20 @@ def _build_row(
         row["input_quality"] = {
             "home_starter": _starter_quality(home_p, fb.get("home_starter_detail")),
             "away_starter": _starter_quality(away_p, fb.get("away_starter_detail")),
-            "starters_known": {
+            # 601 item 4(f) A2: NULL on a retired row (the price knew of no starter, it did not fail to), whole,
+            # not a per-side dict of nulls; the 2026 reading otherwise
+            "starters_known": (None if iq_retired else {
                 "home": bool(fb.get("home_starter_known")),
                 "away": bool(fb.get("away_starter_known")),
-            },
-            "missing_starter_shrink": fb.get("missing_starter_shrink"),
+            }),
+            "missing_starter_shrink": None if iq_retired else fb.get("missing_starter_shrink"),
             "book_odds": mkt.get("bookmaker_count") or 0,
             "kalshi": ("mismatched" if kal.get("status") == "mismatched"      # addendum 37 item 3
                        else "two_sided" if kal.get("normalized")
                        else "one_sided" if kal else "absent"),
         }
+        if iq_retired:                                  # 601 item 4(e): the one key, in input_quality's MLB block too
+            row["input_quality"][PITCHER_LAYER_KEY] = PITCHER_LAYER_RETIRED
     else:
         # Soccer: injury count per team
         home_inj = injuries_by_team.get(m.home_team_id, [])
@@ -667,7 +731,18 @@ def _build_row(
         # withholds the figures until the verdict (the fence, item 3: the row carries the result beside them).
         from src.walters.pl_availability import export_fields
         cand = export_fields(pred, row["competition"], m)
-        cand = {**(cand or {}), **_v23_fields(s, pred, row["competition"], m)}   # + soccer-v23's shadow (436 item 7)
+        if withheld and cand and "candidate_version" in cand:
+            # 642 item 2(a): a prediction IS stored and withheld; export_fields(None, ...) would say none is stored. The
+            # fence's own "withheld: <note>" form, the figures null (no candidate figure rides a disputed-sides row)
+            from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
+            cand = {**cand, "candidate_probabilities": None, "candidate_missing": None,
+                    "candidate_reason": f"withheld: {VENUE_UNCONFIRMED_REASON}"}
+        v23 = _v23_fields(s, pred, row["competition"], m)
+        if withheld and "v23_version" in v23:
+            # the same for soccer-v23's dormant shadow, were it on: no figure, the withheld reason, never "none stored"
+            from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
+            v23 = {**v23, "v23_probabilities": None, "v23_reason": f"withheld: {VENUE_UNCONFIRMED_REASON}"}
+        cand = {**(cand or {}), **v23}   # + soccer-v23's shadow (436 item 7)
         row.update(cand)
 
     return row
@@ -839,6 +914,7 @@ def _summarize_kalshi(
 
 def _to_csv(rows: list[dict], sport: Sport) -> str:
     """Flatten headline columns into CSV. Loses nested data — use JSON for full."""
+    from src.models.baseball import PITCHER_LAYER_RETIRED, pitcher_layer_retired
     is_baseball = sport == Sport.MLB
     buf = StringIO()
 
@@ -861,6 +937,9 @@ def _to_csv(rows: list[dict], sport: Sport) -> str:
         columns.extend([
             "home_pitcher_name", "home_pitcher_era",
             "away_pitcher_name", "away_pitcher_era",
+            # ARCHITECT 2026-11-30, addendum 610 item 3(4): ONE column, appended LAST so that no column moves:
+            # "retired" on a row whose factor_breakdown carries pitcher_layer "retired", empty on a row that does not.
+            "pitcher_layer",
         ])
     else:
         # addendum 36 item 2: each side's rating source (model | default; empty = unlabelled) (Codex on #411)
@@ -930,6 +1009,8 @@ def _to_csv(rows: list[dict], sport: Sport) -> str:
             if ap:
                 flat["away_pitcher_name"] = ap.get("name")
                 flat["away_pitcher_era"] = ap.get("era")
+            fb_csv = (pred or {}).get("factor_breakdown") or {}
+            flat["pitcher_layer"] = PITCHER_LAYER_RETIRED if pitcher_layer_retired(fb_csv) else ""
         else:
             inj = row.get("injuries") or {}
             flat["home_injuries"] = inj.get("home_count")
@@ -1616,6 +1697,19 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
         # NFL from the grade join (no outcome rows during rehearsal). ONE record
         # definition (ARCHITECT 2026-10-06): season to date from live_since, a tie
         # is a push outside the hit denominator, pre-live rows on their own line.
+        # THE GRADED RECORD'S HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): one line, the section's
+        # first after its title, in every branch below ("Grade unavailable." included), certified included; read ONCE,
+        # before the grade, from the registry (family NFL, keyed on the constant MODEL_VERSION as closing and
+        # exec_cohorts key it), with since when from the entry's own certification text, so a game called while v1
+        # stood certified is not relabelled. A header and not per game. certification_header never raises; a failed
+        # import is read as not read (law 4), never as certified, and never the section's failure.
+        try:
+            from src.walters import registry as _registry
+            from src.walters.nfl_predict import MODEL_VERSION as _nfl_mv
+            _nfl_head = _registry.certification_header("NFL", _nfl_mv)["header"]
+        except Exception as _e:                                     # noqa: BLE001  (a label, never the section)
+            _nfl_head = f"the NFL model — certification not read ({type(_e).__name__})"
+        _nfl_title = f"## NFL (live since Week 3, 2026-09-22)\n\n{_nfl_head}\n\n"
         try:
             from src.walters.nfl_predict import grade_nfl
             r = grade_nfl(days_back=None, exports_dir=exports_dir, readonly=True)
@@ -1625,7 +1719,7 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
                 if nfl_age is not None:
                     _ages.append(("NFL (season to date, live rows)", nfl_age))
                 _add(
-                    f"## NFL (live since Week 3, 2026-09-22)\n\n- Sides: **{r['hits']}/{r['decided']}**"
+                    _nfl_title + f"- Sides: **{r['hits']}/{r['decided']}**"
                     + (f" ({r['hits']/r['decided']:.1%})" if r["decided"] else "")
                     + f" · pushes {r['pushes']} (ties: outside the hit denominator)\n"
                     # ARCHITECT 2026-10-13 (addendum 63 item 3): beside the win rate, always
@@ -1652,15 +1746,15 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
                        f"- {_vs_line(pl.get('vs_close'))}\n"
                        if pl.get("games") else ""), r)
             elif r.get("redated"):                # addendum 106 item 4: every game re-dated, named as MLB/Soccer do
-                _add(f"## NFL (live since Week 3, 2026-09-22)\n\nNo graded games in window.\n\n"
+                _add(_nfl_title + "No graded games in window.\n\n"
                      f"- Void: {void_counts(r.get('redated_rows') or [])} (out of every line above): "
                      + "; ".join(r.get("redated_rows") or []) + "\n"
                      + f"- Source: {_NFL_SOURCE}\n", r)
             else:                                 # Codex on #711: an empty read still says which source it read
-                _add(f"## NFL (live since Week 3, 2026-09-22)\n\nNo graded games in window.\n\n"
+                _add(_nfl_title + "No graded games in window.\n\n"
                      f"- Source: {_NFL_SOURCE}\n", r)
         except Exception:
-            _add("## NFL (live since Week 3, 2026-09-22)\n\nGrade unavailable.\n", None, True)
+            _add(_nfl_title + "Grade unavailable.\n", None, True)
     # EXEC COHORTS (ARCHITECT 2026-10-20, addendum 146 item 1(v)): the closing files' PLAY calls by exec edge, per
     # closing family, read-only, so the n=30 read of item 1(i) is automatic
     try:

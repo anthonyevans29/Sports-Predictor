@@ -280,25 +280,58 @@ def test_k6_the_blend_record_on_each_mlb_prediction():
                                              "market_away": None}
 
 
-# The probabilities origin/main (50c4840) wrote on this fixture, before the K6 record existed (repr floats):
-MAIN = {("on", "BLEND"): (0.5075558245824514, 0.4924441754175486),
-        ("on", "NOBOOK"): (0.3440482239235226, 0.6559517760764775),
-        ("on", "UNPRICD"): (0.44796826815960117, 0.5520317318403989),
-        ("off", "BLEND"): (0.42546494597200657, 0.5745350540279934),
-        ("off", "NOBOOK"): (0.3440482239235226, 0.6559517760764775),
-        ("off", "UNPRICD"): (0.44796826815960117, 0.5520317318403989)}
+# The probabilities origin/main (50c4840) wrote on this fixture, before the K6 record existed (repr floats), with the
+# 2026 pitcher layer: the fixture lists no starter, so both sides were "missing" and the 0.76 shrink pulled every row.
+MAIN_2026 = {("on", "BLEND"): (0.5075558245824514, 0.4924441754175486),
+             ("on", "NOBOOK"): (0.3440482239235226, 0.6559517760764775),
+             ("on", "UNPRICD"): (0.44796826815960117, 0.5520317318403989),
+             ("off", "BLEND"): (0.42546494597200657, 0.5745350540279934),
+             ("off", "NOBOOK"): (0.3440482239235226, 0.6559517760764775),
+             ("off", "UNPRICD"): (0.44796826815960117, 0.5520317318403989)}
+# THE PITCHER LAYER's RETIREMENT (ARCHITECT 2026-11-30, addendum 601 item 4(b)): the shrink left the price, so every
+# value moves, by (b) and not by the record (601 item 4(h): "change only where (f) moves an expected value"; this one
+# moves by (b), said in the PR body). The pitcher-less path's probabilities on the same fixture (repr floats):
+MAIN = {("on", "BLEND"): (0.4957871318411893, 0.5042128681588107),
+        ("on", "NOBOOK"): (0.29480029463621393, 0.7051997053637861),
+        ("on", "UNPRICD"): (0.4315371949468436, 0.5684628050531564),
+        ("off", "BLEND"): (0.4019275604894823, 0.5980724395105177),
+        ("off", "NOBOOK"): (0.29480029463621393, 0.7051997053637861),
+        ("off", "UNPRICD"): (0.4315371949468436, 0.5684628050531564)}
 
 
 def test_k6_identical_probabilities_before_and_after_the_record():
     F, on, off = _k6()
     for (v, g), (ph, pa) in MAIN.items():
         got = (on if v == "on" else off)[g]
-        assert (got[0], got[1]) == (ph, pa), (v, g)              # bit-identical to origin/main
+        assert (got[0], got[1]) == (ph, pa), (v, g)              # bit-identical, the pitcher-less path
     # and the blend math itself: (1 - w) * model + w * market, renormalized, from the record's own numbers
     rec, pm = on["BLEND"][2]["market_blend"], off["BLEND"]
     h = (1 - rec["w"]) * pm[0] + rec["w"] * rec["market_home"]
     a = (1 - rec["w"]) * pm[1] + rec["w"] * rec["market_away"]
     assert (on["BLEND"][0], on["BLEND"][1]) == (h / (h + a), a / (h + a))
+
+
+def test_746_the_values_moved_by_the_shrinks_removal_and_nothing_else():
+    """601 item 4(b): the only difference from origin/main's numbers is the 2026 missing-starter shrink (0.76, both
+    sides unlisted, renormalised), applied BEFORE the blend: the 2026 arithmetic on today's pre-blend numbers gives
+    origin/main's, bit for bit, the blended row included (blended from the shrunk number with the record's own
+    weight and market)."""
+    F, on, off = _k6()
+    shrunk = {}
+    for g in F.GAMES:
+        ph, pa = off[g][0], off[g][1]
+        a, b = 0.5 + (ph - 0.5) * 0.76, 0.5 + (pa - 0.5) * 0.76
+        shrunk[g] = (a / (a + b), b / (a + b))
+        assert shrunk[g] == MAIN_2026[("off", g)], g
+        if g != "BLEND":
+            assert shrunk[g] == MAIN_2026[("on", g)], g             # the model alone under the blend's config too
+    rec = on["BLEND"][2]["market_blend"]
+    h = (1 - rec["w"]) * shrunk["BLEND"][0] + rec["w"] * rec["market_home"]
+    a = (1 - rec["w"]) * shrunk["BLEND"][1] + rec["w"] * rec["market_away"]
+    assert (h / (h + a), a / (h + a)) == MAIN_2026[("on", "BLEND")]
+    for g in F.GAMES:
+        assert on[g][2]["pitcher_layer"] == off[g][2]["pitcher_layer"] == "retired"
+        assert "missing_starter_shrink" not in on[g][2] and "missing_starter_shrink" not in off[g][2]
 
 
 def test_k6_at_weight_0_the_record_reads_applied_false_and_keeps_the_numbers():
@@ -423,7 +456,8 @@ def test_380_5_applied_is_compared_on_the_inputs_at_an_identical_market(monkeypa
     assert blend_applied(0.0, (0.4, 0.6), (0.45, 0.55)) is False
     assert blend_applied(0.5, (0.4, 0.6), (0.4, 0.6)) is False
     assert blend_applied(0.5, (0.4, 0.6), (0.4, 0.61)) is True
-    # and the probabilities on the real close are untouched: origin/main's, bit-identical (the K6 test's numbers)
+    # and the probabilities on the real close are untouched: the K6 test's numbers, bit-identical (the pitcher-less
+    # path's since 601 item 4(b); origin/main's, MAIN_2026, before it)
     monkeypatch.setattr(CL, "close_1x2", real)
     again = F.run(F.V_ON)
     assert (again["BLEND"][0], again["BLEND"][1]) == MAIN[("on", "BLEND")]

@@ -285,10 +285,16 @@ def test_the_lane_is_appended_as_216_item_3_dates_it():
     # ARCHITECT 2026-11-27 08:56 ET, addendum 573 item 4(e): the run's step done 2026-11-27, its receipt the three
     # figures and "VERDICT REJECT, addendum 573, #656 comment 7220079040"; the lane's state "to declare";
     # earliest_live stays null and no date moves; one step appended, the next candidate's proposal, code, 2026-12-04
+    # ARCHITECT 2026-12-01 08:52 ET, addendum 619 item 4 (617 item 5(c); 618 item 3): the proposal's step done
+    # 2026-11-28 (#656 comment 7243866228), and ONE STEP APPENDED, owner architect, due 2026-12-10; the state stays
     assert ln["issue"] == 656 and ln["registry_id"] == "soccer-v23" and ln["state"] == "to declare"
     assert [(s["owner"], s["due"], s["done"] and s["done"]["date"]) for s in ln["steps"]] == [
         ("code", "2026-11-13", "2026-11-05"), ("architect", "2026-11-23", "2026-11-23"),
-        ("operator", "2026-11-27", "2026-11-27"), ("code", "2026-12-04", None)]
+        ("operator", "2026-11-27", "2026-11-27"), ("code", "2026-12-04", "2026-11-28"),
+        ("architect", "2026-12-10", None)]
+    assert ln["steps"][3]["done"]["receipt"].startswith("#656 comment 7243866228")
+    assert ln["steps"][4]["what"] == ("the architect's ruling on the proposal's Q2 to Q6 (addendum 619 item 3): a "
+                                      "declaration written before any result, or a written no")
     run_receipt = ln["steps"][2]["done"]["receipt"]
     for fig in ("14,887", "1.017249", "1.023066", "+0.005817", "0.9956", "0.992925", "+0.002675", "1.0465",
                 "1.045811", "+0.000689"):

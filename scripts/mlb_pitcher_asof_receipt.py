@@ -13,7 +13,8 @@ the WHOLE live layer as of each game (starter stats from prior appearances, star
 bullpen as-of totals and the recent window, the exact missing-input fallback, the canonical game ids after the #569
 dedupe — the dedupe PR precedes this receipt)".
 
-WHAT THE LIVE MODEL READS (src/walters/training.py, predict path; read 2026-10-26), per side of a game:
+WHAT THE LIVE MODEL READ IN 2026 (src/walters/training.py, predict path; read 2026-10-26; retired from the live path by
+ARCHITECT 2026-11-30, addendum 601 item 4), per side of a game:
   starter    the side's starting_pitcher in match_participants (name, player_source_id; the read has no ORDER BY, so
              with more than one row for a side the last row it yields wins), and that pitcher's pitcher_season_stats
              row for the game's own season (addendum 162 item 1(b)): era, innings_pitched, games_started.

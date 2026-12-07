@@ -84,13 +84,14 @@ def test_a_held_timer_is_marked_never_printed_as_running(search, code):
     assert ln.endswith(" · sp-tennis-daily.timer (on THE HELD LIST: not enabled on the host)"), ln
 
 
-def test_ncaamb_prints_its_held_timer_marked_never_as_a_live_trigger(search):
+def test_ncaamb_prints_its_timer_plain_once_the_enabling_block_took_it_off(search):
     """#956, ruled (b) by ARCHITECT 2026-11-12 12:25 ET, addendum 356 item 2: "a `TIMERS_BY_BLOCK` timer is on THE HELD
     LIST from the merge that ships it until my block enables it; the enabling block's addendum takes it off."
-    sp-ncaamb-daily entered when #957 merged, so a hold on NCAAMB never names it as running."""
+    sp-ncaamb-daily entered when #957 merged and left by ARCHITECT 2026-12-04 08:50 ET, addendum 648 item 1(f):
+    "sp-ncaamb-daily.timer COMES OFF THE HELD LIST in your record of this item". So a hold on NCAAMB names it plain."""
     ln = chain(search("NCAAMB"), "ncaamb-daily")
     assert ln.startswith("ncaamb-daily: sync-matches --competition NCAAMB "), ln
-    assert ln.endswith(" · sp-ncaamb-daily.timer (on THE HELD LIST: not enabled on the host)"), ln
+    assert ln.endswith(" · sp-ncaamb-daily.timer"), ln
 
 
 def test_the_held_line_and_the_held_table_name_the_same_timers():

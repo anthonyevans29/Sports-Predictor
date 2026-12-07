@@ -71,15 +71,17 @@ def classify_tier(top_prob: float, starter_known: bool = True) -> dict:
     claimed an edge" from "the model is calling this a coin-flip."
 
     starter_known: when False (a starter is unknown / null), the tier is
-    CAPPED at "lean" no matter how high the post-shrink probability is. This
-    is a label-coherence rule, NOT a probability change: the missing-starter
-    shrink (Phase 12.3) already pulled the probability toward 50/50; this
-    just prevents the *label* from calling a pick "strong" when it rests on
-    incomplete information. Follows directly from 12.3's own premise — a
-    pick built on an unknown starter is inherently less trustworthy than the
-    same number built on confirmed starters, so it shouldn't wear the
-    "strong" badge. (No statistical downgrade is applied — the sample of
-    confident unknown-starter games is far too small to justify one.)
+    CAPPED at "lean" no matter how high the probability is. This is a label
+    rule, NOT a probability change. It was the label of the 2026 price's
+    missing-starter shrink (Phase 12.3), which pulled a row with an unknown
+    starter toward 50/50: the cap kept the *label* coherent with that price.
+    THE SHRINK LEFT THE PRICE with the pitcher layer (ARCHITECT 2026-11-30,
+    addendum 601 item 4(b)), and with it the cap: a caller pricing a row that
+    carries factor_breakdown pitcher_layer "retired" passes starter_known
+    True and says why (601 item 4(f) A1). The argument is kept for a
+    declared 2027 candidate that reads a starter; a 2026 row keeps its cap.
+    (No statistical downgrade is applied — the sample of confident
+    unknown-starter games is far too small to justify one.)
     """
     if top_prob < TIER_TOSSUP_MAX:
         return {"tier": "toss-up", "actionable": False,

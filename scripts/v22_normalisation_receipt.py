@@ -15,8 +15,8 @@ exactly one; more or none refuses here, exit 2). Its parameters JSON holds "cont
 seasons: g = avg_goals_per_team_per_match = total goals / (2 × matches), b = home_field_goal_boost = home mean / g,
 clamped to [1.0, 1.30]). The live path reads it back at training.py:456-459 and takes the competition's at
 training.py:514 (a code with no stored context falls back to CompetitionScoringContext(): g 1.4, b 1.15). A third
-reader: the improve gate's holdout scorer, _score_model_on_holdout_soccer (training.py:2053-2120; contexts read at
-:2073-2074, per competition at :2082), so the stored g and b reach the improve gate's score too.
+reader: the improve gate's holdout scorer, _score_model_on_holdout_soccer (training.py:2100-2167; contexts read at
+:2120-2121, per competition at :2129), so the stored g and b reach the improve gate's score too.
 
 WHAT IT PRINTS (the addendum's expressions, item 1, on the stored g and b): g and b as stored; the implied
 average-team rating (3−b)/2 before shrinkage; the forecast total for a league of average teams g·(1+b)·((3−b)/2)²

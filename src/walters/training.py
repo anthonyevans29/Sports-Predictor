@@ -551,7 +551,7 @@ def _generate_predictions_soccer(
 
         if only_match_id is not None:
             upcoming = [m for m in upcoming if m.id == only_match_id]
-
+        upcoming = _orientation_hold(s, upcoming, include_finished)    # #1074: a marked game is not priced
         # Load current injuries by team_id — refreshed by `sync-injuries`.
         # If the table is empty (no sync yet), this just yields {}.
         from src.db.schema import Injury, Lineup, Player, PlayerSeasonStats
@@ -1064,16 +1064,23 @@ def _generate_predictions_mlb(
     For each scheduled game:
       1. Compute each team's recent run profile from the same season's
          finished games (cold-start fallback to prior season if needed).
-      2. Look up probable starting pitchers (if loaded as MatchParticipant rows).
-      3. Run predict_game().
-      4. Persist as a Prediction. We re-use the same Prediction table: home/away
+      2. Run predict_game() as THE OFF ARM's one call: the two profiles and the
+         config, no pitcher, no factor adjustment, no shrink; the book's total
+         line is passed, as the line the over is read against, not a term
+         (ARCHITECT 2026-11-30, addendum 601 item 4(b)-(c); 469 item 1(a)).
+         The snapshot-fed pitcher layer, the park factor and the
+         missing-starter shrink priced the 2026 season and are retired here:
+         every row this path prices carries factor_breakdown pitcher_layer
+         "retired" (601 item 4(e)). The market blend after it is untouched
+         (601 item 4(d), (l)).
+      3. Persist as a Prediction. We re-use the same Prediction table: home/away
          probabilities are direct (no draws), expected_*_score holds expected
          runs, factor_breakdown holds baseball-specific context.
     """
-    from src.db.schema import MatchParticipant
     from src.models.baseball import (
+        PITCHER_LAYER_KEY,
+        PITCHER_LAYER_RETIRED,
         BaseballConfig,
-        PitcherStats,
         TeamRunProfile,
         estimate_run_profiles,
         predict_game,
@@ -1142,163 +1149,12 @@ def _generate_predictions_mlb(
         ]
         profiles = estimate_run_profiles(profile_input)
 
-        # Pitcher stats by player_source_id → blended starter+bullpen ERA.
-        # Starters come from sync_pitchers (probable starters per game),
-        # season ERA from sync_pitcher_stats, bullpen ERA from
-        # sync_bullpen_stats. The blend + shrinkage happens in
-        # _resolve_pitcher below.
-        # Lookups by match_id/team_id → starting pitcher (name + source_id)
-        pitcher_by_match_team: dict[tuple[int, int], tuple[str, str | None]] = {}
-        for p in s.execute(
-            select(MatchParticipant).where(MatchParticipant.role == "starting_pitcher")
-        ).scalars():
-            pitcher_by_match_team[(p.match_id, p.team_id)] = (
-                p.player_name, p.player_source_id,
-            )
-
-        # Phase 11: pitcher ERA lookup. Pull season ERA for any pitcher in
-        # pitcher_by_match_team. Wraps a defensive sample-shrinkage so a
-        # pitcher with very few innings doesn't dominate the prediction.
-        from src.db.schema import PitcherSeasonStats, BullpenSeasonStats
-        # THE GAME'S SEASON (ARCHITECT 2026-10-23, addendum 162 item 1(b)): a pitcher's row is keyed by
-        # (source_id, season) and read for the game's own season (Match.season as stored), never another
-        # season's; no row for it is "no stats" (the missing-starter shrink below).
-        # (source_id, season) -> (era, ip, games_started)
-        pitcher_era_by_source_season: dict[tuple[str, str], tuple[float, float, int]] = {}
-        source_ids_needed = {
-            sid for (_, sid) in pitcher_by_match_team.values()
-            if sid is not None
-        }
-        if source_ids_needed:
-            for ps in s.execute(
-                select(PitcherSeasonStats).where(
-                    PitcherSeasonStats.player_source_id.in_(source_ids_needed)
-                )
-            ).scalars():
-                if ps.era is not None and ps.innings_pitched > 0:
-                    pitcher_era_by_source_season[(ps.player_source_id, ps.season)] = (
-                        ps.era, ps.innings_pitched, ps.games_started or 0,
-                    )
-
-        # Phase 12.2: load bullpen ERA per team for the season.
-        # team_id -> (era, ip)
-        bullpen_era_by_team_id: dict[int, tuple[float, float]] = {}
-        # Phase 12.4: also track the season/recent split for visibility
-        bullpen_detail_by_team_id: dict[int, dict] = {}
-        # Recent bullpen form blend weight — same 70/30 shape as offense
-        # recent-form. Deliberately moderate: bullpen performance is noisy,
-        # three bad outings can be collapse or just variance.
-        BULLPEN_RECENT_WEIGHT = 0.30
-        for bp in s.execute(
-            select(BullpenSeasonStats).where(BullpenSeasonStats.season == season)
-        ).scalars():
-            if bp.era is None or bp.innings_pitched <= 0:
-                continue
-            season_era = bp.era
-            # Blend in recent form if available
-            effective_era = season_era
-            if bp.recent_era is not None:
-                effective_era = ((1 - BULLPEN_RECENT_WEIGHT) * season_era
-                                 + BULLPEN_RECENT_WEIGHT * bp.recent_era)
-            bullpen_era_by_team_id[bp.team_id] = (effective_era, bp.innings_pitched)
-            bullpen_detail_by_team_id[bp.team_id] = {
-                "season_era": round(season_era, 2),
-                "recent_era": round(bp.recent_era, 2) if bp.recent_era is not None else None,
-                "effective_era": round(effective_era, 2),
-                "recent_ip": bp.recent_innings_pitched,
-            }
-
-        # Starter typically pitches ~5.5 IP, bullpen ~3.5 IP in modern MLB.
-        # Blend at those weights for an "effective whole-game ERA" the
-        # opponent will face.
-        STARTER_WEIGHT = 5.5 / 9.0  # 0.611
-        BULLPEN_WEIGHT = 3.5 / 9.0  # 0.389
-        # Bullpen halflife is larger than starter halflife: bullpens
-        # aggregate over many pitchers and innings, so their ERA is more
-        # stable. Most teams hit 50+ IP within the first month of the
-        # season; this mainly handles April / season-start cases.
-        BULLPEN_HALFLIFE_IP = 50.0
-
-        from src.models.baseball import starter_shrink_weight
-        # (match_id, team_id) -> raw→shrunk starter trail for factor_breakdown,
-        # so the export shows WHAT the model actually used, not just raw stats.
-        starter_detail_by_key: dict[tuple[int, int], dict] = {}
-
-        def _resolve_pitcher(match_id: int, team_id: int, match_season: str) -> PitcherStats | None:
-            """
-            Return PitcherStats with a blended starter+bullpen ERA.
-
-            The starter ERA contributes 61% (5.5 IP / 9), the bullpen ERA
-            contributes 39% (3.5 IP / 9). Both are shrunk toward league
-            average by IP before blending. The result represents the
-            expected ERA the opponent's hitters will face over the whole
-            game, not just the starter.
-
-            Behavior table:
-              - Starter has stats, team has bullpen stats → full blend
-              - Starter is a reliever (games_started==0) → use only
-                bullpen ERA (the team will likely use bullpen-game pattern)
-              - Starter has no stats but team has bullpen → use bullpen
-                weighted at 50% (with 50% neutral) — neutral on the
-                unknown half, bullpen on the known half
-              - No data at all → era=None (neutral, handled by
-                _pitcher_multiplier)
-            """
-            key = (match_id, team_id)
-            if key not in pitcher_by_match_team:
-                return None
-            name, source_id = pitcher_by_match_team[key]
-
-            # 1) Resolve starter component (shrunk toward league avg)
-            starter_era = None
-            if source_id and (source_id, match_season) in pitcher_era_by_source_season:
-                era, ip, gs = pitcher_era_by_source_season[(source_id, match_season)]
-                if gs == 0:
-                    # Reliever being used as opener / bullpen game.
-                    # Skip starter component entirely.
-                    starter_era = None
-                else:
-                    # Sample shrinkage toward league avg, 30 IP halflife.
-                    # Effective IP may be capped at per_start × GS (Phase
-                    # 12.9, config-gated) so relief-heavy innings don't
-                    # masquerade as starter evidence.
-                    eff_ip, w = starter_shrink_weight(ip, gs, cfg)
-                    starter_era = w * era + (1 - w) * cfg.league_era
-                    starter_detail_by_key[key] = {
-                        "raw_era": round(era, 2),
-                        "ip": round(ip, 1),
-                        "gs": gs,
-                        "effective_ip": round(eff_ip, 1),
-                        "shrink_w": round(w, 3),
-                        "shrunk_era": round(starter_era, 2),
-                    }
-
-            # 2) Resolve bullpen component (shrunk toward league avg)
-            bullpen_era = None
-            if team_id in bullpen_era_by_team_id:
-                bp_era, bp_ip = bullpen_era_by_team_id[team_id]
-                w = bp_ip / (bp_ip + BULLPEN_HALFLIFE_IP)
-                bullpen_era = w * bp_era + (1 - w) * cfg.league_era
-
-            # 3) Blend
-            if starter_era is not None and bullpen_era is not None:
-                blended = (STARTER_WEIGHT * starter_era +
-                           BULLPEN_WEIGHT * bullpen_era)
-                return PitcherStats(name=name, era=blended, starter_known=True)
-            elif starter_era is not None:
-                # No bullpen data — blend starter with league avg for bullpen
-                blended = (STARTER_WEIGHT * starter_era +
-                           BULLPEN_WEIGHT * cfg.league_era)
-                return PitcherStats(name=name, era=blended, starter_known=True)
-            elif bullpen_era is not None:
-                # Bullpen-game or unknown starter — use bullpen ERA but pull
-                # halfway to league avg to reflect that we don't know what
-                # the starter portion looks like. Starter is NOT known here.
-                blended = 0.5 * bullpen_era + 0.5 * cfg.league_era
-                return PitcherStats(name=name, era=blended, starter_known=False)
-            else:
-                # No data at all — starter unknown
-                return PitcherStats(name=name, era=None, starter_known=False)
+        # THE PITCHER LAYER IS RETIRED (ARCHITECT 2026-11-30, addendum 601 item 4(b) and (e); 469 item 1(a); 190 item
+        # 4: "the 2027 model is the OFF arm"). The snapshot-fed resolver that stood here (_resolve_pitcher: the
+        # listed starters, pitcher_season_stats and bullpen_season_stats blended 61/39, as the 2026 season was
+        # priced) has left this path: the price reads no pitcher. The listing is still synced and stored, and the
+        # export shows it as information (601 item 4(f) A3). Its as-of construction stays pinned for the 2027
+        # candidate in src/walters/mlb_pitcher_asof.py and backtest.run_backtest's ON arm.
 
         # Upcoming games
         upcoming = list(s.execute(
@@ -1320,14 +1176,11 @@ def _generate_predictions_mlb(
             if home_profile is None or away_profile is None:
                 continue
 
-            home_pitcher = _resolve_pitcher(m.id, m.home_team_id, m.season)
-            away_pitcher = _resolve_pitcher(m.id, m.away_team_id, m.season)
-
-            # Phase 12: park factor — multiplies expected runs based on venue.
-            # Coors +21%, Petco -9%, most parks neutral. Adjustment is
-            # symmetric: applies the same multiplier to both teams.
-            from src.models.factors import park_factor_adjustment
-            park_adj = park_factor_adjustment(m.venue, sport_is_baseball=True)
+            # The park factor (Phase 12, H3) LEFT THE PRICE with the layer (601 item 4(b): "This ends 469 item
+            # 1(a)'s defect; it is no judgment of the park factor, which was never measured, for or against").
+            # The table and park_factor_adjustment are kept (601 item 4(b)); this path no longer reads them, and
+            # park_factor / park_notes are NOT WRITTEN (ARCHITECT 2026-11-30, addendum 610 item 3(1): "601 item
+            # 4(e)'s reason holds for them word for word: the price read no park").
 
             # Phase 12.9: pull the real market over/under line so totals are
             # computed against the actual book number, not a hardcoded 8.5.
@@ -1343,43 +1196,20 @@ def _generate_predictions_mlb(
                 tot_lines.sort()
                 market_total = tot_lines[len(tot_lines) // 2]
 
+            # THE OFF ARM's ONE CALL (601 item 4(b)): the two profiles and the config; no pitcher, no factor
+            # adjustment, no shrink after it. The total line moves only the over/under (601 item 4(c)-(d)):
+            # tests/test_mlb_pitchers_v1.py (test_746_parity_*) pins the home probability equal, to the float, to the
+            # OFF arm's call (backtest.run_backtest) and to improve's replay form on the same profiles and config,
+            # with and without the line; tests/test_746_pitcher_layer_retired.py pins the call's arguments.
             pred = predict_game(
                 home_profile=home_profile,
                 away_profile=away_profile,
-                home_pitcher=home_pitcher,
-                away_pitcher=away_pitcher,
                 config=cfg,
-                factor_adjustment=park_adj,
                 market_total_line=market_total,
             )
 
-            # Phase 12.3: missing-starter uncertainty.
-            # When a starter is unknown, the model has been treating the
-            # missing data as league-average, which produces falsely
-            # confident predictions (calibration diagnostic showed the
-            # 60-70% bins were overconfident, and several of those games
-            # had null starters). Less information should mean less
-            # confidence, so we shrink the win probabilities toward 50/50
-            # proportional to how much starter info is missing.
-            #
-            # One side unknown → shrink factor 0.88 (mild pull)
-            # Both sides unknown → shrink factor 0.76 (stronger pull)
-            # This only touches games with missing starters; games with
-            # both starters confirmed are unaffected.
-            missing = 0
-            if home_pitcher is None or not home_pitcher.starter_known:
-                missing += 1
-            if away_pitcher is None or not away_pitcher.starter_known:
-                missing += 1
-            if missing > 0:
-                shrink = 0.88 if missing == 1 else 0.76
-                p_home_adj = 0.5 + (pred.p_home - 0.5) * shrink
-                p_away_adj = 0.5 + (pred.p_away - 0.5) * shrink
-                # Renormalize (no draws in baseball, so they should sum to 1
-                # already, but guard against drift)
-                tot = p_home_adj + p_away_adj
-                pred.p_home = p_home_adj / tot
-                pred.p_away = p_away_adj / tot
+            # The missing-starter shrink (Phase 12.3, P2) LEFT THE PRICE with the layer (601 item 4(b)): the price
+            # reads no starter, so no starter's absence pulls it toward 50/50.
 
             # Phase 12.7: market blend (no-op unless cfg.market_blend_enabled).
             # Pull the model probability partway toward the de-vigged market
@@ -1464,38 +1294,14 @@ def _generate_predictions_mlb(
                     "away_ra_recent": away_profile.rag_recent,
                     "home_games_recent": home_profile.games_recent,
                     "away_games_recent": away_profile.games_recent,
-                    "home_pitcher": home_pitcher.name if home_pitcher else None,
-                    "away_pitcher": away_pitcher.name if away_pitcher else None,
-                    # Phase 12.3: whether each starter was known (vs fallback)
-                    "home_starter_known": home_pitcher.starter_known if home_pitcher else False,
-                    "away_starter_known": away_pitcher.starter_known if away_pitcher else False,
-                    "missing_starter_shrink": (0.88 if missing == 1 else 0.76) if missing > 0 else None,
-                    # Pitcher ERA — now the BLENDED starter+bullpen value.
-                    # See raw components below for the underlying numbers.
-                    "home_pitcher_era": round(home_pitcher.era, 2)
-                        if home_pitcher and home_pitcher.era is not None else None,
-                    "away_pitcher_era": round(away_pitcher.era, 2)
-                        if away_pitcher and away_pitcher.era is not None else None,
-                    # Phase 12.2/12.4: bullpen ERA component (effective =
-                    # season blended 70/30 with recent form)
-                    "home_bullpen_era": round(bullpen_era_by_team_id[m.home_team_id][0], 2)
-                        if m.home_team_id in bullpen_era_by_team_id else None,
-                    "away_bullpen_era": round(bullpen_era_by_team_id[m.away_team_id][0], 2)
-                        if m.away_team_id in bullpen_era_by_team_id else None,
-                    "home_bullpen_detail": bullpen_detail_by_team_id.get(m.home_team_id),
-                    "away_bullpen_detail": bullpen_detail_by_team_id.get(m.away_team_id),
-                    # Phase 12.9: raw → shrunk starter trail (None when no
-                    # starter stats / reliever-opener). shrunk_era is the
-                    # STARTER component before the 61/39 bullpen blend;
-                    # home_pitcher_era above remains the blended figure.
-                    "home_starter_detail": starter_detail_by_key.get((m.id, m.home_team_id)),
-                    "away_starter_detail": starter_detail_by_key.get((m.id, m.away_team_id)),
-                    "league_era": cfg.league_era,
-                    "pitcher_anchor_mode": cfg.pitcher_anchor_mode,
+                    # 601 item 4(e), SHAPE D: the layer's keys are NOT WRITTEN, every group (the name and
+                    # starter_known; the shrink; the blended ERA and starter_detail; the bullpen era and detail;
+                    # league_era and pitcher_anchor_mode): factor_breakdown is the price's own trail and the price
+                    # read none of them. IN THEIR PLACE, ONE KEY: a reader that must tell this row from a 2026 row
+                    # reads it, never an absence (601 item 4(a): "A default never decides").
+                    PITCHER_LAYER_KEY: PITCHER_LAYER_RETIRED,
                     "home_run_boost": cfg.home_run_boost,
-                    # Phase 12: park factor
-                    "park_factor": round(park_adj.home_xg_multiplier, 3),
-                    "park_notes": park_adj.notes,
+                    # No park_factor / park_notes: the price read no park (610 item 3(1)). The venue stays.
                     "venue": m.venue,
                     "most_likely_score": list(pred.most_likely_score),
                     "p_one_run": round(pred.p_one_run, 4),
@@ -1530,7 +1336,7 @@ def evaluate_finished(sport: Sport = Sport.SOCCER) -> int:
     """
     from src.walters.evaluation import score_winner
 
-    written = 0
+    written, held = 0, {}           # held: #1074, the marked games the grade passes over (642 item 1)
     with session_scope() as s:
         stmt = (
             select(Prediction)
@@ -1548,8 +1354,8 @@ def evaluate_finished(sport: Sport = Sport.SOCCER) -> int:
             match = pred.match
             if match.home_score is None or match.away_score is None:
                 continue
-
-            # Sport-specific scoring
+            if _orientation_graded_out(sport, pred, match, held):    # #1074 (642 item 1 Q1(ii))
+                continue                                  # then the sport-specific scoring
             if sport == Sport.SOCCER:
                 if match.full_time_result is None:
                     continue
@@ -1682,7 +1488,7 @@ def evaluate_finished(sport: Sport = Sport.SOCCER) -> int:
             backfilled += 1
         if backfilled:
             log.info("CLV backfilled for %d outcomes (late closers).", backfilled)
-
+    _orientation_grade_line(sport, held)            # #1074: one plain line on a soccer grade
     log.info("Wrote %d new prediction outcomes.", written)
     return written
 
@@ -1704,12 +1510,19 @@ class ImproveResult:
     # H0-5 (2026-09-27): True when the candidate PASSED the gate but was held
     # for operator ratification instead of promoted (hold_on_pass).
     held: bool = False
+    # 497 step (2): which no-comparison return this was (OUTCOME_HOLDOUT_TOO_SMALL / OUTCOME_UNSCORED), else None.
+    outcome: str | None = None
 
 
 # Status for a candidate that passed the gate under hold_on_pass. Only
 # ratify_candidate() moves it to production, and only if the production
 # version it beat (its parent_version) is still production.
 HELD_STATUS = "held"
+
+# ImproveResult.outcome (ARCHITECT 2026-11-24, addendum 497 item 2 step (2)): set on the two returns that compare
+# nothing, and read by improve_outcome() below. Neither moves a condition, a status, a loss or a reasoning.
+OUTCOME_HOLDOUT_TOO_SMALL = "holdout_too_small"
+OUTCOME_UNSCORED = "unscored"
 
 
 SOCCER_IMPROVE_REFUSAL = (
@@ -1805,6 +1618,7 @@ def improve(
                 production_log_loss=None,
                 holdout_size=holdout_size,
                 reasoning=f"Holdout too small ({holdout_size} < 30). Candidate rejected.",
+                outcome=OUTCOME_HOLDOUT_TOO_SMALL,
             )
 
         cand_loss = _score_model_on_holdout(s, candidate_version, holdout_matches, sport=sport)
@@ -1823,6 +1637,7 @@ def improve(
                 production_log_loss=prod_loss,
                 holdout_size=holdout_size,
                 reasoning="Could not score one of the models on holdout. Rejected.",
+                outcome=OUTCOME_UNSCORED,
             )
 
         delta = prod_loss - cand_loss  # positive = candidate better (lower loss)
@@ -1873,6 +1688,44 @@ def improve(
                 f"{prod_loss:.4f} by {min_delta:.4f}. Rejected."
             ),
         )
+
+
+# --------------------------------------------------------------------------
+# Improve's outcome line and exit (ARCHITECT 2026-11-24, addendum 497 item 2 step (2))
+# --------------------------------------------------------------------------
+# Q1, verbatim: "A ROUTINE STATE EXITS 0 AND PRINTS ONE LINE THAT NAMES IT (no open markets, a holdout too small to
+# compare, a day with no game). No code of its own [...] The line's words are pinned by a test." Q5, verbatim:
+# ""Holdout too small" is a routine state (Q1). improve's change is money-path, NOT gate-class, IF the PR shows by test
+# that the verdict and every printed figure of a run are unchanged and only the exit differs on "Could not score one
+# of the models"." So improve() decides exactly as before (the same conditions, statuses, losses and reasoning); the
+# command prints everything it printed before, then the line below, last, and exits 1 only when a model could not be
+# scored on the holdout. A REJECTED verdict stays exit 0 (479 item 4(b)); a PASS, HELD or promoted, prints no line.
+EXIT_UNSCORED = 1
+
+
+def holdout_too_small_line(n: int) -> str:
+    """The routine state's one line (Q1, Q5), exit 0."""
+    return f"improve: nothing to compare (holdout too small: {n} < 30 games)"
+
+
+def unscored_line(result: ImproveResult) -> str:
+    """The failure's one line, exit 1: which model(s) could not be scored (a loss of None) on the holdout of N games."""
+    which = []
+    if result.candidate_log_loss is None:
+        which.append(f"candidate {result.candidate_version}")
+    if result.production_log_loss is None:
+        which.append(f"production {result.production_version}")
+    return (f"improve: could not score one of the models on the holdout ({result.holdout_size} games): "
+            f"{' and '.join(which)}")
+
+
+def improve_outcome(result: ImproveResult) -> tuple[list, int]:
+    """(lines, exit): the run's last line and its exit, read from result.outcome alone (never from its reasoning)."""
+    if result.outcome == OUTCOME_UNSCORED:
+        return [unscored_line(result)], EXIT_UNSCORED
+    if result.outcome == OUTCOME_HOLDOUT_TOO_SMALL:
+        return [holdout_too_small_line(result.holdout_size)], 0
+    return [], 0
 
 
 # --------------------------------------------------------------------------
@@ -2130,9 +1983,13 @@ def _score_model_on_holdout_mlb(
       2. Compute home/away run profiles using only games finished BEFORE
          this game's date (avoids information leak from same-day or later
          results).
-      3. Run predict_game() with neutral pitching (pitcher ERA wiring
-         is Phase 5.2 work, deliberately omitted here so soccer's improve
-         loop parity isn't blocked).
+      3. Run predict_game() with the two profiles and the config only: no
+         pitcher, no factor adjustment, no shrink, no blend. This is the OFF
+         arm's one call (backtest.run_backtest), and since the pitcher layer's
+         retirement (ARCHITECT 2026-11-30, addendum 601 item 4(b)) it is the
+         live path's pre-blend call too, the book's total line aside (it moves
+         only the over/under); tests/test_746_pitcher_layer_retired.py and
+         tests/test_mlb_pitchers_v1.py (test_746_parity_*) pin it.
       4. Score via score_winner (H/A only — no draws).
 
     Returns average log-loss across all scoreable holdout games, or None
@@ -2512,3 +2369,124 @@ def _soccer_v23_shadow(s, mv, upcoming, competition_code: str, include_finished:
     arms = v23s.price_arms(s, gate, upcoming, now, competition_code, log)
     v23s.note(gate, v23s.stats(gate, upcoming, arms, now, competition_code, time.monotonic() - t0))
     return {mid: {v23s.FB_KEY: a} for mid, a in arms.items()}
+
+
+# ---------------------------------------------------------------------------
+# THE ORIENTATION GUARD (#1074). ARCHITECT 2026-12-03 08:38 ET, addendum 636 item 2, verbatim in part: "a game still to
+# play that carries the mark, reversed or mismatch, is not priced; it is counted and named by id on the console with
+# the reason ... Nothing is flipped and the stored row is not touched." Addendum 642 item 1 (13:58 ET), in part:
+# PLACEMENT "in the shared soccer predict function, as you say, so the web routes are covered too"; Q1(i) "the predict
+# skips the game and names on the console each marked game that still holds a Prediction row, with the row's id";
+# Q1(ii) "the grade passes over a game that carries the mark when it is graded, counts it and names it by id, so the
+# record holds no prediction made on an unconfirmed venue"; Q5 one reason per mark. The mark is read through
+# src/ingestion/score_orientation's own readers, never a copy of its key. Kept here, at the end of the module, and
+# hooked into _generate_predictions_soccer and evaluate_finished by edits that replace lines in place, so every
+# `training.py:<line>` the repo cites still names the line it named (#935's precedent, above).
+# ---------------------------------------------------------------------------
+from collections import deque  # noqa: E402  (the guard's own; kept at the end with it, so no line above moves)
+from contextlib import contextmanager  # noqa: E402
+
+ORIENTATION_REASONS = ("orientation_reversed", "orientation_mismatch")
+# The guard's plain receipt lines, read and cleared by the predict and evaluate commands (take_orientation_receipts);
+# bounded, so a long-lived process (the web app's refresh and admin jobs) that never reads them holds at most the last
+# few. Those callers get the lines as log warnings whenever a game is held or passed over; the two commands print the
+# lines themselves, plain, and run inside orientation_echoed(), so their console shows each line once.
+ORIENTATION_RECEIPT: deque = deque(maxlen=8)
+_ORIENTATION_WARN = [True]
+
+
+@contextmanager
+def orientation_echoed():
+    """Inside: the receipt lines are kept for the caller to print, with no warning copy (the CLI's console)."""
+    _ORIENTATION_WARN[0] = False
+    try:
+        yield
+    finally:
+        _ORIENTATION_WARN[0] = True
+
+
+def orientation_reason(external_ids) -> str | None:
+    """The guard's reason for a row carrying the provider's mark (642 Q5: one per mark), else None."""
+    from src.ingestion.score_orientation import provider_mismatch, provider_reversed
+    if provider_reversed(external_ids):
+        return "orientation_reversed"
+    if provider_mismatch(external_ids):
+        return "orientation_mismatch"
+    return None
+
+
+def _held_line(name: str, held: dict) -> str:
+    """"<name> 0", or "<name> N (orientation_reversed n: <items> · orientation_mismatch n: <items>)": N counts games and
+    a reason with none is left out (the form of src/ingestion/service._reasons_line). Each name is the guard's own, not
+    a sync line's, so deploy/hosting/sp_run never reads it as one."""
+    parts = [f"{why} {len(items)}: {', '.join(items)}" for why in ORIENTATION_REASONS if (items := held.get(why))]
+    n = sum(len(held.get(why) or ()) for why in ORIENTATION_REASONS)
+    return f"{name} {n}" + (f" ({' · '.join(parts)})" if parts else "")
+
+
+def _orientation_note(lines: list[str], warn: bool) -> None:
+    ORIENTATION_RECEIPT.extend(lines)
+    if warn and _ORIENTATION_WARN[0]:
+        for line in lines:
+            log.warning("%s", line)
+
+
+def take_orientation_receipts() -> list[str]:
+    """The guard's receipt lines since the last read, cleared (the predict and evaluate commands print them)."""
+    out = list(ORIENTATION_RECEIPT)
+    ORIENTATION_RECEIPT.clear()
+    return out
+
+
+def _orientation_hold(s, upcoming: list, include_finished: bool) -> list:
+    """636 item 2 at the production predict: `upcoming` without every game that carries the mark, before anything of
+    the pass reads it (the per-team inputs, the v23 shadow, the loop), so no marked game is priced and no row of it is
+    written or deleted. The held games are counted and named by reason; each one that still holds a Prediction row is
+    named with the row's id and version (642 Q1(i): that row is not touched here; the export withholding it is DEV 2's,
+    642 item 2). The report-only mode (include_finished: the cup exam and cup_coeff, which write nothing) is not the
+    production predict: it gets `upcoming` unchanged and notes nothing."""
+    if include_finished:
+        return upcoming
+    held: dict[str, list[str]] = {}
+    keep = []
+    for m in upcoming:
+        why = orientation_reason(m.external_ids)
+        if why is None:
+            keep.append(m)
+        else:
+            held.setdefault(why, []).append(str(m.id))
+    ids = [int(i) for why in ORIENTATION_REASONS for i in held.get(why, ())]
+    lines = [_held_line("predict_orientation_held", held)]
+    if ids:
+        rows = s.execute(select(Prediction.id, Prediction.match_id, Prediction.model_version)
+                         .where(Prediction.match_id.in_(ids))
+                         .order_by(Prediction.match_id, Prediction.id)).all()
+        lines.append(f"predict_orientation_held_rows {len(rows)}"
+                     + (": " + ", ".join(f"match {mid} prediction {pid} ({ver})" for pid, mid, ver in rows)
+                        if rows else ""))
+    _orientation_note(lines, warn=bool(ids))
+    return keep
+
+
+def _orientation_graded_out(sport, pred, match, held: dict) -> bool:
+    """642 Q1(ii) at the grade: True, and the caller passes over the prediction writing no outcome, when a soccer game
+    the grade would score (its scores and result stored) carries the mark; the game is collected by reason with the
+    prediction's id. It stays ungraded, so it is passed over and named again on every run while it carries the mark.
+    Every other sport is graded as before (the ruling names soccer)."""
+    if sport != Sport.SOCCER or match.full_time_result is None:
+        return False
+    why = orientation_reason(match.external_ids)
+    if why is None:
+        return False
+    held.setdefault(why, {}).setdefault(match.id, []).append(pred.id)
+    return True
+
+
+def _orientation_grade_line(sport, held: dict) -> None:
+    """The grade's one plain line on a soccer run, zero included: "evaluate_orientation_held N (<reason> n: <match>
+    (prediction <ids>), ...)"."""
+    if sport != Sport.SOCCER:
+        return
+    named = {why: [f"{mid} (prediction {', '.join(str(p) for p in pids)})" for mid, pids in games.items()]
+             for why, games in held.items()}
+    _orientation_note([_held_line("evaluate_orientation_held", named)], warn=bool(held))

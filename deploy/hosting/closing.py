@@ -28,7 +28,9 @@ own games only.
 C3 (chains): MLB = chains.CHAINS["mlb-closing"] (#370's); NFL / SOCCER = nfl-closing / soccer-closing, derived from
 freshen:NFL / freshen:SOCCER, opening with the schedule read and pricing the covered games only.
 C4 (checks): every ruling of addendum 16 item 2 for every family (R1 started test, R2 prices, R3 lock, the refusals,
-R6 moved export, M1 mirror push, the failed-run notification), plus 380.1 (MLB starters) and strict mode (injuries).
+R6 moved export, M1 mirror push, the failed-run notification), plus 380.1 (starters: OFF for MLB by the family's own
+flag since the pitcher layer's retirement, ARCHITECT 2026-11-30, addendum 601 item 4(f) A12; no family runs it now)
+and strict mode (injuries).
 C5/C6 (the page): one page per run, on the phone through sp_notify's ntfy card topic (NTFY_CARD_TOPIC) and on the
 laptop's screen (macOS). NTFY_CARD_TOPIC unset refuses the run. The topic's value is never printed.
 Addendum 23 (ARCHITECT 2026-10-09, item 3): A1 the schedule read names the covered games (sync-matches --match-ids;
@@ -104,6 +106,11 @@ start (stale_predictions). It ships OFF behind its own switch, STALE_PREDICTION_
 no page, file, exit or notice, and prints one line and writes one receipt key (STALE_PREDICTIONS_OFF_KEY), the rows it
 would have failed with their causes, [] for none. On (by an architect's addendum only), a stale row fails the run as
 its own failure, "stale predictions" (one of OWN_CHECK_FAILURES), its rows in the receipt's `stale_predictions`.
+THE NFL ROWS' CERTIFICATION (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a); the comment above CERT_PAGE_TEXT):
+an NFL closing run reads the registry once (nfl_certification) and labels its own rows with the registry's word: the
+phone page's value and quarantine shadow lines say "uncertified" or "certification not read" before "shadow, not
+staked" (nothing when certified), and every NFL desk row of the run receipt carries `certification` ("certified",
+"uncertified" or "unread"). MLB and SOCCER pages and receipts are unchanged.
 """
 from __future__ import annotations
 
@@ -135,9 +142,12 @@ NY = ZoneInfo("America/New_York")
 # computed (503's PR 2; ARCHITECT 2026-11-24, addendum 503 item 1 Q1: "A MISSING STAMP IS STALE ONLY WHERE THE EXPORT
 # CARRIES ONE BY CONTRACT (the Premier League's rows and MLB's) [...] NFL rows carry none [...]; they are untouched"):
 # the family's export rows carry prediction.computed_at by contract, so its closing checks it (stale_predictions).
+# starters (380.1, stale_starters): OFF FOR MLB (ARCHITECT 2026-11-30, addendum 601 item 4(f) A12, verbatim: "THE
+# STALE-STARTERS CHECK IS OFF FOR MLB, by the family's own starters flag, never by a vacuous pass. 380.1 held a closing
+# for a stale input; a starter is no longer one."). The check's code stays; no family runs it.
 FAMILIES = {
     "MLB": {"chain": CLOSING_FAMILIES["MLB"], "comps": ("MLB",), "export_glob": "mlb_MLB_*.json",
-            "noun": "first pitch", "feed": True, "starters": True, "computed": True},
+            "noun": "first pitch", "feed": True, "starters": False, "computed": True},
     "NFL": {"chain": CLOSING_FAMILIES["NFL"], "comps": ("NFL",), "export_glob": "nfl_predictions_*.json",
             "noun": "kickoff", "feed": False, "starters": False, "computed": False},
     "SOCCER": {"chain": CLOSING_FAMILIES["SOCCER"], "comps": ("PL",), "export_glob": "soccer_PL_*.json",
@@ -147,6 +157,18 @@ FAMILIES = {
 # Desk, C8: a test pins the two). UNIT_MARK: the line `cli.py desk-unit` ends on (cli.DESK_UNIT_MARK; pinned too).
 UNIT_UNREAD_TEXT = "unit unread — no order"
 UNIT_MARK = "DESK-UNIT"
+# The pitcher layer's retirement (ARCHITECT 2026-11-30, addendum 601 item 4(e)): the one key an MLB row the
+# pitcher-less path priced carries in prediction.factor_breakdown, and its value. This module never imports the model
+# (C8): src.models.baseball.PITCHER_LAYER_KEY / PITCHER_LAYER_RETIRED, which a test pins these to.
+PITCHER_LAYER_KEY = "pitcher_layer"
+PITCHER_LAYER_RETIRED = "retired"
+
+
+def pitcher_layer_retired(r: dict) -> bool:
+    """True only on an export row whose prediction.factor_breakdown carries pitcher_layer "retired" (601 item 4(e)): a
+    reader that must tell such a row from a 2026 row reads the key, never an absence."""
+    fb = ((r or {}).get("prediction") or {}).get("factor_breakdown")
+    return isinstance(fb, dict) and fb.get(PITCHER_LAYER_KEY) == PITCHER_LAYER_RETIRED
 RUN_LEAD_MIN = 35            # C2: a run starts when the earliest unstarted start time is 35 minutes away
 COVER_MIN = 10               # C2: it covers every game starting within the 10 minutes after that time
 PAGE_BY_MIN = 30             # C2: the page is out by T-30 on a clean run
@@ -195,6 +217,17 @@ CLOSING_HOLDS = (
 # item 3: "the per-game line comes OFF THE PHONE PAGE's text; it lives in the summary block and the receipt only"), so
 # #778's pin stands: no PLAY on the NFL closing or slate page. Never the PASS count's business (the row stays a PASS),
 # never high priority.
+# THE NFL ROWS' CERTIFICATION (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a), in part: "LABELLED [...] each
+# label read from the registry (certification_of, as #1104 and closing read it): the closing phone page's shadow lines;
+# the closing receipt's desk_rows; [...]"). As built: desk_rows reads nfl_certification() once per run on the first
+# NFL row it keeps, whether or not the row carries a market-only hold (the label never depends on the Desk's typed
+# rule, 483 item 5(c)), and puts the registry's word on every NFL row, `certification`: "certified", "uncertified" or
+# "unread" (a failed read is "unread", law 4, and never blocks the page). The page's value and quarantine shadow lines
+# print CERT_PAGE_TEXT's piece before "shadow, not staked" (cert_page_text: nothing when certified, so a certified
+# page is byte for byte the page before); the run receipt's desk row carries the word always. Only WOULD_BE_FAMILIES'
+# rows carry it: MLB and SOCCER pages and receipts are byte for byte unchanged. The summary block, would_be_for and
+# the closing file do not read it. Version key: nfl_predict.MODEL_VERSION, as nfl_certification reads it.
+CERT_PAGE_TEXT = {"uncertified": "uncertified", "unread": "certification not read"}
 WOULD_BE = "would-be PLAY (uncertified, unstaked)"     # the ruled label, verbatim (exec_cohorts.WOULD_BE)
 # THE REHEARSAL ARM LINE (ARCHITECT 2026-11-04 09:55 ET, addendum 247 item 3, verbatim: "the arm labels every row with
 # the entry id, the term and "rehearsal — not a call"; the phone page carries no arm line (the summary block and receipt
@@ -1062,9 +1095,9 @@ def desk_rows(doc: dict, cover_ids: set, done: datetime, started_ids=frozenset()
         if r.get("match_id") in started_ids or st <= utc(done):
             continue
         vs = d.get("value_shadow") or None
-        if cert is None and fam in WOULD_BE_FAMILIES and isinstance(d.get("market_only_hold"), dict):
-            cert = nfl_certification()                  # addendum 217 item 4: read once, only when a hold is there
-        wb = would_be_for(r, d, fam, cert)
+        if cert is None and fam in WOULD_BE_FAMILIES:
+            cert = nfl_certification()                  # addendum 217 item 4 and 483 item 5(a): read once per run
+        wb = would_be_for(r, d, fam, cert)              # it still asks for the hold itself
         out.append({"match_id": r.get("match_id"), "start": iso_z(st), "start_et": et(st),
                     "away": r.get("away_team"), "home": r.get("home_team"),
                     "call": d.get("call"), "call_text": call_text(r, d), "pick": side_team(r, d.get("pick")),
@@ -1086,6 +1119,10 @@ def desk_rows(doc: dict, cover_ids: set, done: datetime, started_ids=frozenset()
                                      if vs else None),
                     "starters_listed": ({k: (r.get("pitchers") or {}).get(k) is not None for k in ("home", "away")}
                                         if "pitchers" in r else None),
+                    # (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): the registry's word, NFL rows only
+                    **({"certification": cert[0]} if fam in WOULD_BE_FAMILIES and cert else {}),
+                    # 601 item 4(f) A13: the page's starter note reads this; only on a row that carries the key
+                    **({"pitcher_layer_retired": True} if pitcher_layer_retired(r) else {}),
                     **({"would_be": wb} if wb else {})})      # addendum 217 item 4: only on a row that has one
     return sorted(out, key=lambda x: (x["start"], x["match_id"] or 0))
 
@@ -1414,7 +1451,7 @@ def stale_starters(doc: dict, rows: list[dict], games: list[dict], run_start: da
             r, g = by_id.get(x["match_id"]) or {}, teams.get(x["match_id"]) or {}
             for side in ("home", "away"):
                 if (r.get("pitchers") or {}).get(side) is None:
-                    continue                                   # not listed: the model already shrinks for it
+                    continue                                   # not listed: nothing to be stale (380.1)
                 row = con.execute(
                     "SELECT refreshed_at FROM match_participants WHERE match_id = ? AND team_id = ? "
                     "AND role = 'starting_pitcher' ORDER BY refreshed_at DESC LIMIT 1",
@@ -1497,6 +1534,16 @@ def game_of(x: dict) -> str:
     return f"{x['away']} @ {x['home']}"
 
 
+def cert_page_text(x: dict) -> list[str]:
+    """(ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): the piece a shadow line prints before "shadow, not
+    staked" from the row's `certification` (desk_rows; NFL rows only). [] for a row with no such key (MLB, SOCCER) and
+    for "certified" (the line as before); "uncertified"; any other value, "unread" among them, is "certification not
+    read" (law 4: a word that is not "certified" is never read as certified)."""
+    if "certification" not in x or x["certification"] == "certified":
+        return []
+    return [CERT_PAGE_TEXT.get(x["certification"], CERT_PAGE_TEXT["unread"])]
+
+
 def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: dict,
               off: list[dict] | None = None) -> tuple[str, str, bool]:
     """C5 (ARCHITECT): "In this order: the family, the start time in ET and the minutes to it; one line for each
@@ -1504,7 +1551,9 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
     one line for each value shadow and each quarantine shadow, ending 'shadow, not staked'; the number of PASS games.
     Where the call differs from the last file's call for the same game, the line ends 'was' and the earlier call.
     High priority when it carries a PLAY. No line over 100 characters." 380.1: a game with a side with no starter
-    listed says so on a line of its own under its call.
+    listed says so on a line of its own under its call; on a row the pitcher-less path priced (pitcher_layer
+    "retired") the line keeps its fact and loses its claim (ARCHITECT 2026-11-30, addendum 601 item 4(f) A13: "no
+    starter listed for X"), and a 2026 row's line still ends "the model shrinks for it", as that price did.
     Addendum 23: B3 "A game whose last call was a PLAY or a LADDER and is now PASS has a line of its own: the game,
     PASS, 'was' and the earlier call. It makes the page high priority: an order may be working on the earlier call."
     B4 "Every line except the head and the PASS count names its game." B7 "An NFL PLAY on a game with injured players
@@ -1512,7 +1561,9 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
     reading 7 as amended by addendum 25 2(iii): "C5's was and B3 read this."). Addendum 25 item 3 (#390 item 4), `off`
     (called_off): "A covered game the schedule read finds cancelled or postponed has a line of its own: the game and
     its status, and was with the earlier call when that call was a PLAY or a LADDER. With such a call the page is high
-    priority. It is not counted as a PASS." Returns (title, body, high)."""
+    priority. It is not counted as a PASS." Addendum 483 item 5(a) (ARCHITECT 2026-11-23 18:36 ET): an NFL shadow
+    line says the model's certification before "shadow, not staked" when the registry does not read it certified
+    (cert_page_text). Returns (title, body, high)."""
     head = f"{fam} {utc(start).astimezone(NY):%H:%M} ET · T-{max(0, round(minutes_to(start, at)))}m"
     lines = [head]
     starter_note = {}
@@ -1520,8 +1571,10 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
         sl = x.get("starters_listed")
         if sl and not all(sl.values()):
             miss = [x["home"] if s == "home" else x["away"] for s in ("home", "away") if not sl[s]]
-            starter_note[x["match_id"]] = [f"{x['away']} @ {x['home']} ({x['call_text']})",
-                                           f"no starter listed for {' and '.join(miss)}", "the model shrinks for it"]
+            starter_note[x["match_id"]] = ([f"{x['away']} @ {x['home']} ({x['call_text']})",
+                                            f"no starter listed for {' and '.join(miss)}"]
+                                           + ([] if x.get("pitcher_layer_retired")         # 601 item 4(f) A13
+                                              else ["the model shrinks for it"]))
     plays = [x for x in rows if x["call"] in STAKED_CALLS]
     for x in plays:
         parts = [game_of(x), x["call_text"], order_text(x), f"exec {_pp(x['exec_edge_pp'])}"]
@@ -1543,13 +1596,13 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
         v = x.get("value_shadow")
         if v:
             lines += wrap([game_of(x), f"value shadow {v['side']} {_units(v['units'])}", f"edge {_pp(v['edge_pp'])}",
-                           f"exec {_pp(v['exec_edge_pp'])}", "shadow, not staked"])
+                           f"exec {_pp(v['exec_edge_pp'])}", *cert_page_text(x), "shadow, not staked"])   # 483 5(a)
     for x in rows:
         q = x.get("quarantine_shadow")
         if q:
             lines += wrap([game_of(x), f"quarantine shadow {q['pick']} {_units(q['units'])}",
                            f"edge {_pp(q['edge_pp'])}",
-                           f"exec {_pp(q['exec_edge_pp'])}", "shadow, not staked"])
+                           f"exec {_pp(q['exec_edge_pp'])}", *cert_page_text(x), "shadow, not staked"])   # 483 5(a)
     dropped = [x for x in rows if x["call"] == "PASS"
                and str(prev.get(x["match_id"]) or "").split(" ")[0] in STAKED_CALLS]
     for x in dropped:                                # B3: was PLAY / LADDER, now PASS
@@ -2364,6 +2417,7 @@ def _closing(rec: dict, fam: str, s: datetime, covers: list[dict], folder: Path,
     rec["desk_rows"] = [{k: x[k] for k in ("match_id", "start", "call", "call_text", "pick", "units", "exec_edge_pp",
                                            "hold", "value_shadow", "quarantine_shadow", "starters_listed",
                                            "unresolved_injuries", "injuries_empty")}
+                        | ({"certification": x["certification"]} if "certification" in x else {})   # 483 5(a)
                         | ({"would_be": x["would_be"]} if x.get("would_be") else {})   # addendum 217 item 4
                         | ({"rehearsal_arm": arms[x["match_id"]]} if x["match_id"] in arms else {})   # 247 item 3
                        for x in rows]   # call_text: 26 2(b); injuries_empty: addendum 40 item 4

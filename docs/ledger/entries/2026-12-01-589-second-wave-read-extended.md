@@ -1,0 +1,4 @@
+**2026-12-01 — The second wave's read, extended: eleven pot codes, a pairing mode and leg spreads (read-only tooling; DEV 3; ARCHITECT addendum 589 item 4).**
+- **What:** `scripts/second_wave_read.py` gains the three reads 589 item 4 asked for before the wave is ruled: the copy mode over the eleven pot codes; a pairing mode counting each candidate series' open events as paired, refused or unpaired against a copy's stored fixtures by the shared matcher (568 item 1(c): a ticker is a league's only when the matcher pairs its events); and each leg's spread in cents as a distribution.
+- **For the architect's ruling (the PR body):** the outcome words (PAIRED IN PART is the script's own), the matcher's replay settings, the pooled team legs in the kalshi mode, and the bucket edges.
+- **Not yet run:** nothing new was confirmed against a live answer; a field not served refuses its read (law 1).

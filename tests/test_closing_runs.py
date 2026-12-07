@@ -680,8 +680,8 @@ def test_c5_the_page_format(box, capsys):
         "Buffalo Visitors @ Buffalo · PLAY Buffalo 1u · BUY YES KXNFLGAME-26OCT11-BUFH @ 0.55 × 10",
         "  exec +5.3pp · was PASS",
         "Tampa Visitors @ Tampa · value shadow Tampa Visitors 0.25u · edge +10.0pp · exec +7.5pp",
-        "  shadow, not staked",
-        "Newark Visitors @ Newark · quarantine shadow Newark 0.5u · edge +20.0pp · exec +18.2pp",
+        "  uncertified · shadow, not staked",                   # addendum 483 item 5(a): the registry's word
+        "Newark Visitors @ Newark · quarantine shadow Newark 0.5u · edge +20.0pp · exec +18.2pp · uncertified",
         "  shadow, not staked",
         "PASS: 3 games", MACHINE]
     order = box.docs["NFL"]["predictions"][0]["desk"]["order"]["text"]
@@ -823,12 +823,44 @@ def test_c10_dry_run_prints_the_plan_and_touches_nothing(box, capsys):
 
 # ============================================================================================ 380.1 starters ==
 
-def test_380_1_stale_starters_are_a_failed_attempt_retried_and_a_missing_starter_is_paged(box):
+def starters_on(monkeypatch):
+    """The 380.1 check is OFF for MLB since the pitcher layer's retirement (601 item 4(f) A12); a test that pins the
+    check's own code (kept: stale_starters) sets the family's flag on for itself."""
+    monkeypatch.setitem(mc.FAMILIES["MLB"], "starters", True)
+
+
+def retire(doc):
+    """Every MLB row as the pitcher-less path writes it: prediction.factor_breakdown carries pitcher_layer "retired"
+    (601 item 4(e))."""
+    for p in doc["predictions"]:
+        p["prediction"]["factor_breakdown"] = {"pitcher_layer": "retired"}
+    return doc
+
+
+def test_601_a12_the_starters_check_is_off_for_mlb_by_the_familys_own_flag(box, capsys):
+    """ARCHITECT 2026-11-30, addendum 601 item 4(f) A12, verbatim: "THE STALE-STARTERS CHECK IS OFF FOR MLB, by the
+    family's own starters flag, never by a vacuous pass. 380.1 held a closing for a stale input; a starter is no longer
+    one." The flag is False for every family; a listed starter refreshed before the run's start fails nothing, the run
+    pages and pushes, and the dry run no longer names the check."""
+    assert {f: v["starters"] for f, v in mc.FAMILIES.items()} == {"MLB": False, "NFL": False, "SOCCER": False}
+    assert mc.run("MLB", dry_run=True, start=at(30), now=NOW) == 0
+    out = capsys.readouterr().out
+    assert "starters (380.1)" not in out and "missing, prices (R2, A5 legs)" in out
+    box.stale_sides = {(102, "away")}                       # 380.1's own case: a listed starter, refreshed too early
+    assert mc.watch(now=NOW, families=("MLB",)) == 0
+    r = runs()[-1]
+    assert "failed" not in r and "stale_starters" not in r and r["attempt"] == 1
+    assert len(call_pages(box)) == 1 and box.pushes == ["closing"]
+    assert "stale starters" not in capsys.readouterr().out
+
+
+def test_380_1_with_the_flag_on_stale_starters_are_a_failed_attempt_retried(box, monkeypatch):
     """380.1: "where the export row lists a starter, the stored starter row for that side was refreshed at or after
     the run's start. A starter refreshed earlier fails the run as stale starters, naming the game, the side and both
     times; nothing is pushed, no call is paged, and the export is moved as R6 says. A side with no starter listed is
-    not stale [...] On the page that game says so, on a line of its own under its call." A failed attempt, not a
-    refusal."""
+    not stale [...]" A failed attempt, not a refusal. The check's code is kept (601 item 4(f) A12 turns it off by the
+    flag); this pins it with the flag set on for this test."""
+    starters_on(monkeypatch)
     box.stale_sides = {(102, "away")}
     assert mc.watch(now=NOW, families=("MLB",)) == mc.NOTIFIED
     r = runs()[-1]
@@ -837,18 +869,37 @@ def test_380_1_stale_starters_are_a_failed_attempt_retried_and_a_missing_starter
                                     "start_et": "2026-10-11 13:03 ET", "side": "away", "team": "Clearwater Visitors",
                                     "refreshed_at": "2026-10-11T13:25:00Z", "run_start": "2026-10-11T16:25:00Z"}]
     assert r["export"].startswith("logs/") and box.pushes == [] and call_pages(box) == []
-    # the operator's fix: that side not listed (the model shrinks); the retry succeeds and the page says so
-    for p in box.docs["MLB"]["predictions"]:
+    for p in box.docs["MLB"]["predictions"]:                # the fix then: that side not listed; the retry succeeds
         if p["match_id"] == 102:
             p["pitchers"]["away"] = None
     assert mc.watch(now=NOW + timedelta(minutes=1), families=("MLB",)) == 0
+    assert runs()[-1]["attempt"] == 2
+
+
+@pytest.mark.parametrize("retired", [True, False], ids=["retired-row", "2026-row"])
+def test_601_a13_a_missing_starter_is_paged_with_its_fact_and_without_the_claim(box, retired):
+    """380.1: "A side with no starter listed is not stale [...] On the page that game says so, on a line of its own
+    under its call." ARCHITECT 2026-11-30, addendum 601 item 4(f) A13, verbatim: "the page's line keeps its fact and
+    loses its claim: "no starter listed for X"", on a row that carries pitcher_layer "retired". A 2026 row (no key)
+    was priced with the shrink and keeps its line as it was."""
+    doc = mlb_doc()
+    for p in doc["predictions"]:
+        if p["match_id"] == 102:
+            p["pitchers"]["away"] = None
+    box.docs["MLB"] = retire(doc) if retired else doc
+    assert mc.watch(now=NOW, families=("MLB",)) == 0
     lines = box.pages[-1]["body"].splitlines()
     i = next(n for n, x in enumerate(lines) if x.startswith("Clearwater Visitors @ Clearwater · PLAY Clearwater"))
     assert lines[i + 1].startswith("  exec ")                                        # the PLAY entry's own wrap
-    assert lines[i + 2:i + 4] == ["Clearwater Visitors @ Clearwater (PLAY Clearwater 1u) · no starter listed for "
-                                  "Clearwater Visitors", "  the model shrinks for it"]
+    note = "Clearwater Visitors @ Clearwater (PLAY Clearwater 1u) · no starter listed for Clearwater Visitors"
+    if retired:
+        assert lines[i + 2] == note and not lines[i + 3].startswith("  the model")
+        assert not any("shrinks" in x for x in lines)
+    else:
+        assert lines[i + 2:i + 4] == [note, "  the model shrinks for it"]
     assert all(len(x) <= 100 for x in lines)
-    assert runs()[-1]["attempt"] == 2
+    rows = {x["match_id"]: x for x in runs()[-1]["desk_rows"]}
+    assert rows[102]["starters_listed"] == {"home": True, "away": False}             # A14: the receipt's field kept
 
 
 def test_380_1_the_column_is_refreshed_at_and_sync_pitchers_stamps_it():
@@ -2772,3 +2823,72 @@ def test_a_settings_refusal_lifts_every_closing_it_reaches_from_the_bound(box, m
                           frozenset(tick["no_chain_fams"])) == 2 and seen == []          # sent: nothing bounds it
     assert mc.send_resend(item, NOW, late, ("NFL", "SOCCER"), frozenset(), frozenset({"NFL"})) == 2
     assert seen == [("SOCCER",)]                                             # a family refusal: the others still bound
+
+
+# ================================================== addendum 642 item 2: a game withheld for an unconfirmed venue ==
+
+def withheld(r, mark="reversed"):
+    """A row as the export writes it for a game still to play whose stored row carries the provider-orientation mark
+    (642 item 2(a)): its market and Kalshi blocks as now, its prediction withheld, the reason beside it."""
+    r["prediction"] = None
+    r["prediction_withheld"] = mark
+    r["prediction_reason"] = dp.VENUE_UNCONFIRMED_REASON
+    return r
+
+
+@pytest.mark.parametrize("mark", ["reversed", "mismatch"])
+def test_642_a_withheld_pl_game_is_a_pass_with_its_reason_and_the_others_page(box, capsys, mark):
+    """642 item 2(c): "a slate and a closing with one such Premier League game page the others and show that game as
+    PASS with the reason". The closing covers 401 and 402 (pl_doc); 402 is withheld: the run passes, Arsenal's PLAY
+    is paged, 402 is a Desk row, PASS, no pick, and the console names the reason. (A mismatch row reaching the export
+    is the Desk's case alone: today sync-matches fails the run before the export on such a listing; see the PR.)"""
+    k = {"comp": "PL", "series": "KXEPLGAME", "now": NOW}
+    box.docs["SOCCER"] = dp.annotate({"sport": "soccer", "predictions": [
+        row(401, "Arsenal", 0.55, fair_h=0.45, fair_d=0.27, draw=0.25, bid=0.44, ask=0.45, minutes=35, **k),
+        withheld(row(402, "Fulham", 0.40, fair_h=0.39, fair_d=0.30, draw=0.30, bid=0.38, ask=0.39, minutes=37, **k),
+                 mark),
+        row(403, "Chelsea", 0.40, fair_h=0.39, fair_d=0.30, draw=0.30, bid=0.38, ask=0.39, minutes=60, **k)]},
+        now=NOW)
+    assert mc.run("SOCCER", start=at(35), now=NOW) == 0
+    r = runs("SOCCER")[-1]
+    assert "failed" not in r and "missing" not in r
+    d402 = [x for x in r["desk_rows"] if x["match_id"] == 402]
+    assert len(d402) == 1 and d402[0]["call"] == "PASS" and d402[0]["call_text"] == "PASS" and d402[0]["units"] == 0
+    assert box.docs["SOCCER"]["predictions"][1]["desk"]["pick"] is None
+    body = call_pages(box)[-1]["body"]
+    assert "Arsenal Visitors @ Arsenal · PLAY Arsenal" in body and "PASS: 1 game" in body
+    assert "Fulham" not in body                                 # a PASS is counted, not named (C5), as any PASS
+    assert f"order  none (PASS: {dp.VENUE_UNCONFIRMED_REASON})" in capsys.readouterr().out
+
+
+def test_642_a_game_withheld_after_a_play_gets_the_was_line(box):
+    """B3 holds for the withheld game as for any PASS: a game whose last call was a PLAY and is now PASS has its own
+    line and makes the page high priority (an order may be working on the earlier call)."""
+    assert mc.run("SOCCER", start=at(35), now=NOW) == 0                          # Arsenal: PLAY in this file
+    doc = pl_doc()
+    doc["predictions"] = [withheld(p) if p["match_id"] == 401 else p for p in doc["predictions"]]
+    for p in doc["predictions"]:
+        p.pop("desk", None)
+    box.docs["SOCCER"] = dp.annotate(doc, now=NOW)
+    assert mc.run("SOCCER", start=at(35), now=NOW + timedelta(minutes=1)) == 0
+    pg = call_pages(box)[-1]
+    assert pg["priority"] == "high" and "Arsenal Visitors @ Arsenal · PASS · was PLAY Arsenal 0.5u" in pg["body"]
+
+
+def test_642_a_row_with_no_desk_for_any_other_cause_still_fails_the_run(box):
+    """642 item 2(b)/(c): the excuse is narrow. A covered row with no prediction and no withheld mark (a probless row:
+    annotate gives it no Desk block, as today) and a row whose mark is not one of the two names both still fail the
+    run 'missing from export'."""
+    for bad in ({"prediction_withheld": None}, {"prediction_withheld": "same"}, {}):
+        doc = pl_doc()
+        for p in doc["predictions"]:
+            p.pop("desk", None)
+            if p["match_id"] == 402:
+                p["prediction"] = None
+                p.update(bad)
+        box.docs["SOCCER"] = dp.annotate(doc, now=NOW)
+        assert "desk" not in [p for p in box.docs["SOCCER"]["predictions"] if p["match_id"] == 402][0]
+        n = len(runs("SOCCER"))
+        assert mc.run("SOCCER", start=at(35), now=NOW + timedelta(seconds=n)) == 1
+        r = runs("SOCCER")[-1]
+        assert r["failed"] == "missing from export" and [x["match_id"] for x in r["missing"]] == [402]

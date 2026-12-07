@@ -20,6 +20,11 @@ Three components compose the prediction:
    multiplicative adjustment on the opposing team's expected runs, derived
    from the pitcher's recent ERA vs league ERA.
 
+   Since the pitcher layer's retirement (ARCHITECT 2026-11-30, addendum 601
+   item 4(b)) the live MLB path passes no pitcher and no park
+   factor_adjustment: it makes the OFF arm's one call (1 and 2 only).
+   predict_game keeps its pitcher arguments for a declared 2027 candidate.
+
 Output:
   - p_home_win, p_away_win (no draws in baseball)
   - expected runs each side
@@ -63,6 +68,19 @@ DEFAULT_LEAGUE_ERA = 4.20
 
 #: Max runs we cap the discrete distribution at. P(≥20 runs in a game) is negligible.
 MAX_RUNS = 20
+
+#: THE PITCHER LAYER's RETIREMENT (ARCHITECT 2026-11-30, addendum 601 item 4(e)): the one key the live MLB path
+#: writes, in factor_breakdown and in the export's input_quality MLB block, on every row it prices without the
+#: snapshot-fed pitcher layer. A reader that must tell such a row from a 2026 row reads this key, never an absence.
+#: predict_game and _pitcher_multiplier keep their pitcher arguments for a declared 2027 candidate.
+PITCHER_LAYER_KEY = "pitcher_layer"
+PITCHER_LAYER_RETIRED = "retired"
+
+
+def pitcher_layer_retired(factor_breakdown) -> bool:
+    """True only on a row whose factor_breakdown carries pitcher_layer "retired" (601 item 4(e)). Anything else, a
+    2026 row (no key) included, is False: the caller keeps its 2026 reading there."""
+    return isinstance(factor_breakdown, dict) and factor_breakdown.get(PITCHER_LAYER_KEY) == PITCHER_LAYER_RETIRED
 
 
 @dataclass

@@ -771,12 +771,51 @@ def odds_audit_cmd():
                                          else "no source holds more than one capture session per match"))
 
 
+def _live_db_files() -> list:
+    """The live database's file(s) an --apply writes: the file the app's sessions are bound to, and the configured
+    database_url's (merge-teams opens that one directly). SQLite files that exist only; a non-file URL gives none.
+    The path is SQLAlchemy's own parse (url.database: the file the engine opens, escapes decoded by 2.1 and kept by
+    2.0), never the URL's string form, which 2.1 percent-encodes
+    '#', '@', ':' and non-ASCII; '~' is not expanded, as SQLite does not expand it (#1219's review)."""
+    from pathlib import Path
+
+    from sqlalchemy.engine import make_url
+
+    from src.db import database as _db
+
+    out = []
+    for url in (_db.SessionLocal.kw["bind"].url, settings.database_url):
+        try:
+            u = make_url(url) if isinstance(url, str) else url
+        except Exception:  # noqa: BLE001 - an unparseable URL names no file
+            continue
+        if u.get_backend_name() != "sqlite":
+            continue
+        raw = u.database or ""
+        raw = raw[len("file:"):] if raw.startswith("file:") else raw   # a mode=ro URI bind names its file so
+        if not raw or raw == ":memory:":
+            continue
+        p = Path(raw).resolve()
+        if p.is_file() and p not in out:
+            out.append(p)
+    # merge-teams opens settings.database_url.replace("sqlite:///", "") with sqlite3 itself, literally (percent escapes
+    # kept): that file is live too, named as the command names it (Codex P2 on #1220).
+    if settings.database_url.startswith("sqlite:///"):
+        lit = settings.database_url.replace("sqlite:///", "")
+        if lit and lit != ":memory:":
+            p = Path(lit).resolve()
+            if p.is_file() and p not in out:
+                out.append(p)
+    return out
+
+
 def _verify_backup(backup_path: str | None, table: str, model) -> str:
     """Law 5 gate for every --apply that writes: a .backup taken just before.
     Returns the verified path; otherwise raises click.UsageError naming WHICH
     check failed and the path it tried (ARCHITECT 2026-10-03: the operator's
     first dedupe --apply was refused without saying why). Checks, in order:
     given · found (after ~ expansion) · a file · not inside this project's data/ ·
+    not the live DB (the same file by path or hard link; addendum 613 item 5, #1219) ·
     opens read-only · integrity_check ok · <table> count equals the live DB's."""
     import sqlite3
     from pathlib import Path
@@ -797,6 +836,11 @@ def _verify_backup(backup_path: str | None, table: str, model) -> str:
     data_dir = (Path(__file__).resolve().parent / "data").resolve()
     if bp == data_dir or data_dir in bp.parents:
         raise click.UsageError(f"REFUSED [check: not under the project's data/]: {bp} is inside {data_dir} (law 5).")
+    for live in _live_db_files():                   # addendum 613 item 5 (#1219): the file, not only the place
+        if bp.samefile(live):
+            raise click.UsageError(f"REFUSED [check: not the live DB]: {bp} is the live database {live} (the same "
+                                   "file, by path or a hard link); --backup takes an independent .backup copy "
+                                   "(law 5); nothing written.")
     # Two open forms, tried in order; the receipt names which one read the backup (ARCHITECT 2026-10-03):
     #   1. read-only URI — Path.as_uri() + "?mode=ro" (Windows / space / # / ? safe);
     #   2. if the URI form raises: a plain sqlite3.connect(path) with PRAGMA query_only=ON (no writes).
@@ -1783,8 +1827,11 @@ def predict_cmd(sport: str, competition_code: str, season: str, version: str | N
     from src.walters.training import generate_predictions
     from src.db.schema import Competition, Match, MatchStatus, Sport
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
-    n = generate_predictions(competition_code, season, model_version=version, sport=sport_enum)
+    from src.walters.training import orientation_echoed
+    with orientation_echoed():                              # #1074: its lines printed once, plain, below
+        n = generate_predictions(competition_code, season, model_version=version, sport=sport_enum)
     _v23_shadow_receipts()                                  # soccer-v23's shadow: one line on a PL pass (436 item 7)
+    held = _orientation_held_count(_orientation_receipts())  # #1074: the marked games held, zero included
     if n == 0:
         # Diagnose: is the season missing? all matches finished? no strengths?
         with session_scope() as s:
@@ -1819,9 +1866,16 @@ def predict_cmd(sport: str, competition_code: str, season: str, version: str | N
                 f"[dim]Tip: today is {utc_now_naive().strftime('%Y-%m-%d')}. "
                 f"Try a more recent season.[/dim]"
             )
+        elif held >= scheduled:
+            console.print(
+                f"[yellow]Every one of the {scheduled} scheduled matches was held by the orientation guard "
+                f"(#1074; predict_orientation_held above): none priced.[/yellow]"
+            )
         else:
             console.print(
-                f"[yellow]Found {scheduled} scheduled matches but predicted 0. "
+                f"[yellow]Found {scheduled} scheduled matches"
+                + (f" ({held} held by the orientation guard, #1074, above)" if held else "")
+                + " but predicted 0. "
                 f"Likely cause: no historical scoring data to estimate team strengths. "
                 f"Sync more finished matches.[/yellow]"
             )
@@ -2853,7 +2907,10 @@ def evaluate_cmd(sport: str):
     from src.walters.training import evaluate_finished
     from src.db.schema import Sport
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
-    n = evaluate_finished(sport=sport_enum)
+    from src.walters.training import orientation_echoed
+    with orientation_echoed():                              # #1074: its line printed once, plain, below
+        n = evaluate_finished(sport=sport_enum)
+    _orientation_receipts()                                 # #1074: the marked games passed over, a soccer grade
     console.print(f"[green]✓ Evaluated {n} predictions.[/green]")
 
 
@@ -2880,6 +2937,9 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
     evaluation — testing production+input variants through the same promotion
     gate — is folded in but self-throttles to a weekly cadence (inputs move
     slowly; daily testing manufactures false positives).
+
+    Then its outcome line, last (addendum 497 item 2 step (2), _improve_outcome): exit 1 when a model could not be
+    scored on the holdout; a holdout under 30 games is a routine state, one named line, exit 0.
     """
     from src.walters.training import LegacySoccerImproveRefused, improve
     from src.db.schema import Sport
@@ -2945,6 +3005,23 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
             console.print("\n[dim]Input-candidate evaluation: not due "
                           f"(runs every {input_cadence_days}d; use --force-input-eval to run "
                           "now).[/dim]")
+    _improve_outcome(result)
+
+
+def _improve_outcome(result):
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (2), Q1 and Q5 (training.improve_outcome): the run's
+    last line, after everything it printed before, then its exit. A model it could not score on the holdout prints
+    "improve: could not score one of the models on the holdout (N games): <which>" last and exits 1; a holdout under
+    30 games is a routine state, "improve: nothing to compare (holdout too small: N < 30 games)", exit 0. The verdict,
+    the reason line, the table and the input-candidate block are printed as before; a REJECTED verdict stays exit 0
+    (479 item 4(b))."""
+    from src.walters.training import improve_outcome
+
+    lines, code = improve_outcome(result)
+    for ln in lines:
+        click.echo(ln)
+    if code:
+        raise SystemExit(code)
 
 
 @cli.command("ratify-candidate")
@@ -5811,8 +5888,15 @@ def results_tally_cmd(days, host_export):
 def nfl_grade_cmd(days_back):
     """Grade NFL predictions vs finished games and banked closers (read-only).
     The default is the season to date: the same record RESULTS.md and the results
-    file state (live_since onward, ties as pushes, pre-live under its own line)."""
-    from src.walters.nfl_predict import grade_nfl
+    file state (live_since onward, ties as pushes, pre-live under its own line). The first line is the record's
+    certification header, read from the registry (addendum 483 item 5(a))."""
+    from src.walters import registry
+    from src.walters.nfl_predict import MODEL_VERSION, grade_nfl
+    # THE GRADED RECORD'S HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): one line, first, on every
+    # path (ok=False included), certified included; read from the registry (family NFL, the constant MODEL_VERSION),
+    # since when from the entry's own certification text. click.echo, not the Rich console: one unwrapped line. Printed
+    # here, never inside grade_nfl, so its other callers' output stays as it was. certification_header never raises.
+    click.echo(registry.certification_header("NFL", MODEL_VERSION)["header"])
     r = grade_nfl(days_back=days_back, progress=lambda msg: console.print(msg))
     if not r.get("ok"):
         console.print(f"[yellow]{r.get('reason')}[/yellow]")
@@ -7914,7 +7998,8 @@ def export_soccer_expansion_shadow_cmd(hours):
     (desk_policy.not_host_reason, on the fence's own reading: host.env, the environment, the checkout's .env) is
     host: laptop, unset, a value that is neither, and an unreadable host.env each refuse with their own reason. The
     role, never SP_WRITER_OF_RECORD and never host_fenced (whose switch is off). Per league it prints the binding's
-    state, the rows and the missing fixtures by reason.
+    state, the rows and the missing fixtures by reason, and names by id each game the orientation guard left unpriced
+    (#1074: "not priced: match <id> · kickoff <utc> · orientation_reversed | orientation_mismatch").
     D7, ARCHITECT 2026-10-30 12:45 ET, addendum 185, verbatim: "AN UNPLACED STAGE LABEL ON A DAILY CHAIN: exit 2
     stands (184 item 1); the export is the chain's LAST step so the syncs before it complete; the other leagues' rows
     are written before the refusal exits; the chain's failure page is the signal and the label is placed by a receipt
@@ -7954,6 +8039,10 @@ def export_soccer_expansion_shadow_cmd(hours):
                                              + f" · rows {n.get('priced', 0)} · missing "
                                              + (", ".join(f"{k} {v}" for k, v in sorted(miss.items())) or "none")
                                              if b["state"] == sx.SHADOW_EXPORTING else ""))
+        for x in doc["missing"]:                            # #1074 (636 item 2): each marked game by id
+            if x["competition"] == code and x["reason"] in sx.ORIENTATION_REASONS:
+                print(f"    not priced: match {x['match_id']} · kickoff {x['utc_date']} · {x['reason']} (#1074: "
+                      "the provider's mark; the row untouched)")
         if b["state"].startswith(sx.SHADOW_REFUSED):
             refused.append(code)
         elif b["state"] == sx.SHADOW_EXPORTING:
@@ -10428,15 +10517,20 @@ def card_cmd(sport: str, date: str):
 @click.option("--season", default="2026")
 def data_freshness_cmd(sport: str, season: str):
     """
-    Diagnose whether the model's INPUTS are current.
+    Diagnose whether MLB's stored results and pitching tables are current.
 
     A monotonic rise in holdout log-loss on an unchanged model can mean
-    inputs are quietly going stale. This checks the three things MLB
-    predictions depend on:
+    inputs are quietly going stale. This checks three things, all three of
+    which MLB predictions read in 2026:
       1. Finished matches — team run profiles are computed live from these,
          so if results aren't being ingested, profiles freeze.
       2. Bullpen stats refreshed_at / recent_refreshed_at.
       3. Pitcher stats refreshed_at.
+    Since the pitcher layer's retirement (ARCHITECT 2026-11-30, addendum 601
+    item 4(b)) the price reads only (1). (3) feeds the listed starter's
+    season line the export shows as information (601 item 4(f) A3), not the
+    price; (2) is read by no price and no export, only by its sync and by
+    this check. The check's output is kept as it is (601 item 4(f) A23).
 
     Reports the most-recent timestamp and how many rows are stale (older
     than 2 days) for each. Read-only.
@@ -10684,6 +10778,12 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
     earlier day's file is written (its own name, <sport>_<comp>_results_<day>.json,
     rewritten in place) when that day has at least one graded game; yesterday's is
     always written, as today. The days are written oldest first, yesterday last.
+
+    Exit, the mlb MLB call alone (addendum 497 item 2 step (3), Q1; #1212; _results_failed_exit): after everything it
+    printed and wrote before, a slate day whose results export raised ends the run with one last line,
+    "export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>", and exit 1; a day with no
+    graded game is a routine state, "No graded games for <day> (not evaluated yet, or none that day).", exit 0.
+    Every other sport and competition, soccer's PL calls included, keeps its output and exit 0 (497 Q2; #1102).
     """
     from datetime import datetime, timedelta
     from src.db.schema import Sport
@@ -10702,7 +10802,9 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
         day = datetime.combine(_results_yesterday(), datetime.min.time())
 
     if days == 1:
-        _export_results_day(sport_enum, competition_code, day, out_path)
+        got = _export_results_day(sport_enum, competition_code, day, out_path)
+        if got == "failed":
+            _results_failed_exit(sport_enum, competition_code, [day.strftime("%Y-%m-%d")])
         return
 
     # 294 D(i): the earlier days, oldest first (so yesterday's file is the newest written, the mirror's latest copy of
@@ -10727,6 +10829,25 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
     print(f"results window: --days {days}, slate days {earlier[0].strftime('%Y-%m-%d')} .. {stamp} (08:00 UTC each) · "
           f"written {_days(outcome['written'])}, yesterday's always · no graded game, not written "
           f"{_days(outcome['none'])} · failed {_days(outcome['failed'])}")
+    _results_failed_exit(sport_enum, competition_code, outcome["failed"])
+
+
+def _results_failed_exit(sport_enum, competition_code, failed) -> None:
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (3), "export-results, the mlb MLB call" (#1212): for that
+    call alone (--sport mlb or baseball, --competition MLB, the bare command's defaults; any --days), a run with a
+    failed slate day prints one named line last, after every line it printed and every file it wrote, and exits 1.
+    Every other sport and competition returns here with nothing printed: the soccer results export's swallow is
+    #1102's own item and is not touched (497 Q2)."""
+    from src.db.schema import Sport
+
+    if sport_enum is Sport.MLB and competition_code == "MLB" and failed:
+        click.echo(results_failed_line(failed))
+        raise SystemExit(1)
+
+
+def results_failed_line(failed) -> str:
+    """The mlb MLB call's last line on a failed slate day (497 item 2 step (3)); its words are pinned by a test."""
+    return f"export-results: {len(failed)} slate day(s) failed (results export raised) for mlb MLB: {', '.join(failed)}"
 
 
 def _export_results_day(sport_enum, competition_code, day, out_path, *, only_if_graded=False) -> str:
@@ -11136,6 +11257,27 @@ def _v23_shadow_receipts(read_if_none: bool = False) -> None:
             lines = [v23s.read_gate(s).receipt()]
     for line in lines:
         click.echo(line)
+
+
+def _orientation_receipts() -> list[str]:
+    """THE ORIENTATION GUARD's receipt (#1074; ARCHITECT 2026-12-03, addendum 636 item 2 and addendum 642 item 1): the
+    lines the soccer predict pass and the soccer grade noted (src/walters/training.take_orientation_receipts), printed
+    plain (a match id list is never read as markup): "predict_orientation_held N (...)" and, when a held game still
+    holds a Prediction row, "predict_orientation_held_rows M: match <id> prediction <row id> (<version>), ...";
+    "evaluate_orientation_held N (...)". An MLB pass notes nothing."""
+    from src.walters.training import take_orientation_receipts
+    lines = take_orientation_receipts()
+    for line in lines:
+        click.echo(line)
+    return lines
+
+
+def _orientation_held_count(lines) -> int:
+    """N of the predict's "predict_orientation_held N ..." line (0 when none was printed: an MLB pass)."""
+    for line in lines:
+        if line.startswith("predict_orientation_held "):
+            return int(line.split(" ")[1])
+    return 0
 
 
 def _closing():

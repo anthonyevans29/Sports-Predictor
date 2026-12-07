@@ -1,0 +1,11 @@
+## 2026-12-04 (#1247: 647-cockpit-withheld-row — the Cockpit keeps a withheld row in the Desk table as a counted PASS with its reason, and renders its null price as "—" (money-path page; no export or Desk change))
+- **tools/cockpit.html (ARCHITECT addendum 647 item 2(9), DEV 2, #1074):** `normalize` keeps a row that carries `prediction_withheld` together with its Desk block (`desk_policy.withheld_block`), with no pick, no model price and no market price. Without a Desk block the row is skipped, as it was before.
+  - `policy()` shows the row in the Desk table as the file's PASS, with the file's reason. Its pick, model, market and edge cells read "—".
+  - The row counts toward the PASS total. Its kind, `venue_unconfirmed`, has no tag of its own, so the summary lists it under "other".
+- **The row is left out of every other view:** `deskCalls` (claims, the log and the parlay-leg audit), the venue table (the venue card is hidden when only withheld rows are loaded), the card view, and the per-game audit, ask and audit prompts.
+- **A slate of withheld rows alone acts as it did before, when such a file loaded no row.** A new `hasUnwithheldRows()` (the slate holds a row that is not withheld) guards the per-game audit, the ask box, the slate audit and its button, and the Log button, in place of `rows.length`. So no empty audit goes to Claude, and the Audit and Log controls stay off. With a priced row present, every guard reads as before.
+- **The slate audit's table text:** this text is read from the Desk table, so a withheld row's `tr` is marked (`data-withheld`) and filtered out. The prompt's SPORTS line names the sports of the rows it sends. All three fixes came from the review.
+- **The loader:** a file carrying the row is not refused, because F1c reads its Desk block.
+- **Build stamp:** `COCKPIT_BUILD` is "1247 · 2026-12-04".
+- **Tests:** tests/test_cockpit_withheld_row_647.py runs the page's own `normalize`, `policy` and `renderVenue` under node with a small DOM shim, on synthetic rows that use the Desk's own `withheld_block`. All six tests fail on main's page.
+- **The live page** is republished by the architect after the merge (647 item 2(9)).

@@ -379,6 +379,23 @@ function normalize(doc){
       DRAW:pr.probabilities.draw??null, AWAY:pr.probabilities.away_win}; }
     else if(pr.home_win_prob!=null){ probs={HOME:pr.home_win_prob,
       DRAW:null, AWAY:1-pr.home_win_prob}; }
+    // 647 item 2(9) (ARCHITECT 2026-12-04): a row the export WITHHELD for the provider's dispute of its sides carries no
+    // probabilities but a Desk block (desk_policy.withheld_block: PASS, no pick, no model price, the reason). It keeps its
+    // place in the Desk table as a PASS with its reason and is counted in the PASS count; its null price renders "—".
+    // Kept only with its desk block; without one it is skipped as before. Every other view skips it (r.withheld).
+    if(!probs && typeof p.prediction_withheld==="string" && p.prediction_withheld && p.desk && typeof p.desk==="object"){
+      const _w=n=>n&&n.length>18?n.slice(0,16)+"…":n;
+      out.push({game:`${_w(away)} @ ${_w(home)}`,home,away,match_id:p.match_id??null,
+        pick:null,prob:null,mkt:null,twoSided:false,mktHasDraw:false,kal:(p.input_quality||{}).kalshi||null,sport,
+        when:(p.utc_date||"").slice(0,16).replace("T"," "),utc:p.utc_date||"",
+        probsAll:{},fairAll:{},over:null,div:null,quar:false,books:(p.market||{}).bookmaker_count,qbs:[],
+        rawIQ:p.input_quality||{},live:doc.rehearsal===false,
+        comp:(p.competition||doc.sport||"").toUpperCase(),kalProb:null,threeWay:false,iq:"",
+        tier:null,fileDesk:p.desk,deskMeta:doc.desk_meta||null,cert:doc.certification??null,
+        exportedAt:(doc.desk_meta&&doc.desk_meta.as_of)||doc.exported_at||null,
+        withheld:p.prediction_withheld});
+      continue;
+    }
     if(!probs) continue;
     let market={};
     const mk=p.market||{};
@@ -713,6 +730,10 @@ function passSummary(n){
     +`${n.passMktOnly?` · ${n.passMktOnly} market-only (NFL, uncertified)`:""}`
     +`${n.passExecNonPos?` · ${n.passExecNonPos} exec ≤ 0`:""}${other?` · ${other} other`:""})`;
 }
+// 647 2(9): does the slate hold a row that is not withheld? A withheld row is on the Desk table only, so a slate of
+// withheld rows alone sends no audit or ask to Claude and enables no Audit or Log control (as before, when such a file
+// loaded no row). On a slate with no withheld row this reads exactly as rows.length did.
+function hasUnwithheldRows(){ return rows.some(r=>!r.withheld); }
 function policy(){
   renderProgress();
   let plays=0,ladders=0,passes=0,passNoRef=0,passFloor=0,passStarted=0,passShadow=0,passKoSusp=0,passMktOnly=0,passExecNonPos=0;
@@ -722,15 +743,17 @@ function policy(){
     if(r.marketOnly) continue;  // gated comps: model policy n/a (venue engine below)
     // F1c: every row is RENDERED from its file's desk block (never computed here).
     const {call,cls,units,edge,tags,reasons,shadowUnits,passKind,mktRef,kalOnly}=fileCall(r);
-    deskCalls.push({r,call,units,edge,tags:tags.slice(),reasons:reasons.slice(),cls,shadowUnits,passKind,mktRef,kalOnly});
+    if(!r.withheld)   // 647 2(9): a withheld row is on the table and in the PASS count, never in a claim, audit or log
+      deskCalls.push({r,call,units,edge,tags:tags.slice(),reasons:reasons.slice(),cls,shadowUnits,passKind,mktRef,kalOnly});
     const vs=fileValue(r); if(vs) deskValue.push({r,v:vs});
     if(call==="PASS"){passes++; if(passKind==="noref")passNoRef++; else if(passKind==="floor")passFloor++; else if(passKind==="started")passStarted++; else if(passKind==="shadow_league")passShadow++; else if(passKind==="kalshi_only_suspended")passKoSusp++; else if(passKind==="market_only")passMktOnly++; else if(passKind==="exec_non_positive")passExecNonPos++;}
     else if(call==="LADDER")ladders++; else plays++;
     const tr=document.createElement("tr");
+    if(r.withheld) tr.dataset.withheld="1";   // 647 2(9): the slate audit's table text skips it
     if(passKind==="noref"||passKind==="started"||passKind==="shadow_league"||passKind==="kalshi_only_suspended"
        ||passKind==="kickoff_clock") tr.className="noref";
-    tr.innerHTML=`<td data-game="${esc(r.game)}">${esc(r.game)}${koLine(r)}</td><td title="${esc(r.pick)}">${esc(sideName(r,r.pick))}</td>
-      <td>${r.prob.toFixed(3)}</td><td>${mktRef!=null?mktRef.toFixed(3)+(kalOnly?' <span class="passkind">kalshi-only</span>':""):"—"}</td>
+    tr.innerHTML=`<td data-game="${esc(r.game)}">${esc(r.game)}${koLine(r)}</td><td title="${esc(r.pick)}">${r.pick!=null?esc(sideName(r,r.pick)):"—"}</td>
+      <td>${r.prob!=null?r.prob.toFixed(3):"—"}</td><td>${mktRef!=null?mktRef.toFixed(3)+(kalOnly?' <span class="passkind">kalshi-only</span>':""):"—"}</td>
       <td>${edge!=null?(edge>0?"+":"")+edge.toFixed(1)+"pp":"—"}${execHTMLFrom(r.fileDesk.exec,r.prob)}</td>
       <td class="${cls}">${call}${passKindTag(passKind)}${orderHTML(r.fileDesk.order)}</td><td>${units||"—"}</td>
       <td class="reason">${esc(reasons.join(" · "))}${passKind==="noref"?rerunHint(r):""}${koHoldHTML(r.fileDesk.kalshi_only_hold)}${mktOnlyHoldHTML(r.fileDesk.market_only_hold)}</td>`;
@@ -759,10 +782,10 @@ function policy(){
     +(deskValue.length?` · ${deskValue.length} value shadow (not staked)`:"")
     +(corr.length?` · ⚠ correlated exposure: ${corr.join(", ")}`:"")
     +deskSourceNote();
-  $("auditBtn").hidden=!(sampleNS&&rows.length);
+  $("auditBtn").hidden=!(sampleNS&&hasUnwithheldRows());
   buildParlays();
   renderVenue();
-  $("logBtn").disabled=!rows.length;
+  $("logBtn").disabled=!hasUnwithheldRows();
   perGameAudit();
 }
 
@@ -783,6 +806,7 @@ function renderVenue(){
   deskVenue=[];
   const tb=$("venueTable").querySelector("tbody"); tb.innerHTML="";
   for(const r of rows){
+    if(r.withheld) continue;   // 647 2(9): the Desk table alone shows a withheld row
     const v=fileVenue(r); deskVenue.push({r,v});
     const side=v.side?sideName(r,v.side):"—";
     const stale=v.divPP!=null&&Math.abs(v.divPP)>=VENUE.staleGapPP;
@@ -796,7 +820,7 @@ function renderVenue(){
       <td class="reason">${esc(v.reason+(v.eligible&&stale?" · gap ≥ 8pp: STALE-BOOK? zone — distrust the book side":""))}${vk==="noref"&&!v.held?rerunHint(r):""}</td>`;
     tb.appendChild(tr);
   }
-  $("venueCard").hidden=!rows.length;
+  $("venueCard").hidden=!rows.some(r=>!r.withheld);
 }
 
 // ---------------------------------------------------------------------
@@ -808,7 +832,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1208 · 2026-11-30";
+const COCKPIT_BUILD="1247 · 2026-12-04";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -2984,8 +3008,8 @@ $("mirrorBtn").addEventListener("click",loadLatestFromHost);
 
 let gameReads={};
 async function perGameAudit(){
-  if(!sampleNS||!rows.length)return;
-  const lines=rows.map((r,i)=>`${i}|${r.sport}|${r.game}|pick ${r.pick} ${(r.prob*100).toFixed(1)}%${r.mkt!=null?` vs mkt ${(r.mkt*100).toFixed(1)}%`:""}${rowQuar(r)?" QUARANTINE":""}${r.qbs.length?" QB:"+r.qbs.join(","):""}`).join("\n");
+  if(!sampleNS||!hasUnwithheldRows())return;
+  const lines=rows.map((r,i)=>r.withheld?null:`${i}|${r.sport}|${r.game}|pick ${r.pick} ${(r.prob*100).toFixed(1)}%${r.mkt!=null?` vs mkt ${(r.mkt*100).toFixed(1)}%`:""}${rowQuar(r)?" QUARANTINE":""}${r.qbs.length?" QB:"+r.qbs.join(","):""}`).filter(Boolean).join("\n");
   const p=`You are a disciplined betting-desk auditor. For EACH numbered game
 below, return ONE short verdict + recommendation (max 18 words each):
 lean/pass/watch, the key risk or signal, referring to teams BY NAME
@@ -2999,10 +3023,10 @@ lean/pass/watch, the key risk or signal, referring to teams BY NAME
   }catch(e){ console.error("per-game audit",(e&&e.message)||e); }
 }
 $("askBtn")&&$("askBtn").addEventListener("click",async()=>{
-  if(!sampleNS||!rows.length){$("askOut").textContent="Load files first.";return;}
+  if(!sampleNS||!hasUnwithheldRows()){$("askOut").textContent="Load files first.";return;}
   const q=$("askBox").value.trim(); if(!q)return;
   $("askOut").textContent="…";
-  const ctx=rows.map(r=>`${r.sport} ${r.game}: pick ${r.pick} ${(r.prob*100).toFixed(1)}%${r.mkt!=null?` vs ${(r.mkt*100).toFixed(1)}%`:""}${rowQuar(r)?" QUAR":""}`).join("\n");
+  const ctx=rows.filter(r=>!r.withheld).map(r=>`${r.sport} ${r.game}: pick ${r.pick} ${(r.prob*100).toFixed(1)}%${r.mkt!=null?` vs ${(r.mkt*100).toFixed(1)}%`:""}${rowQuar(r)?" QUAR":""}`).join("\n");
   const parlayTxt=$("parlayCard").hidden?"(none)":$("parlayOut").innerText;
   try{
     await sampleNS(`Disciplined betting desk (house doctrine: floors, half-unit big edges,
@@ -3041,7 +3065,7 @@ function cardChip(rs){
 function renderCard(){
   const el=$("cardView"); el.innerHTML="";
   const bySport={};
-  rows.forEach(r=>{(bySport[r.sport]=bySport[r.sport]||[]).push(r);});
+  rows.forEach(r=>{if(r.withheld)return; (bySport[r.sport]=bySport[r.sport]||[]).push(r);});
   for(const [sport,rs] of Object.entries(bySport)){
     el.insertAdjacentHTML("beforeend",
       `<h2 style="margin:16px 0 6px">${esc(sport)} <span class="chip">${esc(cardChip(rs))} · ${rs.length} games</span></h2>`);
@@ -3812,17 +3836,18 @@ setTab("desk");
 (async()=>{
   try{ sampleNS=await claude.use("sample"); }catch(e){ sampleNS=null; }
   if(!sampleNS){ $("auditNote").textContent="Claude audit unavailable in this view — policy engine runs regardless."; }
-  if(rows.length) $("auditBtn").hidden=!sampleNS;
+  if(hasUnwithheldRows()) $("auditBtn").hidden=!sampleNS;
 })();
 
 $("auditBtn").addEventListener("click",async()=>{
-  if(!sampleNS||!rows.length)return;
+  if(!sampleNS||!hasUnwithheldRows())return;
   $("auditBtn").disabled=true; $("auditOut").hidden=false;
   $("auditOut").textContent="Thinking…";
-  const table=Array.from($("slate").querySelectorAll("tbody tr"))
+  const table=Array.from($("slate").querySelectorAll("tbody tr")).filter(tr=>!tr.dataset.withheld)
     .map(tr=>Array.from(tr.children).map(td=>td.textContent).join(" | "))
     .join("\n");
-  const iqLines=rows.map(r=>`${r.sport} ${r.game}: ${r.iq||"no quality data"}`).join("\n");
+  const iqLines=rows.filter(r=>!r.withheld).map(r=>`${r.sport} ${r.game}: ${r.iq||"no quality data"}`).join("\n");
+  const auditSports=[...new Set(rows.filter(r=>!r.withheld).map(r=>r.sport))].join("+");   // 647 2(9): as sportLabel, withheld rows aside
   const parlayTxt=$("parlayCard").hidden?"(none)":$("parlayOut").innerText;
   const prompt=`You are the audit voice of a disciplined sports-betting desk.
 House doctrine: prediction quality, price quality, and realized results are
@@ -3840,7 +3865,7 @@ section addressed to the PREDICTION layer: which rows' input quality
 looks suspect (stale injuries, one-sided/absent kalshi, thin books, QB
 flags) and what signal improvements would most raise slate quality,
 6) explicit "what would change my mind". Keep under 500 words. Do not
-invent games or prices.\n\nSPORTS: ${sportLabel}\n${table}\n\nINPUT
+invent games or prices.\n\nSPORTS: ${auditSports}\n${table}\n\nINPUT
 QUALITY PER ROW:\n${iqLines}\n\nSUGGESTED PARLAYS:\n${parlayTxt}`;
   try{
     await sampleNS(prompt,{onText:({text})=>{$("auditOut").textContent=text;},

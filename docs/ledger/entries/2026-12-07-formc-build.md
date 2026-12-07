@@ -3,4 +3,4 @@
 - **The timer:** outside the sp-soccer glob and off SYNC_CHAIN_TIMERS (Q1); the shadow export's window is unchanged and 185 D2's pin is not edited. The two calendars are disjoint (Sun-Tue and Wed-Fri); Saturday stays out.
 - **Held (Q4):** THE HELD LIST's row, the `HELD=` line and T11's TIMERS_BY_BLOCK name are in the commit that adds the timer file. The enabling block reads the four settings by the repo's reader and stops unless the parallel mode is full (Q6). RELEASES.md step 5 applies (a new unit file).
 - **The host's RESULTS.md (Q3):** its header line names both chains; one line; no figure moves.
-- **For the architect:** does #1265 close #1230, or does #1230 stay open until the enabling block? Written as Refs #1230 until ruled.
+- **For the architect:** whether #1230 ends with this merge or stays open until the enabling block is the architect's to say; written as Refs #1230 until ruled.

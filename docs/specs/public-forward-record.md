@@ -9,6 +9,8 @@ said here and in the folder's README, never inside the hashed bytes. Addendum 66
 second push for two findings, neither in the rule text: the witness facts cross from `pfr-send` to `pfr-build` by a
 second restricted hand-off (B3), and B5's step 8 reads a record from its capture. The architect reads the head that
 push leaves for merge by Tue 2026-12-15, and PR 2, the code, is ordered only then (668 item 2(d); 663 item 6(d)).
+Addendum 669 item 6 ordered a third push, B5's step 6 walking the scope chain over captured bytes, and until the merge
+read a finding of that one kind is fixed the same way.
 
 - **Rests on:** ARCHITECT addendum 590 item 8(a) (the plan's recommended options taken); addendum 591 item 1 (the
   operator's "Commitment only"); addendum 596 items 2, 3 and 4 (the outside services accepted, the rules from the
@@ -221,6 +223,13 @@ push leaves for merge by Tue 2026-12-15, and PR 2, the code, is ordered only the
 > for them meanwhile.
 > (d) MY MERGE READ of the head the second push leaves: by Tue 2026-12-15. PR 2, the code, is ordered only then (663
 > item 6(d))."
+
+> **669 item 6:** "#1198, DEV 2's REPORTS OF 13:08Z AND 13:11Z. The second push, f73919bb, is as 668 item 2(a) asked;
+> I read it at my merge read. THE NEW FINDING (4825792094, step 6 walks the scope chain over live files): real, and of
+> the same kind as step 8's. A THIRD PUSH CARRIES IT, as you propose and in step 6 alone, with no review asked. Until
+> my merge read (by Tue 2026-12-15), a finding of that one kind, a step that reads a live file where a capture holds
+> the bytes, is fixed the same way without asking; any other finding is listed for the merge read and not pushed.
+> #1213 with #1214's six readings is ruled later today, in its own addendum."
 
 ## (A) What is fixed
 
@@ -1086,7 +1095,10 @@ sample manifest and scope and on made-up ones (a line of another competition, a 
 stand-in for the Archive: the sample record captured with the live file the same, changed and absent; a first capture
 holding other bytes before one that holds it; a first listed capture that cannot be fetched; no capture that holds it
 with the live file present; and no listing (the checks run on the captured bytes in the first five, and on nothing in
-the last two). The whole block passes `bash -n`.
+the last two). After 669 item 6, in bash, step 6 again at that stand-in, on the sample scope and a made-up
+replacement naming it: both captured with the live files the same, absent and changed; the first scope not captured;
+no listing for the replacement; a capture of other bytes before one that holds it; a first listed capture that cannot
+be fetched; and a captured replacement that changes a frozen line (FROZEN DIFFERS). The whole block passes `bash -n`.
 No network fetch was made.
 
 ```
@@ -1167,12 +1179,25 @@ openssl ts -verify -attime "$E" -data scope.txt -in "$H.freetsa.tsr" -CAfile "$R
 
 # 6. The scope chain. Walk back from H by prev_scope to the first scope, each named by its hash, and compare the
 #    frozen lines (every line but prev_scope, from_slot, model and the fixture lines) of each with the scope it names.
+#    Each scope is the bytes a capture of its address holds whose SHA-256 is its hash, as in step 4, never the live
+#    file, which is only compared with them (669 item 6).
 G=$H; N=""
 rm -f frozen.prev frozen.txt
 while :; do
-  rm -f sc.txt
-  curl -fsS -o sc.txt "$B/scopes/$G.txt" && [ "$(sha256sum sc.txt | cut -d' ' -f1)" = "$G" ] ||
-    { echo "SCOPE $G NOT FOUND OR NOT ITS HASH"; break; }
+  rm -f sc.txt sc.live.txt sc6cdx.txt sc6cap.txt
+  curl -fsS -o sc6cdx.txt "https://web.archive.org/cdx/search/cdx?url=$B/scopes/$G.txt&filter=statuscode:200" ||
+    echo "LISTING FETCH FAILED for $G: not read; the chain is undecided until it is"
+  for TS in $(cut -d' ' -f2 sc6cdx.txt 2>/dev/null); do   # the listing is in time order
+    rm -f sc6cap.txt
+    if curl -fsS -o sc6cap.txt "https://web.archive.org/web/${TS}id_/$B/scopes/$G.txt"; then
+      [ "$(sha256sum sc6cap.txt | cut -d' ' -f1)" = "$G" ] && { mv sc6cap.txt sc.txt; break; }
+      echo "$TS does not hold scope $G"
+    else echo "FETCH FAILED for $TS: not read; the chain is undecided until it is"; fi
+  done
+  [ -e sc.txt ] || { echo "NO CAPTURE READ HOLDS SCOPE $G: the walk stops (step 4 decides it)"; break; }
+  curl -fsS -o sc.live.txt "$B/scopes/$G.txt" &&
+    { cmp -s sc.live.txt sc.txt && echo "LIVE-SAME: $G" || echo "LIVE DIFFERS: $G, reported, never used"; } ||
+    echo "NO LIVE FILE: $G, reported, never used"
   echo "$G from_slot=$(grep '^from_slot=' sc.txt | cut -d= -f2) first_slot=$(grep '^first_slot=' sc.txt | cut -d= -f2) model=$(grep '^model=' sc.txt | cut -d= -f2)"
   grep -vE '^(prev_scope|from_slot|fixture|model)=' sc.txt > frozen.txt
   [ -e frozen.prev ] && { cmp -s frozen.txt frozen.prev && echo "FROZEN-SAME: $N keeps $G's lines" ||

@@ -1,0 +1,6 @@
+**2026-12-07 — BUILT (ARCHITECT 2026-12-07, addendum 669 item 3, Form C of 650 item 3; #1265): the Premier League's midweek grading run, chain `pl-midweek-grade` and timer `sp-pl-midweek-grade.timer` (Wed/Thu/Fri 09:50 UTC), HELD from the merge until the architect's OPERATOR block enables it after a tag carries it. No bar, date or model moves.**
+- **The chain:** the morning-after chain's PL steps alone, in its order: the PL sync, `evaluate --sport soccer`, the seven-day PL results export, and last the host's tally (DB mode=ro). Backup daily (Q2). No shadow export, no expansion league, no `go_on`.
+- **The timer:** outside the sp-soccer glob and off SYNC_CHAIN_TIMERS (Q1); the shadow export's window is unchanged and 185 D2's pin is not edited. The two calendars are disjoint (Sun-Tue and Wed-Fri); Saturday stays out.
+- **Held (Q4):** THE HELD LIST's row, the `HELD=` line and T11's TIMERS_BY_BLOCK name are in the commit that adds the timer file. The enabling block reads the four settings by the repo's reader and stops unless the parallel mode is full (Q6). RELEASES.md step 5 applies (a new unit file).
+- **The host's RESULTS.md (Q3):** its header line names both chains; one line; no figure moves.
+- **For the architect:** does #1265 close #1230, or does #1230 stay open until the enabling block? Written as Refs #1230 until ruled.

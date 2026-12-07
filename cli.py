@@ -1066,6 +1066,131 @@ def merge_teams_cmd(apply, pairs, backup_path):
     finally:
         con.close()
 
+
+@cli.command("retire-college-nfl-rows")
+@click.option("--db", "db_path", default=None, metavar="COPY",
+              help="Read a .backup copy instead of the live DB (mode=ro + immutable=1; never under data/, never the "
+                   "configured DB, no sidecar beside it): the preflight. A dry run only; never with --apply.")
+@click.option("--apply", is_flag=True,
+              help="DELETE the rows the plan retires (default: dry run, writes nothing). Only in the architect's "
+                   "OPERATOR ONLY block, after its backup.")
+@click.option("--backup", "backup_path", default=None,
+              help="Required with --apply, read only with it: a .backup file taken just before (integrity checked; "
+                   "its matches count must equal the live DB's), as dedupe-matches has it.")
+@click.option("--fingerprint", "fingerprint", default=None, metavar="HEX",
+              help="Required with --apply, read only with it: the fingerprint the dry run printed. The apply plans "
+                   "again inside its transaction and is refused, nothing written, on any other.")
+def retire_college_nfl_rows_cmd(db_path, apply, backup_path, fingerprint):
+    """RETIRE COLLEGE NFL ROWS (ARCHITECT 2026-11-25 16:44 ET, addendum 545 items 1 and 2; addendum 542 item 2;
+    #1127). DEV 3's plan as ruled: the college competition's (NCAA) memberships and matches of the teams holding an NFL
+    membership in any season (less the placeholder, by its primary id), every season, found by the shape, never by
+    an id. A match goes only with ONE NFL twin (the same home and away, the equal kickoff, not STALE_ORPHAN or
+    CANCELLED) and nothing on it; anything else is refused and named (545 Q3). A membership stays while its team holds
+    a college match the run does not remove (Q4). An NFL set of more than 32, or a set team with no NFL row, refuses
+    the whole run (Q4). DELETE, never a mark (Q1). No option takes ids (Q5). Dry run by default (the live DB mode=ro,
+    or --db COPY mode=ro + immutable=1); --apply --backup PATH --fingerprint HEX deletes in one transaction under the
+    DB lock, post-checked, rolled back on any failure. Exits: 0 nothing to retire or nothing refused; 2 any refusal
+    (a refused row stays, named; the rest of an apply is written), a whole-run refusal, a fence, a fingerprint other
+    than the plan's; 1 an apply rolled back. The readings: src/ingestion/college_nfl_retire.py."""
+    import hashlib
+    import re
+    import sqlite3
+    from pathlib import Path
+
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.exc import OperationalError as _OpErr
+
+    from src.db import database as _db
+    from src.db.schema import Match as _M
+    from src.ingestion import college_nfl_retire as cnr
+
+    head = "RETIRE-COLLEGE-NFL-ROWS"
+    if db_path is not None and apply:
+        raise click.UsageError("REFUSED: --db reads a copy and a copy is never written; --apply runs on the live DB "
+                               "only, after the dry run.")
+    if not apply and (backup_path is not None or fingerprint is not None):
+        raise click.UsageError("REFUSED: --backup and --fingerprint are read only with --apply. The dry run takes "
+                               "neither.")
+    if apply:
+        if not fingerprint:
+            raise click.UsageError("REFUSED: --apply without --fingerprint. Give the fingerprint the dry run printed; "
+                                   "the apply plans again and writes only that plan.")
+        if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+            raise click.UsageError(f"REFUSED: --fingerprint {fingerprint!r} is not the 64 lower-case hex characters "
+                                   "the dry run prints.")
+        if not backup_path:
+            _verify_backup(backup_path, "matches", _M)          # raises: "--apply needs --backup PATH"
+    url = _db.SessionLocal.kw["bind"].url
+    if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
+        click.echo(f"{head} REFUSED: the live DB is not a SQLite file ({url.get_backend_name()}); nothing read")
+        raise SystemExit(2)
+    live = Path(url.database[len("file:"):] if url.database.startswith("file:") else url.database).resolve()
+    if db_path is None and not live.is_file():
+        click.echo(f"no database at {live}; retire-college-nfl-rows never creates one — law 5")
+        raise SystemExit(2)
+
+    def finish(plan, mode):
+        for ln in cnr.lines(plan):
+            click.echo(ln)
+        click.echo(cnr.last_line(plan, mode))
+        rc = cnr.exit_code(plan)
+        if rc:
+            raise SystemExit(rc)
+
+    if db_path is not None:
+        from src.walters import mlb_pitchers_gate as mp
+        from src.walters.nfl_v2_gate import SIDECARS
+        try:
+            path = mp.check_db(db_path)
+            if path == live:
+                raise mp.GateRefused(f"--db {db_path} is the live DB ({live}): --db reads a .backup copy only")
+            for sfx in SIDECARS:
+                if path.with_name(path.name + sfx).exists():
+                    raise mp.GateRefused(f"--db {db_path} has a {sfx} sidecar ({path.name + sfx}): not a fresh "
+                                         ".backup copy; immutable=1 would ignore it and read stale pages; take a "
+                                         "fresh .backup copy; nothing read")
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            with mp.readonly_session(path) as s:
+                plan = cnr.find(s)
+        except mp.GateRefused as e:
+            click.echo(f"{head} REFUSED: {e}")
+            raise SystemExit(2)
+        except (DBAPIError, sqlite3.DatabaseError) as e:   # not a database, behind the code, corrupt: never a trace
+            cause = getattr(e, "orig", None) or e
+            click.echo(f"{head} REFUSED: --db {db_path} cannot be read as this code's SQLite "
+                       f"({type(cause).__name__}: {cause}); nothing read")
+            raise SystemExit(2)
+        click.echo(f"{head} · DRY-RUN (nothing written) · copy {path} (sha256 {h.hexdigest()}, "
+                   "mode=ro + immutable=1)")
+        finish(plan, "DRY-RUN (nothing written)")
+        return
+    if not apply:
+        try:
+            with _db.readonly_scope() as s:
+                plan = cnr.find(s)
+        except _db.ReadOnlyRefused as e:
+            click.echo(f"{head} {e}")
+            raise SystemExit(2)
+        except _OpErr as e:
+            _schema_refusal(e)
+        click.echo(f"{head} · DRY-RUN (nothing written) · live {live} (mode=ro)")
+        finish(plan, "DRY-RUN (nothing written)")
+        return
+    from src.ingestion.service import _db_lock
+    with _db_lock():
+        bk = _verify_backup(backup_path, "matches", _M)
+        if Path(bk).samefile(live):              # the live file, or a hard link to it, is no backup (Codex P1)
+            raise click.UsageError(f"REFUSED [check: not the live DB]: {bk} is the live database {live} (the same "
+                                   "file); --backup takes an independent .backup copy (law 5); nothing written")
+        click.echo(f"{head} · APPLY · live {live} (one transaction, BEGIN IMMEDIATE, under the DB lock)")
+        rc = cnr.apply(live, fingerprint, click.echo)
+    if rc:
+        raise SystemExit(rc)
+
+
 def _dedupe_state_lines(r, source):
     """ARCHITECT 2026-10-03: an apply that found nothing to merge printed "merged 0" on a table whose rows
     were already re-keyed in place — the summary reports the STATE, not only this run's delta."""

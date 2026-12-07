@@ -316,7 +316,7 @@ def test_an_unknown_competition_still_refuses_under_days_7(iso_db, pinned):
 
 # ---- (ii) the chain -----------------------------------------------------------------------------------------------
 
-def test_soccer_morning_after_carries_days_7_and_no_other_chain_changes():
+def test_soccer_morning_after_carries_days_7_and_no_other_chain_changes_but_pl_midweek_grade():
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "deploy" / "hosting"))
     import chains
@@ -331,6 +331,7 @@ def test_soccer_morning_after_carries_days_7_and_no_other_chain_changes():
     others = {n: [s for s in ch.get("steps") or [] if s and s[0] == "export-results"]
               for n, ch in chains.CHAINS.items() if n != "soccer-morning-after"}
     assert {n: v for n, v in others.items() if v} == {
+        "pl-midweek-grade": [chains.PL_RESULTS_STEP],          # addendum 669 item 3: morning-after's own step
         "mlb-morning": [["export-results", "--sport", "mlb", "--competition", "MLB"]],
         "soccer-refresh": [["export-results", "--sport", "soccer", "--competition", "PL"]]}
     # law 1: --days is a real click option of export-results (the hosting pack's option check reads the same set)

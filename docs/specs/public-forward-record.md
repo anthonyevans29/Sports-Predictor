@@ -5,13 +5,16 @@ only: nothing is built, published, stamped or created.** No code, no repository,
 timer and no request to any outside service exists or ships with this document. In (B) each option 663 item 1 took is
 marked RULED, and each it did not take stays in view, marked DECLINED; the readings in (D) stand as 663 items 2 and 3
 rule them. The rule text beside it stays a draft until the first scope names it (663 item 6(a)): its draft status is
-said here and in the folder's README, never inside the hashed bytes. PR 2, the code, is ordered only by its own
-addendum, after the architect reads this head for merge (663 item 6(d)).
+said here and in the folder's README, never inside the hashed bytes. Addendum 668 item 2 (2026-12-07) ordered a
+second push for two findings, neither in the rule text: the witness facts cross from `pfr-send` to `pfr-build` by a
+second restricted hand-off (B3), and B5's step 8 reads a record from its capture. The architect reads the head that
+push leaves for merge by Tue 2026-12-15, and PR 2, the code, is ordered only then (668 item 2(d); 663 item 6(d)).
 
 - **Rests on:** ARCHITECT addendum 590 item 8(a) (the plan's recommended options taken); addendum 591 item 1 (the
   operator's "Commitment only"); addendum 596 items 2, 3 and 4 (the outside services accepted, the rules from the
   read, phase one ordered as a spec first). Addendum 596 item 1 is the read those rest on. Addendum 663 (2026-12-05)
-  rules this spec: items 1 to 6, with #1199's twelve items in its item 5.
+  rules this spec: items 1 to 6, with #1199's twelve items in its item 5. Addendum 668 item 2 (2026-12-07) orders the
+  second push and dates the merge read.
 - **Lane:** the public forward record, #1172 (DEV 2's design plan, the base). This is PR 1 of phase one (596 item
   4(a)). PR 2, the code, is ordered only by its own addendum, after the architect reads this head for merge (663 item
   6(d)).
@@ -205,6 +208,19 @@ addendum, after the architect reads this head for merge (663 item 6(d)).
 > may count the same.
 >
 > 12 (no settlement line by the deadline): FIX, as item 3(d)."
+
+> **668 item 2:** "#1198, DEV 2's REPORTS OF 16:22Z AND 16:27Z ON SUNDAY. The push of 663 came twelve days early.
+> (a) THE TWO NEW FINDINGS (4817652519, the settlement witness mark; 4817652521, step 8 reads the live file): both are
+> real as you verified them, and neither touches the rule text. A SECOND PUSH CARRIES BOTH, AS YOU PROPOSED ON EACH
+> THREAD, with no review asked for it: the second restricted hand-off from pfr-send to pfr-build, a missing entry read
+> as UNASKED, against us; and step 8 checking the capture whose hash is the commitment, the live file for comparison
+> alone, with the preamble's sentence corrected to section 9.
+> (b) D3's BOUNDED VALUE: confirmed. 9.2103 is the loss of 0.0001, the spec's own value, which 663 item 2 accepted
+> with D3 and item 2(a) then made the floor of the reading.
+> (c) THE OTHER EIGHT PLACES you marked as the spec's own reading are ruled at my merge read, not before. Push nothing
+> for them meanwhile.
+> (d) MY MERGE READ of the head the second push leaves: by Tue 2026-12-15. PR 2, the code, is ordered only then (663
+> item 6(d))."
 
 ## (A) What is fixed
 
@@ -462,7 +478,8 @@ NOTE | <slot> | <fixture or -> | <word>
     NO-LINE line whose slot, the minute its game actually started, has no built manifest; a NO-LINE line whose slot
     has one takes that slot's witness). A `NO-LINE publisher` line of a manifest built and not published keeps that
     manifest's slot, with the witness `UNASKED`. The mark is our claim: the listing decides a slot's state, and the
-    mark tells only whether we asked in time (A13).
+    mark tells only whether we asked in time (A13). `pfr-build` writes it from `pfr-send`'s witness facts, the second
+    hand-off (B3); a slot with no entry there is marked `UNASKED`, against us (668 item 2(a)).
   - The score follows the status only for a game played to its result within an hour of its line's slot, so a `VOID
     postponed`, `VOID re-dated` or `VOID abandoned` line carries none (663 item 5, #1199 item 6).
   - `<actual start>` is the start by the scope's public source, whole-second Z, or `-` for a game not played, so a
@@ -795,7 +812,7 @@ D1's and D12's readings (a), both accepted as recommended (663 item 2: "D1 (both
 | 5. read-back of the slot address: at most two fetches, the second 30 s after the first and only if the first differs from the manifest | pfr-send | after the push | 20 s each | K-3 | skipped: the capture is asked for anyway |
 | 6. capture of the slot address | pfr-send | after step 5 | 60 s | K-2 (the scope's `capture_by`) | not asked by K-2: `UNASKED`, unless a capture taken before K holds the manifest anyway |
 | 7. capture retry, for a refusal or no answer only | pfr-send | 60 s or more after step 6 | 60 s | K-2 | not asked: the slot stands on step 6's answer (`UNWITNESSED` if it took none) |
-| 8. its own log line: each request's time and answer, the capture's answer included | pfr-send | — | — | before K | — |
+| 8. its own log line: each request's time and answer, the capture's answer included; and the slot's witness facts written to the hand-off file `pfr-build` reads (B3; 668 item 2(a)) | pfr-send | — | — | before K | no entry for the slot: `UNASKED`, against us |
 
 **The scope** has the same steps without a clock from a kickoff: it is built once by a PR 2 command (read by the
 architect before it leaves), then stamped, pushed, read back and captured by `pfr-send` as a manifest is, at least
@@ -875,8 +892,12 @@ failed closing that the watch retries (closing.py:2395-2398).
    - `pfr-build`, its own oneshot and minute timer: **no network** (PrivateNetwork=yes), NoNewPrivileges=yes,
      User=sp, reads the live DB through a read-only connection (`mode=ro`, as `ro_connect` does:
      sp_common.py:388-391), takes **no** lock, reads no `exports/`, no `exports/bulletins/`, no `logs/`, no receipts,
-     no `.env` beyond what the DB path needs. Of `pfr-send`'s state it reads one file only: the answer of the read of
-     a replacement scope's capture (B2, "the scope"; D26(iii)(a), 663 item 3(b)), which holds no secret. It writes one
+     no `.env` beyond what the DB path needs. Of `pfr-send`'s state it reads two files only, neither holding a secret:
+     the answer of the read of a replacement scope's capture (B2, "the scope"; D26(iii)(a), 663 item 3(b)); and the
+     witness facts (668 item 2(a): "the second restricted hand-off from pfr-send to pfr-build, a missing entry read as
+     UNASKED, against us"), one entry per slot saying whether its manifest left by the scope's `publish_by` and
+     whether its capture was first asked for by `capture_by` (D12(a)), from which `pfr-build` writes each slot's
+     witness mark into the settlement file; a slot with no entry is marked `UNASKED`, against us (D17). It writes one
      place only: its own state folder (the record store with
      the nonces, B4, and an outbox of files that may leave: manifests, settlement files, and records only once A6 lets them out). B4's
      option 1 is ruled (663 item 1), so it writes nothing into the backup folder. Under ProtectSystem=strict that is
@@ -885,8 +906,8 @@ failed closing that the watch retries (closing.py:2395-2398).
      NoNewPrivileges=yes: network on, reads only the outbox and its own state, builds the day's reveal list from the
      outbox's settlement files and its own log of the last list's stamps and capture answer, checked by the guard on
      outbound text before it leaves (B2), writes only its own state (a clone of the public repo,
-     its log, and the answer of the read of a replacement scope's capture, the one file of it `pfr-build` reads), holds
-     the one deploy key. It never sees the DB, `.env`, the nonce store or any unrevealed record.
+     its log, and the two files of it `pfr-build` reads: the answer of the read of a replacement scope's capture, and
+     the witness facts of each slot, written before K from its own log, B2 step 8), holds the one deploy key. It never sees the DB, `.env`, the nonce store or any unrevealed record.
    - *Why:* `pfr-send`, the process with the network and the key, cannot read a nonce before kickoff, and the
      process that reads the DB cannot send anything. Neither takes the flock, so neither can push a closing into a
      T-5 miss. Neither writes anything the closing or the bulletin reads (exports/, bulletins/, the lock file,
@@ -895,9 +916,9 @@ failed closing that the watch retries (closing.py:2395-2398).
      unrevealed nonce**: sp-web, every sp-chain@ chain, the closing watch, sp-notify@ and `pfr-notify@`, all with the
      network. A pre-kickoff leak then needs only a fault in any sp code, not in `pfr-send`. Option 1b would close
      that; 663 item 1 did not take it, so this boundary stands in phase one.
-   - *Cost:* two units, two timers, a new system user, a group-readable outbox, and the one answer file of
-     `pfr-send`'s state (the read of a replacement scope, D26(iii)(a)) readable by sp (OPERATOR ONLY install steps,
-     after PR 2); a hand-off format to test. **596 item 4(e) names "the unit and its timer"**: this option adds a
+   - *Cost:* two units, two timers, a new system user, a group-readable outbox, and the two hand-off files of
+     `pfr-send`'s state (the read of a replacement scope, D26(iii)(a); the witness facts, 668 item 2(a)) readable by
+     sp (OPERATOR ONLY install steps, after PR 2); two hand-off formats to test. **596 item 4(e) names "the unit and its timer"**: this option adds a
      second unit and timer, a new system user and the publisher's own failure pager, `pfr-notify@`, a templated unit
      with no timer (section C), beyond that list. **663 item 1 amends 4(e)'s list** to: "the public repository and its
      rules, the one deploy key, two units and two timers, the pager unit, and one new system user". The option also
@@ -1036,11 +1057,13 @@ The steps, the check under option 2 as ruled, in bash or zsh (step 3's `$'\r'` i
 (macOS: `shasum -a 256`), `grep`, `cut`, `cmp`, `cp`, `tr`, `paste`, `bc`, `tail`, `head`, `sed`, `awk`, `sort`, `wc`, `date`, `cat`,
 `printf`, `rm`, `mkdir`, `mv`, `ls`, `openssl`, and `curl`. Every address comes from the rule text's section 13 and the scope's `base=`;
 below, `B` is that base, `H` the scope's SHA-256 and `S` a slot name. Every fetch uses `curl -fsS`: a fetch that fails
-means the file is not published (for a record past its deadline, `UNREVEALED`; for a stamp, no stamp), never a hash
-mismatch. **The witnessed bytes decide, never the live files** (rule text section 6): the slot's manifest is the bytes
+is never read as a hash mismatch. A live file that cannot be fetched is not served now (for a stamp: no stamp); for a
+record it decides nothing, because a record's captures decide whether it was revealed (rule text section 9; steps 8
+and 10b). **The witnessed bytes decide, never the live files** (rule text section 6): the slot's manifest is the bytes
 its pre-kickoff captures hold (step 2), and the scope is the bytes a capture taken before its `from_slot` holds (step
-4), and the previous manifest of the chain is its own witnessed bytes (step 9); every later step reads those, and the
-live file at each address is only compared with them: a difference is reported, never used. *Inference*: the Archive's CDX listing, its parameters and its raw (`id_`) capture form are as
+4), and the previous manifest of the chain is its own witnessed bytes (step 9), and a record is the bytes a capture of
+its address holds whose SHA-256 is its commitment (step 8); every later step reads those, and the live file at each
+address is only compared with them: a difference is reported, never used. *Inference*: the Archive's CDX listing, its parameters and its raw (`id_`) capture form are as
 #1172 and the CDX server's README describe them; none was fetched for this document. Every step was run offline on
 the sample files laid out at section 13's addresses, with `B` a `file://` address: the Archive's two addresses were
 pointed for the run at a local folder holding a made-up listing and capture, the authorities were stood in for by a
@@ -1059,7 +1082,11 @@ different times, one of them written twice; two at one time; none; after the ver
 capture, which the guarded line no longer writes, and a start written `none` beside one with evidence); step 10b's history part again with a reveal list
 dated the game's own date, which the loop now reads, and a `NOTE nonce-leaked` in the live file; and step 11b on the
 sample manifest and scope and on made-up ones (a line of another competition, a line off its slot's minute, a
-`first_slot` after the slot). The whole block passes `bash -n`.
+`first_slot` after the slot). After 668 item 2(a), in bash, step 8 again, its listing and captures at a local
+stand-in for the Archive: the sample record captured with the live file the same, changed and absent; a first capture
+holding other bytes before one that holds it; a first listed capture that cannot be fetched; no capture that holds it
+with the live file present; and no listing (the checks run on the captured bytes in the first five, and on nothing in
+the last two). The whole block passes `bash -n`.
 No network fetch was made.
 
 ```
@@ -1184,13 +1211,29 @@ openssl ts -verify -attime "$E" -data m.txt -in "$S.freetsa.tsr" -CAfile "$ROOT"
 #    a no-stamp bad-reply line has its reply at $S.<authority>.bad: it must fail this same check
 #    a no-stamp withheld line has no reply published: every record of the slot is LATE (rule text section 5)
 
-# 8. A record. Take its commitment from the manifest line of its fixture; the record's file is named by it. Every
+# 8. A record. Take its commitment from the manifest line of its fixture; the record's file is named by it. The record
+#    is the bytes a capture of its address holds whose SHA-256 is the commitment, never the live file (rule text
+#    section 9; 668 item 2(a)): list the captures, take the first that holds it, and check those bytes; the live file
+#    is only compared with them. When it was captured, and so whether it counts as revealed, is step 10b's. Every
 #    field the record shares with its manifest line and with its scope must agree (rule text section 1).
 L=$(grep -F '| sample:2029/30:900001 |' m.txt)
 C=$(printf '%s\n' "$L" | cut -d'|' -f7 | sed 's/^ //;s/ $//')
-rm -f r.txt
+rm -f r.txt r.live.txt r8cdx.txt r8cap.txt
 if printf '%s\n' "$C" | grep -qE '^[0-9a-f]{64}$'; then
-  curl -fsS -o r.txt "$B/records/$C.txt" && {
+  curl -fsS -o r8cdx.txt "https://web.archive.org/cdx/search/cdx?url=$B/records/$C.txt&filter=statuscode:200" ||
+    echo "LISTING FETCH FAILED: not read; the record is unread until it is"
+  for TS in $(cut -d' ' -f2 r8cdx.txt 2>/dev/null); do   # the listing is in time order
+    rm -f r8cap.txt
+    if curl -fsS -o r8cap.txt "https://web.archive.org/web/${TS}id_/$B/records/$C.txt"; then
+      [ "$(sha256sum r8cap.txt | cut -d' ' -f1)" = "$C" ] && { mv r8cap.txt r.txt; echo "THE RECORD, as $TS holds it"; break; }
+      echo "$TS does not hold the record"
+    else echo "FETCH FAILED for $TS: not read; the record is unread until it is"; fi
+  done
+  [ -e r.txt ] || echo "NO CAPTURE READ HOLDS THE RECORD: nothing below runs; step 10b says whether it is UNREVEALED"
+  [ -e r.txt ] && { curl -fsS -o r.live.txt "$B/records/$C.txt" &&
+    { cmp -s r.live.txt r.txt && echo LIVE-SAME || echo "LIVE DIFFERS: reported, never used"; } ||
+    echo "NO LIVE FILE: reported, never used"; }
+  [ -e r.txt ] && {
     sha256sum r.txt                     # = C
     cut -d= -f1 r.txt | paste -sd' ' -  # the sixteen keys, in the rule text's section 12 order
     grep '^p=' r.txt | cut -d= -f2 | tr ',' '\n' | paste -sd+ - | bc    # 1.0000
@@ -1686,7 +1729,9 @@ alone.
     recommended):** no request outside 596 item 3(a)'s
     count, and no read after the results are known that could move a slot. Save Page Now's answer cannot show that the
     capture holds the manifest's bytes, so the mark is never evidence of a witness: it records only that we published
-    the manifest and asked for its capture in time, which is what separates UNWITNESSED from UNASKED. Whenever the
+    the manifest and asked for its capture in time, which is what separates UNWITNESSED from UNASKED. The send unit
+    holds those facts and the build unit writes the settlement file, so the facts cross by the second restricted
+    hand-off of B3, a missing entry read as UNASKED, against us (668 item 2(a)). Whenever the
     listing does not witness the slot (and does not void it), a slot we asked for in time reads UNWITNESSED, whatever
     our mark said, a `WITNESSED` mark included; WITNESSED is the listing's alone to give (rule text section 6; A13).
     Under (a) we make no read after the games, so a `NOTE capture-removed` is written only when we learn of a removal
@@ -1923,7 +1968,8 @@ alone.
     start and at each replacement, and D26 (iii) is reading (a): one read of the Archive's listing and one raw fetch
     for a replacement, by pfr-send, an hour or more before its from_slot"):** requests outside 596 item 3(a)'s count,
     accepted by the operator (663 item 3) and, under A15, made only after the Terms of Use read (663 item 4(a));
-    `pfr-send` writes the read's answer to its own state, the one file of it `pfr-build` reads (B2, "the scope"; B3);
+    `pfr-send` writes the read's answer to its own state, one of the two files of it `pfr-build` reads (B2, "the
+    scope"; B3; the other is the witness facts, 668 item 2(a));
     *cost:* it narrows the gap and does not close it: a capture the read missed, or a stranger's capture of the same
     bytes taken after the read and before `from_slot`, still makes the replacement govern, and every manifest of its
     dates that names the scope before it then counts against us (*inference*). Not taken: (b) a rule-text reading: a replacement governs only when, besides its stamps

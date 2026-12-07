@@ -11,7 +11,7 @@ second restricted hand-off (B3), and B5's step 8 reads a record from its capture
 push leaves for merge by Tue 2026-12-15, and PR 2, the code, is ordered only then (668 item 2(d); 663 item 6(d)).
 Addendum 669 item 6 ordered a third push, B5's step 6 walking the scope chain over captured bytes, and until the merge
 read a finding of that one kind is fixed the same way: a fourth push so fixed step 9's chain-start check, which read
-the first scope from the live file.
+the first scope from the live file, and a fifth step 9b, which read earlier slots' states from live settlement files.
 
 - **Rests on:** ARCHITECT addendum 590 item 8(a) (the plan's recommended options taken); addendum 591 item 1 (the
   operator's "Commitment only"); addendum 596 items 2, 3 and 4 (the outside services accepted, the rules from the
@@ -1104,7 +1104,10 @@ be fetched; and a captured replacement that changes a frozen line (FROZEN DIFFER
 in bash, step 9's chain-start branch at that stand-in, on the sample scope: captured with the live file the same,
 absent and changed; a capture of other bytes before one that holds it; a first listed capture that cannot be fetched
 (CHAIN-OK in those five); no capture that holds it with the right live file present; and no listing (no CHAIN-OK in
-those two). The whole block passes `bash -n`.
+those two). Under the same rule, in bash, step 9b on made-up slot folders: an earlier line the lists carry as VOID
+with no live file, and with the live line changed to SETTLED (VOID both times); no list carrying it, with the live
+file VOID (VOID); the lists carrying SETTLED and a later VOID line only in the live file (VOID); neither (no
+settlement line); and no history built (a warning, then the live file). The whole block passes `bash -n`.
 No network fetch was made.
 
 ```
@@ -1345,15 +1348,23 @@ grep '^none ' starts.txt 2>/dev/null | sort -u | sed 's/^none /NO PUBLIC EVIDENC
 #    manifest by prev_slot, as step 9 does for P, each slot in a folder of its own: c.1/ the newest, c.2/ the one it
 #    names, and so on to the first. Each folder's m.txt is that slot's witnessed manifest (step 2), or, for a slot
 #    with none, the live file at its address when its SHA-256 is the prev the manifest after it names. Then list
-#    every line of the fixture, the oldest built first, each with its current state from its slot's date's file.
+#    every line of the fixture, the oldest built first, each with its current state from its slot's date's file:
+#    that file as the captured reveal lists carry it, never the live file, which fills only a line no list read
+#    carries (rule text section 9; 669 item 6). So in each folder first, as step 9 runs step 2 in p/, run step 10's
+#    fetch of day.txt and step 10b's reveal lists and settlement history with D, and the first reveal date, the
+#    slot's UTC date, and the reveal dates running to the newest list held (a line added later, such as a SETTLED
+#    after a VOID abandoned, is carried only by a later list): the folder's hist.txt is then the file's lines 1 to n
+#    as the lists carry them.
 FX=sample:2029/30:900001
 rm -f lines.txt
 for d in $(ls -d c.[0-9]* | sort -t. -k2,2nr); do  # the oldest built first
   [ -e "$d/m.txt" ] && grep -qF "| $FX |" "$d/m.txt" || continue
   SL=$(grep '^slot=' "$d/m.txt" | cut -d= -f2)
-  rm -f "$d/day.txt"
-  curl -fsS -o "$d/day.txt" "$B/settlements/$(printf '%s' "$SL" | cut -c1-10).txt" || echo "$SL: NO SETTLEMENT FILE"
-  ST=$(grep -F "$SL | $FX |" "$d/day.txt" 2>/dev/null | grep -v '^NOTE ' | tail -1 | cut -d'|' -f4 | sed 's/^ //;s/ $//')
+  [ -e "$d/hist.txt" ] || echo "$SL: NO HISTORY BUILT: run step 10b in $d first"
+  [ -e "$d/day.txt" ] || echo "$SL: no live settlement file read: only the lines the lists carry"
+  { cat "$d/hist.txt" 2>/dev/null                 # the lines the lists carry; the live file only after them
+    [ -e "$d/day.txt" ] && tail -n +$(( $(cat "$d/hist.txt" 2>/dev/null | wc -l) + 1 )) "$d/day.txt"; } > "$d/state.txt"
+  ST=$(grep -F "$SL | $FX |" "$d/state.txt" | grep -v '^NOTE ' | tail -1 | cut -d'|' -f4 | sed 's/^ //;s/ $//')
   echo "$SL ${ST:-no-settlement-line}" >> lines.txt
 done
 cat lines.txt                           # every line of the fixture in the chain, with its current state

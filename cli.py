@@ -5979,7 +5979,8 @@ def results_tally_cmd(days, host_export):
     --host-export (ARCHITECT 2026-11-08, addendum 289 item 3: "results-tally's RESULTS.md and its JSON written on the
     HOST by the morning-after chain and mirrored, so the compare morning reads one tally per machine (the laptop's is
     regenerated; the host's is the record of production) — read-only on the DB, a file under exports/, the mirror's
-    top-level rule carries it"): the last step of soccer-morning-after (deploy/hosting/chains.py). The same tally,
+    top-level rule carries it"): the last step of soccer-morning-after and of pl-midweek-grade (deploy/hosting/chains.py;
+    the second by addendum 669 item 3, Form C). The same tally,
     written to exports/RESULTS.md with the host's header line and exports/results_tally.json (kind results_tally_v1:
     each section's title, its lines verbatim and the figures its computation returned), both by a temporary name and
     a rename; the database read mode=ro by every section (database.readonly_binding), a missing file refused (exit 2),

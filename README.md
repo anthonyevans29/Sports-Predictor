@@ -124,6 +124,7 @@ addendum 271 item 3(h); addendum 284 item 1(b)).
 | sp-backup · sp-backup-prune | `.backup` · retention | daily 09:30 · 05:30 |
 | sp-soccer-friday · sp-soccer-saturday | chain soccer-prematch | Fri 14:00 UTC · Sat 10:30 Europe/London |
 | sp-soccer-morning-after | chain soccer-morning-after | Sun-Tue 09:50 |
+| sp-pl-midweek-grade | chain pl-midweek-grade (addendum 669 item 3; held: enabled only by the architect's block) | Wed-Fri 09:50 |
 | sp-nfl-lines · sp-nfl-grade · sp-nfl-prematch | chains of those names | daily 15:00 · Mon, Tue, Fri 10:00 · Thu 18:00, Sun 14:00 |
 | sp-nhl-daily · sp-intl-daily · sp-availability-daily | chains of those names | 16:00 · 07:20 · 08:45 |
 | sp-nba-daily | chain nba-daily | 06:47 |

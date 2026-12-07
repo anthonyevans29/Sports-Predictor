@@ -10,7 +10,8 @@ second push for two findings, neither in the rule text: the witness facts cross 
 second restricted hand-off (B3), and B5's step 8 reads a record from its capture. The architect reads the head that
 push leaves for merge by Tue 2026-12-15, and PR 2, the code, is ordered only then (668 item 2(d); 663 item 6(d)).
 Addendum 669 item 6 ordered a third push, B5's step 6 walking the scope chain over captured bytes, and until the merge
-read a finding of that one kind is fixed the same way.
+read a finding of that one kind is fixed the same way: a fourth push so fixed step 9's chain-start check, which read
+the first scope from the live file.
 
 - **Rests on:** ARCHITECT addendum 590 item 8(a) (the plan's recommended options taken); addendum 591 item 1 (the
   operator's "Commitment only"); addendum 596 items 2, 3 and 4 (the outside services accepted, the rules from the
@@ -1070,7 +1071,8 @@ is never read as a hash mismatch. A live file that cannot be fetched is not serv
 record it decides nothing, because a record's captures decide whether it was revealed (rule text section 9; steps 8
 and 10b). **The witnessed bytes decide, never the live files** (rule text section 6): the slot's manifest is the bytes
 its pre-kickoff captures hold (step 2), and the scope is the bytes a capture taken before its `from_slot` holds (step
-4), and the previous manifest of the chain is its own witnessed bytes (step 9), and a record is the bytes a capture of
+4), and the previous manifest of the chain is its own witnessed bytes, and the first manifest's scope the bytes a
+capture holds whose SHA-256 is its hash (step 9), and a record is the bytes a capture of
 its address holds whose SHA-256 is its commitment (step 8); every later step reads those, and the live file at each
 address is only compared with them: a difference is reported, never used. *Inference*: the Archive's CDX listing, its parameters and its raw (`id_`) capture form are as
 #1172 and the CDX server's README describe them; none was fetched for this document. Every step was run offline on
@@ -1098,7 +1100,11 @@ with the live file present; and no listing (the checks run on the captured bytes
 the last two). After 669 item 6, in bash, step 6 again at that stand-in, on the sample scope and a made-up
 replacement naming it: both captured with the live files the same, absent and changed; the first scope not captured;
 no listing for the replacement; a capture of other bytes before one that holds it; a first listed capture that cannot
-be fetched; and a captured replacement that changes a frozen line (FROZEN DIFFERS). The whole block passes `bash -n`.
+be fetched; and a captured replacement that changes a frozen line (FROZEN DIFFERS). Under 669 item 6's standing rule,
+in bash, step 9's chain-start branch at that stand-in, on the sample scope: captured with the live file the same,
+absent and changed; a capture of other bytes before one that holds it; a first listed capture that cannot be fetched
+(CHAIN-OK in those five); no capture that holds it with the right live file present; and no listing (no CHAIN-OK in
+those two). The whole block passes `bash -n`.
 No network fetch was made.
 
 ```
@@ -1287,8 +1293,21 @@ else echo "no record: the line says $C"; fi   # MISSING has none
 rm -f prev.txt prev.live.txt
 P=$(grep '^prev_slot=' m.txt | cut -d= -f2)
 Q=$(grep '^prev=' m.txt | cut -d= -f2)
-if [ "$P" = none ]; then
-  curl -fsS -o prev.txt "$B/scopes/$Q.txt" && [ "$(sha256sum prev.txt | cut -d' ' -f1)" = "$Q" ] && echo CHAIN-OK
+if [ "$P" = none ]; then                # the first manifest: Q is a scope, the bytes a capture holds, as in step 6
+  rm -f prev9cdx.txt prev9cap.txt
+  curl -fsS -o prev9cdx.txt "https://web.archive.org/cdx/search/cdx?url=$B/scopes/$Q.txt&filter=statuscode:200" ||
+    echo "LISTING FETCH FAILED for $Q: not read; the chain is undecided until it is"
+  for TS in $(cut -d' ' -f2 prev9cdx.txt 2>/dev/null); do   # the listing is in time order
+    rm -f prev9cap.txt
+    if curl -fsS -o prev9cap.txt "https://web.archive.org/web/${TS}id_/$B/scopes/$Q.txt"; then
+      [ "$(sha256sum prev9cap.txt | cut -d' ' -f1)" = "$Q" ] && { mv prev9cap.txt prev.txt; break; }
+      echo "$TS does not hold scope $Q"
+    else echo "FETCH FAILED for $TS: not read; the chain is undecided until it is"; fi
+  done
+  [ -e prev.txt ] && echo CHAIN-OK || echo "NO CAPTURE READ HOLDS SCOPE $Q: no CHAIN-OK"
+  [ -e prev.txt ] && { curl -fsS -o prev.live.txt "$B/scopes/$Q.txt" &&
+    { cmp -s prev.live.txt prev.txt && echo LIVE-SAME || echo "LIVE DIFFERS: reported, never used"; } ||
+    echo "NO LIVE FILE: reported, never used"; }
 elif [ -e p/caps.sha ] && [ "$(sort -u p/caps.sha | wc -l)" -eq 1 ]; then   # P witnessed: its captures decide
   [ "$(sha256sum p/m.txt | cut -d' ' -f1)" = "$Q" ] && echo CHAIN-OK
   curl -fsS -o prev.live.txt "$B/slots/$P.txt" &&

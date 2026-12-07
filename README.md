@@ -113,8 +113,10 @@ python -m pytest -q tests       # throwaway SQLite (tests/conftest.py), never da
 `OnCalendar=`, UTC unless a zone is named); the host runs the latest tag
 (docs/RELEASES.md "Release record"). A chain timer starts the templated
 `sp-chain` service, which runs `deploy/hosting/sp_run.py` over the chain's steps
-in `deploy/hosting/chains.py` `CHAINS`. Of the 24 timers, hosting-h1 T11 lists 21
-to enable and holds back 3 (`MLB_LAPTOP_ONLY`). `sp-availability-daily`,
+in `deploy/hosting/chains.py` `CHAINS`. Of the 28 timers, hosting-h1 T11 lists 21
+to enable, holds back 3 (`MLB_LAPTOP_ONLY`) and leaves 4 (`TIMERS_BY_BLOCK`),
+sp-pl-midweek-grade among them (addendum 669 item 3), each to the architect's own
+enabling block. `sp-availability-daily`,
 `sp-nba-daily` and `sp-tennis-daily` reached `main` after v1.6.4; their enablement
 is the architect's block (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
 addendum 271 item 3(h); addendum 284 item 1(b)).

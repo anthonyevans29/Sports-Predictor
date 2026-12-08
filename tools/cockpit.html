@@ -661,8 +661,19 @@ function koLine(r,held){
 // postseason calls are graded in this ledger (sized model_edge calls:
 // straight + ladder). stage null = unknown: labelled, never guessed.
 const POSTSEASON={reviewN:30};
+// A LADDER ON A DRAW PICK (#1201, ARCHITECT 2026-12-04, addendum 651, ruling B): "for a LADDER whose pick is DRAW the
+// page stores no figure and no result, null and labelled". Its double chance is 1X or X2, the Desk prices neither, so
+// there is no instrument: the writer stores model_p and market_p null with this label; the close keeps its block and
+// per-side fair with q_close and both reference moves null; the grade is "not graded" (result and both returns null)
+// and the call still closes on the lifecycle (status "graded"). The readers leave it out of the fair-odds P&L, the
+// timing lines, the early line and the reference movement and count it on a line of its own. The test reads the call's
+// type and pick alone, so a DRAW ladder stored before the rule reads as not graded too; no stored row is rewritten
+// (651 item 1(d)). It is never executed and nothing bought on it is the Desk's (651 item 2). The Desk's module, words,
+// policy card and golden are unchanged (651 item 1(e)); scripts/soccer_injury_factor_receipt.py reads it the same way.
+const DRAW_LADDER_LABEL="a double chance on a draw pick is 1X or X2, the Desk prices neither: no instrument (addendum 651)";
+function isDrawLadder(c){ return !!c&&c.call_type==="ladder"&&c.pick==="DRAW"; }
 function gradedCount(pred){
-  try{ return loadLedger().calls.filter(c=>c.result&&!c.void_redated&&pred(c)).length; }catch(e){ return 0; }
+  try{ return loadLedger().calls.filter(c=>c.result&&!c.void_redated&&!isDrawLadder(c)&&pred(c)).length; }catch(e){ return 0; }
 }
 function postseasonGraded(){
   return gradedCount(c=>c.stage==="postseason"&&c.engine==="model_edge"
@@ -832,7 +843,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1247 · 2026-12-04";
+const COCKPIT_BUILD="0000 · 2026-12-08";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -1007,6 +1018,8 @@ function baseCall(r,logDate){
 // backfilled (law 4). No sizing changes.
 function stampTiming(pos,fresh,isNew){
   const at=fresh.captured_at||new Date().toISOString();
+  // #1201: a re-log merged under one call key whose pick left DRAW (callKey has no pick) drops the DRAW ladder's label
+  if(pos.no_instrument&&!isDrawLadder(pos)) delete pos.no_instrument;
   // REPRICE LOG (#178 audit, 2026-10-01): every capture of a position is
   // appended here, so an audit can fall back to the last pre-kickoff price.
   // Positions logged before this have no log (claim + execution only).
@@ -1125,9 +1138,9 @@ function snapshotCalls(now,opts){
     const r=x.r;
     if((x.call==="PLAY"||x.call==="LADDER"||isQuarShadow(x,r))&&!live(r)) continue;
     if(x.call==="PLAY"||x.call==="LADDER"){
-      const lad=x.call==="LADDER";
-      const mp=lad?(r.probsAll[r.pick]??0)+(r.probsAll.DRAW??0):r.prob;
-      const kp=lad?(r.fairAll[r.pick]??0)+(r.fairAll.DRAW??0):(x.mktRef??r.mkt);
+      const lad=x.call==="LADDER", dl=lad&&r.pick==="DRAW";   // #1201 (651 1(a)): a DRAW ladder has no instrument
+      const mp=dl?null:lad?(r.probsAll[r.pick]??0)+(r.probsAll.DRAW??0):r.prob;
+      const kp=dl?null:lad?(r.fairAll[r.pick]??0)+(r.fairAll.DRAW??0):(x.mktRef??r.mkt);
       // #87 v1.1 files: the ledger records the FILE's executable cost and join price (copy-exact with its order)
       const fx=r.fileDesk&&r.fileDesk.exec, addn=!!(fx&&fx.doctrine);
       add(r,{...baseCall(r,dOf(r)),pick:r.pick,tier:r.tier||"—",engine:"model_edge",
@@ -1135,7 +1148,8 @@ function snapshotCalls(now,opts){
         kalshi_exec_cost:lad?null:(addn?(("order_cost" in fx)?fx.order_cost:(fx.cost??null)):execCostFor(r,r.pick)),   // the EMITTED order
         kalshi_exec_cost_maker:lad?null:(addn?fx.maker_cost??null:makerCostFor(r,r.pick)),
         kalshi_join_bid:lad?null:(addn?fx.join_price??null:((joinBidFor(r,r.pick)||{}).price??null)),
-        venue_hint:x.kalOnly?"kalshi":"books",reference:x.kalOnly?"kalshi_only":"books",rules:x.tags});
+        venue_hint:x.kalOnly?"kalshi":"books",reference:x.kalOnly?"kalshi_only":"books",rules:x.tags,
+        ...(dl?{no_instrument:DRAW_LADDER_LABEL}:{})});   // the label, on a DRAW ladder only (readers test isDrawLadder)
     } else if(isQuarShadow(x,r)){
       add(r,{...baseCall(r,dOf(r)),pick:r.pick,tier:r.tier||"—",engine:"model_edge",
         call_type:"quarantine_shadow",units:0,shadow_units:x.shadowUnits,
@@ -1332,6 +1346,9 @@ function redatedLabel(recorded,current){
 // the void calls counted by label (src/walters/redated.py void_counts, same text)
 function voidCounts(L){ const v=L.calls.filter(c=>c.void_redated), p=v.filter(c=>c.void_redated===PLACEHOLDER_LABEL).length;
   return `re-dated ${v.length-p} · placeholder kickoff ${p}`; }
+// #1201 (651 1(d)): the DRAW ladders on a line of their own (void ones stay in the void count)
+function drawLadderCount(L){ const d=L.calls.filter(c=>isDrawLadder(c)&&!c.void_redated), o=d.filter(c=>c.status==="open").length;
+  return `${d.length} (${d.length-o} closed, not graded · ${o} open — ${DRAW_LADDER_LABEL}; out of the fair-odds P&L, the timing lines, the early line and the reference movement)`; }
 // INTL calls (ARCHITECT 2026-10-07 addendum 3, item C): "graded on the 90-MINUTE result, never on a score that
 // includes extra time or penalties". Only an INTL results file (export-intl-results: actual = the 90-minute
 // score; games without one are listed there as ungraded) may grade them: a fixtures file's score includes extra
@@ -1403,11 +1420,16 @@ function isShadow(c){return c.call_type==="quarantine_shadow"||c.call_type==="va
 const CLOSE_REF_V="p0-3 v2";
 function clvBlock(c,o){
   const f=o&&o.close&&o.close.fair;
+  // #1201 (651 1(b)): a DRAW ladder keeps the block and its per-side fair (a held contract is still priced from it);
+  // q_close and the reference moves are null and labelled (no instrument, so no pick price to move)
+  const dl=isDrawLadder(c);
   // a LADDER covers pick-or-draw, exactly as its market_p was built (pick + DRAW fair)
-  const q=!f||f[c.pick]==null?null:c.call_type==="ladder"?(f.DRAW==null?null:f[c.pick]+f.DRAW):f[c.pick];
-  if(q==null||c.call_type==="parlay_leg") return null;
+  const q=dl||!f||f[c.pick]==null?null:c.call_type==="ladder"?(f.DRAW==null?null:f[c.pick]+f.DRAW):f[c.pick];
+  if(!f||c.call_type==="parlay_leg"||(q==null&&!dl)) return null;
   const r4=x=>x==null?null:+(+x).toFixed(4);
   const fair={}; for(const k of ["HOME","AWAY","DRAW"]) if(f[k]!=null) fair[k]=r4(f[k]);
+  if(dl) return {version:CLOSE_REF_V,q_close:null,fair,close_at:o.close.at||null,close_source:o.close.source||null,
+    ref_move_claim:null,ref_move_relog:null,quoted_edge_relog:null,no_instrument:DRAW_LADDER_LABEL};
   return {version:CLOSE_REF_V,q_close:r4(q),fair,close_at:o.close.at||null,close_source:o.close.source||null,
     ref_move_claim:c.claim_market_p!=null?r4(q-c.claim_market_p):null,
     ref_move_relog:c.exec_market_p!=null?r4(q-c.exec_market_p):null,
@@ -1446,6 +1468,14 @@ function gradeLedger(L,outs){
     const rd=redatedLabel(c.kickoff,o.date);
     if(rd){ c.void_redated=rd; c.status="void"; continue; }
     if(c.void_redated){ delete c.void_redated; c.status="open"; }
+    // #1201 (651 1(c)): a DRAW ladder is "not graded", null and labelled, and still closes on the lifecycle: status
+    // "graded" takes it off the open list and keeps it from being re-priced or graded again; it is not counted as graded
+    if(isDrawLadder(c)){
+      c.result=null; c.graded_date=today; c.status="graded";
+      const b=clvBlock(c,o); if(b) c.close_ref=b;
+      c.units_returned=null; c.claim_units_returned=null;
+      c.no_instrument=DRAW_LADDER_LABEL; c.not_graded="not graded: "+DRAW_LADDER_LABEL;
+      continue; }
     c.result=legResult(c,o); c.graded_date=today;
     if(c.call_type!=="parlay_leg"){ const b=clvBlock(c,o); if(b) c.close_ref=b; }
     if(c.call_type!=="parlay_leg"){
@@ -1514,7 +1544,7 @@ async function ingestResultsDocs(fs){
   const L=loadLedger(); const n=gradeLedger(L,outs); const np=harvestPicks(L,picks); const dd=saveLedger(L);
   const open=L.calls.filter(c=>c.status==="open").length, lj=L.calls.filter(c=>c.legacy_join).length,
     im=L.calls.filter(c=>c.id_mismatch).length;
-  $("ledgerNote").textContent=`${outs.length} finished results read · ${n} calls/tickets graded · ${open} still open (unmatched listed below) · void: ${voidCounts(L)} (listed below, out of every tally except an every-leg-moved ticket's push) · legacy join ${lj} (no match id: the ±1-day team join, listed below) · id mismatch ${im} (match id on another game: counted, never graded) · stored predictions: ${picks.length} read, ${np} new (fills re-matched).`
+  $("ledgerNote").textContent=`${outs.length} finished results read · ${n} calls/tickets graded · ${open} still open (unmatched listed below) · void: ${voidCounts(L)} (listed below, out of every tally except an every-leg-moved ticket's push) · legacy join ${lj} (no match id: the ±1-day team join, listed below) · id mismatch ${im} (match id on another game: counted, never graded) · DRAW ladders ${drawLadderCount(L)} · stored predictions: ${picks.length} read, ${np} new (fills re-matched).`
     +dedupeNote(dd)+(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it.");
   renderLedger();
 }
@@ -1555,6 +1585,7 @@ function settledBets(L){
         claim_p:null,exec_p:null,tz:flagged,bShadow:(named.find(l=>l.b_shadow_cut)||{}).b_shadow_cut||null});
       continue;
     }
+    if(isDrawLadder(c)) continue;                   // #1201 (651 1(d)): not graded, out of the P&L (before the audit tally)
     const a=auditCall(c); tally(a);
     if(a.excluded) continue;                        // no pre-kickoff price: out of the P&L, never deleted
     const sh=isShadow(c), u=sh?(c.shadow_units||0):c.units;
@@ -1621,7 +1652,8 @@ function earlyMarkerLine(){
   const seen=new Set(), pos=[];
   // re-dated: out of every tally (addendum 106 item 4), except a ticket whose every leg moved: a settled push carried by
   // its void legs (addendum 115 item 4), counted as a pushed straight is (settledBets' own entry check)
-  for(const c of loadLedger().calls){ if(c.exec_mode!=="operator_early"||(c.void_redated&&c.ticket_result==null)) continue;
+  // #1201 (651 1(d)): a DRAW ladder is out of the early line (never executed, 651 item 2)
+  for(const c of loadLedger().calls){ if(c.exec_mode!=="operator_early"||isDrawLadder(c)||(c.void_redated&&c.ticket_result==null)) continue;
     const k=c.parlay_id||c.id; if(seen.has(k)) continue; seen.add(k); pos.push(c); }
   const below=pos.filter(c=>(c.early_inputs||{}).below_marker===true).length;
   return `Early executions: ${pos.length} position(s) · below the provisional ${EARLY_MARKER_PP}pp marker: ${below}`
@@ -1699,7 +1731,8 @@ function executedPositions(L){
     fee_combined:pos.filter(p=>p.fee_status==="combined_only").length};
 }
 function clvLines(L){
-  const refs=L.calls.filter(c=>c.status==="graded"&&c.close_ref&&!isShadow(c)&&c.call_type!=="parlay_leg"&&!c.void_redated);
+  // #1201 (651 1(d)): a DRAW ladder is out of the reference movement (a stored one carries the doubled moves)
+  const refs=L.calls.filter(c=>c.status==="graded"&&c.close_ref&&!isShadow(c)&&c.call_type!=="parlay_leg"&&!c.void_redated&&!isDrawLadder(c));
   const ref=(f)=>refs.filter(c=>c.close_ref[f]!=null).map(c=>({v:c.close_ref[f],day:c.graded_date||c.log_date,c}));
   const {pos,unpriced,fee_missing,fee_combined}=executedPositions(L);
   const ex=k=>pos.filter(p=>p[k]!=null).map(p=>({v:p[k],day:p.day,c:p.c}));
@@ -1742,6 +1775,7 @@ function pnlBlock(L){
     `Value-side counterfactual (v1.2 candidate shadow, NOT staked): n ${vf.n} · notional staked ${fmt(vf.staked)} · net ${vf.net>=0?"+":""}${fmt(vf.net)} · hit ${vf.hit==null?"—":fmt(vf.hit,1)+"%"} · promotion review at ${VALUE.reviewN} graded (${Math.min(vf.n,VALUE.reviewN)}/${VALUE.reviewN}), version bump only`,
     `Open calls: ${L.calls.filter(c=>c.status==="open"&&!c.result).length} unmatched (listed in the Cockpit)`,
     `Void: ${voidCounts(L)} (out of every line above, except a ticket whose every leg moved: counted there once, as a push; the fresh call on the new date is its own call, graded, never a leg of the old ticket)`,
+    `DRAW ladders: ${drawLadderCount(L)}`,
     `Legacy join: ${L.calls.filter(c=>c.legacy_join).length} call(s) paired with their result by the ±1-day team join (no match id: logged before the field; addendum 109 item 2; those graded before the match-id pairing included, labelled, never re-graded: addendum 114 item 2)`,
     bShadowLine(L,bets),
     auditLine(),
@@ -1787,7 +1821,7 @@ function renderLedger(){
   // addendum 114 item 2: those graded before the match-id pairing too (labelLegacy), so the list folds under its count
   const lj=L.calls.filter(c=>c.legacy_join&&!c.void_redated);
   const legacyHTML=lj.length?`<details class="note" id="legacyJoin"><summary><b>${lj.length} call(s) legacy join</b> (no match id: paired with their result by the ±1-day team join, as before the field; those graded before the match-id pairing included, labelled, never re-graded)</summary>`
-    +lj.map(c=>`${esc(c.log_date)} · ${esc(c.sport)} · ${esc(c.game)} · ${side(c)} · ${esc(c.engine)} ${esc(c.call_type)} · ${esc(c.result||c.status)}${LJ}`).join("<br>")+"</details>":"";
+    +lj.map(c=>`${esc(c.log_date)} · ${esc(c.sport)} · ${esc(c.game)} · ${side(c)} · ${esc(c.engine)} ${esc(c.call_type)} · ${esc(isDrawLadder(c)?"not graded":(c.result||c.status))}${LJ}`).join("<br>")+"</details>":"";
   // the calls whose match id a loaded result row carries for another game (machine-local ids): open, never graded
   const im=L.calls.filter(c=>c.id_mismatch);
   const idmHTML=im.length?`<div class="note" id="idMismatch"><b>${im.length} call(s) id mismatch</b> (a loaded result row carries the call's match id for another game: match ids are machine-local; counted, never graded):`
@@ -1795,11 +1829,12 @@ function renderLedger(){
   const px=v=>v==null?"—":(+v).toFixed(3), hm=s=>s?String(s).slice(5,16).replace("T"," "):"";
   $("openList").innerHTML=voidHTML+legacyHTML+idmHTML+(waiting?`<div class="note">${waiting} parlay leg(s) graded, ticket awaiting its other legs.</div>`:"")+(open.length?`<div class="tablewrap"><table><thead><tr><th>Logged</th><th>Kickoff</th><th>Sport</th><th>Game</th><th>Pick</th><th>Engine</th><th>Type</th><th>Units</th><th>Claim</th><th>Execution</th><th>Order / fill</th><th></th></tr></thead><tbody>`
     +open.map(c=>{const early=c.exec_mode==="operator_early";
-      const canExec=!early&&!isShadow(c)&&!kickedOff({utc:c.kickoff},Date.now());
+      const dl=isDrawLadder(c);                   // #1201 (651 item 2): no instrument, never executed, never filled here
+      const canExec=!early&&!isShadow(c)&&!dl&&!kickedOff({utc:c.kickoff},Date.now());
       return `<tr><td>${esc(c.log_date)}</td><td>${esc((c.kickoff||"").slice(0,16).replace("T"," "))}</td><td>${esc(c.sport)}</td><td>${esc(c.game)}</td><td>${esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick)}</td><td>${esc(c.engine)}</td><td>${esc(c.call_type)}</td><td>${esc(c.units)}</td>`
-      +`<td>${c.claim_at?`${px(c.claim_market_p)}${c.claim_exec_cost!=null?` <span class="note">k ${px(c.claim_exec_cost)}</span>`:""} <span class="note">${esc(hm(c.claim_at))}</span>`:'<span class="note">unknown (pre-rule)</span>'}</td>`
-      +`<td>${auditCall(c).flagged?`<b class="caution">${TZ_FLAG}</b> `:""}${c.leg_check&&c.leg_check.status==="not_play"?`<b class="caution">${LEG_FLAG}</b> `:""}${c.exec_mode?`${early?"<b>early</b>":"at close"} ${px(execP(c))}${c.exec_cost!=null?` <span class="note">k ${px(c.exec_cost)}</span>`:""} <span class="note">${esc(hm(c.executed_at))}</span>`:'<span class="note">—</span>'}</td>`
-      +`<td>${c.order_type?`${esc(c.order_type)} @ ${px(c.fill_price)}`:""}${!isShadow(c)
+      +`<td>${dl?'<span class="note">no instrument</span>':c.claim_at?`${px(c.claim_market_p)}${c.claim_exec_cost!=null?` <span class="note">k ${px(c.claim_exec_cost)}</span>`:""} <span class="note">${esc(hm(c.claim_at))}</span>`:'<span class="note">unknown (pre-rule)</span>'}</td>`
+      +`<td>${auditCall(c).flagged?`<b class="caution">${TZ_FLAG}</b> `:""}${c.leg_check&&c.leg_check.status==="not_play"?`<b class="caution">${LEG_FLAG}</b> `:""}${dl?'<span class="note">no instrument</span>':c.exec_mode?`${early?"<b>early</b>":"at close"} ${px(execP(c))}${c.exec_cost!=null?` <span class="note">k ${px(c.exec_cost)}</span>`:""} <span class="note">${esc(hm(c.executed_at))}</span>`:'<span class="note">—</span>'}</td>`
+      +`<td>${c.order_type?`${esc(c.order_type)} @ ${px(c.fill_price)}`:""}${dl?`<span class="note">${esc(DRAW_LADDER_LABEL)}: never executed; a contract bought by hand is the operator's own, outside the Desk</span>`:!isShadow(c)
           // No default: a row without a Kalshi ladder shows "—", never a suggested
           // order (architect 2026-09-30: "limit 0.59" sat on every Week 5 row).
           ?` <select class="fillType" data-id="${esc(c.id)}"><option value="">—</option><option value="limit">limit</option><option value="market">market</option></select>`
@@ -1828,6 +1863,7 @@ function recordFill(id,type,priceText){
   const L=loadLedger(), c=L.calls.find(x=>x.id===id);
   if(!c||c.status!=="open") return "Nothing to record.";
   if(isShadow(c)) return "Shadow positions are never executed — no fill to record.";
+  if(isDrawLadder(c)) return "Nothing to record: "+DRAW_LADDER_LABEL+" (never executed; a contract bought by hand is the operator's own, outside the Desk).";
   if(!["limit","market"].includes(type)) return "Order type must be limit or market.";
   const raw=String(priceText||"").replace(/[$¢\s]/g,"");
   const px=raw===""?NaN:Number(raw);                // strict: "0.99x" is refused, never read as 0.99
@@ -1847,6 +1883,7 @@ function recordFill(id,type,priceText){
 function executeEarly(id){
   const L=loadLedger(), c=L.calls.find(x=>x.id===id);
   if(!c||c.status!=="open"||c.exec_mode==="operator_early") return "Nothing to execute.";
+  if(isDrawLadder(c)) return "Nothing to execute: "+DRAW_LADDER_LABEL+".";   // #1201 (651 item 2)
   if(kickedOff({utc:c.kickoff},Date.now())) return "Past kickoff — not executable.";
   const at=new Date().toISOString();
   const group=c.parlay_id?L.calls.filter(x=>x.parlay_id===c.parlay_id&&x.status==="open"):[c];
@@ -1891,7 +1928,7 @@ $("exportLedgerBtn").addEventListener("click",()=>{
 // export reads the default 0. Counts only: no positions, no prices.
 function ledgerSummary(){
   const per={};
-  for(const c of loadLedger().calls){ if(!c.result||c.void_redated) continue;
+  for(const c of loadLedger().calls){ if(!c.result||c.void_redated||isDrawLadder(c)) continue;   // #1201: not graded
     for(const t of (c.rules&&c.rules.length?c.rules:["(no rule tag)"])) per[t]=(per[t]||0)+1; }
   return {kind:"bd_ledger_summary_v1",generated_at:new Date().toISOString(),policy_version:POLICY_VERSION,
     counts:{postseason_graded:postseasonGraded(),value_shadow_graded:valueShadowGraded(),

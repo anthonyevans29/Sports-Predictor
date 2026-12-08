@@ -63,6 +63,9 @@ EXTRA = {"calls": [
     F.call("bhr", "SOCCER", "Wolverhampton Wanderers", "Brighton and Hove Albion", "HOME", kick="2096-11-12T15:00:00"),
     # 604 item 1(a): FACUP takes NO ENTRY (no role from the ticker); invented clubs
     F.call("fa", "SOCCER", "Xeno Town", "Yarrow City", "AWAY", kick="2096-01-10T15:00:00"),
+    # #1201 (ARCHITECT 2026-12-04, addendum 651 item 2): a LADDER on a DRAW pick names no instrument and is never
+    # executed; graded below as the rule closes it (result null, per-side fair kept, q_close null)
+    F.call("dld", "SOCCER", "Brentford", "Wolverhampton Wanderers", "DRAW", ct="ladder", kick="2096-11-28T15:00:00"),
 ], "fills": [
     _fill("x-dh2", "KXMLBGAME-26SEP271905NYYBOS-BOS", "yes", "Boston wins — New York Y"),  # game 2, not game 1
     _fill("x-dh1", "KXMLBGAME-26SEP271305NYYBOS-BOS", "yes", "Boston wins — New York Y"),
@@ -87,7 +90,14 @@ EXTRA = {"calls": [
     _fill("x-bhr", "KXEPLGAME-96NOV12BHAWOL-BHA", "yes", "Brighton vs Wolverhampton Winner?"),  # ...never the reversed
     _fill("x-fano", "KXFACUPGAME-96JAN10XXXYYY-XXX", "no", "Xeno Town wins — Yarrow City"),  # FACUP NO: composite
     _fill("x-fay", "KXFACUPGAME-96JAN10XXXYYY-YYY", "yes", "Yarrow City wins"),        # FACUP YES: not resolvable
+    # #1201: no fill books to the DRAW ladder: the YES on the draw is kept outside, every NO is a composite
+    _fill("x-dyt", "KXEPLGAME-96NOV28BREWOL-TIE", "yes", "Tie"),                       # YES on the draw: outside
+    _fill("x-dnt", "KXEPLGAME-96NOV28BREWOL-TIE", "no", "Tie"),                        # NO TIE (1 or 2): composite
+    _fill("x-dnh", "KXEPLGAME-96NOV28BREWOL-BRE", "no", "Brentford wins"),            # X2: composite, no AWAY ladder
+    _fill("x-dna", "KXEPLGAME-96NOV28BREWOL-WOL", "no", "Wolverhampton wins"),        # 1X: composite, no HOME ladder
 ]}
+DRAW_LADDER_FILLS = ("x-dyt", "x-dnt", "x-dnh", "x-dna")
+DRAW_LADDER_LABEL = "a double chance on a draw pick is 1X or X2, the Desk prices neither: no instrument (addendum 651)"
 FIELDS = ("book", "call_id", "backed_role", "backed", "no_on_role", "fee_class_open", "fee_class_close",
           "ambiguous_calls", "fill_class",          # fill_class: ARCHITECT 2026-11-28, addendum 590 item 5(a)
           "no_on", "composite")                     # #1202: the FACUP null-role composite compared field by field
@@ -145,6 +155,13 @@ def main():
               graded_date: '2096-11-22', close_ref: {version: 'p0-3 v2', fair: x.fair}});
             localStorage.setItem('bd_ledger_v1', JSON.stringify(L)); }""", {"ids": list(SOCCER_GRADED),
                                                                             "fair": SOCCER_FAIR})
+        # #1201 (651 1(b)-(c)): the DRAW ladder closed as the rule closes it: not graded, the per-side fair kept
+        page.evaluate("""(x) => { const L = loadLedger();
+            Object.assign(L.calls.find(c => c.id === 'dld'), {status: 'graded', result: null, graded_date: '2096-11-28',
+              units_returned: null, claim_units_returned: null, no_instrument: x.label, not_graded: 'not graded: ' + x.label,
+              close_ref: {version: 'p0-3 v2', q_close: null, fair: x.fair, ref_move_claim: null, ref_move_relog: null,
+                          quoted_edge_relog: null, no_instrument: x.label}});
+            localStorage.setItem('bd_ledger_v1', JSON.stringify(L)); }""", {"fair": SOCCER_FAIR, "label": DRAW_LADDER_LABEL})
         L = page.evaluate("loadLedger()")
         js = page.evaluate("classifyFills(loadLedger())")
         jpos = page.evaluate("executedPositions(loadLedger()).pos.map(p => ({id: p.c.id, clv: p.clv, "
@@ -216,6 +233,16 @@ def main():
     check("604 1(a): a FACUP YES takes no role (null, never guessed): side not resolvable, outside",
           all(x["x-fay"].get("backed_role") is None and x["x-fay"].get("call_id") is None
               and str(x["x-fay"].get("category")).startswith("side not resolvable") for x in (by, jsby)))
+    # #1201 (ARCHITECT 2026-12-04, addendum 651 item 2): a YES on the draw is never booked to a DRAW ladder, nor any NO
+    check("#1201: no fill books to the DRAW ladder (YES TIE, NO TIE, NO on either side), Cockpit and port alike, "
+          "so it is no executed position",
+          all(not x[i].get("call_id") and x[i].get("book") == "off_book_sports"
+              and x[i].get("fill_class") == P.OUTSIDE_THE_DESK for x in (by, jsby) for i in DRAW_LADDER_FILLS)
+          and not any(f.get("call_id") == "dld" for f in js + py))
+    check("#1201: the YES on the draw keeps the ladder-side category (#1197 A); each NO is a composite",
+          all(x["x-dyt"].get("category") == P.LADDER_SIDE_STRAIGHT and x["x-dyt"].get("backed_role") == "DRAW"
+              and all(x[i].get("composite") and str(x[i].get("category")).startswith("composite contract")
+                      for i in ("x-dnt", "x-dnh", "x-dna")) for x in (by, jsby)))
     ppos = P.executed_positions(L)["pos"]
     check(f"executed positions: js {len(jpos)} py {len(ppos)}", len(jpos) == len(ppos) and len(jpos) > 0)
     pmap = {p["c"]["id"]: p for p in ppos}

@@ -93,6 +93,11 @@ SETTLEMENT_KEY = "kalshi_settlement"
 # The external_ids key a tennis row keeps its kickoff's source under (ARCHITECT 2026-11-08, addendum 288 item 1;
 # NormalizedMatch.kickoff_source, kalshi_tennis only): one of kalshi_tennis.KICKOFF_SOURCES, rewritten on every sync.
 KICKOFF_KEY = "kalshi_kickoff"
+# The external_ids key an NBA Cup row (api_basketball, provider league 422) keeps its served week label under, as served,
+# null included (ARCHITECT 2026-12-04, addendum 649 item 2(e): "A CUP GAME IS TOLD FROM A LEAGUE GAME ON ITS ROW: the
+# served week label is kept as served"; NormalizedMatch.extra_ids, api_basketball's Cup branch only; the adapter's own
+# api_basketball.WEEK_KEY is the same string). The key's presence marks a Cup row; nothing keys on its value yet.
+WEEK_KEY = "api_basketball_week"
 # THE RETRACTION FIX (ARCHITECT 2026-11-07, addendum 287 item 2(1); 2026-11-08, addendum 288 item 5(b), verbatim: "an
 # incoming unsettled or changed result clears full_time_result and returns the row to its served state", law 4). For
 # these sources ONLY, the update path writes the row as served: full_time_result takes the incoming value (None
@@ -326,6 +331,25 @@ def season_year(season) -> int | None:
 # (`provider_id_season_unknown`), never matched, never created. No canonical-spelling table, no `--season` dependence."
 # The prefetch cache keys a lookup (source id, season_year) for these sources; a SPORT_WIDE_SOURCES id keeps its plain
 # source-id key (#569).
+
+
+def _extra_ids_for_create(extra: dict | None, source: str) -> dict:
+    """The further external_ids keys a NEW row takes from NormalizedMatch.extra_ids (ARCHITECT 2026-12-04, addendum
+    649 item 2(e)), every value as served, null included (WEEK_KEY present with null still marks an NBA Cup row).
+    None (every adapter but api_basketball's Cup branch) gives {}: nothing is added and the row is written exactly as
+    before. The row's own provider key (`source`) is never taken from here."""
+    return {k: v for k, v in (extra or {}).items() if k != source}
+
+
+def _merge_extra_ids(ext: dict, extra: dict, source: str) -> None:
+    """Write NormalizedMatch.extra_ids into a stored row's external_ids on update (addendum 649 item 2(e)), in place.
+    THE NEVER-BLANK RULE (the update path's own, as status_raw, matchday and stage keep a stored value an absent one
+    would blank): an incoming null never replaces a stored non-null value; an incoming null for an absent key is
+    written (the key's presence is the mark). The row's own provider key (`source`) is never written from here."""
+    for k, v in extra.items():
+        if k == source or (v is None and ext.get(k) is not None):
+            continue
+        ext[k] = v
 
 
 def _cache_key(source: str, sid, season):
@@ -936,6 +960,8 @@ class IngestionService:
                 ext.pop(SETTLEMENT_KEY, None)      # addendum 288 item 5(b): no settlement served, none kept
             if nm.kickoff_source is not None:      # kalshi_tennis only (addendum 288 item 1): re-read every sync
                 ext[KICKOFF_KEY] = nm.kickoff_source
+            if nm.extra_ids:                       # api_basketball's NBA Cup rows only (addendum 649 item 2(e))
+                _merge_extra_ids(ext, nm.extra_ids, nm.source)
             match.external_ids = ext
             result.updated += 1
             self._count_no_year_beside(nm, comp, result, cache, match)      # addendum 313 item 1(4), after the update
@@ -963,7 +989,9 @@ class IngestionService:
             referee=nm.referee,
             external_ids={nm.source: nm.source_id,
                           **({SETTLEMENT_KEY: nm.settlement} if nm.settlement is not None else {}),
-                          **({KICKOFF_KEY: nm.kickoff_source} if nm.kickoff_source is not None else {})},
+                          **({KICKOFF_KEY: nm.kickoff_source} if nm.kickoff_source is not None else {}),
+                          # api_basketball's NBA Cup rows only (addendum 649 item 2(e)); None elsewhere adds nothing
+                          **_extra_ids_for_create(nm.extra_ids, nm.source)},
         )
         held = self._collision_held(s, nm, cache)
         s.add(match)

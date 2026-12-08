@@ -1,0 +1,4 @@
+**2026-12-08 — BUILT (DEV 4, Lane D, #1242; ARCHITECT addendum 676 item 2 Q3): THE TWIN ACROSS SYNCS stays a known limitation, not built against; the NBA's stored receipt now prints a line for any UTC day and team pair stored under both leagues (12 and 422), a count and the match ids, no new stop. Read-only; no bar, date or model moves.**
+- **The key:** 649 item 2(d)'s, read on the stored rows: the stored kickoff's UTC day and the two stored team ids either way round. League 422 is a row carrying `external_ids["api_basketball_week"]` (649 item 2(e)), as the rows-by-league line counts it.
+- **What it does not do:** no write and no guard: a guard on stored rows would change league 12's write, which 649 item 2(c) forbids (676 item 2 Q3). The exits are unchanged.
+- **#1242** stays open; this PR refers to it and closes nothing.

@@ -13,7 +13,9 @@ laptop:
   2. STORED (--db COPY, no network): after sync-competitions → sync-teams → sync-matches for each season, on a .backup
      copy outside data/ opened mode=ro&immutable=1 (kalshi_pair_receipt's guards): counts per season by stored
      status, the status mapping as stored, true-zero nulls (261 item 0: "counts per season, status mapping, true-zero
-     nulls — the NHL/NCAA form"), the FT-twin CANCELLED ids excluded from the game counts.
+     nulls — the NHL/NCAA form"), the FT-twin CANCELLED ids excluded from the game counts. For the NBA alone, per
+     season: the rows by league (649 item 2(h)) and every UTC day and team pair stored under both leagues, with its
+     match ids (676 item 2 Q3); counts only, no new stop.
 
 Seasons: ours, int-style (261 item 1(b)): 2026 (2026-27 to date) plus 2024 and 2025 as history. Each provider season is
 picked by the adapter's rule (271 item 3(b)): the served season that STARTS with our year, read on /leagues; none
@@ -514,6 +516,26 @@ def stored_phase(db: str, seasons: list[str], say, comp: str = COMPETITION) -> t
             out["seasons"][ours]["by_league"] = by_league
             if bad:
                 out["seasons"][ours]["by_league_unreadable"] = bad
+            # 676 item 2 Q3 (ARCHITECT 2026-12-08): THE TWIN ACROSS SYNCS is a known limitation, not built against;
+            # "the stored receipt prints a line for any UTC day and pair stored under both leagues, a count and the
+            # match ids, no new stop". The key is 649 item 2(d)'s, read on the stored rows: the stored kickoff's UTC day
+            # (the FT-twin key's day above) and the two stored team ids either way round. A count only: `worst`
+            # untouched. A row whose external_ids is unreadable is in no league (above), so in no pair. The schema
+            # holds utc_date and both team ids NOT NULL (src/db/schema.py, Match), so every other row has a key.
+            pairs: dict = {}
+            for r, (mid, e) in zip(rs, exts):
+                if e is None:
+                    continue
+                key = (str(r[4])[:10], frozenset((r[5], r[6])))
+                pairs.setdefault(key, {own: [], cup: []})[cup if WEEK_KEY in e else own].append(mid)
+            both = [{"day": day, own: sorted(ids[own]), cup: sorted(ids[cup])}
+                    for (day, _), ids in sorted(pairs.items(), key=lambda kv: (kv[0][0], sorted(kv[0][1])))
+                    if ids[own] and ids[cup]]
+            say(f"  stored under both leagues (676 item 2 Q3; the same UTC day and the two teams either way round): "
+                f"{len(both)}"
+                + "".join(f" · {b['day']}: league {own} match {', '.join(map(str, b[own]))} / league {cup} match "
+                          f"{', '.join(map(str, b[cup]))}" for b in both))
+            out["seasons"][ours]["both_leagues"] = both
         # #965 (ARCHITECT 2026-11-12, addendum 359 item 3): for NCAAMB, a season with no stored row or no linked team
         # certifies nothing: its own line and exit, never a pass; the NBA's stored phase is left as certified
         if comp == "NCAAMB" and (not rs or not teams.get(ours, 0)):

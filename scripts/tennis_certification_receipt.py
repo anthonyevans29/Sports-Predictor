@@ -63,7 +63,10 @@ run in this order on the laptop:
      settlement's truth (FINISHED with a winner and its settlement kept; SETTLED_SCALAR with no winner and its
      fraction kept), the scores null by ruling (269 item 2: "NULL AND LABELLED"), the rows by stored kickoff source
      and refusal labels (START_UNREAD counted: addendum 288 item 1, "the receipt counts it"; a refusal label written
-     by 294 item 13(b) counted under the same line, from the same key), the players stored.
+     by 294 item 13(b) counted under the same line, from the same key), the players stored. Beside the late line
+     (ARCHITECT 2026-12-08, addendum 677 item 5, #838 option (ii)): the SCHEDULED rows whose ticker day is before the
+     daily re-read's reach (by this run's UTC date) and the SCHEDULED rows that carry a settlement; counts only, the
+     exit unchanged.
 
 Exit: 0 every read answered; 1 a call or a --tickers write failed (that file's previous copy kept); 2 a read REFUSED
 (a cursor left, a repeated cursor, a series the listing does not serve, a --db that is not a fresh copy outside
@@ -110,6 +113,11 @@ EMPTY, YES_PLAYER, NO_PLAYER = "empty", "the 'yes' market's player", "the 'no' m
 # THE WINDOW LINE (addendum 309 item 6): the statuses always printed, in this order (settle()'s three), zeros included
 WINDOW_STATUSES = (MatchStatus.FINISHED.name, MatchStatus.SETTLED_SCALAR.name, MatchStatus.SCHEDULED.name)
 ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+# THE RE-READ's REACH (addendum 677 item 5): cli._tennis_reread re-reads the stored rows whose event's ticker day is in
+# [date_from - TENNIS_MAX_WINDOW_DAYS, date_from); cli.TENNIS_MAX_WINDOW_DAYS, held here so the receipt imports no CLI
+# (tests/test_677_tennis_stored_counts.py pins the two equal)
+REREAD_DAYS = 7
+SETTLEMENT_KEY = "kalshi_settlement"     # src.ingestion.service.SETTLEMENT_KEY, pinned equal by the same test
 
 
 def utc_today() -> date:
@@ -570,6 +578,11 @@ def stored_phase(db: str, tours: list[str], say) -> tuple[int, dict]:
         f"nulls) · --db {path} (a .backup copy, opened {mp.COPY_URI_QUERY.lstrip('?')}) · no network")
     names = {s.name for s in MatchStatus}
     now = datetime.now(timezone.utc).replace(tzinfo=None)
+    # 677 item 5: the daily chain's window opens at {yesterday} (daily_window) and its re-read reaches REREAD_DAYS
+    # ticker days before that; by this run's UTC date, not the copy's (#838 option (iii) is not built)
+    today = utc_today()
+    opens = daily_window(today)[0]
+    reach = opens - timedelta(days=REREAD_DAYS)
     try:
         rows = con.execute(
             "SELECT m.id, m.season, m.status, m.status_raw, m.utc_date, m.home_score, m.away_score, "
@@ -582,7 +595,8 @@ def stored_phase(db: str, tours: list[str], say) -> tuple[int, dict]:
     finally:
         con.close()
     say(f"  players stored (teams of sport TENNIS): {players}")
-    out: dict = {"players": players, "tours": {}}
+    out: dict = {"players": players, "tours": {},
+                 "reread_reach": {"utc_today": str(today), "window_opens": str(opens), "reach_from": str(reach)}}
 
     def ext(r):
         x = r[8]
@@ -631,7 +645,23 @@ def stored_phase(db: str, tours: list[str], say) -> tuple[int, dict]:
             late = [r[0] for r in ss if r[2] == MatchStatus.SCHEDULED.name and utc(r[4]) and utc(r[4]) < now - timedelta(days=2)]
             say(f"    SCHEDULED with a stored kickoff more than 2 days before this run (unsettled, or settled after "
                 f"the chain's window): {len(late)}")
+            # 677 item 5 (ARCHITECT 2026-12-08), #838 option (ii), "SCHEDULED rows whose ticker day is before the
+            # re-read's reach, and SCHEDULED rows that carry a settlement. Counts only, the exit unchanged". The day
+            # is the adapter's own event_day, read from the stored event ticker; a ticker whose day does not read is
+            # counted apart, never as past the reach (law 4). A settlement is the key the map keeps on a settled
+            # event's row (the FINISHED and SETTLED_SCALAR checks above read the same key)
+            sched = [r for r in ss if r[2] == MatchStatus.SCHEDULED.name]
+            sdays = [kt.event_day({"event_ticker": str(ext(r).get(kt.SOURCE) or "")}) for r in sched]
+            past = sum(1 for d in sdays if d is not None and d < reach)
+            unread = sum(1 for d in sdays if d is None)
+            carry = sum(1 for r in sched if ext(r).get(SETTLEMENT_KEY))
+            say(f"    SCHEDULED whose ticker day is before the daily re-read's reach (before {reach}: the chain's "
+                f"window opens {opens}, its re-read reaches {REREAD_DAYS} ticker days before that; by this run's UTC "
+                f"date {today}; 677 item 5): {past}" + (f" · ticker day not read: {unread}" if unread else ""))
+            say(f"    SCHEDULED carrying a settlement (external_ids[{SETTLEMENT_KEY!r}] kept; 677 item 5): {carry}")
             rep["seasons"][season] = {"rows": len(ss), "by_status": dict(st), "late_scheduled": len(late),
+                                      "scheduled_before_reach": past, "scheduled_ticker_day_unread": unread,
+                                      "scheduled_carrying_settlement": carry,
                                       "kickoff_sources": dict(kos), "kickoff_refusal_labelled": labelled,
                                       **{k: len(i) for k, i in checks.items()}}
         out["tours"][tour] = rep

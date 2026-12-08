@@ -551,11 +551,20 @@
           "what": "Step A, EFL: the timing probe run on the next EFL round with stored rows (--competition EFL, the same polls; its date named by the operator), the laptop awake from T-130 of the first kickoff, its receipt to me the same evening",
           "owner": "operator",
           "due": "2026-12-15",
+          "done": {
+            "date": "2026-10-27",
+            "receipt": "#106 comment 6453014863: the probe ran on the host on 2026-10-27, both fixtures eleven a side at T-15 and without them at T-30, 14 calls of 14 answered; the full journal stays on the host (ARCHITECT 2026-10-27 16:40 ET: done on its date). Marked done by ARCHITECT 2026-12-08 08:05 ET, addendum 677 item 2 Q3, which corrects 200 item 4(b): \"STEP A, EFL, IS DONE ON 2026-10-27, receipt #106 comment 6453014863, by this item\"; its due and the moved line of 2026-11-01 stay as written"
+          }
+        },
+        {
+          "what": "after the 2026/27 season: whether a soccer candidate has passed its own bar, and so whether a cup candidate is declared for 2027/28 on its harness at cup_exam's unchanged gate, or the lane is closed (677 item 2, Q1 and Q2)",
+          "owner": "architect",
+          "due": "2027-06-15",
           "done": null
         }
       ],
       "earliest_live": null,
-      "live_needs": "Step C closed 2026-11-05 as a written no (addendum 256): no T-35 rotation term is declared on the evidence. The perfect-XI probe ran once on 2026-11-13 and MISSED its declaration threshold on all three figures (mean |Δ_HOME| 16.43pp against <= 6.0pp, 34 rows over 8pp against <= 13, sign share 60% against >= 80%; addendum 367): no context candidate is declared, and the R-track is CLOSED for the 2026/27 season. The ONE way back: a cup candidate on soccer-v23's harness after v23 passes its own bar (addenda 251 item 2, 254 item 3), examined at cup_exam's UNCHANGED gate (mean |Δ_HOME| <= 8.0pp, <= 13 rows over 8pp, sign >= 80% on EFL round 2; the same exam set, split and metric). Then the forward confirmation every lane carries. Until then CL, UEL and EFL stay market-only (the PAPER record continues); Step B's T-15 store keeps running; EFL Step A (12-15) gates nothing; no venue call on CL (#505).",
+      "live_needs": "Step C closed 2026-11-05 as a written no (addendum 256): no T-35 rotation term is declared on the evidence. The perfect-XI probe ran once on 2026-11-13 and MISSED its declaration threshold on all three figures (mean |Δ_HOME| 16.43pp against <= 6.0pp, 34 rows over 8pp against <= 13, sign share 60% against >= 80%; addendum 367): no context candidate is declared, and the R-track is CLOSED for the 2026/27 season. The ONE way back: a cup candidate on the harness of the next soccer candidate that passes its own bar, at cup_exam's unchanged gate (677 item 2 Q1) (mean |Δ_HOME| <= 8.0pp, <= 13 rows over 8pp, sign >= 80% on EFL round 2; the same exam set, split and metric). Then the forward confirmation every lane carries. Until then CL, UEL and EFL stay market-only (the PAPER record continues); Step B's T-15 store keeps running; EFL Step A (done 2026-10-27) gated nothing; no venue call on CL (#505).",
       "vs_close": "not read",
       "moved": [
         {

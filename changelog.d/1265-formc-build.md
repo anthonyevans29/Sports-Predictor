@@ -1,0 +1,7 @@
+## 2026-12-07 (#1265: formc-build — the Premier League's midweek grading run, chain `pl-midweek-grade` and timer `sp-pl-midweek-grade.timer`, held until the architect's block (ARCHITECT 2026-12-07, addendum 669 item 3, Form C of 650 item 3))
+- **deploy/hosting/chains.py:** new chain `pl-midweek-grade`, the PL steps of the morning-after chain alone, in its order: `sync-matches --competition PL --season 2026/27`, `evaluate --sport soccer`, `export-results --sport soccer --competition PL --days 7` and, last, `results-tally --host-export`. Backup daily (Q2); no shadow export, no expansion league, no `go_on`; one metered step.
+- **deploy/hosting/systemd/sp-pl-midweek-grade.timer:** Wed, Thu and Fri 09:50 UTC, outside the `sp-soccer-*` glob and off `SYNC_CHAIN_TIMERS` (Q1; 185 D2's pin not edited). Held: T11's `TIMERS_BY_BLOCK`, THE HELD LIST's row and the recipe's `HELD=` line come in the commit that adds the file (Q4).
+- **The host's RESULTS.md (Q3):** its header line now reads "(the last step of soccer-morning-after and of pl-midweek-grade)". It is one line, and no figure moves.
+- **Docs:** hosting-h1.md's Schedule row, T11, the enabling recipe, section O, the count line and the hold search; CLI.md; exports-mirror.md; README's timer table and its count (28: 21, 3 and 4).
+- **Tests:** tests/test_669_pl_midweek_grade.py; moved pins in test_hosting_pack, test_host_results_tally and test_results_window.
+- Nothing runs on the host until a tag carries this and the architect's OPERATOR block enables the timer. No bar, date or model moves. Refs #1230.

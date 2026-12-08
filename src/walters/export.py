@@ -1815,14 +1815,17 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
 # host (DB mode=ro) as the last step of soccer-morning-after, its RESULTS.md and a JSON beside it to the mirror").
 # Undated names, rewritten each run: the mirror dates each copy by its mtime (<role>/<date>/RESULTS.md and
 # <role>/<date>/results_tally.json) and keeps the newest per kind (<role>/latest/RESULTS.md, <role>/latest/
-# results_tally.json). Two kinds, RESULTS and results_tally: one shared stem would be one kind, and the mirror's latest/
+# results_tally.json). Also the LAST step of pl-midweek-grade (ARCHITECT 2026-12-07, addendum 669 item 3, Form C of 650
+# item 3; Q3: "THE TALLY's LINE: reworded to name both chains [...] No figure moves"): the header line names both
+# chains; nothing else in either file changes. Two kinds, RESULTS and results_tally: one shared stem would be one kind, and the mirror's latest/
 # keeps one file per kind (exports_mirror.plan).
 HOST_TALLY_DIR = "exports"
 HOST_TALLY_MD = "RESULTS.md"
 HOST_TALLY_JSON = "results_tally.json"
 TALLY_JSON_KIND = "results_tally_v1"
 HOST_TALLY_LINE = ("_THE HOST'S TALLY (ARCHITECT 2026-11-08, addendum 289 item 3): written on the host by `results-tally "
-                   "--host-export` (the last step of soccer-morning-after) from the host's database, every section "
+                   "--host-export` (the last step of soccer-morning-after and of pl-midweek-grade) from the host's "
+                   "database, every section "
                    "read mode=ro, with results_tally.json beside it, and mirrored: \"the laptop's is regenerated; the "
                    "host's is the record of production\". Not authoritative in git: the DB, BACKLOG.md and the graded "
                    "exports are the record._\n")

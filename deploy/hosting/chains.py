@@ -93,6 +93,8 @@ NHL_GOALIE_GO_ON = ("addendum 389 item 3(c): a failed goalie step is receipted a
 # its `go_on_why` [...]; the chain's exit stays the refusal's and OnFailure still pages"), so the refusal is receipted
 # (`continued`: SHADOW_GO_ON), the tally runs, and the chain's exit is the refusal's (sp_run.run_steps).
 # UNMETERED (results-tally is). Never ./RESULTS.md: mlb-morning's H0-9 tally, and sp_deploy's restore of it, unchanged.
+# The same step is also the LAST step of pl-midweek-grade (ARCHITECT 2026-12-07, addendum 669 item 3, Form C of 650 item
+# 3), which has no shadow export before it and no `go_on`.
 HOST_TALLY_STEP = ["results-tally", "--host-export"]
 SHADOW_GO_ON = ("addendum 294 item A.3: the tally is a read-only record export; a refused shadow league must not black "
                 "out the production record")
@@ -100,11 +102,15 @@ SHADOW_GO_ON = ("addendum 294 item A.3: the tally is a read-only record export; 
 # soccer-morning-after's results export (ARCHITECT 2026-11-08 09:55 ET, addendum 294 item D, verbatim in part: "(i)
 # `export-results` gains `--days N`, default 1, which is today's behaviour. For each slate day in the N days ending
 # yesterday, it writes that day's `<sport>_<comp>_results_<day>.json` when the day has at least one graded game.
-# Yesterday's file is always written, as today. (ii) soccer-morning-after passes `--days 7`."). The chain's timer fires
-# Sun/Mon/Tue only, so a Friday game, or a Tuesday-Thursday one, has no next-morning run. With seven days, slate day d
-# is in the window of every run from d+1 to d+7, a span holding one Sunday, one Monday and one Tuesday: each day is
-# read by three runs (Friday 11-06 by Sunday 11-08's, Monday 11-09's and Tuesday 11-10's). THIS chain only:
-# mlb-morning's and soccer-refresh's export-results stay bare (--days 1).
+# Yesterday's file is always written, as today. (ii) soccer-morning-after passes `--days 7`."). That chain's timer fires
+# Sun/Mon/Tue only. pl-midweek-grade (ARCHITECT 2026-12-07, addendum 669 item 3) passes the same `--days 7` from its
+# Wed/Thu/Fri timer, sp-pl-midweek-grade.timer, held (THE HELD LIST) until the architect's block enables it. With seven
+# days, slate day d is in the window of every run from d+1 to d+7. With morning-after's timer alone, that span holds one
+# Sunday, one Monday and one Tuesday: each day is read by three runs (Friday 11-06 by Sunday 11-08's, Monday 11-09's and
+# Tuesday 11-10's), and a Friday game, or a Tuesday-Thursday one, has no next-morning run. Once sp-pl-midweek-grade is
+# enabled, the span holds one run of every day but Saturday: each day is read by six runs, and only a Friday game has
+# no next-morning run (no timer runs on Saturday). These two chains only: mlb-morning's and soccer-refresh's
+# export-results stay bare (--days 1).
 PL_RESULTS_DAYS = 7
 PL_RESULTS_STEP = ["export-results", "--sport", "soccer", "--competition", "PL", "--days", str(PL_RESULTS_DAYS)]
 
@@ -185,6 +191,21 @@ CHAINS: dict[str, dict] = {
             [*PL_RESULTS_STEP],          # addendum 294 item D(ii): the seven slate days ending yesterday
             [*SHADOW_EXPORT_STEP],       # after every sync above (addendum 185 D2): reads the DB only
             [*HOST_TALLY_STEP],          # LAST (addendum 230 item 2(b), 248 item 2(c), 289 item 3): DB mode=ro
+        ],
+    },
+    # FORM C (ARCHITECT 2026-12-07, addendum 669 item 3, of 650 item 3; H0-10 as amended): the Premier League's midweek
+    # grading run, sp-pl-midweek-grade.timer, Wed/Thu/Fri 09:50 UTC. Morning-after's PL steps alone: the PL sync, the
+    # grade, the seven-day results export and, LAST, the host's tally. No shadow export and no expansion league, so it
+    # is no soccer sync chain under 185 D2 and stays off SYNC_CHAIN_TIMERS (669 item 3 Q1); no `go_on`, so a failed PL
+    # sync stops the rest. backup "daily", as morning-after's, because evaluate writes (669 item 3 Q2). The timer is on
+    # T11's TIMERS_BY_BLOCK and THE HELD LIST until the architect's OPERATOR block enables it after a tag carries it.
+    "pl-midweek-grade": {
+        "backup": "daily",
+        "steps": [
+            ["sync-matches", *PL],
+            ["evaluate", "--sport", "soccer"],
+            [*PL_RESULTS_STEP],          # the seven slate days ending yesterday, as morning-after's
+            [*HOST_TALLY_STEP],          # LAST: DB mode=ro
         ],
     },
     "soccer-refresh": {  # H0-6: OPERATOR-STARTED ONLY — no timer exists

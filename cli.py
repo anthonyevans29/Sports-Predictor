@@ -11802,5 +11802,106 @@ def availability_nhl_observe_cmd(dry_run):
         raise SystemExit(t.exit_code)
 
 
+@cli.command("private-init")
+@click.option("--source", "source", required=True, metavar="NAME",
+              help="The source's name: ^[a-z0-9][a-z0-9_-]{0,63}$, never 'sports'; 'inferred_calls' is the calls "
+                   "ledger's one name.")
+@click.option("--type", "store_type_", required=True, type=click.Choice(("api", "inferred", "ledger")),
+              help="The store's type: inferred (a reader's domain) or ledger (inferred_calls only). api is refused "
+                   "in the pilot (addendum 634 item 2(l)).")
+def private_init_cmd(source, store_type_):
+    """THE INFERRED LAYER'S PRIVATE STORE: MAKE ONE SOURCE (ARCHITECT 2026-12-03, addendum 634 items 2(a), 2(l) and 5;
+    docs/specs/inferred-layer.md sections 1 and 1.4; #1114 items 5 and 12). HOST ONLY. Makes <SP_PRIVATE_DIR>/<source>/
+    (0700) with payloads/ and receipts/ (0700) and store.db (0600) at the current schema of its type ONLY, its
+    private_store row, and a private_migrations row (how='init') for every root migrate_private_*.py present: a store's
+    first file is made here, never by a migration (368 item 5(iv)). Built whole in a staging folder and renamed into
+    place under the source's lock (src/private/store.py init_store). Never makes SP_PRIVATE_DIR (the architect's
+    enabling block does) and never re-initialises a source. --type is this command's reading of spec section 1's
+    signature (--source alone there): a store's type is stated, never guessed. Prints the tables, triggers and
+    migrate files and the store's sha256, and appends one receipt (kind private-init). Exit 0 made; 2 refused (not
+    the host, SP_PRIVATE_DIR unset, invalid, absent or not 0700, a bad name or type, type api, the source exists, its
+    lock held), nothing made; 1 a failed init or an unwritten receipt."""
+    import json as _json
+    import os as _os
+    import stat as _stat
+    import sys as _sys
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: private-init runs on the host only (spec section 1: the private store lives on the host, "
+                   f"never on the laptop; 375 item 1(ii)): {why}. Nothing was read or written.")
+        raise SystemExit(2)
+    from src.private import store as _pst
+    try:
+        r = _pst.init_store(source, store_type_)
+    except _pst.Refused as e:                     # NotConfigured (SP_PRIVATE_DIR unset or empty) is a Refused too
+        click.echo(f"REFUSED: private-init {source!r} type {store_type_}: {e}. Nothing was made.")
+        raise SystemExit(2)
+    except Exception as e:  # noqa: BLE001 - the staging folder is removed by init_store; the operator sees the cause
+        click.echo(f"PRIVATE-INIT FAILED: {source!r} type {store_type_}: {type(e).__name__}: {e}")
+        raise SystemExit(1)
+
+    # Receipts over claims: the modes printed are read back from the files, not restated from the code.
+    def _mode(p):
+        return f"{_stat.S_IMODE(_os.stat(p).st_mode):04o}"
+    folder = _P(r["path"])
+    click.echo(f"PRIVATE-INIT · {r['source']} · type {r['type']} · {folder} (mode {_mode(folder)})")
+    for sub in _pst.SOURCE_SUBDIRS:
+        click.echo(f"  {sub}/ mode {_mode(folder / sub)}")
+    click.echo(f"  {_pst.STORE_FILE} mode {_mode(folder / _pst.STORE_FILE)} · sha256 {r['store_sha256']}")
+    click.echo(f"  tables ({len(r['tables'])}): {', '.join(r['tables'])}")
+    click.echo(f"  triggers ({len(r['triggers'])}): {', '.join(r['triggers'])}")
+    click.echo("  migrate files recorded as applied (how=init): "
+               + (", ".join(r["migrations"]) if r["migrations"] else "none present"))
+    if r["removed_stale"]:
+        click.echo(f"  removed a crashed init's staging: {', '.join(r['removed_stale'])}")
+    rec = {"kind": "private-init", "source": r["source"], "type": r["type"], "store_sha256": r["store_sha256"]}
+    # The receipt helper as refresh-by-id calls it: deploy/hosting on the path, then sp_common.append_receipt.
+    _sys.path.insert(0, str(_P(__file__).resolve().parent / "deploy" / "hosting"))
+    import sp_common as _spc
+    try:
+        _spc.append_receipt(rec)
+    except OSError as e:                          # the store IS made: say so, and fail so the block's run stops
+        click.echo(f"  ! the receipt line was not written ({type(e).__name__}: {e}); the store above was made")
+        raise SystemExit(1)
+    click.echo("PRIVATE-INIT-RECEIPT " + _json.dumps(rec, sort_keys=True))
+
+
+@cli.command("private-destroy")
+@click.option("--source", "source", required=True, metavar="NAME", help="The source to destroy.")
+@click.option("--ruling", "ruling", required=True, metavar='"addendum N item M"',
+              help="The architect's ruling this destroy runs on; written into the receipt. Empty is refused.")
+def private_destroy_cmd(source, ruling):
+    """THE INFERRED LAYER'S PRIVATE STORE: DESTROY ONE SOURCE (ARCHITECT 2026-12-03, addendum 634 items 2(i), 2(l)
+    and 5; docs/specs/inferred-layer.md section 4; 368 item 3(d) and item 5(iii); #1114 items 2 and 13). HOST ONLY;
+    the architect's block alone runs it. Refuses (exit 2, nothing removed) on an empty ruling, a bad name, the private
+    folders refused, no such source or store, an unreadable type, the source's sp-inferred@ timer enabled or its units
+    active (a ledger: any sp-inferred@ timer enabled or unit active; systemctl read by the word it prints), or the
+    source's lock held. Under the lock it PRINTS the rows by table and the store's sha256, the claims per lineage, the
+    payloads, bench files, receipts, every other entry and the private backups (lstat bytes), then removes
+    <SP_PRIVATE_DIR>/<source>/ and its private backups folder, CHECKS that nothing of them is left, and appends one
+    receipt (kind private-destroy). No graph step and no --also in the pilot (634 items 2(i) and 2(l)). Exit 0
+    destroyed; 2 refused, or the check failed (no receipt); 1 destroyed but the receipt line not written.
+    src/private/destroy.py."""
+    import sys as _sys
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: private-destroy runs on the host only (spec section 4: the architect's block runs it on "
+                   f"the host): {why}. Nothing was read or removed.")
+        raise SystemExit(2)
+    from src.private import destroy as _pd
+    # The receipt helper as private-init calls it: deploy/hosting on the path, then sp_common.append_receipt.
+    _sys.path.insert(0, str(_P(__file__).resolve().parent / "deploy" / "hosting"))
+    import sp_common as _spc
+    rc = _pd.run(source, ruling, write_receipt=_spc.append_receipt, echo=click.echo)
+    if rc:
+        raise SystemExit(rc)
+
+
 if __name__ == "__main__":
     cli()

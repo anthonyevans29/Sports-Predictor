@@ -170,18 +170,23 @@ def test_220_the_leagues_lane_the_11_06_step_done_bl1_moved_and_step_c_recounted
     bl1 = next(st for st in ln["steps"] if st["what"].startswith("BL1's declaration"))
     assert (bl1["owner"], bl1["due"], bl1["done"]) == ("architect", "2026-11-09", {
         "date": "2026-11-09", "receipt": "#322 comment 6742654029"})
-    assert ln["moved"] == [{"moved_on": "2026-11-02", "which": bl1["what"], "was": "2026-11-06", "now": "2026-11-09",
-                            "why": MOVED, "ruling": "ARCHITECT 2026-11-02 13:10 ET, addendum 220 item 4 (MOVED "
-                                                    "LINE, verbatim in why)"}]
-    c = ln["steps"][-2]                       # step (c); BL1's window step (addendum 303 item 3) follows it
-    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-06", None)
-    # addendum 226 item 2: step (c) STANDS at 2026-12-06, no moved line; its text carries the two consoles of 11-03
+    assert ln["moved"][:1] == [{"moved_on": "2026-11-02", "which": bl1["what"], "was": "2026-11-06", "now": "2026-11-09",
+                                "why": MOVED, "ruling": "ARCHITECT 2026-11-02 13:10 ET, addendum 220 item 4 (MOVED "
+                                                        "LINE, verbatim in why)"}]
+    # step (c), found by its words: ELC's confirmation step (addendum 685 item 4(c)) and BL1's window step (addendum 303
+    # item 3) follow it
+    c = next(st for st in ln["steps"] if st["what"].startswith("step (c) (addendum 156 item 1)"))
+    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-20", None)
+    # addendum 226 item 2: step (c) STOOD at 2026-12-06, no moved line, until addendum 685 item 4(c) moved it to
+    # 2026-12-20 with its line; its text carries the two consoles of 11-03
     # (tests/test_records_226.py pins the text verbatim)
     assert c["what"].startswith("step (c) (addendum 156 item 1): the 60th 2026/27 fixture per declared league kicking "
                                 "off after the declarations' stamp 2026-11-02T18:10:00Z is played, ELC first; "
                                 "RECOUNTED 11-03")
     assert "A PROJECTION pending its receipt" not in c["what"]
-    assert len(ln["moved"]) == 1               # BL1's line only: the recount moved no date, a new step moves none
+    assert len(ln["moved"]) == 2               # BL1's line and 685's for step (c): the recount moved no date
+    assert ln["moved"][1]["which"] == c["what"] and (ln["moved"][1]["was"], ln["moved"][1]["now"]) == (
+        "2026-12-06", "2026-12-20")
     assert rm.next_step(ln)[1] is c            # BL1's declaration done (addendum 303): step (c) is next
     assert ln["earliest_live"] is None
 

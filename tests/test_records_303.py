@@ -127,8 +127,10 @@ def test_303_the_leagues_lane_bl1_done_and_its_window_step():
     assert ("\"so the 60th QUALIFYING game lands later than the 60th stored fixture; the roadmap step takes the "
             "projected date as written, and the lane's text names the caveat.\"") in w["what"]
     assert "the window counts from 2026-11-09T14:45:00Z" in w["what"]
-    assert ln["state"] == "declared" and ln["earliest_live"] is None and len(ln["moved"]) == 1   # no date moved
-    assert ln["steps"][-2]["due"] == "2026-12-06" and rm.next_step(ln)[1] is ln["steps"][-2]
+    # 303 moved no date; step (c)'s one line is addendum 685 item 4(c)'s (2026-12-06 to 2026-12-20)
+    assert ln["state"] == "declared" and ln["earliest_live"] is None and len(ln["moved"]) == 2
+    c = next(st for st in ln["steps"] if st["what"].startswith("step (c) (addendum 156 item 1)"))
+    assert c["due"] == "2026-12-20" and rm.next_step(ln)[1] is c
 
 
 def test_303_claude_md_soccer_paragraph_gains_the_sentence():

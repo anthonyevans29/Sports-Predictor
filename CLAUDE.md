@@ -239,6 +239,10 @@ become MORE binding under an income goal, never less."
   declared 2026-11-09T14:45:00Z, addendum 303) run as shadows on
   soccer-expansion-v1's frozen constants toward independent 60-game windows;
   market-only on the Desk.
+  leagues-elc-v1's window was read ONCE on 12-09 and PASSED its unchanged bar
+  by 0.000410 (1.060230 against the close's 1.060640 on the same 60 games;
+  addendum 685); ELC is CONFIRMING on 60 more at the same bar and stays
+  market-only on the Desk until its own addendum.
 - **NFL**: nfl_elo_v1 LIVE from Week 3 (2026-09-22) and UNCERTIFIED
   since 2026-11-02 (addendum 214): on the corrected 2024 warm-up it
   fails the frozen phase-2 gate's calibration band (70–80%: 7.7pp vs

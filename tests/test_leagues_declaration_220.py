@@ -83,7 +83,11 @@ def test_220_each_entry_carries_items_1_to_3_verbatim_and_the_run_records_consta
     assert all(e.get(k) for k in reg.DECLARE_FIELDS), [k for k in reg.DECLARE_FIELDS if not e.get(k)]
     assert e["sport"] == "soccer" and e["competition"] == code
     assert e["declared_at"] == STAMP_TEXT and lw.parse_instant(e["declared_at"]) == STAMP
-    assert e["status"] == "declared" and e["run"] is None and e["verdict"] is None
+    if eid == "leagues-elc-v1":    # read ONCE 2026-12-09 and PASSED (ARCHITECT 2026-12-09, addendum 685): confirming
+        assert (e["status"], e["run"]["run_at"], e["verdict"]["verdict"]) == ("confirming", "2026-12-09T12:25:22Z",
+                                                                              "PASS")
+    else:
+        assert e["status"] == "declared" and e["run"] is None and e["verdict"] is None
     assert e["candidate"] == ITEM1                                  # item 1, verbatim
     assert ITEM2 in e["test_set"] and e["test_set"].startswith(f"{code} (")   # item 2, verbatim, per league
     assert e["gate"] == ITEM3                                       # THE BAR: not a character differs
@@ -226,8 +230,17 @@ def test_220_the_fence_lifts_to_the_stamp_for_sa_fl1_elc_and_stays_at_the_pre_de
     """Item 5: "The cohort reader's fail-closed fence for SA/FL1/ELC lifts with the entries; BL1's stays closed until
     11-09." Lifts: a read cut at a time between the pre-declaration cut and the stamp is refused before the entries
     and allowed with them; the window (after the stamp) stays fenced until the verdict. BL1: refused as before. PD
-    (ARCHITECT 2026-11-02 16:35 ET, addendum 222 item 4(b)): the same fence at the same stamp."""
-    for code in ("PD", "SA", "FL1", "ELC"):
+    (ARCHITECT 2026-11-02 16:35 ET, addendum 222 item 4(b)): the same fence at the same stamp. ELC's verdict is
+    recorded (PASS, ARCHITECT 2026-12-09, addendum 685): the window's games before the opening are lifted, and the
+    fence stands from the 60th member's kickoff, inclusive (685 item 3(c); 447 C2, 448 item 1(a)); an uncut walk is
+    still refused."""
+    elc_cut = datetime(2026, 12, 6, 12, 0) - lw.OPENING_INCLUSIVE                  # match 9834's kickoff
+    assert lw.fence_cutoff("ELC", SEASON) == elc_cut
+    for through in (BETWEEN, STAMP, AFTER, elc_cut):
+        assert sx.guards_backtest("ELC", SEASON, through=through) is None
+    why = sx.guards_backtest("ELC", SEASON)
+    assert why and "its confirmation is not recorded (leagues-elc-v1)" in why
+    for code in ("PD", "SA", "FL1"):
         assert lw.fence_cutoff(code, SEASON) == STAMP
         assert sx.guards_backtest(code, SEASON, through=BETWEEN) is None          # lifted: 11-01 is readable
         assert sx.guards_backtest(code, SEASON, through=STAMP) is None
@@ -244,7 +257,8 @@ def test_220_the_fence_lifts_to_the_stamp_for_sa_fl1_elc_and_stays_at_the_pre_de
 def test_220_the_close_record_reads_the_games_before_the_stamp_and_fences_the_window_and_bl1(real_ledger):
     """paper.leagues_season on synthetic data: an SA / FL1 / ELC game between the two cuts is now scored (a close
     record's figure on a game that is never a window member); the game after the stamp is fenced; BL1's game between
-    the cuts stays fenced (the cohort reader's alone)."""
+    the cuts stays fenced (the cohort reader's alone). ELC's verdict is recorded (PASS, addendum 685): its window game
+    is no longer fenced, so both its games are scored (its fence sits at the confirmation's opening, 12-06)."""
     _comps()
     mid = 100
     for code in ("SA", "FL1", "ELC", "BL1"):
@@ -254,9 +268,10 @@ def test_220_the_close_record_reads_the_games_before_the_stamp_and_fences_the_wi
                 _kal(mid, sel, bid, ask, ko - timedelta(minutes=30), market="1X2")
             mid += 1
     res = paper.leagues_season(("SA", "FL1", "ELC", "BL1"), SEASON, date(2026, 11, 9), now=datetime(2026, 11, 4))
-    for code in ("SA", "FL1", "ELC"):
+    for code in ("SA", "FL1"):
         rec = res[code]["record"]
         assert (rec["n"], rec["fenced_window"]) == (1, 1), (code, rec)
+    assert (res["ELC"]["record"]["n"], res["ELC"]["record"]["fenced_window"]) == (2, 0), res["ELC"]["record"]
     assert (res["BL1"]["record"]["n"], res["BL1"]["record"]["fenced_window"]) == (0, 2)
 
 

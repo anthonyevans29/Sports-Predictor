@@ -428,3 +428,7 @@ board, never from chat. The pre-board queue text is history (git log).
   operator accepted on 2026-11-24 (addendum 516; #1122): its terms page
   speaks of non-commercial, personal use. Before anything of this project is
   sold, that risk is read again.
+- MLB data is read from the league's own feed under a risk the operator
+  accepted on 2026-12-09 (addendum 689; #1122): the notice its copyright line
+  names permits individual, non-commercial, non-bulk use. Before anything of
+  this project is sold, that risk is read again.

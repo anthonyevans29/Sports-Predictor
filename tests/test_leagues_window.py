@@ -187,11 +187,18 @@ def test_220_the_real_registry_declares_sa_fl1_elc_at_the_stamp_and_bl1_at_its_o
     at its constant cut, addendum 181 item 1(b)) and now holds leagues-bl1-v1, its cut that entry's instant. PD
     (ARCHITECT 2026-11-02 16:35 ET, addendum 222 item 4(b)): leagues-pd-v1
     is in DECLARATION_IDS, checked() reads it though PD is the surviving set, and its cut is the same stamp. Every
-    other competition and season is never fenced."""
+    other competition and season is never fenced. ELC's one read is recorded (PASS, ARCHITECT 2026-12-09, addendum
+    685): confirming, its cut the confirmation's opening (447 C2, 448 item 1(a)), the rest of its entry as declared."""
     stamp = datetime(2026, 11, 2, 18, 10)
     assert lw.PRE_DECLARATION_CUT == datetime(2026, 10, 30, 15, 0)
     assert lw.surviving() == ["PD"] and "PD" in lw.SURVIVING_RULED
-    for code in ("PD", "SA", "FL1", "ELC"):
+    elc = lw.declaration("ELC")
+    assert elc is not None and elc["declared_at"] == "2026-11-02T18:10:00Z" and elc["status"] == "confirming"
+    assert lw.checked("ELC", elc) == (stamp, FROZEN) and lw.verdict_recorded(elc) and not lw.lifted(elc)
+    cut = datetime(2026, 12, 6, 12, 0) - lw.OPENING_INCLUSIVE
+    assert lw.fence_cutoff("ELC", SEASON) == cut == lw.fence_cutoff("ELC", None)
+    assert lw.fence_cutoff("ELC", "2025/26") is None
+    for code in ("PD", "SA", "FL1"):
         e = lw.declaration(code)
         assert e is not None and e["declared_at"] == "2026-11-02T18:10:00Z" and e["status"] == "declared"
         assert lw.checked(code, e) == (stamp, FROZEN)

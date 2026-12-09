@@ -79,5 +79,5 @@ def test_a_head_without_the_moved_line_fails_check_moves():
     _step(_leagues(base), STEP_C)["due"] = "2026-12-06"          # the base as main held it before this PR
     _leagues(base)["moved"] = _leagues(base)["moved"][:1]
     errs = rm.check_moves(base, head)
-    assert errs and any("2026-12-06" in x and "2026-12-20" in x for x in errs)
+    assert len(errs) == 1 and "due 2026-12-06 -> 2026-12-20 has no moved line" in errs[0]
     assert rm.check_moves(base, _doc()) == []                   # with the line: clean

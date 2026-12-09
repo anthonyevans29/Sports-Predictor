@@ -302,7 +302,13 @@
         {
           "what": "step (c) (addendum 156 item 1): the 60th 2026/27 fixture per declared league kicking off after the declarations' stamp 2026-11-02T18:10:00Z is played, ELC first; RECOUNTED 11-03 with the exclusions by cause on the HOST's copy (#322 host-copy consoles of 11-03: issuecomment-6604829516, the recount and the exclusions, and issuecomment-6605077150, the close share; the laptop at main 0c88f5cc reading the host's .backup of 2026-11-03 09:30Z, mode=ro + immutable=1; the two earlier consoles of 11-03 read the laptop's database, addendum 229 item 1; ARCHITECT 2026-11-03 07:55 ET, addendum 226 items 1 and 2, and 08:40 ET, addendum 229 items 1 and 3: the step stands at 2026-12-06, no moved line), the step's text verbatim as 226 item 2 wrote it, FL1's 60th corrected by 229 item 3: \"ELC 2026-12-06 (match 9834; 12 of the 11-03/04 round excluded by cause); then PD 2026-12-20 (match 16303; one game excluded), SA 2026-12-20 (match 17433; one excluded), BL1 2027-01-12 (match 18554, from an 11-09 declaration, pending it), FL1 2027-01-16 (match 19478; one excluded); PD's and SA's December rounds are stored at placeholder kickoffs and run to Monday 12-21; the reader's count is the count, and every game assumed to get a three-way close\"; and 229 item 3's sentence, verbatim: \"the close share since the hourly capture tier of 10-24 is 100% in each league on the host's copy (the 11-03 read), which is what makes the 'every game gets a close' assumption honest; the reader's count is the count\"",
           "owner": "calendar",
-          "due": "2026-12-06",
+          "due": "2026-12-20",
+          "done": null
+        },
+        {
+          "what": "ELC's confirmation (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 3(b) and 4(c); leagues-elc-v1's window was read ONCE on 12-09 and PASSED, status confirming): the 60th qualifying ELC 2026/27 game after the opening (match 9834, kickoff 2026-12-06T12:00:00Z), in the window's order (447 C1), is final, at the same bar, read once by leagues-confirmation-read the day after it; the due date is the count of the stored schedule from the opening on the host's copy of 2026-12-09 (ARCHITECT 2026-12-09 10:38 ET, addendum 688 item 2(b), #1092 comment 7556515353, verbatim): \"THE 60th: MATCH 9894, KICKOFF 2026-12-29 20:15:00Z, SCHEDULED. The 61st is match 9895 at 2027-01-01 12:30:00Z, so no tie sits at the boundary.\" The caveat stands with the date, as BL1's step carries one (688 item 2(d), verbatim): \"every game assumed to get a three-way close and a stored prospective row; a game moved or lost moves the date with a moved line.\" The confirmation's one read is allowed from 2026-12-30 (688 item 2(d)); the fence stands from the opening's kickoff, inclusive, until the confirmation is recorded (685 item 3(c)); ELC stays market-only on the Desk until its own addendum (685 items 3(a) and 4(b))",
+          "owner": "calendar",
+          "due": "2026-12-29",
           "done": null
         },
         {
@@ -323,6 +329,14 @@
           "now": "2026-11-09",
           "why": "BL1's declaration moves from 2026-11-06 to 2026-11-09: the parity receipt with rows is read after the Bundesliga round of 11-06/07 (my laptop block, Monday 11-09 morning), and the declaration follows it the same day; no bar moves; the other four leagues' declarations stand at 11-02.",
           "ruling": "ARCHITECT 2026-11-02 13:10 ET, addendum 220 item 4 (MOVED LINE, verbatim in why)"
+        },
+        {
+          "moved_on": "2026-12-09",
+          "which": "step (c) (addendum 156 item 1): the 60th 2026/27 fixture per declared league kicking off after the declarations' stamp 2026-11-02T18:10:00Z is played, ELC first; RECOUNTED 11-03 with the exclusions by cause on the HOST's copy (#322 host-copy consoles of 11-03: issuecomment-6604829516, the recount and the exclusions, and issuecomment-6605077150, the close share; the laptop at main 0c88f5cc reading the host's .backup of 2026-11-03 09:30Z, mode=ro + immutable=1; the two earlier consoles of 11-03 read the laptop's database, addendum 229 item 1; ARCHITECT 2026-11-03 07:55 ET, addendum 226 items 1 and 2, and 08:40 ET, addendum 229 items 1 and 3: the step stands at 2026-12-06, no moved line), the step's text verbatim as 226 item 2 wrote it, FL1's 60th corrected by 229 item 3: \"ELC 2026-12-06 (match 9834; 12 of the 11-03/04 round excluded by cause); then PD 2026-12-20 (match 16303; one game excluded), SA 2026-12-20 (match 17433; one excluded), BL1 2027-01-12 (match 18554, from an 11-09 declaration, pending it), FL1 2027-01-16 (match 19478; one excluded); PD's and SA's December rounds are stored at placeholder kickoffs and run to Monday 12-21; the reader's count is the count, and every game assumed to get a three-way close\"; and 229 item 3's sentence, verbatim: \"the close share since the hourly capture tier of 10-24 is 100% in each league on the host's copy (the 11-03 read), which is what makes the 'every game gets a close' assumption honest; the reader's count is the count\"",
+          "was": "2026-12-06",
+          "now": "2026-12-20",
+          "why": "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c), verbatim in part: \"step (c) keeps its text and its due moves from 2026-12-06 to 2026-12-20, the next league's, with its moved line (this addendum; ELC read 12-09, PASS).\" ELC's window was read once on 12-09 and PASSED (685 item 2); PD's and SA's 60th (2026-12-20) is the next league's; no bar moves",
+          "ruling": "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c)"
         }
       ]
     },

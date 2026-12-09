@@ -1,0 +1,83 @@
+"""Lane leagues after leagues-elc-v1's window PASSED (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 2, 3 and 4(c);
+10:38 ET, addendum 688 item 2): step (c) keeps its text and moves from 2026-12-06 to 2026-12-20 with its moved line, and
+one calendar step is added for ELC's 60th confirmation game, due 2026-12-29 by the count of the stored schedule from the
+opening (match 9894), placed where its date puts it, before BL1's window step. The lane's state stays "declared"
+(687 item 3)."""
+import json
+from pathlib import Path
+
+from src import roadmap as rm
+
+ROOT = Path(__file__).resolve().parents[1]
+STEP_C = "step (c) (addendum 156 item 1)"
+ELC = "ELC's confirmation (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 3(b) and 4(c);"
+BL1 = "BL1's 60th qualifying close"
+
+
+def _doc():
+    doc = json.loads((ROOT / "docs" / "roadmap.json").read_text(encoding="utf-8"))
+    assert rm.validate(doc) == []
+    return doc
+
+
+def _leagues(doc=None):
+    return next(ln for ln in (doc or _doc())["lanes"] if ln["lane"] == "leagues")
+
+
+def _step(ln, start):
+    hits = [st for st in ln["steps"] if st["what"].startswith(start)]
+    assert len(hits) == 1, start
+    return hits[0]
+
+
+def test_685_step_c_moves_to_12_20_with_its_moved_line():
+    ln = _leagues()
+    c = _step(ln, STEP_C)
+    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-20", None)
+    lines = [m for m in ln["moved"] if m["which"] == c["what"]]
+    assert lines == [{
+        "moved_on": "2026-12-09", "which": c["what"], "was": "2026-12-06", "now": "2026-12-20",
+        "why": lines[0]["why"], "ruling": "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c)"}]
+    assert ("\"step (c) keeps its text and its due moves from 2026-12-06 to 2026-12-20, the next league's, with its "
+            "moved line (this addendum; ELC read 12-09, PASS).\"") in lines[0]["why"]
+    # the line BL1's declaration took on 11-02 is kept, first, as the base held it (addendum 62 item 3: the head appends)
+    assert ln["moved"][0]["moved_on"] == "2026-11-02" and ln["moved"][1] is lines[0]
+
+
+def test_688_the_elc_confirmation_step_its_due_its_count_and_its_caveat():
+    ln = _leagues()
+    e = _step(ln, ELC)
+    assert (e["owner"], e["due"], e["done"]) == ("calendar", "2026-12-29", None)
+    for part in ("the 60th qualifying ELC 2026/27 game after the opening (match 9834, kickoff 2026-12-06T12:00:00Z)",
+                 "read once by leagues-confirmation-read the day after it",
+                 "\"THE 60th: MATCH 9894, KICKOFF 2026-12-29 20:15:00Z, SCHEDULED. The 61st is match 9895 at "
+                 "2027-01-01 12:30:00Z, so no tie sits at the boundary.\"",
+                 "\"every game assumed to get a three-way close and a stored prospective row; a game moved or lost "
+                 "moves the date with a moved line.\"",
+                 "addendum 688 item 2(b)", "688 item 2(d)",
+                 "The confirmation's one read is allowed from 2026-12-30",
+                 "the fence stands from the opening's kickoff, inclusive, until the confirmation is recorded",
+                 "ELC stays market-only on the Desk until its own addendum"):
+        assert part in e["what"], part
+
+
+def test_the_step_sits_where_its_date_puts_it_and_the_lane_stays_declared():
+    ln = _leagues()
+    whats = [st["what"] for st in ln["steps"]]
+    c, e, b = (whats.index(_step(ln, s)["what"]) for s in (STEP_C, ELC, BL1))
+    assert c + 1 == e and e + 1 == b == len(whats) - 1          # step (c), then ELC's, then BL1's window step
+    assert [st["due"] for st in ln["steps"][c:]] == ["2026-12-20", "2026-12-29", "2027-01-13"]
+    # 685 item 4(c): roadmap.STATES has no state for one league confirming and four in their windows
+    assert ln["state"] == "declared" and "confirming" in rm.STATES and ln["earliest_live"] is None
+    assert rm.next_step(ln)[1] is ln["steps"][c]
+
+
+def test_a_head_without_the_moved_line_fails_check_moves():
+    base = _doc()
+    head = json.loads(json.dumps(base))
+    _leagues(head)["moved"] = _leagues(head)["moved"][:1]       # 685's line dropped: the date moves unwritten
+    _step(_leagues(base), STEP_C)["due"] = "2026-12-06"          # the base as main held it before this PR
+    _leagues(base)["moved"] = _leagues(base)["moved"][:1]
+    errs = rm.check_moves(base, head)
+    assert len(errs) == 1 and "due 2026-12-06 -> 2026-12-20 has no moved line" in errs[0]
+    assert rm.check_moves(base, _doc()) == []                   # with the line: clean

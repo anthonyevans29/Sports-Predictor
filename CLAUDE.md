@@ -321,7 +321,7 @@ become MORE binding under an income goal, never less."
   probe ran once on 11-13 and MISSED (16.43pp against <= 6.0; addendum
   367); the R-track is closed for the season; reopens only on
   soccer-v23's harness after v23 passes, at cup_exam's unchanged gate.
-  EFL Step A 12-15 gates nothing. The exam
+  EFL Step A was done 10-27. The exam
   harness + fix-v2 machinery stay merged. UNL: market-only today; lane
   unl (#220) is CONFIRMING on the roadmap — the 60th cohort fixture was
   played 2026-11-16 (done); the override table's lines are ruled by

@@ -1,4 +1,4 @@
-## 2026-12-09 (#000: 685-leagues-elc-v1-record — leagues-elc-v1's one read recorded: the laptop's branch merged byte-identical)
+## 2026-12-09 (#1274: 685-leagues-elc-v1-record — leagues-elc-v1's one read recorded: the laptop's branch merged byte-identical)
 - **docs/registry/experiments.json, docs/registry/ids/leagues-elc-v1.txt, docs/registry/leagues-elc-v1.started.json:** the branch laptop/leagues-elc-v1-run-record at 41ced050 merged byte-identical (685 item 4(b), 686 item 2). The run, the 60 scored ids and the PASS verdict are the laptop's own; nothing is recorded here.
 - **CLAUDE.md:** one sentence in the Soccer paragraph, after the expansion leagues' own, verbatim from 685 item 4(b): "leagues-elc-v1's window was read ONCE on 12-09 and PASSED its unchanged bar by 0.000410 (1.060230 against the close's 1.060640 on the same 60 games; addendum 685); ELC is CONFIRMING on 60 more at the same bar and stays market-only on the Desk until its own addendum."
 - **docs/ledger/entries/2026-12-09-685-leagues-elc-v1-record.md:** addenda 683 to 686, each quoted whole and in order, with what DEV 1 did on each and where it landed.

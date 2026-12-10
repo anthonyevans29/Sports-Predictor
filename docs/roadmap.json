@@ -1252,7 +1252,7 @@
           "what": "PR 1: the private store and nothing that calls or fetches: the schema, its init and migrate file, the host's own backup and prune, the locks, the destroy and its receipt, the carriers' pins, the masking lines; synthetic tests only; a reviewable head by 12:00 ET (addendum 634 item 5)",
           "owner": "code",
           "due": "2026-12-29",
-          "done": null
+          "done": {"date": "2026-12-03", "receipt": "#1238, the private store (PR 1), opened 2026-12-03T22:12:38Z; done-marked by ARCHITECT 2026-12-09 12:12 ET, addendum 691 item 6, verbatim: \"lane inferred-layer's step due 2026-12-29 (PR 1, \\\"a reviewable head by 12:00 ET\\\") is marked done, dated 2026-12-03, the day #1238 opened (22:12:38Z), on this item. A done mark moves no date.\""}
         },
         {
           "what": "PR 2: the provider plug with its terms read, the reader for the domains the architect has listed by then, the prompt as a file, the bench, the credential's path; its PR body names the bench's command and arguments; a reviewable head by 12:00 ET (addendum 634 item 5)",

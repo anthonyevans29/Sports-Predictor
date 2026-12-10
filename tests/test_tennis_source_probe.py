@@ -433,7 +433,16 @@ def test_the_lane_is_appended_with_261s_dates_and_no_date_moved():
     assert ln["state"] in rm.STATES and ln["state"] == "to declare"
     # addendum 269 item 5 / 270 item 6 (the records PR): "the 11-14 probe step DONE on the stage-1 receipt"
     assert [(s["owner"], s["due"], s["done"] and s["done"]["date"]) for s in ln["steps"]] == [
-        ("code", "2026-11-14", "2026-11-06"), ("code", "2026-12-12", "2026-11-07"), ("operator", "2026-12-28", None)]
+        ("code", "2026-11-14", "2026-11-06"), ("code", "2026-12-12", "2026-11-07"), ("operator", "2026-12-28", None),
+        ("architect", "2027-01-19", None)]
+    # addendum 695 item 8(b): Form A's ruling appended, owner architect, due 2027-01-19, in 8(b)'s words; and the
+    # live_needs note on the archive's reopening (518 item 2) at the string's end, nothing else
+    assert ln["steps"][3]["what"] == ("Form A (#838, 7150800815 (h)): a declaration with its name, cohort, bar and "
+                                      "interval written before any result, or a written no (addendum 695 item 7(b))")
+    assert ln["live_needs"].endswith(
+        " NOTE (ARCHITECT 2026-12-10, addendum 695 item 8(b)): the GitHub match archive, closed by licence by 270 "
+        "item 3, was reopened by the operator's decision of 2026-11-24 (addendum 518 item 2): fetched by the "
+        "architect's block alone onto the laptop, nothing of it in the repo; a candidate may name it as history.")
     # addendum 286 item 4(f): the wiring step DONE EARLY (11-07, #868); its due stays as the record (222 item 3(a));
     # addendum 287 item 2: the undated step is a live_needs note (the validator has no undated step)
     assert "#868 merged 2026-11-07" in ln["steps"][1]["done"]["receipt"]

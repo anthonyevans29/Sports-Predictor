@@ -40,4 +40,5 @@
   - validate() on this head returns no error, and `python cli.py roadmap` exits 0.
   - `check-roadmap` against origin/main passes, so no existing date moves.
   - The two step texts and the note are equal to 8(a) and 8(b) after the addendum's line wraps are joined.
+  - tests/test_tennis_source_probe.py pins the tennis lane's steps. It is updated to the fourth step, with pins on its text and on the note at the string's end. The 29 test files that name either lane or the roadmap pass: 1497 passed, 2 skipped.
 - Refs #1231, #838.

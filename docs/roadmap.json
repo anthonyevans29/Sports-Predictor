@@ -1103,6 +1103,18 @@
           "what": "the architect's ruling on the proposal's Q2 to Q6 (addendum 619 item 3): a declaration written before any result, or a written no",
           "owner": "architect",
           "due": "2026-12-10",
+          "done": {"date": "2026-12-10", "receipt": "ARCHITECT 2026-12-10 09:35 ET, addendum 694 item 2(a) (#1092 comment 7589483994): \"A WRITTEN NO\" to declaring the corrected v22 on a Premier League forward window; Q2 to Q6 ruled by 694 items 2 and 3; marked done by 694 item 4"}
+        },
+        {
+          "what": "the design proposal for a 2027/28 successor that carries #786's correction, on #656, paper only (addendum 694 item 2(e))",
+          "owner": "code",
+          "due": "2027-01-29",
+          "done": null
+        },
+        {
+          "what": "the architect's ruling on it: a declaration written before any result, or a written no (addendum 694 item 2(f))",
+          "owner": "architect",
+          "due": "2027-02-12",
           "done": null
         }
       ],

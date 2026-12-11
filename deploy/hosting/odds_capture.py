@@ -70,7 +70,7 @@ CAP_DAY = 12                                   # 645 item 3(c): no more than 12 
 CAP_CREDITS = 50                               # 645 item 3(c): none when the remaining credits last read under 50
 SOCKET_TIMEOUT_S = 10                          # the request's own bound; the closing's bound on this process is 20 s
 PAIR_WINDOW = timedelta(hours=2)               # Q8: the served kickoff within two hours of ours
-BASE_URL = "https://api.the-odds-api.com/v4/sports/{sport}/odds"
+BASE_URL = "https://api.the-odds-api.com/v4/sports/{sport}/odds/"   # 700 item 1(c): the form every console proved
 # Per family (645 item 3(a)): the sport key asked, the regions, the market, the table file and its provider key.
 FAMILY = {
     "SOCCER": {"sport": "soccer_epl", "regions": "uk,eu", "table": "PL.json", "key": "api_football",

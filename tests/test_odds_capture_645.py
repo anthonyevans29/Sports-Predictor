@@ -204,10 +204,11 @@ def test_the_request_names_the_family_s_sport_regions_and_market_with_the_key_in
     req = cap.asked[0]
     assert KEY not in req.full_url and "apiKey" not in req.full_url                 # 645 item 3(f), Q4
     assert req.get_header("X-api-key") == KEY and req.get_method() == "GET"
-    assert req.full_url.startswith("https://api.the-odds-api.com/v4/sports/soccer_epl/odds?")
+    assert req.full_url.startswith("https://api.the-odds-api.com/v4/sports/soccer_epl/odds/?")   # 700 item 1(c)
     assert "regions=uk%2Ceu" in req.full_url and "markets=h2h" in req.full_url
     nfl = oc.build_request("NFL", KEY)
-    assert "/americanfootball_nfl/odds?" in nfl.full_url and "regions=us&" in nfl.full_url and KEY not in nfl.full_url
+    assert nfl.full_url.startswith("https://api.the-odds-api.com/v4/sports/americanfootball_nfl/odds/?")
+    assert "/americanfootball_nfl/odds/?" in nfl.full_url and "regions=us&" in nfl.full_url and KEY not in nfl.full_url
 
 
 def test_the_nfl_arm_pairs_with_no_draw_side(cap):

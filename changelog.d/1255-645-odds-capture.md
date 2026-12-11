@@ -12,4 +12,5 @@
   - The closing's own exit, page, receipt and seconds are unchanged.
 - **deploy/hosting/sp_receipts.py:** the line's reading. **host.env.example:** the two names, commented. **docs/specs/hosting-h1.md:** one row.
 - **Receipts:** tests/test_odds_capture_645.py and test_closing_runs.py, 235 passed. The full suite: 10220 passed, 24 skipped, 9 xfailed.
+- **Addendum 700 item 1(c), the architect's read:** the address takes the form every one of the architect's consoles asked, the path ending in a slash after `odds`. The capture follows no redirect, so an address answered by one would read `HTTP_ERROR` at every closing. The test pins the whole address for both families. Nothing else changes.
 - **docs/ledger/entries/2026-12-04-645-odds-capture.md:** the entry. Refs #1244, #1092.

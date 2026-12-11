@@ -1,0 +1,12 @@
+## 2026-12-05 (#1258: 654-q9-capture-read — the capture's read, 645 item 3(h), read-only; no prediction, export or Desk output changes)
+- **deploy/hosting/odds_capture_read.py (new):** host only, read-only, run by the architect's OPERATOR block (654 Q9: its own small PR). It reads in 645 item 3(h)'s fixed form.
+  - At the 40th Premier League close captured, and apart at the 40th NFL close. Before the 40th it prints a first look that rules nothing.
+  - On `desk.pick` (Q10): our reference less the capture's de-vigged average, made by `close.close_1x2`, our close's own contract. Kalshi less the capture. Each figure is the middle and the 90th centile of its size, in three bands of our books' age.
+  - The count of closes where the Desk's rule gives another call with the reference swapped. The rule runs at the page's own as_of, counts and unit. The NFL's count reads the market-only hold's `would_call`, on its own line.
+  - Every unknown is counted apart, never a figure.
+  - It prints nothing of the service's answer, writes nothing and opens no database. Exit 0 when read, 2 when refused.
+- **Addendum 700 item 2(d), ruled before any capture line exists:** one line per family. Of the closes that hold both figures, it counts on how many Kalshi's size on the pick was the smaller, on how many ours was, and how many were equal. Counts only; the two sizes are compared at 6 places of a point, so float noise never splits a tie.
+- **docs/specs/hosting-h1.md:** one row. **tests/test_odds_capture_read.py:** 95 tests, synthetic tables only.
+- **Receipts:** the read's tests with the capture's and the closing's, 315 passed. The full suite: 10300 passed, 24 skipped, 9 xfailed.
+- **Codex review, round 1 (two P2s, fixed with tests):** a list or an object in a line's `closing_file` or `run_id` crashed the whole read; a Kalshi value that is a string or a bool became a figure. The fix's own review closed the rest of both classes: a line nested past the interpreter's limit, a name past the file system's limit, a Kalshi value out of 0 to 1 or a flag that is not a bool, and a two-leg soccer Kalshi when our draw reference is absent.
+- **docs/ledger/entries/2026-12-05-654-q9-capture-read.md:** the entry. Refs #1244, #1092.

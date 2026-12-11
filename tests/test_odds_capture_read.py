@@ -110,6 +110,10 @@ def test_a_first_look_at_the_premier_league_reads_the_fixed_form(cap, capsys):
     assert pl["reference"]["over 180"]["n"] == 0
     assert pl["kalshi"]["under 60 minutes"]["middle"] == round(abs(0.47 - F_SAME["HOME"]) * 100, 2)
     assert pl["changed"] == 1 and pl["rerun"] == 3 and pl["moves"] == {"PASS->PLAY": 1}
+    # 700 item 2(d): only 501 holds both figures (502 has no Kalshi, 503 no band); Kalshi's 0.47 stood closer
+    assert pl["closer"] == {"both": 1, "kalshi": 1, "ours": 0, "equal": 0}
+    assert ("WHICH STOOD CLOSER TO THE CAPTURE (addendum 700 item 2(d)), of the 1 closes holding both figures: "
+            "Kalshi's size the smaller on 1, ours on 0, equal on 0") in out
     assert pl["apart"] == {"Kalshi absent": 1, "our books' age unknown (no band)": 1}
     assert "A FIRST LOOK, before the 40th close; it rules nothing" in out
     assert "It moves no bar and places no order." in out
@@ -130,6 +134,7 @@ def test_the_nfl_reads_the_holds_would_call_on_a_line_of_its_own(cap, capsys):
     assert code == 0 and nfl["changed"] == 1 and nfl["moves"] == {"PASS->PLAY": 1}   # edge 8.2 on the capture's
     assert nfl["reference"]["over 180"]["middle"] == round(abs(0.70 - F_NFL["HOME"]) * 100, 2)
     assert nfl["kalshi"]["over 180"]["middle"] == round(abs(0.66 - F_NFL["HOME"]) * 100, 2)
+    assert nfl["closer"] == {"both": 1, "kalshi": 1, "ours": 0, "equal": 0}           # 700 item 2(d), per family
     line = [x for x in out.splitlines() if "NO CALL EXISTS TO CHANGE" in x]
     assert len(line) == 1 and "NFL IS MARKET-ONLY (addendum 214)" in line[0] and "would_call" in line[0]
 
@@ -475,6 +480,7 @@ def test_a_page_without_desk_meta_counts_every_close_apart(cap, capsys):
     pl = res["families"]["SOCCER"]
     assert pl["apart"] == {"the page's as_of does not read (not re-run)": 3} and pl["rerun"] == 0
     assert pl["reference"]["under 60 minutes"]["n"] == 0     # a close that cannot be re-run gives no figure at all
+    assert pl["closer"] == {"both": 0, "kalshi": 0, "ours": 0, "equal": 0}               # nor a count (700 item 2(d))
 
 
 def test_a_row_without_a_whole_reference_is_never_swapped_into_a_changed_call(cap, capsys):
@@ -694,3 +700,42 @@ def test_a_name_past_the_file_systems_limit_is_a_page_not_found_never_a_crash(ca
     code, _, res = run_read(capsys)
     pl = res["families"]["SOCCER"]
     assert code == 0 and pl["read"] == 3 and pl["apart"].get("closing page not found for the line's run") == 1
+
+
+# ===================================================================== which stood closer (addendum 700 item 2(d)) ==
+
+def test_which_stood_closer_compares_the_two_sizes_on_the_pick():
+    c_ = F_SAME["HOME"]
+    assert rd.which_closer((0.50 - c_) * 100, (0.47 - c_) * 100) == "kalshi"
+    assert rd.which_closer((0.45 - c_) * 100, (0.50 - c_) * 100) == "ours"
+    assert rd.which_closer(-2.0, 3.0) == "ours" and rd.which_closer(3.0, -2.0) == "kalshi"   # sizes, not signs
+    assert rd.which_closer((0.47 - c_) * 100, (0.47 - c_) * 100) == "equal"
+    # the same distance on either side of the capture is a tie, whatever the float noise of the two subtractions
+    assert ((c_ + 0.07) - c_) * 100 != -((c_ - 0.07) - c_) * 100             # the two subtractions differ by noise
+    assert rd.which_closer(((c_ + 0.07) - c_) * 100, ((c_ - 0.07) - c_) * 100) == "equal"
+    assert rd.which_closer(0.0, 0.0) == "equal"
+    assert rd.which_closer(1.00001, 1.0) == "kalshi"                                         # 0.00001 pt still splits
+
+
+@pytest.mark.parametrize("kal,want", [({"HOME": 0.53, "DRAW": 0.24, "AWAY": 0.23}, "ours"),
+                                      ({"HOME": 0.50, "DRAW": 0.25, "AWAY": 0.25}, "equal"),
+                                      ({"HOME": 0.47, "DRAW": 0.27, "AWAY": 0.26}, "kalshi")])
+def test_the_closer_line_counts_each_close_holding_both_figures_once(cap, capsys, kal, want):
+    """Counts only: the line holds no figure, and a close missing either figure is not one of them."""
+    assert cap.run()["code"] == "OK"
+    page(cap, "SOCCER", RUN_ID, [
+        srow(501, (0.52, 0.24, 0.24), (0.50, 0.25, 0.25), stamp=_z(KO - timedelta(minutes=30)), kalshi=kal),
+        srow(502, (0.25, 0.25, 0.50), (0.30, 0.25, 0.45), stamp=_z(KO - timedelta(minutes=200)),
+             kalshi={"HOME": 0.30, "DRAW": 0.25, "AWAY": 0.45}),
+        srow(503, (0.40, 0.30, 0.30), (0.42, 0.30, 0.28), stamp=None, kalshi={"HOME": 0.4, "DRAW": 0.3, "AWAY": 0.3})])
+    code, out, res = run_read(capsys)
+    pl = res["families"]["SOCCER"]
+    # 501 as parametrised; 502 equal (Kalshi's 0.45 on the AWAY pick is our own); 503 has no band, so neither figure
+    want_counts = {"kalshi": 0, "ours": 0, "equal": 1}
+    want_counts[want] += 1
+    assert code == 0 and pl["closer"] == {"both": 2, **want_counts}
+    assert pl["kalshi"]["over 180"]["n"] == 1 and pl["reference"]["over 180"]["n"] == 1
+    line = [x for x in out.splitlines() if x.startswith("  WHICH STOOD CLOSER")]
+    assert len(line) == 2 and not any("pp" in x for x in line)                           # one per family, no figure
+    assert "of the 2 closes holding both figures" in line[0] and "of the 0 closes holding both figures" in line[1]
+    assert res["families"]["NFL"]["closer"] == {"both": 0, "kalshi": 0, "ours": 0, "equal": 0}

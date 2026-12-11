@@ -51,6 +51,12 @@ HOW EACH FIGURE IS MADE
   * OUR BOOKS' AGE: our kickoff less market.books_source_updated_at (close.book_capture_fields: the oldest provider
     stamp over the rows the close priced), in minutes, as close.stamp_age_hours measures it (the plan's (h)). The
     bands: under 60; 60 to 180 inclusive; over 180. A null stamp or one after kickoff has no band: counted apart.
+  * WHICH STOOD CLOSER (ARCHITECT 2026-12-11, addendum 700 item 2(d), ruled before any capture line existed): "for
+    each family, of the closes that hold both figures, on how many Kalshi's size on the pick was the smaller, on how
+    many ours was, and how many were equal. Counts only." A close holds both figures when it has a band, our
+    reference less the capture and Kalshi less the capture (the two sizes the bands hold); the two sizes are compared
+    at 6 places of a point, far below the 0.01 point the exports round a probability to, so float noise never splits
+    a tie (ours and Kalshi the same distance from the capture on either side is equal).
   * THE CHANGED CALL, only on a row whose exported reference is whole (soccer: the three selections' fair_prob; NFL:
     fair_source "1X2" with HOME and AWAY), since a reference is swapped, never added; any other row is counted apart.
     The Desk's rule (desk_policy.evaluate) runs twice on the row alone, under its page's as_of, counts and unit basis
@@ -342,6 +348,15 @@ def swapped_row(fam: str, row: dict, cap: dict) -> dict:
     return r
 
 
+CLOSER = ("kalshi", "ours", "equal")                    # 700 item 2(d): the three counts, in that order
+
+
+def which_closer(ref_pp: float, kal_pp: float) -> str:
+    """700 item 2(d): which of the two sizes on the pick is the smaller, ours less the capture or Kalshi less it."""
+    r, k = round(abs(ref_pp), 6), round(abs(kal_pp), 6)
+    return CLOSER[0] if k < r else (CLOSER[1] if r < k else CLOSER[2])
+
+
 def _call(c_: dict) -> str | None:
     hold = c_.get("mktOnlyHold")
     return (hold or {}).get("call") if hold else c_.get("call")
@@ -464,6 +479,7 @@ def read_family(fam: str, cl: list[dict]) -> dict:
     ref = {b: [] for b in BANDS}
     kal = {b: [] for b in BANDS}
     changed, reran, moves = 0, 0, Counter()
+    closer = Counter({k: 0 for k in CLOSER})
     for x in used:
         try:
             got = one_close(fam, x, dp)
@@ -480,6 +496,8 @@ def read_family(fam: str, cl: list[dict]) -> dict:
                 ref[got["band"]].append(got["ref"])
             if got["kal"] is not None:
                 kal[got["band"]].append(got["kal"])
+            if got["ref"] is not None and got["kal"] is not None:
+                closer[which_closer(got["ref"], got["kal"])] += 1
         if got["call"] is not None:
             base, new = got["call"]
             reran += 1
@@ -489,6 +507,7 @@ def read_family(fam: str, cl: list[dict]) -> dict:
     return {"captured": len(cl), "read": len(used), "later_not_read": later, "first_look": len(cl) < AT,
             "reference": {b: size_stats(v) for b, v in ref.items()},
             "kalshi": {b: size_stats(v) for b, v in kal.items()},
+            "closer": {"both": sum(closer.values()), **{k: closer[k] for k in CLOSER}},
             "changed": changed, "rerun": reran, "moves": dict(sorted(moves.items())), "apart": dict(sorted(apart.items()))}
 
 
@@ -518,6 +537,9 @@ def report(res: dict, echo=print) -> None:
         echo("  KALSHI LESS THE CAPTURE, size on the Desk's pick, by our books' age at kickoff:")
         for b in BANDS:
             echo(f"    {b}: {_fig(r['kalshi'][b])}")
+        w = r["closer"]
+        echo(f"  WHICH STOOD CLOSER TO THE CAPTURE (addendum 700 item 2(d)), of the {w['both']} closes holding both "
+             f"figures: Kalshi's size the smaller on {w['kalshi']}, ours on {w['ours']}, equal on {w['equal']}")
         moves = json.dumps(r["moves"], sort_keys=True)
         if fam == "NFL":
             echo("  NFL IS MARKET-ONLY (addendum 214): NO CALL EXISTS TO CHANGE. The market-only hold's would_call, "

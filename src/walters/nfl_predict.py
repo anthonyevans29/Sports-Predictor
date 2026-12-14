@@ -439,7 +439,10 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
     return path
 
 
-VALUE_FLOOR_PP = 4.0   # the Desk's NFL floor; the value-shadow cohort uses the same
+# The Desk's NFL floor (desk_policy.POLICY["NFL"]["eMin"]), kept here as a second constant; no test ties the two.
+# The grader's value-shadow cohort uses the same number, at the ANCHOR; it is not the Desk's desk.value_shadow,
+# decided at the page (ARCHITECT 2026-12-14, addendum 711 item 5(b); #1268).
+VALUE_FLOOR_PP = 4.0
 
 
 def _book_anchor(s, m):
@@ -501,9 +504,11 @@ def value_side_grade(p_home: float, anchor_home: float | None, close_home: float
     """value_side_clv = model p − close p on the VALUE side: the side where
     model − market was positive at the anchor. Beside pick-vs-close (the
     model's top pick vs the close), never replacing it. shadow = the value
-    side is not the top pick and cleared the floor at the anchor (the
-    Cockpit's v1.2-candidate value_shadow cohort). None without an anchor
-    and a close, or when the anchor edge is exactly zero."""
+    side is not the top pick and cleared the floor at the anchor: THE
+    GRADER'S value-shadow cohort, not the Desk's desk.value_shadow, which
+    is decided at the page (ARCHITECT 2026-12-14, addendum 711 item 5(b);
+    #1268). None without an anchor, without a priced close, or when the
+    anchor edge is exactly zero."""
     if anchor_home is None or close_home is None:
         return None
     edge_home = p_home - anchor_home
@@ -834,7 +839,8 @@ def export_nfl_results(days_back: int | None = None, out_dir: str = "exports") -
                            # minus entry is the Cockpit P&L's, on fills). Its alias `clv` (ruled to go in the release
                            # after v1.5.0; shipped through v1.6.2) is removed (#621)
                            "model_close_divergence": round(clv, 4) if clv is not None else None,
-                           # value side (additive, rulings 2026-09-29): null when unanchored
+                           # value side (additive, rulings 2026-09-29): null with no anchor, no priced close, or an
+                           # anchor edge of exactly zero (value_side_grade; addendum 711 item 5(d)(ii))
                            "value_side": vg["side"] if vg else None,
                            "value_side_clv": round(vg["value_side_clv"], 4) if vg else None,
                            "value_shadow": vg["shadow"] if vg else None,

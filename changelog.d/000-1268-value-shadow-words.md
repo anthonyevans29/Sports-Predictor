@@ -1,0 +1,13 @@
+## 2026-12-14 (#000: 1268-value-shadow-words — the grader's value-shadow cohort named as the grader's; one test runs the real grade_nfl through results-tally (addendum 711 item 5(d)))
+- **src/walters/export.py:** results-tally's NFL value-side line no longer says the cohort is "counted on graded.value_shadow". It names the cohort as THE GRADER'S, the value side at the earliest pre-kickoff book anchor, and not the Desk's desk.value_shadow, decided at the page (711 item 5(b), correcting #687's text). The figures and the keys are unchanged.
+- **src/walters/nfl_predict.py:** comments only.
+  - `VALUE_FLOOR_PP`'s comment calls it a second copy of desk_policy's NFL floor (`POLICY["NFL"]["eMin"]`), tied by no test. It says the grader's cohort uses that number at the anchor and is not the Desk's `desk.value_shadow`.
+  - `value_side_grade`'s docstring no longer calls the grader's cohort "the Cockpit's v1.2-candidate value_shadow cohort", and it names the missing priced close among the null cases.
+  - The results row's comment "null when unanchored" now lists the three cases.
+- **docs/CLI.md (`nfl-grade`):** an unanchored game, and the five per-row value fields' null, cover no anchor, no priced close, or an anchor edge of exactly zero (711 item 5(d)(ii)). Three printed labels name the first case alone and are left as they print: the console's `unanchored — no pre-kickoff book snapshot`, its per-game `value=— (no anchor)`, and results-tally's `— (no games with a pre-kickoff book snapshot yet)`. The cohort is named as the grader's.
+- **Tests:**
+  - tests/test_1268_nfl_tally_real_grade.py (6): the real `grade_nfl`, on an isolated throwaway database, through results-tally's NFL section.
+    - Every key the section reads, nested ones included, is recorded and must be in what `grade_nfl` returned. Both of its returns are covered: graded games with a re-dated one, and every game void.
+    - Four cases remove one key each and show the check names it.
+  - tests/test_value_side_and_qb_audit.py: the pinned line takes the corrected text.
+- No key, stored figure, file shape or rule changes. #1268 stays open as a limitation. Refs #1268.

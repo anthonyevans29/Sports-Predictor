@@ -1729,10 +1729,14 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
                        if r.get("mean_clv_pp") is not None else "")
                     # #687 (ARCHITECT 2026-10-26 11:55 ET): "results-tally names which value-shadow definition its
                     # cohort line counts (graded.value_shadow, the earlier anchor, vs desk.value_shadow, the day's
-                    # set)". Text only: neither definition changes.
+                    # set)". Text only: neither definition changes. CORRECTED by addendum 711 item 5(b) (#1268): the
+                    # cohort is THE GRADER'S, grade_nfl's own count (the value side at the earliest pre-kickoff book
+                    # anchor, recomputed from the database over the live graded games), not a count of the results
+                    # file's graded.value_shadow, whose rows also cover pre-live and re-dated games; and not the
+                    # Desk's desk.value_shadow, decided at the page.
                     + (f"- Mean model-close divergence (value side): {r['mean_value_side_clv_pp']:+.2f}pp"
-                       f" (n={r['value_side_n']} anchored; value-shadow cohort, counted on graded.value_shadow (the "
-                       f"results file's earlier anchor, not the closing files' desk.value_shadow) "
+                       f" (n={r['value_side_n']} anchored; value-shadow cohort, the grader's (the value side at "
+                       f"the earliest pre-kickoff book anchor; not the Desk's desk.value_shadow, decided at the page) "
                        + (f"{r['mean_value_shadow_clv_pp']:+.2f}pp" if r['mean_value_shadow_clv_pp'] is not None else "—")
                        + f", n={r['value_shadow_n']})\n"
                        if r.get("mean_value_side_clv_pp") is not None else

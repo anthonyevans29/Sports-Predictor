@@ -1,4 +1,4 @@
-## 2026-12-14 (#000: 1268-value-shadow-words — the grader's value-shadow cohort named as the grader's; one test runs the real grade_nfl through results-tally (addendum 711 item 5(d)))
+## 2026-12-14 (#1285: 1268-value-shadow-words — the grader's value-shadow cohort named as the grader's; one test runs the real grade_nfl through results-tally (addendum 711 item 5(d)))
 - **src/walters/export.py:** results-tally's NFL value-side line no longer says the cohort is "counted on graded.value_shadow". It names the cohort as THE GRADER'S, the value side at the earliest pre-kickoff book anchor, and not the Desk's desk.value_shadow, decided at the page (711 item 5(b), correcting #687's text). The figures and the keys are unchanged.
 - **src/walters/nfl_predict.py:** comments only.
   - `VALUE_FLOOR_PP`'s comment calls it a second copy of desk_policy's NFL floor (`POLICY["NFL"]["eMin"]`), tied by no test. It says the grader's cohort uses that number at the anchor and is not the Desk's `desk.value_shadow`.

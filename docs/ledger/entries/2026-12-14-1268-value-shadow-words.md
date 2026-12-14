@@ -1,4 +1,4 @@
-**2026-12-14 — #1268's small PR: the grader's value-shadow cohort named as the grader's in results-tally and nfl_predict's comments; docs/CLI.md's unanchored cases completed; one test runs the real grade_nfl through results-tally's NFL section (ARCHITECT 2026-12-14 09:40 ET, addendum 711 item 5(d)). Words, docs and tests only. DEV 2 (Lane B).**
+**2026-12-14 — #1268's small PR: the grader's value-shadow cohort named as the grader's in results-tally and nfl_predict's comments; docs/CLI.md's unanchored cases completed; one test runs the real grade_nfl through results-tally's NFL section (ARCHITECT 2026-12-14 09:40 ET, addendum 711 item 5(d); PR #1285). Words, docs and tests only. DEV 2 (Lane B).**
 - **The ruling, in part (addendum 711 item 5), verbatim:**
 
   > (b) value_shadow: THE NAMES STAY; THE WORDS THAT CALL TWO COHORTS ONE ARE CORRECTED. The grader's

@@ -516,9 +516,16 @@ def test_the_roadmap_lane_validates_and_is_declared():
                                  WINDOW_OPENS_TEXT))
     assert rc.endswith("the deploy receipt: addendum 220's head, verbatim in part: \"v1.6.2 (the fence, the cohort reader, "
                        "the export switch) is on the host, deploy receipt 11-02 14:22Z\"")
-    assert steps[2]["done"] is None and steps[3]["done"] is None
+    # ARCHITECT 2026-12-14 09:43 ET, addendum 712 item 3: the 60th-game step is done, dated 2026-12-13, its receipt
+    # that item alone; the one read's step stands
+    assert steps[2]["done"]["date"] == "2026-12-13" and steps[3]["done"] is None
+    assert steps[2]["done"]["receipt"].startswith(
+        "ARCHITECT 2026-12-14 09:43 ET, addendum 712 item 3, verbatim: \"DEV 3: THE CALENDAR STEP \"the 60th window "
+        "game is final\" (lane pl-availability, due today) IS DONE, on the count of item 1(c): its 60th member, "
+        "match 9312, was played on 2026-12-13")
+    assert steps[2]["done"]["receipt"].endswith("a head by today 17:00 ET. No date moves.\"")
     j, nxt = rm.next_step(ln)
-    assert nxt is steps[2] and (nxt["due"], rm.overdue_steps(ln, datetime(2026, 11, 2).date())) == ("2026-12-14", [])
+    assert nxt is steps[3] and (nxt["due"], rm.overdue_steps(ln, datetime(2026, 11, 2).date())) == ("2026-12-15", [])
     # addendum 199 item 3: the two later steps are projections, not floors; each date move has its moved line.
     # ARCHITECT 2026-11-02 18:20 ET, addendum 224 item 3: 12-20 -> 12-14 and 12-21 -> 12-15 on #754's count, the step
     # texts carrying the count in place of the six-rounds projection (224 item 4); the earlier lines stay, word for word

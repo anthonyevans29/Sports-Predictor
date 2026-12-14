@@ -4,7 +4,9 @@ rule with the database read replaced by invented rows, and one throwaway SQLite 
 a --db copy through the sibling's own reader."""
 from __future__ import annotations
 
+import json
 import re
+import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import scripts.pl_no_side_shadow_receipt as ns
+from src.walters import db_copy
 from src.walters.pl_availability import RESULT_KEY
 from tests.test_pl_positive_edge_receipt import db_world, result_row
 from tests.test_void_redated import write_closing
@@ -82,23 +85,54 @@ def test_a_model_probability_of_exactly_one_half_is_in_and_above_is_out(tmp_path
 
 def test_two_sides_tied_at_the_top_are_left_out_and_counted(tmp_path, monkeypatch):
     tie = row(1, model=(0.50, 0.25, 0.25), close=(0.20, 0.40, 0.40))        # DRAW +15 and AWAY +15
-    _, res = run(tmp_path, monkeypatch, [tie])
-    assert res["members"] == [] and causes(res) == {"tie": [1]}
+    low = row(2, model=(0.40, 0.30, 0.30), close=(0.30, 0.35, 0.35))        # DRAW +5 and AWAY +5: a tie under the line
+    _, res = run(tmp_path, monkeypatch, [tie, low])
+    assert res["members"] == [] and causes(res) == {"tie": [1, 2]}           # the tie is read before 2(d)'s line
     assert ns.disputed({"HOME": -30.0, "DRAW": 15.0, "AWAY": 15.0}) is None
 
 
-def test_a_z_of_exactly_one_ninety_six_rejects():
-    assert ns.gate_verdict(30, 1.96) == ns.REJECTED
-    assert ns.gate_verdict(30, 1.9600000000000002) == ns.REJECTED        # float noise on 1.96: nine places, rejects
-    assert ns.gate_verdict(30, 1.960001) == ns.PASS
-    assert ns.gate_verdict(31, -1.0) == ns.REJECTED                      # 30 or more and no PASS: REJECTED
+def exact_z_rows(hits: int) -> list[dict]:
+    """46 look-back members whose z is exactly 1.96 at 27 hits: 31 at a close of 0.50 on AWAY (q 0.50) and 15 at 0.75
+    (q 0.25). sum q(1 - q) = 7.75 + 2.8125 = 10.5625 = 3.25^2; sum(q + A) = 16.43 + 4.20 = 20.63; 27 - 20.63 = 6.37 =
+    1.96 x 3.25."""
+    half = [row(i, date=f"2026-10-{(i % 28) + 1:02d}T{10 + i // 28:02d}:00:00", model=(0.45, 0.25, 0.30),
+                close=(0.25, 0.25, 0.50)) for i in range(1, 32)]
+    quarter = [row(100 + i, date=f"2026-11-{i:02d}T15:00:00", model=(0.30, 0.40, 0.30), close=(0.10, 0.15, 0.75))
+               for i in range(1, 16)]
+    rows = half + quarter
+    for k, r in enumerate(rows):
+        r["actual"]["result"] = "H" if k < hits else "A"                    # a HIT when the result is not AWAY
+    return rows
+
+
+def test_a_z_of_exactly_one_ninety_six_rejects(tmp_path, monkeypatch):
+    text, res = run(tmp_path, monkeypatch, exact_z_rows(27), read=True)
+    ms = res["reads"]["gate"]["members"]
+    assert len(ms) == 46 and sum(m["hit"] for m in ms) == 27
+    e = ns.exact_sums(ms)
+    assert (e["d"], e["V"]) == (ns.Fraction(637, 100), ns.Fraction(105625, 10000))          # d = 1.96 x sqrt(V)
+    assert res["verdicts"]["gate"] == ns.REJECTED                                           # exactly 1.96 rejects
+    assert ("d = hits - sum(q + A) = 27 - 20.63 = 6.37; PASS needs d > 0 and d^2 = 40.5769 greater than 1.96^2 x "
+            "sum q(1 - q) = 40.5769") in text
+    _, res = run(tmp_path, monkeypatch, exact_z_rows(28), read=True)
+    assert res["verdicts"]["gate"] == ns.PASS
+    assert ns.gate_verdict(ms[:29]) == ns.NO_VERDICT
+
+
+def no_members(n: int, hits: int, closes=()) -> list[dict]:
+    """n member dicts at a close of 0.53 on the side (q 0.47, q + A 0.50), `hits` of them hits; `closes` overrides the
+    first ones' close."""
+    cs = list(closes) + [0.53] * (n - len(closes))
+    return [{"close_side": c, "hit": k < hits} for k, c in enumerate(cs)]
 
 
 def test_the_confirmations_tie_rejects():
-    assert ns.confirm_verdict(60, 30, 30.0) == ns.REJECTED
-    assert ns.confirm_verdict(60, 30, 29.999999999999996) == ns.REJECTED  # a sum that is 30 but for float noise
-    assert ns.confirm_verdict(60, 31, 30.0) == ns.PASS
-    assert ns.confirm_verdict(59, 59, 1.0) == ns.NO_VERDICT
+    assert ns.confirm_verdict(no_members(60, 30)) == ns.REJECTED                 # 30 against a sum of exactly 30
+    assert ns.confirm_verdict(no_members(60, 31)) == ns.PASS
+    assert ns.confirm_verdict(no_members(59, 59)) == ns.NO_VERDICT
+    near = no_members(60, 30, closes=[0.5304])                                  # a sum of 29.9996: 30 hits pass
+    assert ns.exact_sums(near)["S"] == ns.Fraction(299996, 10000) and ns.confirm_verdict(near) == ns.PASS
+    assert ns.confirm_verdict(no_members(60, 30, closes=[0.5296])) == ns.REJECTED   # 30.0004
 
 
 def test_a_match_of_2026_12_14_is_in_neither_set(tmp_path, monkeypatch):
@@ -116,7 +150,7 @@ def test_twenty_nine_members_give_no_verdict(tmp_path, monkeypatch):
     assert len(res["reads"]["gate"]["members"]) == 29 and res["reads"]["gate"]["pending"] == 1
     assert res["verdicts"]["gate"] == ns.NO_VERDICT and "COMPUTED VERDICT" not in text
     assert "its number is not reached: counts only (3(g))" in text and figures(text) == []
-    assert ns.gate_verdict(29, 9.9) == ns.NO_VERDICT
+    assert ns.gate_verdict(no_members(29, 29)) == ns.NO_VERDICT
 
 
 # ---- the cuts and the reads (716 item 3) --------------------------------------------------------------------------
@@ -130,6 +164,16 @@ def test_with_fewer_than_thirty_in_the_look_back_the_gate_takes_the_first_thirty
     assert [m["match_id"] for m in g["members"]] == list(range(1, 11)) + list(range(101, 121))
     assert g["reached"] and g["from_look"] == 10
     assert [m["match_id"] for m in c["members"]] == list(range(121, 131)) and c["pending"] == 50
+
+
+def test_the_order_is_the_kickoff_not_the_match_id_then_the_id_at_one_kickoff(tmp_path, monkeypatch):
+    look = [row(500 - i, date=f"2026-11-{i:02d}T15:00:00") for i in range(1, 30)]          # 29, ids falling
+    fwd = [row(900, date="2027-01-03T15:00:00"), row(50, date="2027-01-09T15:00:00"),       # a later kickoff, lower id
+           row(70, date="2027-01-02T12:30:00"), row(60, date="2027-01-02T12:30:00")]        # one kickoff, two ids
+    _, res = run(tmp_path, monkeypatch, look + fwd)
+    g, c = res["reads"]["gate"], res["reads"]["confirm"]
+    assert [m["match_id"] for m in g["members"]][-2:] == [471, 60]       # the 30th: the earlier id at the first kickoff
+    assert [m["match_id"] for m in c["members"]] == [70, 900, 50]
 
 
 def test_thirty_or_more_in_the_look_back_are_the_gate_read_whole(tmp_path, monkeypatch):
@@ -157,6 +201,21 @@ def test_the_read_form_computes_the_gate_and_the_confirmations_tie_rejects(tmp_p
     assert "COMPUTED VERDICT, the gate read: PASS" in text and "COMPUTED VERDICT, the confirmation: REJECTED" in text
     text, res = run(tmp_path, monkeypatch, gate_pass_then(31), read=True)
     assert res["verdicts"] == {"gate": ns.PASS, "confirm": ns.PASS}
+    extra = row(999, date="2027-03-01T15:00:00", model=(0.42, 0.25, 0.33), close=(0.27, 0.20, 0.53))   # a 61st: a HIT
+    _, res = run(tmp_path, monkeypatch, gate_pass_then(30) + [extra], read=True)
+    assert len(res["reads"]["confirm"]["members"]) == 60 and 999 not in [m["match_id"] for m in
+                                                                          res["reads"]["confirm"]["members"]]
+    assert res["verdicts"]["confirm"] == ns.REJECTED          # the 61st's hit is not the confirmation's: still a tie
+
+
+def test_after_a_gate_pass_a_confirmation_short_of_sixty_prints_counts_only(tmp_path, monkeypatch):
+    text, res = run(tmp_path, monkeypatch, gate_pass_then(31)[:30 + 59], read=True)
+    assert res["verdicts"] == {"gate": ns.PASS, "confirm": ns.NO_VERDICT}
+    assert ("THE CONFIRMATION (716 item 3(d)): 59 of 60 forward members after the gate read's last · pending 1 · its "
+            "number is not reached: counts only (3(g))") in text
+    conf = text[text.index("THE CONFIRMATION"):]
+    assert figures(conf.split("\nPL-NO-SIDE-SHADOW-RECEIPT")[0]) == []
+    assert text.count("COMPUTED VERDICT") == 1 and text.count("\n  z ") == 1
 
 
 def test_a_rejected_gate_closes_the_confirmation(tmp_path, monkeypatch):
@@ -172,7 +231,11 @@ def test_the_counts_form_lists_no_member_and_no_figure(tmp_path, monkeypatch):
     text, res = run(tmp_path, monkeypatch, gate_pass_then(31))
     assert len(res["members"]) == 90
     assert figures(text) == [] and "verdicts" not in text
-    assert "THE GATE READ (716 item 3(b), 3(c)): 30 of 30 members" in text
+    payload = json.loads(text.split("PL-NO-SIDE-SHADOW-RECEIPT ", 1)[1])
+    assert set(payload) == {"form", "source", "matches", "rows_read", "left", "members", "look_back", "forward",
+                            "stale", "teams_differ", "gate", "confirm"}                       # counts, no figure
+    assert set(payload["gate"]) == set(payload["confirm"]) == {"members", "pending"}
+    assert "THE GATE READ (716 item 3(b), 3(c)): 30 members, 30 needed (from the look back 30" in text
     assert "THE CONFIRMATION (716 item 3(d)): 60 of 60 forward members after the gate read's last · pending 0" in text
 
 
@@ -237,6 +300,17 @@ def test_the_closing_files_give_the_desks_final_call_and_their_void(tmp_path, mo
     assert causes(res) == {"void": [2]} and res["left"]["void"][0]["by"] == "the closing files on disk"
 
 
+def test_a_closing_entry_of_other_teams_is_counted_and_never_matched(tmp_path, monkeypatch):
+    write_closing(tmp_path, datetime(2026, 11, 1, 14, 40), [
+        {"match_id": 1, "utc_date": "2026-11-08T15:00:00", "home_team": "Other A", "away_team": "Other B",
+         "desk": {"call": "PLAY"}}], fam="SOCCER")
+    text, res = run(tmp_path, monkeypatch, [row(1), row(2)])
+    assert [(m["match_id"], m["call"]) for m in res["members"]] == [(1, ns.pe.TEAMS), (2, ns.pe.NO_ROW)]
+    assert causes(res) == {}                                  # another game's re-dating is never this row's void
+    assert "closing entries whose teams are not the row's (never matched; many mean another machine's files): 1: " \
+           "match 1" in text
+
+
 def test_the_candidates_arm_is_never_read(tmp_path, monkeypatch):
     class Poison(dict):
         def __getitem__(self, k):
@@ -257,16 +331,52 @@ class _NoSettings:
         pass
 
 
-def test_a_copy_is_read_through_the_siblings_reader(tmp_path):
+def wal_copy(tmp_path) -> Path:
+    """db_world's throwaway file made a fresh .backup-like copy: WAL mode, its sidecars checkpointed away (the house
+    pattern of tests/test_1089_mlb_pitcher_asof_receipt.py), so a plain mode=ro open would need a -shm beside it."""
     db = db_world(tmp_path, _NoSettings())
+    con = sqlite3.connect(db)
+    assert con.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    con.close()
+    for s in db_copy.SIDECARS:
+        Path(str(db) + s).unlink(missing_ok=True)
+    assert db.read_bytes()[18:20] == b"\x02\x02"                    # the header says WAL
+    return db
+
+
+def test_a_copy_is_read_through_the_siblings_reader(tmp_path, monkeypatch):
+    db = wal_copy(tmp_path)
+    before, data = sorted(x.name for x in tmp_path.iterdir()), db.read_bytes()
+    real, asked = sqlite3.connect, []
+
+    def spy(database, *a, **k):
+        asked.append(str(database))
+        return real(database, *a, **k)
+    monkeypatch.setattr(db_copy.sqlite3, "connect", spy)
     out = []
     res = ns.report(tmp_path, db=str(db), echo=out.append)
     text = "\n".join(out)
     assert "a copy (mode=ro&immutable=1, no fallback)" in text
+    assert asked and all(u == db_copy.copy_uri(db) and u.endswith("?mode=ro&immutable=1") for u in asked)
     # PL 21's latest prediction (0.25, 0.20, 0.55) at a close of (0.35, 0.25, 0.40): HOME +10.00 at 0.25, a member;
     # PL 23 (0.62, 0.20, 0.18) at (0.50, 0.25, 0.25): AWAY +7, under the line; 22 (#569), 24 (ELC), 25 (July): no row
     assert [m["match_id"] for m in res["members"]] == [21] and causes(res) == {"below": [23]}
-    assert not (Path(str(db) + "-wal").exists() or Path(str(db) + "-shm").exists())
+    assert res["members"][0]["side"] == "HOME"                 # the latest prediction's side (the earlier's is AWAY)
+    assert sorted(x.name for x in tmp_path.iterdir()) == before and db.read_bytes() == data
+
+
+def test_a_copy_missing_a_table_the_read_needs_is_refused_after_the_open_exit_2(tmp_path, capsys):
+    db = tmp_path / "bare.db"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE competitions (id INTEGER)")
+    con.commit()
+    con.close()
+    before = sorted(x.name for x in tmp_path.iterdir())
+    assert ns.main(["--db", str(db), "--exports", str(tmp_path)]) == 2
+    out = capsys.readouterr().out
+    assert out.startswith(f"REFUSED: --db {db.resolve()}: cannot be read through a mode=ro&immutable=1 URI") \
+        and "Traceback" not in out and len(out.strip().splitlines()) == 1
+    assert sorted(x.name for x in tmp_path.iterdir()) == before
 
 
 def test_a_copy_with_a_sidecar_is_refused_exit_2(tmp_path, capsys):

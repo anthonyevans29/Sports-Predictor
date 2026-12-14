@@ -22,7 +22,12 @@ draw_prob and away_win_prob. Nothing of any candidate's arm is read: the pl-avai
   read) under data/, with a -wal, -shm or -journal sidecar beside it, or absent, and refused after the open when a table
   the read needs is missing. Without --db: the app's configured database, mode=ro (the sibling's read).
 - the results files (--exports) are read only as the sibling's SECONDARY cross-check, never a row; the closing files
-  (<exports>/closing_*.json) give the Desk's final call for the read form's cell and the closing-file void label.
+  (<exports>/closing_*.json, a flat directory: redated.closing_rows does not recurse) give the Desk's final call for
+  the read form's cell and the closing-file void label. Match ids are each machine's own, so --exports names the
+  closing files of the machine whose database is read: with the host's pulled copy (3(b)), the laptop's cumulative
+  pull of the host's exports, exports/host/ (as scripts/qb_hold_receipt.py pairs them); with the laptop's own
+  database, its exports/. A closing entry whose teams are not the row's is counted and printed (a sign of the wrong
+  machine's files), never matched.
 
 THE RULE (716 item 2), frozen:
 - THE CLOSE (2(b)): graded.close_fair for HOME, DRAW and AWAY, all three inside 0 and 1, else the row is "no close",
@@ -52,8 +57,14 @@ THE STATISTIC AND THE TWO READS (716 item 3), frozen:
 - THE CONFIRMATION (3(d)), only after a PASS: the 60 members that follow the gate read's last member, in kickoff order,
   among matches that kick off on or after 2026-12-15T00:00:00Z. PASS when the hits are greater than the sum of (q + A)
   over the 60; a tie rejects.
-- z and the sum of (q + A) are rounded to nine places before their comparison, as the gap is (float noise only: a z
-  that is 1.96 in exact arithmetic rejects, and a sum that is 30 in exact arithmetic ties with 30 hits).
+- THE TWO VERDICTS ARE COMPARED EXACTLY, in rational arithmetic on the close's prices as stored (each price's
+  decimal, as Python's repr gives it; the close is stored to four places): the gate's "z is greater than 1.96" as
+  d > 0 and d^2 > 1.96^2 x sum q(1 - q), d = hits - sum(q + A); the confirmation's as hits > sum(q + A). So a z of
+  exactly 1.96 rejects and a tie rejects whatever floating point would round them to, and nothing of either verdict
+  is rounded. The console prints the two sides of each comparison exactly beside COMPUTED VERDICT; the table's z is
+  for reading only.
+- KICKOFF ORDER (3(c), 3(d)): by the row's kickoff; members that kick off at the same instant are ordered by match id
+  (the database's, of the machine read). Printed on the CUTS line; asked on #1287 (716 item 5(e)).
 - BEFORE A READ's NUMBER IS REACHED (3(g)) the receipt prints counts only for that read: members so far, exclusions by
   cause, pending (what the read still needs). No hit, no rate, no return and no z.
 
@@ -75,6 +86,7 @@ import math
 import sys
 from contextlib import contextmanager
 from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,7 +106,9 @@ CONFIRM_N = 60                  # 716 item 3(d)
 LOOK_BACK_BEFORE = datetime(2026, 12, 14)    # 716 item 3(b): kicked off before 2026-12-14T00:00:00Z (naive UTC)
 FORWARD_FROM = datetime(2026, 12, 15)        # 716 item 3(d): kicks off on or after 2026-12-15T00:00:00Z
 CELL_GAP_PP = 20.0              # 716 item 5(c): the cell of a gap of 20 points or more, not a knob
-PLACES = 9                      # 716 item 2(c), 2(d): the rounding before a comparison (float noise only)
+PLACES = 9                      # 716 item 2(c), 2(d): the gap's rounding before its comparison (and the 0.50's)
+A_EXACT = Fraction(3, 100)      # ALLOWANCE, exactly: the verdicts are compared in rational arithmetic
+GATE_Z_EXACT = Fraction(196, 100)   # GATE_Z, exactly
 SIDES = ("HOME", "DRAW", "AWAY")
 PROB = {"HOME": "home_win_prob", "DRAW": "draw_prob", "AWAY": "away_win_prob"}   # 716 item 2(a): no other is read
 RESULT = {"HOME": "H", "DRAW": "D", "AWAY": "A"}                                   # actual.result (schema.Result)
@@ -102,6 +116,9 @@ PASS, REJECTED, NO_VERDICT = "PASS", "REJECTED", "no verdict"
 A_NOTE = ("A = 0.03 a member: Kalshi's taker fee at its largest, 1.75 points at a price of one half, and a one-cent "
           "spread taken whole, rounded up; an allowance, not a measured cost (716 item 3(a))")
 Z_FORMULA = "z = (hits - sum(q + A)) / sqrt(sum q(1 - q)), q = the close's fair price of the NO"
+NO_IMPLIED_FORMULA = "±1.96 x sqrt(sum q(1-q)) / n, q = each member's close fair price of the NO (1 - the side's)"
+NO_RETURN_FORMULA = ("the NO bought at q: a hit 1/q - 1, a miss -1; ±1.96 x sd / sqrt(n) of the per-unit returns, "
+                     "sample sd")
 CAUSES = (("the_day", "kicked off on 2026-12-14 UTC (3(e): in neither set, ever)"),
           ("no_kickoff", "no kickoff on the row"),
           ("void", "void or re-dated"),
@@ -116,7 +133,8 @@ KEYS = ("results row (export.result_row through pl_positive_edge_receipt.read_db
         "home_team, away_team, predicted.home_win_prob, predicted.draw_prob, predicted.away_win_prob, actual.result, "
         "actual.home_score, actual.away_score, graded.close_fair[HOME|DRAW|AWAY], graded.close_reference, "
         "graded.close_book_stamp_age_h, graded.close_at, graded.close_books, graded.close_stale_book, redated · "
-        "closing row (pl_positive_edge_receipt.closing_entry): home_team, away_team, utc_date, desk.call · the rule "
+        "closing row (pl_positive_edge_receipt.closing_entry): home_team, away_team, utc_date, desk.call; the run start "
+        "(closing.start, else the file name's stamp), which picks the Desk's final entry and the void label · the rule "
         "reads neither predicted.top_pick nor graded.top_pick_hit (the sibling's cross-check alone compares them, "
         "database against files) · never read: any candidate's arm")
 COPY_PROBE_TABLES = ("competitions", "matches", "teams", "predictions", "prediction_outcomes", "odds",
@@ -250,20 +268,48 @@ def z_of(ms: list[dict]) -> float | None:
     return (sum(m["hit"] for m in ms) - bar(ms)) / den if den > 0 else None
 
 
-def gate_verdict(n: int, z: float | None) -> str:
-    """716 item 3(b): no verdict under GATE_N members; PASS when z, to nine places, is greater than 1.96; REJECTED
-    otherwise (a z of exactly 1.96 rejects)."""
-    if n < GATE_N:
-        return NO_VERDICT
-    return PASS if z is not None and round(z, PLACES) > GATE_Z else REJECTED
+def _exact(x) -> Fraction:
+    """A stored price as the exact decimal it is stored as (its shortest round-trip repr): 0.5304 is 5304/10000."""
+    return Fraction(repr(float(x)))
 
 
-def confirm_verdict(n: int, hits: int, total: float) -> str:
-    """716 item 3(d): no verdict under CONFIRM_N members; PASS when the hits are greater than the sum of (q + A), to
-    nine places; a tie rejects."""
-    if n < CONFIRM_N:
+def exact_sums(ms: list[dict]) -> dict:
+    """The verdicts' terms in rational arithmetic on the close's stored prices: hits, S = sum(q + A), V = sum q(1 - q)
+    and d = hits - S, q = 1 - the side's close fair price exactly."""
+    qs = [1 - _exact(m["close_side"]) for m in ms]
+    hits = sum(1 for m in ms if m["hit"])
+    s = sum((q + A_EXACT for q in qs), Fraction(0))
+    v = sum((q * (1 - q) for q in qs), Fraction(0))
+    return {"hits": hits, "S": s, "V": v, "d": hits - s}
+
+
+def gate_verdict(ms: list[dict]) -> str:
+    """716 item 3(b): no verdict under GATE_N members; PASS when z is greater than 1.96, compared exactly (d > 0 and
+    d^2 > 1.96^2 x V); REJECTED otherwise: a z of exactly 1.96 rejects."""
+    if len(ms) < GATE_N:
         return NO_VERDICT
-    return PASS if hits > round(total, PLACES) else REJECTED
+    e = exact_sums(ms)
+    return PASS if e["V"] > 0 and e["d"] > 0 and e["d"] ** 2 > GATE_Z_EXACT ** 2 * e["V"] else REJECTED
+
+
+def confirm_verdict(ms: list[dict]) -> str:
+    """716 item 3(d): no verdict under CONFIRM_N members; PASS when the hits are greater than the sum of (q + A),
+    compared exactly; a tie rejects."""
+    if len(ms) < CONFIRM_N:
+        return NO_VERDICT
+    e = exact_sums(ms)
+    return PASS if e["hits"] > e["S"] else REJECTED
+
+
+def dec(x: Fraction) -> str:
+    """A fraction as its exact decimal where it has one within 24 places (every sum of four-place prices does), else
+    its float to 15 significant digits with "~"."""
+    for k in range(25):
+        y = x * 10 ** k
+        if y.denominator == 1:
+            s = str(abs(y.numerator)).rjust(k + 1, "0")
+            return ("-" if x < 0 else "") + (s[:-k] + "." + s[-k:] if k else s)
+    return f"~{float(x):.15g}"
 
 
 def reads(members: list[dict]) -> dict:
@@ -322,7 +368,7 @@ def read(exports_dir, db: str | None = None, since: str = pe.DEFAULT_SINCE) -> d
     res["check"] = pe.cross_check(res, res["secondary"])
     cr = closing_rows(exports_dir)
     left: dict = {k: [] for k, _ in CAUSES}
-    members = []
+    members, teams_differ = [], []
     for mid in sorted(res["rows"], key=lambda m: ((res["rows"][m][1].get("date") or ""), m)):
         fname, r = res["rows"][mid]
         game = {"match_id": mid, "file": fname, "date": r.get("date"), "home": r.get("home_team"),
@@ -334,13 +380,16 @@ def read(exports_dir, db: str | None = None, since: str = pe.DEFAULT_SINCE) -> d
         if LOOK_BACK_BEFORE <= ko < FORWARD_FROM:          # 3(e): match 9314's day, never read further
             left["the_day"].append(game)
             continue
-        e, lab, teams_differ = pe.closing_entry(cr, mid, r)
+        e, lab, differ = pe.closing_entry(cr, mid, r)
+        if differ:
+            teams_differ.append(game)
         cause, info = classify(r, lab)
         if cause != "member":
             left[cause].append({**game, **info})
             continue
-        members.append({**game, **info, "ko": ko, "call": pe.call_label(e, teams_differ)})
-    return {"results": res, "closing": cr, "left": left, "members": members, "reads": reads(members)}
+        members.append({**game, **info, "ko": ko, "call": pe.call_label(e, differ)})
+    return {"results": res, "closing": cr, "left": left, "members": members, "reads": reads(members),
+            "teams_differ": teams_differ}
 
 
 def _game(x: dict) -> str:
@@ -364,13 +413,14 @@ def _pct(x) -> str:
 def _table_lines(label: str, ms: list[dict]) -> list[str]:
     t = table(ms)
     lines = [f"  {label}: n {t['n']} · hits {t['hits']} ({_pct(t['rate'])}) · close-implied NO rate "
-             f"{_pct(t['implied'])} (±{t['implied_hw_pp']:.1f}pp at 95%: {pe.IMPLIED_FORMULA}) · the model's mean "
+             f"{_pct(t['implied'])} (±{t['implied_hw_pp']:.1f}pp at 95%: {NO_IMPLIED_FORMULA}) · the model's mean "
              f"probability of the NO {_pct(t['model'])} · mean gap {t['mean_gap_pp']:+.2f}pp"]
     if t["ret"] is not None:
         hw = "— (under 2 rows)" if t["ret_hw"] is None else f"±{t['ret_hw'] * 100:.1f} points"
         lines.append(f"  return a unit at the close's fair NO price {t['ret'] * 100:+.1f}% (interval {hw}, approximate, "
-                     f"95%: {pe.RETURN_FORMULA}), before spread and fee")
-    lines.append(f"  z {t['z']:+.3f} ({Z_FORMULA}; {A_NOTE}) · sum of (q + A) {t['bar']:.3f}")
+                     f"95%: {NO_RETURN_FORMULA}), before spread and fee")
+    lines.append(f"  z {t['z']:+.3f} (for reading; the verdict compares exactly, below: {Z_FORMULA}; {A_NOTE}) · "
+                 f"sum of (q + A) {t['bar']:.4f}")
     return lines
 
 
@@ -411,10 +461,16 @@ def report(exports_dir, db: str | None = None, read_form: bool = False, echo=pri
          f"or hit differ {len(ck['differ'])} · files read {len(sec['files'])}"
          + (f" · unreadable {len(sec['unreadable'])}" if sec["unreadable"] else "")
          + (f" · not PL soccer {len(sec['not_pl'])}" if sec["not_pl"] else ""))
-    echo(f"  closing files {d}/closing_*.json (redated.closing_rows; host/ never read): {cr['files']} read, matches "
+    echo(f"  closing files {d}/closing_*.json (redated.closing_rows, flat, not recursive; the closings of the machine "
+         f"whose database is read: with the host's pulled copy, exports/host/): {cr['files']} read, matches "
          f"{len(cr['rows'])}" + (f" · unreadable {len(cr['unreadable'])}" if cr["unreadable"] else ""))
+    td = out["teams_differ"]
+    echo(f"  closing entries whose teams are not the row's (never matched; many mean another machine's files): "
+         f"{len(td)}" + (": " + ", ".join(f"match {x['match_id']}" for x in td[:20]) + (" ..." if len(td) > 20 else "")
+                         if td else ""))
     echo(f"CUTS (716 item 3): the look back, kicked off before {LOOK_BACK_BEFORE:%Y-%m-%dT%H:%M:%S}Z · the forward cut, "
-         f"on or after {FORWARD_FROM:%Y-%m-%dT%H:%M:%S}Z · a match of 2026-12-14 UTC is in neither set, ever")
+         f"on or after {FORWARD_FROM:%Y-%m-%dT%H:%M:%S}Z · a match of 2026-12-14 UTC is in neither set, ever · kickoff "
+         "order, then match id where two kick off together")
     echo("LEFT OUT, counted: " + " · ".join(f"{text} {len(left[k])}" for k, text in CAUSES)
          + (f" (void: {void_counts(x['label'] for x in left['void'])})" if left["void"] else ""))
     for x in left["void"]:
@@ -427,23 +483,25 @@ def report(exports_dir, db: str | None = None, read_form: bool = False, echo=pri
     echo(f"MEMBERS SO FAR: {len(out['members'])} · the look back {len(rd['look'])} · the forward cut "
          f"{len(rd['forward'])} · with a stale stamp {stale} (counted, never dropped)")
     g, c = rd["gate"], rd["confirm"]
-    gate_line = (f"THE GATE READ (716 item 3(b), 3(c)): {len(g['members'])} of {GATE_N} members (from the look back "
+    gate_line = (f"THE GATE READ (716 item 3(b), 3(c)): {len(g['members'])} members, {GATE_N} needed (from the look back "
                  f"{g['from_look']}, from the forward cut {len(g['members']) - g['from_look']}) · pending "
                  f"{g['pending']}")
     out["verdicts"] = {"gate": NO_VERDICT, "confirm": NO_VERDICT}
     if not (read_form and g["reached"]):
         echo(gate_line + (" · its number is not reached: counts only (3(g))" if read_form else ""))
     else:
-        t = table(g["members"])
-        v = gate_verdict(t["n"], t["z"])
+        v = gate_verdict(g["members"])
+        ex = exact_sums(g["members"])
         out["verdicts"]["gate"] = v
         echo(gate_line)
         for m in g["members"]:
             echo(_member(m))
         for line in _table_lines("the gate read", g["members"]) + _cell_lines(g["members"]):
             echo(line)
-        echo(f"  COMPUTED VERDICT, the gate read: {v} (PASS when the members number {GATE_N} or more and z, to "
-             f"{PLACES} places, is greater than {GATE_Z}; exactly {GATE_Z} rejects)")
+        echo(f"  COMPUTED VERDICT, the gate read: {v} (PASS when the members number {GATE_N} or more and z is greater "
+             f"than {GATE_Z}; exactly {GATE_Z} rejects. Compared exactly on the stored prices: d = hits - sum(q + A) = "
+             f"{ex['hits']} - {dec(ex['S'])} = {dec(ex['d'])}; PASS needs d > 0 and d^2 = {dec(ex['d'] ** 2)} greater "
+             f"than {GATE_Z}^2 x sum q(1 - q) = {dec(GATE_Z_EXACT ** 2 * ex['V'])})")
     conf_line = (f"THE CONFIRMATION (716 item 3(d)): {len(c['members'])} of {CONFIRM_N} forward members after the gate "
                  f"read's last · pending {c['pending']}")
     gv = out["verdicts"]["gate"]
@@ -454,8 +512,8 @@ def report(exports_dir, db: str | None = None, read_form: bool = False, echo=pri
     elif not (read_form and c["reached"]):
         echo(conf_line + (" · its number is not reached: counts only (3(g))" if read_form else ""))
     else:
-        t = table(c["members"])
-        v = confirm_verdict(t["n"], t["hits"], t["bar"])
+        v = confirm_verdict(c["members"])
+        ex = exact_sums(c["members"])
         out["verdicts"]["confirm"] = v
         echo(conf_line)
         for m in c["members"]:
@@ -463,11 +521,12 @@ def report(exports_dir, db: str | None = None, read_form: bool = False, echo=pri
         for line in _table_lines("the confirmation", c["members"]) + _cell_lines(c["members"]):
             echo(line)
         echo(f"  COMPUTED VERDICT, the confirmation: {v} (PASS when the hits are greater than the sum of (q + A) over "
-             f"the {CONFIRM_N}, to {PLACES} places; a tie rejects)")
+             f"the {CONFIRM_N}; a tie rejects. Compared exactly on the stored prices: hits {ex['hits']} against "
+             f"{dec(ex['S'])})")
     counts = {"form": "read" if read_form else "counts", "source": res["label"], "matches": len(res["rows"]),
               "rows_read": res["rows_read"], "left": {k: len(v) for k, v in left.items()},
               "members": len(out["members"]), "look_back": len(rd["look"]), "forward": len(rd["forward"]),
-              "stale": stale, "gate": {"members": len(g["members"]), "pending": g["pending"]},
+              "stale": stale, "teams_differ": len(td), "gate": {"members": len(g["members"]), "pending": g["pending"]},
               "confirm": {"members": len(c["members"]), "pending": c["pending"]}}
     if read_form:                                     # the counts form computes no verdict (3(g))
         counts["verdicts"] = out["verdicts"]

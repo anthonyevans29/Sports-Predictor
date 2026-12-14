@@ -185,45 +185,55 @@ def read_results(exports_dir) -> dict:
 DEFAULT_SINCE = "2026-08-01"                   # the PL 2026/27 season's first matchday is after this
 
 
-def read_db(since: str = DEFAULT_SINCE) -> dict:
+def read_db(since: str = DEFAULT_SINCE, session=None) -> dict:
     """THE PRIMARY SOURCE (#706; ARCHITECT 2026-10-27 08:20 ET: "Both read the database read-only (prediction_outcomes,
     mode=ro) as the primary source, the closing files beside, export files secondary; a receipt line says which source
     it read"): the PL graded rows from the database, opened mode=ro (venue_quote_age.readonly_session: a missing file
     is refused, never created), each built by export.result_row, the export's own builder, so the row is the one an
     export-results file would hold. One row per match: the match's latest graded prediction (computed_at, then id); a
-    prediction carrying factor_breakdown.dedupe_569 is never one (#569 (c)). Same shape as read_results."""
+    prediction carrying factor_breakdown.dedupe_569 is never one (#569 (c)). Same shape as read_results.
+    `session`: a read-only session the caller opened and closes (the no-side shadow's --db, addendum 716 item 5(a):
+    scripts/pl_no_side_shadow_receipt.py reads its rows through this reader, never a copy of it); None opens
+    venue_quote_age.readonly_session, as this receipt always has."""
+    if session is None:
+        from src.walters.venue_quote_age import readonly_session
+        with readonly_session() as s:
+            return _db_rows(s, since)
+    return _db_rows(session, since)
+
+
+def _db_rows(s, since: str) -> dict:
+    """read_db's rows, read in the session `s` (read_db's docstring)."""
     from datetime import datetime as _dt
 
     from sqlalchemy import select
 
     from src.db.schema import Competition, Match, Prediction, PredictionOutcome, Sport
     from src.walters.export import result_row
-    from src.walters.venue_quote_age import readonly_session
     out: dict = {}
     dupes, n = [], 0
-    with readonly_session() as s:
-        # Codex on #711: competitions are unique by (sport, code), so the lookup names the sport
-        comp = s.execute(select(Competition).where(Competition.sport == Sport.SOCCER,
-                                                   Competition.code == "PL")).scalar_one_or_none()
-        if comp is None:                        # law 4: no PL competition is a refusal, never an empty cohort
-            from src.walters.venue_quote_age import Refused
-            raise Refused("REFUSED: no PL competition in the database")
-        q = (select(Prediction, PredictionOutcome, Match)
-             .join(PredictionOutcome, PredictionOutcome.prediction_id == Prediction.id)
-             .join(Match, Match.id == Prediction.match_id)
-             .where(Match.sport == Sport.SOCCER, Match.utc_date >= _dt.fromisoformat(since),
-                    PredictionOutcome.actual_home_score.isnot(None),
-                    Match.competition_id == comp.id)
-             .order_by(Match.id, Prediction.computed_at, Prediction.id))
-        for pred, oc, m in s.execute(q).all():
-            if (pred.factor_breakdown or {}).get("dedupe_569"):
-                continue
-            n += 1
-            label = f"prediction {pred.id} ({pred.computed_at:%Y-%m-%d %H:%M}Z)" if pred.computed_at else \
-                f"prediction {pred.id}"
-            if m.id in out:
-                dupes.append((m.id, label, out[m.id][0]))
-            out[m.id] = (label, result_row(s, pred, oc, m))
+    # Codex on #711: competitions are unique by (sport, code), so the lookup names the sport
+    comp = s.execute(select(Competition).where(Competition.sport == Sport.SOCCER,
+                                               Competition.code == "PL")).scalar_one_or_none()
+    if comp is None:                        # law 4: no PL competition is a refusal, never an empty cohort
+        from src.walters.venue_quote_age import Refused
+        raise Refused("REFUSED: no PL competition in the database")
+    q = (select(Prediction, PredictionOutcome, Match)
+         .join(PredictionOutcome, PredictionOutcome.prediction_id == Prediction.id)
+         .join(Match, Match.id == Prediction.match_id)
+         .where(Match.sport == Sport.SOCCER, Match.utc_date >= _dt.fromisoformat(since),
+                PredictionOutcome.actual_home_score.isnot(None),
+                Match.competition_id == comp.id)
+         .order_by(Match.id, Prediction.computed_at, Prediction.id))
+    for pred, oc, m in s.execute(q).all():
+        if (pred.factor_breakdown or {}).get("dedupe_569"):
+            continue
+        n += 1
+        label = f"prediction {pred.id} ({pred.computed_at:%Y-%m-%d %H:%M}Z)" if pred.computed_at else \
+            f"prediction {pred.id}"
+        if m.id in out:
+            dupes.append((m.id, label, out[m.id][0]))
+        out[m.id] = (label, result_row(s, pred, oc, m))
     return {"rows": out, "files": [], "unreadable": [], "not_pl": [], "rows_read": n, "dupes": dupes,
             "source": "db", "since": since}
 
@@ -262,6 +272,29 @@ def final_call(entries, date) -> tuple[tuple | None, str | None]:
     if near:
         return near[-1], None
     return entries[-1], void_label([(run, r.get("utc_date")) for run, _, r in entries], date)
+
+
+def closing_entry(cr: dict, mid, r: dict) -> tuple[tuple | None, str | None, bool]:
+    """A results row's closing entry, from closing_rows' read `cr`: (the Desk's final entry or None, the void label or
+    None, whether the closing files hold the match id under other teams). A closing row whose teams are not the
+    results row's is not that game's (match ids are machine-local); final_call then picks among the rest. The
+    no-side shadow (addendum 716 item 5) reads its closing rows through this, never a copy of it."""
+    held = cr["rows"].get(mid) or []
+    teams = (r.get("home_team"), r.get("away_team"))
+    entries = [x for x in held if (x[2].get("home_team"), x[2].get("away_team")) == teams]   # machine-local ids
+    e, lab = final_call(entries, r.get("date"))
+    return e, lab, bool(held) and not entries
+
+
+def call_label(e, teams_differ: bool) -> str:
+    """The Desk's final call on a closing entry: desk.call (PLAY / LADDER / PASS), else "no call on the desk block";
+    NO_DESK with no desk block; TEAMS when the closing files hold the id under other teams; NO_ROW with no entry."""
+    if teams_differ:
+        return TEAMS
+    if e is None:
+        return NO_ROW
+    desk = e[2].get("desk") if isinstance(e[2].get("desk"), dict) else None
+    return (desk.get("call") or "no call on the desk block") if desk else NO_DESK
 
 
 def injuries(row: dict) -> dict:
@@ -369,11 +402,7 @@ def read(exports_dir, min_gap_pp: float = MIN_GAP_PP, source: str = "db", since:
     graded = 0
     for mid in sorted(res["rows"], key=lambda m: ((res["rows"][m][1].get("date") or ""), m)):
         fname, r = res["rows"][mid]
-        held = cr["rows"].get(mid) or []
-        teams = (r.get("home_team"), r.get("away_team"))
-        entries = [x for x in held if (x[2].get("home_team"), x[2].get("away_team")) == teams]   # machine-local ids
-        teams_differ = bool(held) and not entries
-        e, lab = final_call(entries, r.get("date"))
+        e, lab, teams_differ = closing_entry(cr, mid, r)
         game = {"match_id": mid, "file": fname, "date": r.get("date"), "home": r.get("home_team"),
                 "away": r.get("away_team")}
         if r.get("redated") or lab:
@@ -417,17 +446,14 @@ def read(exports_dir, min_gap_pp: float = MIN_GAP_PP, source: str = "db", since:
              "reference": g.get("close_reference"), "unswitched": g.get("close_stale_unswitched"),
              "run": None, "computed_at": None, "model_version": None, "inj": None, "desk_pick": None,
              "pass_kind": None}
-        if teams_differ:
-            m["call"] = TEAMS
-        elif e is None:
-            m["call"] = NO_ROW
-        else:
+        m["call"] = call_label(e, teams_differ)
+        if not teams_differ and e is not None:
             row = e[2]
             desk = row.get("desk") if isinstance(row.get("desk"), dict) else None
             prd = row.get("prediction") if isinstance(row.get("prediction"), dict) else {}
             m.update(run=e[0], computed_at=prd.get("computed_at"), model_version=prd.get("model_version"),
-                     inj=injuries(row), call=(desk.get("call") or "no call on the desk block") if desk else NO_DESK,
-                     desk_pick=desk.get("pick") if desk else None, pass_kind=desk.get("pass_kind") if desk else None)
+                     inj=injuries(row), desk_pick=desk.get("pick") if desk else None,
+                     pass_kind=desk.get("pass_kind") if desk else None)
         members.append(m)
     by_call: dict = {}
     for m in members:

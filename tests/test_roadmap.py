@@ -879,23 +879,29 @@ def _with_lines(lane_id, lines):
     return _broken(edit)
 
 
+def _efl_step_a(d):
+    """cups' EFL Step A, found by its words (addendum 678 item 5 appended a step after it)."""
+    return next(st for st in _lane(d, "cups")["steps"] if st["what"].startswith("Step A, EFL: "))
+
+
 def test_a_base_line_rewritten_to_cover_a_later_move_fails_and_names_the_line():
-    """The base moved cups' last step to 2026-12-01; the head moves it on to 2026-12-08 and rewrites that line to cover
-    the new move instead of appending one. The date check is satisfied; the record is not."""
+    """The base moved cups' EFL Step A to 2026-12-01; the head moves it on to 2026-12-08 and rewrites that line to cover
+    the new move instead of appending one. The date check is satisfied; the record is not. (EFL Step A was cups' last
+    step until addendum 678 item 5 appended one after it; the test reads it by its words, not its place.)"""
     def prior(d):
-        st = _lane(d, "cups")["steps"][-1]
+        st = _efl_step_a(d)
         _lane(d, "cups")["moved"].append(_mv(st["what"], st["due"], "2026-12-01"))
         st["due"] = "2026-12-01"
     base = _broken(prior)
     assert rm.validate(base) == []
     head = copy.deepcopy(base)
-    st, line = _lane(head, "cups")["steps"][-1], _lane(head, "cups")["moved"][-1]
+    st, line = _efl_step_a(head), _lane(head, "cups")["moved"][-1]
     line.update(was="2026-12-01", now="2026-12-08", moved_on="2026-10-21")
     st["due"] = "2026-12-08"
     errs = rm.check_moves(base, head)
     old, n = _lane(base, "cups")["moved"][-1], len(_lane(base, "cups")["moved"])
     assert any(e == (f"lane 'cups' moved {n}: the base's line (moved_on {old['moved_on']!r}, which {old['which']!r}, "
-                     f"was '{_lane(_real(), 'cups')['steps'][-1]['due']}', now \"2026-12-01\") is changed or "
+                     f"was '{_efl_step_a(_real())['due']}', now \"2026-12-01\") is changed or "
                      "removed on the head (every moved line the base holds stays, word for word)") for e in errs), errs
 
 

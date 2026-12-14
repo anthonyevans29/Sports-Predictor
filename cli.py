@@ -6217,7 +6217,7 @@ def desk_rescore_cmd(files, out_path):
         console.print(f"[red]REFUSED: {tgt} exists — a receipt is never overwritten.[/red]")
         raise SystemExit(2)
     lines = [f"DESK RESCORE (#87 v1.1 addendum, rule 3) · run {stamp}"]
-    n = halved = quarantined = suspended = fenced = non_positive = both_empty = stale = 0
+    n = halved = quarantined = suspended = fenced = non_positive = both_empty = stale = thin = thin_ladders = 0
     for f in files:
         doc = _json.load(open(f))
         meta = doc.get("desk_meta") or {}
@@ -6225,9 +6225,18 @@ def desk_rescore_cmd(files, out_path):
             lines.append(f"{os.path.basename(f)}: no desk_meta (not a desk-annotated export) — skipped")
             continue
         rows = dp.rescore(doc)
+        # addendum 650 item 1(g): a published LADDER is in rows only where the thin-close rule now turns it
+        ladders = sum(x.get("published_call") == "LADDER" for x in rows)
         lines.append(f"{os.path.basename(f)} · desk {meta.get('policy_version')} as of {meta.get('as_of')} · "
-                     f"{len(rows)} PLAY(s)" + (f" · unit basis {rows[0]['unit_basis']}" if rows else ""))
+                     f"{len(rows) - ladders} PLAY(s)"
+                     + (f" · {ladders} LADDER(s) the thin close now turns" if ladders else "")
+                     + (f" · unit basis {rows[0]['unit_basis']}" if rows else ""))
         for x in rows:
+            if x.get("published_call") == "LADDER":
+                thin_ladders += 1
+                lines.append(f"  {x['game']} · {x['pick']} · model {x['model_p']:.3f} · LADDER published "
+                             f"{x['published_units']}u → PASS · {x['verdict'].upper()}")
+                continue
             n += 1
             halved += x["verdict"] == "halved"
             quarantined += x["verdict"] == "quarantined"     # its own transition, never "halved" (Codex on #328)
@@ -6236,6 +6245,7 @@ def desk_rescore_cmd(files, out_path):
             non_positive += x["verdict"] == "exec non-positive"      # addendum 305: its own too
             both_empty += x["verdict"] == "injuries both empty"      # addendum 503 item 1 Q3: its own too
             stale += x["verdict"] == "stale price"                   # #1102 PR2 (addendum 555 item 1 Q6): its own too
+            thin += x["verdict"] == "thin close"                     # addendum 650 item 1(f): its own too
             xe = "—" if x["exec_edge_pp"] is None else f"{x['exec_edge_pp']:+.1f}pp"
             xc = "no executable quote" if x["exec_cost"] is None else f"cost {x['exec_cost']:.3f}"
             if x["verdict"] == "kalshi-only suspended":     # addendum 15 item 2: a suspended row is not priced
@@ -6276,6 +6286,12 @@ def desk_rescore_cmd(files, out_path):
         lines.append(f"{stale} PLAY(s) now PASS on a stale price (captured before the run's start, never captured or "
                      f"its capture time unreadable, or the run's start unreadable; #1102, 513 Q2) — not counted as "
                      f"halved")
+    if thin:
+        lines.append(f"{thin} soccer PLAY(s) now PASS on a thin close (fewer than four complete bookmakers at the close; "
+                     f"addendum 650 item 1) — not counted as halved")
+    if thin_ladders:
+        lines.append(f"{thin_ladders} soccer LADDER(s) now PASS on a thin close (addendum 650 item 1(a)); a published "
+                     f"LADDER is re-scored only for this rule, and is not among the PLAY(s) re-scored")
     print("\n".join(lines))
     tgt.parent.mkdir(parents=True, exist_ok=True)
     try:                                    # EXCLUSIVE create: two runs racing on one name never overwrite (Codex)
@@ -11800,6 +11816,107 @@ def availability_nhl_observe_cmd(dry_run):
         click.echo(line)
     if t.exit_code:
         raise SystemExit(t.exit_code)
+
+
+@cli.command("private-init")
+@click.option("--source", "source", required=True, metavar="NAME",
+              help="The source's name: ^[a-z0-9][a-z0-9_-]{0,63}$, never 'sports'; 'inferred_calls' is the calls "
+                   "ledger's one name.")
+@click.option("--type", "store_type_", required=True, type=click.Choice(("api", "inferred", "ledger")),
+              help="The store's type: inferred (a reader's domain) or ledger (inferred_calls only). api is refused "
+                   "in the pilot (addendum 634 item 2(l)).")
+def private_init_cmd(source, store_type_):
+    """THE INFERRED LAYER'S PRIVATE STORE: MAKE ONE SOURCE (ARCHITECT 2026-12-03, addendum 634 items 2(a), 2(l) and 5;
+    docs/specs/inferred-layer.md sections 1 and 1.4; #1114 items 5 and 12). HOST ONLY. Makes <SP_PRIVATE_DIR>/<source>/
+    (0700) with payloads/ and receipts/ (0700) and store.db (0600) at the current schema of its type ONLY, its
+    private_store row, and a private_migrations row (how='init') for every root migrate_private_*.py present: a store's
+    first file is made here, never by a migration (368 item 5(iv)). Built whole in a staging folder and renamed into
+    place under the source's lock (src/private/store.py init_store). Never makes SP_PRIVATE_DIR (the architect's
+    enabling block does) and never re-initialises a source. --type is this command's reading of spec section 1's
+    signature (--source alone there): a store's type is stated, never guessed. Prints the tables, triggers and
+    migrate files and the store's sha256, and appends one receipt (kind private-init). Exit 0 made; 2 refused (not
+    the host, SP_PRIVATE_DIR unset, invalid, absent or not 0700, a bad name or type, type api, the source exists, its
+    lock held), nothing made; 1 a failed init or an unwritten receipt."""
+    import json as _json
+    import os as _os
+    import stat as _stat
+    import sys as _sys
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: private-init runs on the host only (spec section 1: the private store lives on the host, "
+                   f"never on the laptop; 375 item 1(ii)): {why}. Nothing was read or written.")
+        raise SystemExit(2)
+    from src.private import store as _pst
+    try:
+        r = _pst.init_store(source, store_type_)
+    except _pst.Refused as e:                     # NotConfigured (SP_PRIVATE_DIR unset or empty) is a Refused too
+        click.echo(f"REFUSED: private-init {source!r} type {store_type_}: {e}. Nothing was made.")
+        raise SystemExit(2)
+    except Exception as e:  # noqa: BLE001 - the staging folder is removed by init_store; the operator sees the cause
+        click.echo(f"PRIVATE-INIT FAILED: {source!r} type {store_type_}: {type(e).__name__}: {e}")
+        raise SystemExit(1)
+
+    # Receipts over claims: the modes printed are read back from the files, not restated from the code.
+    def _mode(p):
+        return f"{_stat.S_IMODE(_os.stat(p).st_mode):04o}"
+    folder = _P(r["path"])
+    click.echo(f"PRIVATE-INIT · {r['source']} · type {r['type']} · {folder} (mode {_mode(folder)})")
+    for sub in _pst.SOURCE_SUBDIRS:
+        click.echo(f"  {sub}/ mode {_mode(folder / sub)}")
+    click.echo(f"  {_pst.STORE_FILE} mode {_mode(folder / _pst.STORE_FILE)} · sha256 {r['store_sha256']}")
+    click.echo(f"  tables ({len(r['tables'])}): {', '.join(r['tables'])}")
+    click.echo(f"  triggers ({len(r['triggers'])}): {', '.join(r['triggers'])}")
+    click.echo("  migrate files recorded as applied (how=init): "
+               + (", ".join(r["migrations"]) if r["migrations"] else "none present"))
+    if r["removed_stale"]:
+        click.echo(f"  removed a crashed init's staging: {', '.join(r['removed_stale'])}")
+    rec = {"kind": "private-init", "source": r["source"], "type": r["type"], "store_sha256": r["store_sha256"]}
+    # The receipt helper as refresh-by-id calls it: deploy/hosting on the path, then sp_common.append_receipt.
+    _sys.path.insert(0, str(_P(__file__).resolve().parent / "deploy" / "hosting"))
+    import sp_common as _spc
+    try:
+        _spc.append_receipt(rec)
+    except OSError as e:                          # the store IS made: say so, and fail so the block's run stops
+        click.echo(f"  ! the receipt line was not written ({type(e).__name__}: {e}); the store above was made")
+        raise SystemExit(1)
+    click.echo("PRIVATE-INIT-RECEIPT " + _json.dumps(rec, sort_keys=True))
+
+
+@cli.command("private-destroy")
+@click.option("--source", "source", required=True, metavar="NAME", help="The source to destroy.")
+@click.option("--ruling", "ruling", required=True, metavar='"addendum N item M"',
+              help="The architect's ruling this destroy runs on; written into the receipt. Empty is refused.")
+def private_destroy_cmd(source, ruling):
+    """THE INFERRED LAYER'S PRIVATE STORE: DESTROY ONE SOURCE (ARCHITECT 2026-12-03, addendum 634 items 2(i), 2(l)
+    and 5; docs/specs/inferred-layer.md section 4; 368 item 3(d) and item 5(iii); #1114 items 2 and 13). HOST ONLY;
+    the architect's block alone runs it. Refuses (exit 2, nothing removed) on an empty ruling, a bad name, the private
+    folders refused, no such source or store, an unreadable type, the source's sp-inferred@ timer enabled or its units
+    active (a ledger: any sp-inferred@ timer enabled or unit active; systemctl read by the word it prints), or the
+    source's lock held. Under the lock it PRINTS the rows by table and the store's sha256, the claims per lineage, the
+    payloads, bench files, receipts, every other entry and the private backups (lstat bytes), then removes
+    <SP_PRIVATE_DIR>/<source>/ and its private backups folder, CHECKS that nothing of them is left, and appends one
+    receipt (kind private-destroy). No graph step and no --also in the pilot (634 items 2(i) and 2(l)). Exit 0
+    destroyed; 2 refused, or the check failed (no receipt); 1 destroyed but the receipt line not written.
+    src/private/destroy.py."""
+    import sys as _sys
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: private-destroy runs on the host only (spec section 4: the architect's block runs it on "
+                   f"the host): {why}. Nothing was read or removed.")
+        raise SystemExit(2)
+    from src.private import destroy as _pd
+    # The receipt helper as private-init calls it: deploy/hosting on the path, then sp_common.append_receipt.
+    _sys.path.insert(0, str(_P(__file__).resolve().parent / "deploy" / "hosting"))
+    import sp_common as _spc
+    rc = _pd.run(source, ruling, write_receipt=_spc.append_receipt, echo=click.echo)
+    if rc:
+        raise SystemExit(rc)
 
 
 if __name__ == "__main__":

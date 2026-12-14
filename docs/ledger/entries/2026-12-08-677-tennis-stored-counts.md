@@ -1,0 +1,4 @@
+**2026-12-08 — BUILT (DEV 4, Lane D, #838; ARCHITECT addendum 677 item 5, option (ii) of 7291954334): the tennis receipt's stored phase counts the SCHEDULED rows whose ticker day is before the daily re-read's reach, and the SCHEDULED rows that carry a settlement. Counts only, the exit unchanged; read-only. No bar, date or model moves.**
+- **Gap (a), the cut:** the late line cuts on the stored kickoff at the run's clock minus 2 days, so it is an upper bound. The new count cuts where the re-read does: on the ticker day, before the daily window's opening day minus 7.
+- **Gap (b), the map's one SCHEDULED row:** a SCHEDULED row that carries a settlement is told apart from an unsettled one.
+- **Gap (c), the clock:** this is option (iii), and it is not built (677 item 5). The date is still the run's UTC date, not the copy's, and the line says so.

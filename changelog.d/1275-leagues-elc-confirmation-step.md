@@ -1,0 +1,6 @@
+## 2026-12-09 (#1275: leagues-elc-confirmation-step — lane leagues: step (c) moves to 2026-12-20 with its moved line; ELC's confirmation step due 2026-12-29 (ARCHITECT 2026-12-09, addenda 685 item 4(c), 687 item 3, 688 item 2))
+- **docs/roadmap.json, lane leagues:** step (c) keeps its words; its due moves from 2026-12-06 to 2026-12-20. One moved line is appended, quoting 685 item 4(c) (ELC's window read 12-09, PASS). BL1's line of 2026-11-02 is kept as it was.
+- **ELC's confirmation step (owner calendar, due 2026-12-29):** the 60th qualifying ELC game after match 9834 is final. Its due is the count of the stored schedule on the host's copy of 12-09: match 9894 at 2026-12-29 20:15:00Z (688 item 2(b)), with 688 item 2(d)'s caveat. The read is allowed from 2026-12-30. The step sits before BL1's window step, where its date puts it (687 item 3).
+- **The lane's state stays "declared":** roadmap.STATES has no state for one league confirming and four in their windows.
+- **Tests:** three history pins (test_leagues_declaration_220, test_records_226, test_records_303) now find step (c) by its words at its new due. New: tests/test_roadmap_685_elc_confirmation.py.
+- No bar and no held timer moves. Refs #322.

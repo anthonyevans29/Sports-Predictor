@@ -70,11 +70,15 @@ This project runs on laws earned from incidents. They are not optional.
     count, since the plan runs none of them. Editing an existing migration does not count either. Run it locally with
     `python scripts/schema_ddl_check.py --base origin/main`: the working tree is compiled, and its uncommitted
     migration files (staged, unstaged or untracked) count.
-  - **Its stated limits** (358 item 2): it sees only what `Base.metadata` compiles, so **DDL outside
-    `Base.metadata`** (raw SQL in a migration or anywhere else) is not seen; and **a data change that needs a backfill
+  - **Its stated limits** (358 item 2): it sees only what two MetaData compile, `Base.metadata` and the private
+    store's own `metadata` in `src/private/schema.py` (lane inferred-layer, addendum 634 item 5: the host's private
+    stores, compiled in a separate in-memory engine, their objects printed as `private:<name>`; a tree with no such
+    file, a merge base before it, compiles `Base.metadata` alone). So **DDL outside `Base.metadata`** and the private
+    store's MetaData (raw SQL in a migration or anywhere else) is not seen; and **a data change that needs a backfill
     with no DDL change** is not seen. Both stay the author's to name in the PR, with the deploy's `!` line behind them.
-    Every table is declared in `src/db/schema.py` (a test pins it), since the check compiles only what that module
-    registers; a difference only in whitespace or a `VARCHAR(n)` inside a SQL string literal is normalised away.
+    Every sports table is declared in `src/db/schema.py` (a test pins it) and every private table is a Core `Table` on
+    `src/private/schema.py`'s MetaData, since the check compiles only what those two modules register; a difference
+    only in whitespace or a `VARCHAR(n)` inside a SQL string literal is normalised away.
 
 ## Contributions from outside the project
 (ARCHITECT 2026-11-26 09:45 ET, addendum 565 item 4; the operator's decision in its item 1. This section is DEV 1's

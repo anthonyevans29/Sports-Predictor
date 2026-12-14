@@ -2610,9 +2610,250 @@
     },
     "confirmation_plan_note": "registry.check_plan holds one metric against a fixed number; this bar is the close's log-loss on the same 60 games, so no executable plan is written and record_confirmation refuses this entry. The one read is the cohort reader's scoring path (leagues_window.score; addendum 178 R1, PR ORDER item 5). Superseded in two places (ARCHITECT 2026-11-22, addendum 447 item 3, C2 and C3(a)): this entry now holds its executable plan, check_plan admitting a reference-only bar, so this note's first sentence no longer describes it; and after a PASS the fence does not lift but stands from the 60th member's kickoff until the confirmation is recorded. A PASS enters the confirmation of 60 more qualifying games at the same bar of addendum 158 item 2(a) (ARCHITECT 2026-11-02 18:05 ET, addendum 223 item 2(d), verbatim: \"220 item 3's PASS clause reads as \"the WINDOW step of the live needs is met\": the confirmation follows, and the Desk's calls are ruled in by their own addendum only after it.\").",
     "declared_at": "2026-11-02T18:10:00Z",
-    "status": "declared",
-    "run": null,
-    "verdict": null,
+    "status": "confirming",
+    "run": {
+      "run_at": "2026-12-09T12:25:22Z",
+      "n_scored": 60,
+      "ids_sha256": "a1351af1c952f0b49ac66ae26eb7852e934edd03046442b453df2a8851547117",
+      "ids_file": "docs/registry/ids/leagues-elc-v1.txt",
+      "result": {
+        "command": "leagues-window-read",
+        "code": "ELC",
+        "n": 60,
+        "ll_candidate": 1.060230204086023,
+        "ll_close": 1.0606403305497525,
+        "verdict": "PASS",
+        "members_in_order": [
+          9775,
+          9776,
+          9777,
+          9778,
+          9779,
+          9780,
+          9781,
+          9782,
+          9783,
+          9784,
+          9785,
+          9786,
+          9787,
+          9788,
+          9789,
+          9790,
+          9791,
+          9792,
+          9793,
+          9794,
+          9795,
+          9796,
+          9797,
+          9798,
+          9799,
+          9800,
+          9801,
+          9802,
+          9803,
+          9804,
+          9805,
+          9806,
+          9807,
+          9808,
+          9809,
+          9810,
+          9811,
+          9812,
+          9813,
+          9814,
+          9815,
+          9816,
+          9817,
+          9818,
+          9819,
+          9820,
+          9821,
+          9822,
+          9823,
+          9824,
+          9825,
+          9826,
+          9827,
+          9828,
+          9829,
+          9830,
+          9831,
+          9832,
+          9833,
+          9834
+        ],
+        "confirmation_opens_after": {
+          "kickoff": "2026-12-06T12:00:00Z",
+          "match_id": 9834
+        },
+        "took_no_slot": [
+          {
+            "match_id": 9763,
+            "kickoff": "2026-11-03T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9764,
+            "kickoff": "2026-11-03T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9765,
+            "kickoff": "2026-11-03T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9766,
+            "kickoff": "2026-11-03T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9767,
+            "kickoff": "2026-11-03T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9768,
+            "kickoff": "2026-11-03T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9769,
+            "kickoff": "2026-11-03T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9770,
+            "kickoff": "2026-11-03T20:00:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9771,
+            "kickoff": "2026-11-03T20:00:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9772,
+            "kickoff": "2026-11-04T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9773,
+            "kickoff": "2026-11-04T19:45:00Z",
+            "cause": "no_prospective_row"
+          },
+          {
+            "match_id": 9774,
+            "kickoff": "2026-11-04T20:00:00Z",
+            "cause": "no_prospective_row"
+          }
+        ],
+        "audit": {
+          "present": 60,
+          "missing": 0,
+          "findings": [],
+          "expected": [],
+          "unreadable": [],
+          "superseded": 0,
+          "no_prospective_row": [
+            [
+              9763,
+              "2026-11-03T19:45:00Z"
+            ],
+            [
+              9764,
+              "2026-11-03T19:45:00Z"
+            ],
+            [
+              9765,
+              "2026-11-03T19:45:00Z"
+            ],
+            [
+              9766,
+              "2026-11-03T19:45:00Z"
+            ],
+            [
+              9767,
+              "2026-11-03T19:45:00Z"
+            ],
+            [
+              9768,
+              "2026-11-03T19:45:00Z"
+            ],
+            [
+              9769,
+              "2026-11-03T19:45:00Z"
+            ],
+            [
+              9770,
+              "2026-11-03T20:00:00Z"
+            ],
+            [
+              9771,
+              "2026-11-03T20:00:00Z"
+            ],
+            [
+              9772,
+              "2026-11-04T19:45:00Z"
+            ],
+            [
+              9773,
+              "2026-11-04T19:45:00Z"
+            ],
+            [
+              9774,
+              "2026-11-04T20:00:00Z"
+            ]
+          ]
+        },
+        "audit_lines": [
+          "  - ELC \u00b7 stored prospective rows: present 60 \u00b7 differ from the recompute 0 (R1: never resolved either way) \u00b7 superseded 0 (the members' other stored rows: earlier ones and any tied on exported_at; the row audited is the last one exported before the kickoff, addendum 188 item 4)",
+          "  - ELC \u00b7 FINDINGS 0: differences on rows with pending_before = 0, or with no pending_before on the row (addendum 185 D4)",
+          "  - ELC \u00b7 EXPECTED 0: differences on rows with pending_before > 0 (exported before an earlier game was final; addendum 185 D4)",
+          "  - ELC \u00b7 excluded by cause (no slot): no prospective row under the entry: the entry was not on the host's tag 12 (ARCHITECT 2026-11-02, addendum 222 item 4(a), the text as addendum 223 item 2(c) amends it; a window game with no stored prospective row under the entry in the read's export directory, none or one under another entry's label only, kicking off before the first page there whose binding carried the entry, or with no such page)",
+          "    - match 9763 \u00b7 kickoff 2026-11-03T19:45:00Z",
+          "    - match 9764 \u00b7 kickoff 2026-11-03T19:45:00Z",
+          "    - match 9765 \u00b7 kickoff 2026-11-03T19:45:00Z",
+          "    - match 9766 \u00b7 kickoff 2026-11-03T19:45:00Z",
+          "    - match 9767 \u00b7 kickoff 2026-11-03T19:45:00Z",
+          "    - match 9768 \u00b7 kickoff 2026-11-03T19:45:00Z",
+          "    - match 9769 \u00b7 kickoff 2026-11-03T19:45:00Z",
+          "    - match 9770 \u00b7 kickoff 2026-11-03T20:00:00Z",
+          "    - match 9771 \u00b7 kickoff 2026-11-03T20:00:00Z",
+          "    - match 9772 \u00b7 kickoff 2026-11-04T19:45:00Z",
+          "    - match 9773 \u00b7 kickoff 2026-11-04T19:45:00Z",
+          "    - match 9774 \u00b7 kickoff 2026-11-04T20:00:00Z"
+        ],
+        "frozen_constants": {
+          "production_version": "v22",
+          "rho": -0.1,
+          "elo_goal_coeff": 0.0008
+        },
+        "ruled_exclusions": [],
+        "copy_sha256": "ea35b323e94faad4d29056f9d05cc50fa309e357b7ca9e7a978a8d010600bc64",
+        "pages": {
+          "digest": "104e8e466b05c37c9b4cb0bff9ac0fd412da267c3a7ef12c15b9d7b903e314d0",
+          "pages": 28,
+          "first": "soccer_expansion_shadow_2026-10-09_1601.json",
+          "last": "soccer_expansion_shadow_2026-12-08_095318.json"
+        },
+        "architect_word": "ARCHITECT 2026-12-09, addendum 684 item 2: read the window of leagues-elc-v1 once, on the preflight of 2026-12-09T12:20:01Z (the copy ea35b323, the pages 104e8e46, 60 members).",
+        "window_fingerprint": "6a64ca0ca6b7772c6ada3609f6710129f560591a73dbd3673071329e6764a97c",
+        "read_clock": "2026-12-09T12:25:14Z",
+        "first_allowed_date": "2026-12-07",
+        "reservation": "docs/registry/leagues-elc-v1.started.json"
+      },
+      "prior_reads": [],
+      "prior_read_count": 0
+    },
+    "verdict": {
+      "verdict": "PASS",
+      "ruling": "PASS (ARCHITECT 2026-12-09, addendum 685). leagues-elc-v1, the one read of its window: 60 games, the candidate at a mean three-way log-loss of 1.060230204086023, the close at 1.0606403305497525 on the same 60, the candidate below by 0.000410. The bar as declared: below the close, a tie a rejection. The WINDOW step of the live needs is met and nothing more: the confirmation of 60 more qualifying games at the same bar follows, from the place after match 9834 in the order of the window, and the calls of the Desk are ruled in by their own addendum only after it. The bar did not move.",
+      "at": "2026-12-09T12:30:23Z"
+    },
     "competition": "ELC",
     "frozen_constants": {
       "production_version": "v22",

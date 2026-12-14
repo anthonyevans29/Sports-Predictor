@@ -433,3 +433,35 @@ def test_464_2d_record_confirmation_refuses_an_opening_at_the_minimum_datetime(t
         reg.record_confirmation("x-v1", list(range(1, 61)), _res("2026-12-08T00:00:00Z"), "r", p,
                                 str(tmp_path / "ids"))                  # a first game after it: still refused
     assert open(p).read() == before
+
+
+# ------------------------------------------------------ 687 item 2(c): the close record's fenced label, per league --
+
+@pytest.mark.parametrize("entry, words", [
+    (lambda: None, "until the verdict is recorded"),                                     # no entry: today's words
+    (lambda: _entry(), "until the verdict is recorded"),                                 # declared: today's words
+    (lambda: _entry(status="confirming", verdict=PASS),                                  # confirming: the opening's
+     "games kicking off at or after the confirmation's opening, the 60th window game's kickoff, are read only by the "
+     "cohort reader until the confirmation is recorded"),
+    (lambda: _entry(status="confirming", verdict=PASS, opening=None),                    # law 4: no readable opening
+     "holds no readable opening, so games after its declared_at (the whole season when that cannot be read) are read "
+     "only by the cohort reader until the opening is read or the confirmation is recorded"),
+])
+def test_687_2c_the_close_records_fenced_label_names_the_fence_as_it_stands(ledger, entry, words):
+    """ARCHITECT 2026-12-09, addendum 687 item 2(c): the label reads "until the verdict is recorded" only while it is
+    not; a league whose verdict is recorded and whose confirmation is not reads the fence from the confirmation's
+    opening until the confirmation is recorded. Words alone: the count, the cut and the other reasons are unchanged."""
+    from src.walters import paper
+    e = entry()
+    ledger(*([e] if e else []))
+    r = paper._empty(50, paper.KIND_THREE)
+    r.update(n=0, fenced_window=7, no_result=1)
+    line = paper.close_record_line("SA", r)
+    assert "fenced 7 (" in line and words in line and "no decided 90-minute result 1" in line
+    confirming = e is not None and e.get("verdict") is not None
+    assert ("until the verdict is recorded" in line) is not confirming
+    assert ("addendum 687 item 2(c)" in line) is confirming
+    assert line.split("left out: ")[0] == paper.close_record_line("PL", r).split("left out: ")[0].replace("PL", "SA")
+    assert "until the verdict is recorded" in paper.close_record_line("PL", r)   # no fence of its own: today's words
+    r["fenced_window"] = 0                                                # nothing fenced: no label, whatever the state
+    assert "fenced" not in paper.close_record_line("SA", r)

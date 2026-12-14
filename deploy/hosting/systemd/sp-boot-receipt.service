@@ -13,6 +13,10 @@ Environment=PYTHONUNBUFFERED=1
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
+# The inferred layer's private stores and their backups are out of this unit's view (ARCHITECT 2026-12-03,
+# addendum 642 item 3 Q1, the form of 634 item 2(l)'s masking line): the "-" lets the unit start whether or
+# not the folders exist yet.
+InaccessiblePaths=-/var/lib/sports-predictor/private -/var/backups/sports-predictor-private
 ExecStart=/opt/sports-predictor/venv/bin/python deploy/hosting/sp_boot_receipt.py
 
 [Install]

@@ -8,6 +8,11 @@ and the receipts log. Nothing else — the repo travels via git.
           .backup of the live DB (never cp), integrity_check, sha256 of every
           file, row counts for EVERY table (enumerated from sqlite_master —
           law 1), git sha -> MANIFEST.json. Refuses an --out under data/.
+          The inferred layer's private files never travel (docs/specs/
+          inferred-layer.md section 1; ARCHITECT 2026-12-03, addendum 634
+          item 5): exports/inferred/** is left out, and an --out, or an
+          export whose resolved path is, inside a private folder is refused
+          before anything is made (private_dirs(), refuse_private()).
   (transfer the pack directory over the tailnet only: scp -r)
   HOST    sp_migrate.py verify  --pack <dir>
           every sha256 re-computed = manifest; integrity ok; every table
@@ -34,9 +39,58 @@ import sp_common as c  # noqa: E402
 
 DB, ENV, EXPORTS, RECEIPTS, MANIFEST = "sports.db", "env", "exports", "receipts.jsonl", "MANIFEST.json"
 
+# The inferred layer (spec section 1 and section 8): exports/inferred/ holds what the private layer renders, and the
+# pack leaves it out whole. The two private folders are src/private/store.py's RULED_PRIVATE_DIR and
+# PRIVATE_BACKUP_DIR (a test pins them equal), copied here so this module stays stdlib-only (sp_cutover imports it).
+# Read at call time, so a test can point them at a tmp folder.
+INFERRED = "inferred"
+PRIVATE_DIR_RULED = "/var/lib/sports-predictor/private"
+PRIVATE_BACKUP_DIR = "/var/backups/sports-predictor-private"
+
+
+def private_dirs() -> list[Path]:
+    """The folders a pack never writes into or reads from, resolved: SP_PRIVATE_DIR as set (environment, host.env or
+    the checkout's .env), the ruled folder whether or not it is set (the constant fallback when unset), and the
+    private backups folder."""
+    out = [PRIVATE_DIR_RULED, PRIVATE_BACKUP_DIR]
+    v = (c.setting("SP_PRIVATE_DIR") or "").strip()
+    if v:
+        out.insert(0, v)
+    return [Path(os.path.realpath(p)) for p in out]
+
+
+def refuse_private(target: Path, what: str) -> None:
+    """SystemExit when `target`, resolved (so a symlink is judged by where it points), is a private folder or inside
+    one. By path components, never a string prefix (PR 1 critique F4)."""
+    t = Path(os.path.realpath(target))
+    for d in private_dirs():
+        if t == d or d in t.parents:
+            raise SystemExit(f"✗ REFUSED: {what} {target} resolves to {t}, inside the private folder {d} "
+                             "(inferred layer, spec section 1: a pack never carries a private file).")
+
+
+def export_files(exp: Path) -> tuple[list[Path], list[Path]]:
+    """(the export files the pack copies, the files left out under exports/inferred/). Every kept file's resolved path
+    is checked first: one that lands in a private folder (a symlink there, or a linked folder above it) refuses the
+    whole pack before anything is written."""
+    keep, left = [], []
+    for p in sorted(exp.rglob("*")):
+        rel = p.relative_to(exp)
+        if rel.parts[0] == INFERRED:
+            if p.is_file():
+                left.append(p)
+            continue
+        if p.is_file():
+            refuse_private(p, "the export")
+            keep.append(p)
+    return keep, left
+
 
 def pack(out: Path) -> int:
     c.refuse_under_data(out)
+    refuse_private(out, "--out")
+    exp = c.REPO / "exports"
+    exp_files, left_out = export_files(exp) if exp.is_dir() else ([], [])     # refuses before anything is made
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"✗ {out} exists and is not empty.")
     out.mkdir(parents=True, exist_ok=True)
@@ -59,14 +113,11 @@ def pack(out: Path) -> int:
         shutil.copyfile(envp, out / ENV)
         os.chmod(out / ENV, 0o600)
         files[ENV] = c.sha256_file(out / ENV)
-    exp = c.REPO / "exports"
-    if exp.is_dir():
-        for p in sorted(exp.rglob("*")):
-            if p.is_file():
-                rel = Path(EXPORTS) / p.relative_to(exp)
-                (out / rel).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(p, out / rel)
-                files[str(rel)] = c.sha256_file(out / rel)
+    for p in exp_files:
+        rel = Path(EXPORTS) / p.relative_to(exp)
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, out / rel)
+        files[str(rel)] = c.sha256_file(out / rel)
     rp = c.receipts_path()
     if rp.exists():
         shutil.copyfile(rp, out / RECEIPTS)
@@ -81,6 +132,8 @@ def pack(out: Path) -> int:
                             "n_tables": len(man["counts"]), "absent": man["absent"]})
     print(f"✓ PACK {out}: S1(db sha256)={files[DB]}\n  integrity={integ}  files={len(files)}  "
           f"tables={len(man['counts'])}  absent={man['absent'] or 'none'}  git={man['git_sha']}")
+    if left_out:
+        print(f"  left out: {len(left_out)} file(s) under {EXPORTS}/{INFERRED}/ (the inferred layer, never packed)")
     for t, n in man["counts"].items():
         print(f"  R1 {t:32s} {n}")
     return 0 if rec else 1

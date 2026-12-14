@@ -681,7 +681,9 @@ def close_record(days: int, now: datetime | None = None) -> dict:
     THE LEAGUES' WINDOW FENCE (ARCHITECT 2026-10-30, addendum 178 R8; addendum 181 item 1(b)): a 2026/27 game of PD
     (addendum 222 item 4(b)), SA, BL1, FL1 or ELC kicking off after that league's cut (its declared_at; leagues_window.PRE_DECLARATION_CUT while no
     entry exists), while its verdict is not recorded (leagues_window.fence_cutoff), is counted `fenced_window` and
-    never scored: the window's outcomes have one reader, the cohort reader. Every other competition: unchanged.
+    never scored: the window's outcomes have one reader, the cohort reader. Once its verdict is a PASS the fence
+    stands from the confirmation's opening, inclusive, until the confirmation is recorded (addendum 447 item 3 C2;
+    448 item 1(a)), and the line says so (addendum 687 item 2(c)). Every other competition: unchanged.
     Read-only: one session, rolled back."""
     from sqlalchemy import select
 
@@ -857,8 +859,10 @@ def leagues_season(codes, season: str, declared: date, now: datetime | None = No
     THE WINDOW FENCE (ARCHITECT 2026-10-30, addendum 178 R8; addendum 181 item 1(b)): while a league's verdict is not
     recorded (leagues_window.fence_cutoff), its FINISHED games kicking off after the cut (its declared_at;
     leagues_window.PRE_DECLARATION_CUT while no entry exists) are neither scored nor read for quality: they stay in
-    `finished` and are counted `fenced_window` on the record (the cohort reader is their one reader). The games to
-    come and the projection read no outcome and are unchanged."""
+    `finished` and are counted `fenced_window` on the record (the cohort reader is their one reader). Once the verdict
+    is a PASS the fence stands from the confirmation's opening, inclusive, until the confirmation is recorded (447 C2;
+    448 item 1(a); the line's words, addendum 687 item 2(c)). The games to come and the projection read no outcome
+    and are unchanged."""
     from sqlalchemy import select
 
     from src.db.database import session_scope
@@ -987,6 +991,30 @@ REASONS_3 = (("no_result", "no decided 90-minute result {k}"),
                                "pre-declaration cut 2026-10-30T15:00:00Z while undeclared, are read only by the "
                                "cohort reader until the verdict is recorded, ARCHITECT 2026-10-30, addendum 178 R8; "
                                "addendum 181 item 1(b))"))
+# ARCHITECT 2026-12-09, addendum 687 item 2(c): the label above is wrong once a league's verdict is recorded. A league
+# whose verdict is recorded and not lifted (a PASS whose confirmation is not recorded: fence_cutoff's confirming
+# case) reads the fence from the confirmation's opening until the confirmation is recorded (447 C2; 448 item 1(a):
+# inclusive); with no readable opening its window's own fence stands at declared_at (law 4), named as such. Counts and
+# cuts unchanged.
+FENCED_CONFIRMING = ("fenced {k} (a league's confirmation: its verdict is recorded, and games kicking off at or after "
+                     "the confirmation's opening, the 60th window game's kickoff, are read only by the cohort reader "
+                     "until the confirmation is recorded, ARCHITECT 2026-11-22, addendum 447 item 3 C2; addendum 448 "
+                     "item 1(a); addendum 687 item 2(c))")
+FENCED_NO_OPENING = ("fenced {k} (a league's confirmation: its verdict is recorded, but its run record holds no "
+                     "readable opening, so games after its declared_at (the whole season when that cannot be read) are "
+                     "read only by the cohort reader until the opening is read or the confirmation is recorded, law 4; "
+                     "addendum 448 item 1(a); addendum 687 item 2(c))")
+
+
+def _reasons_3(code: str) -> tuple:
+    """REASONS_3 with the fenced label of `code`'s fence as it stands (addendum 687 item 2(c)): a league whose verdict
+    is recorded and whose fence is not lifted reads the confirmation's words; every other competition, today's."""
+    from src.walters import leagues_window as _lw
+    e = _lw.declaration(code) if (code or "").strip().upper() in _lw.DECLARATION_IDS else None
+    if not (_lw.verdict_recorded(e) and not _lw.lifted(e)):
+        return REASONS_3
+    words = FENCED_CONFIRMING if _lw.opening(e) is not None else FENCED_NO_OPENING
+    return tuple((key, words if key == "fenced_window" else t) for key, t in REASONS_3)
 
 
 def _reasons(r: dict, reasons=REASONS) -> str:
@@ -1007,7 +1035,7 @@ def close_record_line(code: str, r: dict) -> str:
     on a line of their own (item 2, unpriced_line)."""
     three = r.get("kind") == KIND_THREE
     head = f"- {code} · close: {r.get('kind', KIND_TWO)} · "
-    why = _reasons(r, REASONS_3 if three else REASONS)
+    why = _reasons(r, (_reasons_3(code) if r.get("fenced_window") else REASONS_3) if three else REASONS)
     if not r["n"]:
         body = f"close log-loss — · favourite — · n=0 · finished {r['finished']}; left out: {why}"
     else:

@@ -24,6 +24,11 @@ host artifacts; push is H2.
   newest window_24h.json timestamp.
 - Refuses a destination that is (or contains) the laptop's own exports/,
   and any destination under data/ (law 5).
+- Refuses, BEFORE any ssh, a --remote-dir (default SP_HOST_EXPORTS, else
+  REMOTE_DIR) equal to or under either private folder of the inferred
+  layer (docs/specs/inferred-layer.md section 1, "a changed override cannot
+  point it under SP_PRIVATE_DIR"; ARCHITECT 2026-12-03, addendum 634 item
+  5): remote_dir_refusal() below.
 Installed as an hourly launchd job at :10 by scripts/setup_export_pull.sh.
 """
 from __future__ import annotations
@@ -31,17 +36,29 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sp_common as c  # noqa: E402
 
 REMOTE_DIR = "/opt/sports-predictor/exports"
+# The inferred layer's two private folders on the host (spec section 1; the ruled values of src/private/store.py's
+# RULED_PRIVATE_DIR and PRIVATE_BACKUP_DIR, which a test pins equal). Copied here, not imported: this script runs
+# from the laptop's launchd job and stays stdlib-only, and the laptop holds no host.env to read SP_PRIVATE_DIR from.
+PRIVATE_DIR_RULED = "/var/lib/sports-predictor/private"
+PRIVATE_BACKUP_DIR = "/var/backups/sports-predictor-private"
+# What a --remote-dir may hold: an absolute path of plain characters. The remote shell runs `find <dir>`, so a glob,
+# a `~`, a `$VAR` or a space would be expanded THERE, after the check, and could reach a private folder the check
+# never saw (`/var/lib/sports-predictor/priv*`); a relative path is resolved against a home folder the laptop cannot
+# see. Both are refused, never guessed. Matched by fullmatch: "$" also matches before a final newline, which the
+# host's shell would read as the end of the `find` command.
+SAFE_REMOTE_DIR = re.compile(r"/[A-Za-z0-9._/-]*")
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")   # export names; nothing shell-active
 STAGING = ".incoming"
@@ -61,6 +78,43 @@ def check_dest(dest: Path) -> None:
     if d == own or own.is_relative_to(d):
         raise SystemExit(f"refusing --dest {dest}: that is the laptop's own exports/ "
                          "(writer of record); host copies go to exports/host/")
+
+
+def _private_dirs() -> list[str]:
+    """The host folders a --remote-dir may never be or sit under: the two ruled ones, and SP_PRIVATE_DIR as this
+    machine's settings hold it when it is an absolute path (the laptop normally has none; set, it is honoured too)."""
+    out = [PRIVATE_DIR_RULED, PRIVATE_BACKUP_DIR]
+    v = (c.setting("SP_PRIVATE_DIR") or "").strip()
+    if v.startswith("/"):
+        out.append(v)
+    return out
+
+
+def _components(path: str) -> tuple[str, ...]:
+    """A host path's components after posixpath.normpath, with a leading "//" folded to "/" (POSIX lets normpath keep
+    two leading slashes, which name the same root on the host)."""
+    n = "/" + posixpath.normpath(path).lstrip("/")
+    return PurePosixPath(n).parts
+
+
+def remote_dir_refusal(remote_dir: str) -> str | None:
+    """The refusal text, or None. Compared by path COMPONENTS after posixpath.normpath, never by string prefix:
+    /var/backups/sports-predictor-private starts with /var/backups/sports-predictor as a string and is still its
+    sibling (PR 1 critique F4). A `..` form is normalised first, so it cannot walk into a private folder. A symlink ON
+    THE HOST cannot be resolved from here; the folders are outside every carrier's own default path (spec section 1).
+    """
+    if not SAFE_REMOTE_DIR.fullmatch(remote_dir):
+        return (f"refusing --remote-dir {remote_dir!r}: it must be an absolute path of plain characters "
+                "(letters, digits, '.', '_', '-', '/'), or the host's shell could expand it past the private-folder "
+                "check")
+    rd = _components(remote_dir)
+    for folder in _private_dirs():
+        fp = _components(folder)
+        if rd[:len(fp)] == fp:
+            how = "is" if rd == fp else "is under"
+            return (f"refusing --remote-dir {remote_dir!r}: it {how} the private folder {folder} (inferred layer, "
+                    "spec section 1: no carrier reads a private folder)")
+    return None
 
 
 def parse_listing(text: str) -> tuple[dict, list[str]]:
@@ -150,6 +204,10 @@ def main(argv=None) -> int:
     ap.add_argument("--remote-dir", default=os.environ.get("SP_HOST_EXPORTS") or REMOTE_DIR)
     ap.add_argument("--transport", choices=["auto", "rsync", "scp"], default="auto")
     a = ap.parse_args(argv)
+    why = remote_dir_refusal(a.remote_dir)          # before any ssh, and before anything is made or receipted
+    if why:
+        print(f"✗ pull-exports: {why}", file=sys.stderr)
+        return 2
     host = host_addr(a.host)
     if not host:
         print("✗ pull-exports: no host address — set SP_HOST_ADDR in .env (see .env.example) "

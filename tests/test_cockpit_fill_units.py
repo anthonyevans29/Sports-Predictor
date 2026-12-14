@@ -114,7 +114,7 @@ def _row(ticker, unit, page="2026-10-14T16:00:00Z", version="v1.2"):
 
 
 JS_FNS = ("esc", "utcMs", "blockSides", "tickerRole", "unitLabelBasis", "fillOrderIndex", "fillOrderMatch",
-          "fillExposure", "exposureOutcomeName", "exposureUnitsText", "exposureGameUnitText", "exposureHeadline", "exposureHTML")
+          "lotReading", "fillExposure", "exposureOutcomeName", "exposureUnitsText", "exposureGameUnitText", "exposureHeadline", "exposureHTML")
 
 
 def _node(tmp_path, body, name="fill_units.js"):

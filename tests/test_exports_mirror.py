@@ -1594,3 +1594,122 @@ def test_851_r2_3_a_gitlink_with_no_folder_is_still_matched_by_its_text(tmp_path
     gl = em._Gitlinks({"host/bulletins/NFL"}, frozenset())
     assert em._dest_refusal(clone, "host/bulletins/NFL/2026-10-03/x.md", gl) == "destination path has a submodule"
     assert em._dest_refusal(clone, "host/bulletins/SOCCER/2026-10-03/x.md", gl) is None
+
+
+# ------------------------------------------------ the inferred layer's carrier pins (inferred-layer PR 1) ----
+# docs/specs/inferred-layer.md section 1: "Each carrier is pinned by its own test, so a later change that would carry a
+# private file off the host fails CI: [...] exports_mirror.py: top-level exports/*.json|*.md, plus the one kept subtree
+# bulletins/**". ARCHITECT 2026-12-03, addendum 642 item 3 Q6: the top-level link skip, receipted as a link not
+# followed, as the bulletins subtree has it.
+
+PRIVATE_TEXT = b"PRIVATE: a private store's payload, never mirrored\n"
+
+
+def _private_folder(tmp: Path) -> Path:
+    """A tmp stand-in for SP_PRIVATE_DIR (never the real host folder) holding one source's payloads."""
+    pay = tmp / "private" / "example_news" / "payloads" / "2026-10-03"
+    pay.mkdir(parents=True)
+    (pay / "page.md").write_bytes(PRIVATE_TEXT)
+    (pay / "page.json").write_bytes(b'{"private": "' + PRIVATE_TEXT.strip() + b'"}')
+    return pay
+
+
+def _no_private_bytes(co: Path, tree: list) -> None:
+    for f in tree:
+        assert b"PRIVATE" not in (co / f).read_bytes(), f
+
+
+def test_the_mirrors_selection_constants_are_pinned():
+    """The top-level rule carries *.json and *.md; the one kept subtree is bulletins/, carrying *.md and *.png only. A
+    change to any of these widens what leaves the host: this pin fails first, so it is a reviewed change."""
+    assert em.SUFFIXES == (".json", ".md")
+    assert em.BULLETINS == "bulletins"
+    assert em.BULLETIN_SUFFIXES == (".md", ".png")
+
+
+def test_exports_inferred_is_never_mirrored(tmp_path):
+    """Spec section 8: exports/inferred/<element>.md|.json is the private layer's rendered page. Today it is in neither
+    the top-level selection, nor the plan, nor the kept subtree, nor the pushed tree (a subfolder is never mirrored).
+    PR 3 flips this pin by its own ruling (spec section 8's second kept subtree, if ruled)."""
+    ex = _exports(tmp_path, [("fixtures_NHL_2026-10-03.json", TODAY, '{"a":1}')])
+    inf = ex / "inferred"
+    inf.mkdir()
+    for n in ("nhl_goalies.md", "nhl_goalies.json"):
+        (inf / n).write_bytes(PRIVATE_TEXT)
+        os.utime(inf / n, (_mt(TODAY), _mt(TODAY)))
+    files, linked = em.top_level_files(ex)
+    assert [n for n, _ in files] == ["fixtures_NHL_2026-10-03.json"] and linked == []
+    pl = em.plan(files, "host", TODAY)
+    assert not any("inferred" in k or "inferred" in v for k, v in {**pl["dated"], **pl["latest"]}.items())
+    assert em.bulletin_plan(ex, "host") == {"kept": {}, "skipped": []}
+    remote = _remote(tmp_path)
+    r = em.push("host", ex, "t", remote, tmp_path / "clone", today=TODAY)
+    assert r["pushed"] and "top_level_skipped" not in r and "skipped" not in r, r
+    co, tree = _tree(remote, tmp_path)
+    assert not any("inferred" in f for f in tree), tree
+    assert {"host/2026-10-03/fixtures_NHL_2026-10-03.json", "host/latest/fixtures_NHL.json"} <= set(tree)
+    _no_private_bytes(co, tree)
+
+
+def test_a_top_level_link_is_never_followed_and_is_receipted(tmp_path, monkeypatch, capsys):
+    """642 item 3 Q6: a link at the top of exports/ named as the rule would carry it (x.md, x.json) is never planned,
+    never read and never pushed, wherever it points: into a (tmp) private folder, at a real export inside exports/,
+    at nothing, or at a folder. Each is receipted on `top_level_skipped` as (its name, "symlink: not followed"), the
+    bulletins' own reason, and on the console line, on every push it remains. A link with another suffix was never a
+    candidate and is passed over. The real file beside them still goes, dated and as latest."""
+    pay = _private_folder(tmp_path)
+    ex = _exports(tmp_path, [("fixtures_NHL_2026-10-03.json", TODAY, '{"a":1}')])
+    (ex / "leak.md").symlink_to(pay / "page.md")
+    (ex / "leak_2026-10-03.json").symlink_to(pay / "page.json")
+    (ex / "alias_2026-10-03.json").symlink_to(ex / "fixtures_NHL_2026-10-03.json")      # a link inside exports/
+    (ex / "dangling.md").symlink_to(tmp_path / "nowhere.md")
+    (ex / "folder.json").symlink_to(pay, target_is_directory=True)
+    (ex / "notes.txt").symlink_to(pay / "page.md")                                       # never a candidate
+    want = sorted((n, "symlink: not followed") for n in
+                  ("leak.md", "leak_2026-10-03.json", "alias_2026-10-03.json", "dangling.md", "folder.json"))
+    files, linked = em.top_level_files(ex)
+    assert [n for n, _ in files] == ["fixtures_NHL_2026-10-03.json"]
+    assert linked == want
+    remote, clone = _remote(tmp_path), tmp_path / "clone"
+    r = em.push("host", ex, "t", remote, clone, today=TODAY)
+    assert r["pushed"] and r["copied"] == 2, r                       # the real file: dated + latest
+    assert r["top_level_skipped"] == want, r
+    assert "skipped" not in r, r                                     # the bulletins' own receipt: none
+    co, tree = _tree(remote, tmp_path)
+    tops = sorted(f for f in tree if f.startswith("host/"))
+    assert tops == ["host/2026-10-03/fixtures_NHL_2026-10-03.json", "host/latest/fixtures_NHL.json"], tops
+    _no_private_bytes(co, tree)
+    again = em.push("host", ex, "t", remote, clone, today=TODAY)
+    assert again["why"] == "nothing changed" and again["top_level_skipped"] == want, again
+    line = _console(monkeypatch, capsys, remote, clone, ex)
+    assert line.endswith(" · top-level: 5 skipped (symlink: not followed 5)"), line
+    assert (pay / "page.md").read_bytes() == PRIVATE_TEXT             # the target is only ever left alone
+
+
+def test_a_top_level_file_swapped_for_a_link_after_the_selection_is_never_read_through_it(tmp_path, monkeypatch):
+    """The selection saw a regular file; before the copy it became a link into a private folder. The copy reads by
+    _read_planned (O_NOFOLLOW, the bulletins' own read), so the link is never read: both of its copies are skipped
+    "symlink: not followed" on `top_level_skipped` (role-relative destinations), and nothing private reaches the
+    mirror. Positive control: without the swap the same file goes."""
+    pay = _private_folder(tmp_path)
+    name = "fixtures_NHL_2026-10-03.json"
+    ex = _exports(tmp_path, [(name, TODAY, '{"a":1}')])
+    real_plan = em.plan
+
+    def plan_then_swap(*a, **k):
+        out = real_plan(*a, **k)
+        (ex / name).unlink()
+        (ex / name).symlink_to(pay / "page.json")
+        return out
+    monkeypatch.setattr(em, "plan", plan_then_swap)
+    remote, clone = _remote(tmp_path), tmp_path / "clone"
+    r = em.push("host", ex, "t", remote, clone, today=TODAY)
+    assert r["copied"] == 0, r
+    assert r["top_level_skipped"] == [(TOP_DATED, "symlink: not followed"), (TOP_LATEST, "symlink: not followed")], r
+    co, tree = _tree(remote, tmp_path)
+    assert not any(f.startswith("host/") for f in tree), tree
+    _no_private_bytes(co, tree)
+    monkeypatch.setattr(em, "plan", real_plan)
+    ex2 = _exports(tmp_path / "x2", [(name, TODAY, '{"a":1}')])
+    r2 = em.push("host", ex2, "t", remote, clone, today=TODAY)
+    assert r2["pushed"] and r2["copied"] == 2 and "top_level_skipped" not in r2, r2

@@ -287,11 +287,19 @@ def test_the_lane_is_appended_as_216_item_3_dates_it():
     # earliest_live stays null and no date moves; one step appended, the next candidate's proposal, code, 2026-12-04
     # ARCHITECT 2026-12-01 08:52 ET, addendum 619 item 4 (617 item 5(c); 618 item 3): the proposal's step done
     # 2026-11-28 (#656 comment 7243866228), and ONE STEP APPENDED, owner architect, due 2026-12-10; the state stays
+    # ARCHITECT 2026-12-10 09:35 ET, addendum 694 item 4: the 12-10 step done 2026-12-10, its receipt 694 item 2(a)
+    # ("A WRITTEN NO"); two steps appended, code 2027-01-29 and architect 2027-02-12; the state stays; no date moves
     assert ln["issue"] == 656 and ln["registry_id"] == "soccer-v23" and ln["state"] == "to declare"
     assert [(s["owner"], s["due"], s["done"] and s["done"]["date"]) for s in ln["steps"]] == [
         ("code", "2026-11-13", "2026-11-05"), ("architect", "2026-11-23", "2026-11-23"),
         ("operator", "2026-11-27", "2026-11-27"), ("code", "2026-12-04", "2026-11-28"),
-        ("architect", "2026-12-10", None)]
+        ("architect", "2026-12-10", "2026-12-10"), ("code", "2027-01-29", None), ("architect", "2027-02-12", None)]
+    assert "addendum 694 item 2(a)" in ln["steps"][4]["done"]["receipt"]
+    assert "\"A WRITTEN NO\"" in ln["steps"][4]["done"]["receipt"]
+    assert ln["steps"][5]["what"] == ("the design proposal for a 2027/28 successor that carries #786's correction, on "
+                                      "#656, paper only (addendum 694 item 2(e))")
+    assert ln["steps"][6]["what"] == ("the architect's ruling on it: a declaration written before any result, or a "
+                                      "written no (addendum 694 item 2(f))")
     assert ln["steps"][3]["done"]["receipt"].startswith("#656 comment 7243866228")
     assert ln["steps"][4]["what"] == ("the architect's ruling on the proposal's Q2 to Q6 (addendum 619 item 3): a "
                                       "declaration written before any result, or a written no")

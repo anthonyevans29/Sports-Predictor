@@ -30,11 +30,16 @@ length), then base and head are compared object by object:
     it), so no migration is asked for.
   - A comment-only edit, or a change SQLite compiles the same (an Enum widened, a VARCHAR length), compiles to the
     same objects: no change, PASS.
-STATED LIMITS (CONTRIBUTING.md): DDL outside Base.metadata (raw SQL in a migration or elsewhere) is not seen; a data
-change that needs a backfill with no DDL change is not seen; only what `src.db.schema`'s import registers on Base is
-compiled (every table is declared in src/db/schema.py; a test pins that no other module assigns `__tablename__`); a
-difference only in whitespace or in a `VARCHAR(n)` inside a SQL string literal is normalised away. The deploy's `!`
-line (#954) stays the net behind it.
+THE SECOND METADATA (lane inferred-layer, addendum 634 item 5): src/private/schema.py's own `metadata` (the host's
+private stores, never sports.db) is compiled the same way, in its own in-memory engine, its objects named
+`private:<name>`; a change to it needs a new migrate_*.py too (the first is migrate_private_0001.py). A tree without
+that file (a merge base before it) compiles the sports schema alone.
+STATED LIMITS (CONTRIBUTING.md): DDL outside Base.metadata and the private store's metadata (raw SQL in a migration or
+elsewhere) is not seen; a data change that needs a backfill with no DDL change is not seen; only what `src.db.schema`'s
+import registers on Base and what `src.private.schema` declares on its own MetaData is compiled (every sports table is
+declared in src/db/schema.py, a test pins that no other module assigns `__tablename__`; every private table is a Core
+Table on src/private/schema.py's MetaData); a difference only in whitespace or in a `VARCHAR(n)` inside a SQL string
+literal is normalised away. The deploy's `!` line (#954) stays the net behind it.
 
 Read-only: it reads git objects and compiles in memory (`python -I -B`, so not even a .pyc is written into the
 checkout); it writes only a temporary directory it removes. Never data/.
@@ -62,16 +67,28 @@ OK, REFUSED, FAILED = 0, 1, 2
 MIGRATION_NAME = re.compile(r"^migrate_[A-Za-z0-9_]+\.py$")        # sp_deploy.MIGRATION_NAME (a test pins the two)
 
 # Run in a child interpreter with cwd = the tree to compile: imports that tree's src.db.schema, never this one's.
+# The private store's own MetaData (src/private/schema.py, lane inferred-layer, addendum 634 item 5) is compiled too,
+# into its OWN in-memory engine (it is never in sports.db), and its objects are named `private:<name>` on
+# `private:<table>` so they can never merge with a sports object of the same name. A tree with no
+# src/private/schema.py (a merge base before the private store) compiles the sports schema alone: the file's absence
+# is checked, never an ImportError caught, so a head whose private schema is broken still fails (exit 2).
 DUMP = r"""
 import json, os, re, sys
 sys.path.insert(0, os.getcwd())
 from sqlalchemy import create_engine, text
 from src.db.schema import Base
+Q = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
 eng = create_engine("sqlite://")
 Base.metadata.create_all(eng)
 with eng.connect() as c:
-    rows = c.execute(text("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")).fetchall()
-print(json.dumps([[t, n, tb, s] for t, n, tb, s in rows]))
+    out = [[t, n, tb, s] for t, n, tb, s in c.execute(text(Q)).fetchall()]
+if os.path.isfile(os.path.join("src", "private", "schema.py")):
+    from src.private.schema import metadata as private_metadata
+    peng = create_engine("sqlite://")
+    private_metadata.create_all(peng)
+    with peng.connect() as c:
+        out += [[t, "private:" + n, "private:" + tb, s] for t, n, tb, s in c.execute(text(Q)).fetchall()]
+print(json.dumps(out))
 """
 
 
@@ -110,7 +127,8 @@ def export_tree(rev: str, dest: Path, cwd: Path = ROOT) -> None:
 
 
 def compile_objects(tree: Path) -> dict[str, tuple[str, str]]:
-    """{'<type>:<name>': (table, normalised sql)} as SQLite compiles `tree`'s src/db/schema.py, in memory."""
+    """{'<type>:<name>': (table, normalised sql)} as SQLite compiles `tree`'s src/db/schema.py, and its
+    src/private/schema.py where the tree has one (objects named `private:<name>`), in memory."""
     env = {**os.environ, "DATABASE_URL": "sqlite://"}               # the import opens nothing on disk
     env.pop("PYTHONPATH", None)
     # -B: no .pyc written into the tree (-I implies -E, which ignores PYTHONDONTWRITEBYTECODE)
@@ -118,11 +136,12 @@ def compile_objects(tree: Path) -> dict[str, tuple[str, str]]:
                        timeout=300)
     if r.returncode != 0:
         tail = (r.stderr.strip().splitlines() or ["no output"])[-1]
-        raise CheckFailed(f"compiling {tree}/src/db/schema.py failed: {tail}")
+        raise CheckFailed(f"compiling {tree}'s src/db/schema.py (and src/private/schema.py if present) failed: {tail}")
     try:
         rows = json.loads(r.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError) as e:
-        raise CheckFailed(f"compiling {tree}/src/db/schema.py: unreadable output ({e})") from e
+        raise CheckFailed(f"compiling {tree}'s src/db/schema.py (and src/private/schema.py if present): "
+                          f"unreadable output ({e})") from e
     return {f"{t}:{n}": (tb, normalise(s)) for t, n, tb, s in rows}
 
 

@@ -1,0 +1,16 @@
+## 2026-12-04 (#1255: 645-odds-capture — the backup source's capture on the host, NFL and the Premier League; no prediction, export or Desk output changes)
+- **deploy/hosting/odds_capture.py (new):** host only. After a clean NFL or Premier League closing it asks the backup service once and appends to the host's own file (`SP_ODDS_CAPTURE_FILE`).
+  - The lines it writes: an ask line, an answer line with the credits headers, one line per paired game (654 Q6's fields), a pairing line, or a refusal line.
+  - Pairing goes through the host's tables (`SP_ODDS_CAPTURE_TABLES`, 654 Q11/Q12 reading B, so no served name is in the repo). The kickoff must be within 2 h, with exactly one fit both ways. A served game the service shows as already started never pairs.
+  - The hard cap is read from that file: 12 asks a UTC day, and none under 50 remaining credits.
+  - The key goes in a header and a redirect is never followed.
+  - Receipt kind `odds_capture`: our own states only, exit 0 always.
+- **deploy/hosting/closing.py:** `capture_hook`, one child argv (Q16).
+  - A run by hand captures at once.
+  - The watch queues each capture until after the tick's last due closing. It skips one, coded `CLOSING_DUE`, while another closing is about to be due (Q14, both clauses).
+  - The other codes: `NO_LOCK`, `TICK_ERROR`, and Q1's `CLOSING_FAILED` / `CLOSING_FILE_FAILED` / `PUSH_FAILED`.
+  - The closing's own exit, page, receipt and seconds are unchanged.
+- **deploy/hosting/sp_receipts.py:** the line's reading. **host.env.example:** the two names, commented. **docs/specs/hosting-h1.md:** one row.
+- **Receipts:** tests/test_odds_capture_645.py and test_closing_runs.py, 235 passed. The full suite: 10220 passed, 24 skipped, 9 xfailed.
+- **Addendum 700 item 1(c), the architect's read:** the address takes the form every one of the architect's consoles asked, the path ending in a slash after `odds`. The capture follows no redirect, so an address answered by one would read `HTTP_ERROR` at every closing. The test pins the whole address for both families. Nothing else changes.
+- **docs/ledger/entries/2026-12-04-645-odds-capture.md:** the entry. Refs #1244, #1092.

@@ -1,0 +1,17 @@
+## 2026-12-08 (#1271: 677-tennis-stored-counts — the tennis receipt's stored phase counts the SCHEDULED rows past the daily re-read's reach and the SCHEDULED rows that carry a settlement (DEV 4, #838; ARCHITECT addendum 677 item 5, option (ii)))
+- **scripts/tennis_certification_receipt.py:** per tour and season, beside the late line, two counts:
+  - `SCHEDULED whose ticker day is before the daily re-read's reach (before <day>: ...): n`. The day is read by the adapter's own `event_day` from the stored event ticker. The reach is the daily window's opening day ({yesterday}, by this run's UTC date) minus the re-read's 7 ticker days (`cli._tennis_reread`). A ticker whose day does not read is counted apart on the tail ` · ticker day not read: n`, never as past.
+  - `SCHEDULED carrying a settlement (external_ids['kalshi_settlement'] kept; 677 item 5): n`.
+  - The season's JSON gains `scheduled_before_reach`, `scheduled_ticker_day_unread` and `scheduled_carrying_settlement`; the tail gains `reread_reach`.
+  - Counts only: the exit is unchanged, and so are the served phase and the existing lines.
+  - `REREAD_DAYS` and `SETTLEMENT_KEY` are held in the receipt, so it imports no CLI; the test pins both against their sources.
+- **tests/test_677_tennis_stored_counts.py:** synthetic rows only, with the run's date fixed. It covers:
+  - the reach's boundary day;
+  - a row both past the reach and settled;
+  - a settled row inside the window;
+  - a ticker with no day;
+  - a FINISHED row in neither count;
+  - zeros with no tail;
+  - an empty settlement value;
+  - the constants.
+- **docs/CLI.md, scripts/README.md:** the two counts are described.

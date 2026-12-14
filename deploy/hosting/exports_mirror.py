@@ -113,6 +113,18 @@ go. Every skip is RECEIPTED: `top_level_skipped` (role-relative path, reason) on
 (<reason> <count> · …)` on the console line, on every push it remains; the tracked link or submodule is left as the
 mirror holds it; the rest of the push (the other copies, the other expired folders, the bulletins, the tools) proceeds.
 
+THE TOP-LEVEL RULE'S SOURCE (ARCHITECT 2026-12-03, addendum 642 item 3 Q6, inferred layer PR 1): "LINKS IN THE
+MIRROR's SOURCE: (a). PR 1 adds the skip, receipted as a link not followed, on the top-level rule as the bulletins
+subtree has it, with its test. It is a carrier's own safety and inside 637 item 1(a)." As built (top_level_files): the
+top of exports/ is read by lstat, never stat, so a symlink there is never followed. A link whose name the rule would
+carry (*.json, *.md) is skipped, never planned, never read, never pushed, whatever it points to (a file inside
+exports/, a private folder, nothing), and RECEIPTED on `top_level_skipped` as (its name in exports/, `symlink: not
+followed`), the bulletins' own reason, on every push it remains, with `· top-level: N skipped (...)` on the console
+line. Only regular files are selected. A selected file swapped for a link (or a non-regular file) after the selection
+is never read through it: each top-level copy is read by _read_planned, the bulletins' own O_NOFOLLOW read, and skipped
+with its reason on `top_level_skipped` (role-relative destination path, reason). A destination entry always holds a
+"/" (<date>/<name> or latest/<name>); a source entry is a bare name.
+
 THE TOOLS COPY'S DESTINATION (#858; ARCHITECT addendum 282 item 3): "the tools copy (tools/compare_exports.py and the
 workflow file written through a tracked link) is the same defect in the same module and is BUILT in #858 by the same
 rule — each tool path through _dest_refusal, skipped and receipted, never written through". As built: each of
@@ -218,6 +230,29 @@ def plan(files: list[tuple[str, float]], role: str, today: date) -> dict:
             newest[k] = (name, mt)
     latest = {f"{role}/latest/{k}{Path(n).suffix}": n for k, (n, _) in newest.items()}
     return {"dated": dated, "latest": latest}
+
+
+def top_level_files(exports: Path) -> tuple[list[tuple[str, float]], list[tuple[str, str]]]:
+    """THE TOP-LEVEL SELECTION (642 item 3 Q6). Returns ([(name, mtime_epoch)] of the REGULAR files at the top of
+    exports/, [(name, "symlink: not followed")] of the links whose names end in SUFFIXES). Read by lstat, never stat:
+    a link is never followed, so a link `exports/x.md` into a private folder is never planned. A link with any other
+    name was never a candidate (plan() drops other suffixes silently) and is passed over, as is anything else that is
+    not a regular file (a folder, a FIFO) and an entry gone since the listing. Absent exports/: ([], [])."""
+    files: list[tuple[str, float]] = []
+    linked: list[tuple[str, str]] = []
+    if not exports.is_dir():
+        return files, linked
+    for p in exports.iterdir():
+        try:
+            lst = p.lstat()
+        except OSError:
+            continue
+        if st.S_ISLNK(lst.st_mode):
+            if p.name.endswith(SUFFIXES):
+                linked.append((p.name, "symlink: not followed"))
+        elif st.S_ISREG(lst.st_mode):
+            files.append((p.name, lst.st_mtime))
+    return files, sorted(linked)
 
 
 def _read_planned(exports: Path, src: Path) -> tuple[bytes | None, str | None]:
@@ -586,7 +621,7 @@ def _refused_by_git(clone: Path, role: str, carried: list[str], gitlinks: frozen
 def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: date | None = None,
          attempts: int = 3) -> dict:
     today = today or datetime.now(timezone.utc).date()
-    files = [(p.name, p.stat().st_mtime) for p in exports.iterdir() if p.is_file()] if exports.is_dir() else []
+    files, linked = top_level_files(exports)                     # 642 item 3 Q6: a top-level link is never followed
     bp = bulletin_plan(exports, role)                             # addendum 250 item 4: the kept subtree
     late: list[tuple[str, str]] = []                              # the push's own skips, per attempt
     top: list[tuple[str, str]] = []                               # #852: the top-level rule's skips, per attempt
@@ -603,7 +638,7 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
     for attempt in range(1, attempts + 1):
         _sync_to_remote(clone)
         pl = plan(files, role, today)
-        copied, late, top, tools, fresh, planned, carried = 0, [], [], [], set(), [], []
+        copied, late, top, tools, fresh, planned, carried = 0, [], list(linked), [], set(), [], []
         gl = _gitlinks(clone)                                     # review of #847's round 1: submodules, by the index
         for dest, name in {**pl["dated"], **pl["latest"]}.items():
             why = _dest_refusal(clone, dest, gl)                  # #852: never through a tracked link or into a
@@ -611,11 +646,15 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
                 top.append((dest[len(role) + 1:], why))
                 continue
             src, dst = exports / name, clone / dest
+            data, why = _read_planned(exports, src)               # 642 item 3 Q6: never through a link swapped in
+            if why:                                               # after the selection (the bulletins' own read)
+                top.append((dest[len(role) + 1:], why))
+                continue
             planned.append(dest)                                  # addendum 277 item 1: staged by name, nothing else
-            if dst.exists() and dst.read_bytes() == src.read_bytes():
+            if dst.exists() and dst.read_bytes() == data:
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+            dst.write_bytes(data)
             copied += 1
         for dest, src in bp["kept"].items():                      # one bad bulletin is local to that file
             dst = clone / dest

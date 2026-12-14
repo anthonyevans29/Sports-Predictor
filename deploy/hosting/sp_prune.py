@@ -10,6 +10,10 @@ Rules (defaults overridable in host.env):
   never deleted.
 Only files named sports_YYYY-MM-DD*.db (+ their .sha256) in SP_BACKUP_DIR are
 ever considered.
+
+The private backups' own rule (634 item 2(k), 14/14 per source) runs after, in
+sp_private.prune_report: REPORT-ONLY in code (addendum 642 item 3 Q4), never
+applied by SP_PRUNE_APPLY, receipt kind "private-prune".
 """
 from __future__ import annotations
 
@@ -55,7 +59,26 @@ def main() -> int:
                       "files": [p.name for p in doomed]})
     print(f"{'deleted' if apply else 'would delete (report-only)'}: {len(doomed)} "
           f"{[p.name for p in doomed]}")
+    private_prune()
     return 0
+
+
+def private_prune() -> None:
+    """The private backups' prune, after the sports plan (lane inferred-layer, PR 1; 634 item 2(k)). It is
+    REPORT-ONLY (ARCHITECT 2026-12-03, addendum 642 item 3 Q4: "report-only in code; my block reviews a first private
+    prune and a small patch turns it on"), and SP_PRUNE_APPLY does not apply it. sp_private is imported here, lazily,
+    so a broken src/private never stops the sports prune above (critique F3). SP_PRIVATE_DIR unset or empty: the one
+    line, no receipt. Any failure is a failing "private-prune" receipt, and main()'s exit stays the sports prune's."""
+    if not sp_backup.private_configured():
+        print(sp_backup.PRIVATE_UNSET_LINE)
+        return
+    try:
+        import sp_private
+        sp_private.prune_report()
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - receipted as failing; the sports prune's exit stands
+        rec = c.append_receipt({"kind": "private-prune", "exit": 1, "applied": False, "files": None,
+                                "error": c.redact(f"{type(e).__name__}: {e}")})
+        print(f"✗ private-prune: error={rec['error']}")
 
 
 if __name__ == "__main__":

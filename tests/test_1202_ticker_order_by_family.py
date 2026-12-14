@@ -67,7 +67,7 @@ def _family_sports_block(html):
 MATCHER_FNS = ("normTeam", "dayDiff", "isShadow", "parseTicker", "etOffsetMs", "etToUtcIso", "titleTeams", "titleParse",
                "codeFits", "blockSides", "tickerRole", "resolveSide", "titleBySide", "codesFit", "tokPrefixSubset",
                "tokOverlap", "sameTeam", "tokSubset", "titleFitsStrict", "contractOriented", "gameFits", "startNearest",
-               "matchFill", "sideFields", "deskCall", "fillClass", "callsById", "classifyFills")
+               "matchFill", "sideFields", "deskCall", "fillClass", "lotReading", "callsById", "classifyFills")
 
 
 def _page(tmp_path, body):

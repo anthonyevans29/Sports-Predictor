@@ -28,6 +28,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -130,6 +131,37 @@ ORDER_1197 = {"calls": [
     _ofill("l-yes", "KXEPLGAME-96OCT31EVEFUL-FUL", "yes", "Fulham wins"),                   # on the ladder's side
     _ofill("ls-yes", "KXEPLGAME-96NOV01LIVTOT-TOT", "yes", "Tottenham wins"),               # ladder logged first
 ]}
+
+# #1192 (ARCHITECT 2026-11-30, addendum 597 item 5): how each lot closed, read from the fill's own exit and close fee. A
+# ledger of its own (2096, invented figures): four Desk fills on one call, SOLD by a close fee above zero, SOLD by an
+# exit strictly inside 0 and 1 with no fee, SETTLED (exit 1, fee 0), NOT ESTABLISHED (no exit); and a fill outside the
+# Desk sold, which the line never counts. The close time is set on every fill and is no evidence.
+SOLD_1192 = {"calls": [call("p1", "NFL", "Kansas City Chiefs", "Buffalo Bills", "HOME", kick="2096-10-18T17:00:00")],
+             "fills": [dict(_ofill("q-fee", "KXNFLGAME-96OCT18BUFKC-KC", "yes", "Kansas City wins"), exit=1.0,
+                            close_fee=0.02, closed="2096-10-18T20:00:00Z"),
+                       dict(_ofill("q-exit", "KXNFLGAME-96OCT18BUFKC-KC", "yes", "Kansas City wins"), exit=0.7,
+                            close_fee=0, closed="2096-10-18T18:00:00Z"),
+                       dict(_ofill("q-set", "KXNFLGAME-96OCT18BUFKC-KC", "yes", "Kansas City wins"), exit=1.0,
+                            close_fee=0, closed="2096-10-18T21:00:00Z"),
+                       dict(_ofill("q-null", "KXNFLGAME-96OCT18BUFKC-KC", "yes", "Kansas City wins"), exit=None,
+                            close_fee=0, closed="2096-10-18T21:00:00Z"),
+                       dict(_ofill("q-out", "KXNFLGAME-96OCT18BUFKC-BUF", "yes", "Buffalo wins"), exit=0.4,
+                            close_fee=0.02, closed="2096-10-18T18:00:00Z")]}
+LOT_SENTENCE = "the unit record reads each of those calls held to settlement while this section reads the sale"   # 594 4(c)
+
+
+def no_amount(s):
+    """A #1192 check's failure detail with every dollar figure masked (597 item 5(d): no amount anywhere)."""
+    return re.sub(r"[-\u2212+]?\$[\d,.]+", "$(masked)", s)
+
+
+def lot_line(sold, by_exit, settled, ne):
+    """597 item 5(b), 670 item 1 R1 and R3: the line under the Desk's total, its exact words (counts only)."""
+    return (f"the Desk's fills by how each lot closed: {sold} sold before settlement ({LOT_SENTENCE}; {by_exit} of them by "
+            "the exit alone, which also fits a settlement at a part value) · "
+            f"{settled} settled (an exit of 0 or 1 with a close fee of zero: a reading, not proof) · "
+            f"{ne} not established (a null or unreadable exit or close fee: its own count) — read from "
+            "each fill's exit and close fee, the close time no evidence (addendum 597 item 5; 670 item 1)")
 
 
 def main():
@@ -276,6 +308,33 @@ def main():
                                        "DESK TOTAL", "OUTSIDE THE DESK"))
               and "TOTAL" not in lines and "never summed (addendum 590 item 5(c))" in "\n".join(realized)
               and "off-book other" not in block)
+        # #1192 (597 item 5(b)): the lot line directly under DESK TOTAL. The CSV's fills all close at 0 or 1 with no
+        # close fee (settled, as a reading); LEGACY carries no close fee key (a pre-split shape): not established.
+        nd = sum(1 for f in cls if f["fill_class"] == "desk")
+        want = lot_line(0, 0, nd - 1, 1)
+        di = next(i for i, ln in enumerate(realized) if ln.startswith("DESK TOTAL"))
+        check(f"#1192: the lot line sits directly under DESK TOTAL in the copied block: 0 sold, {nd - 1} settled, 1 "
+              "not established (LEGACY), with 594 item 4(c)'s sentence, no amount",
+              nd >= 2 and realized[di + 1] == want and realized[di + 2].startswith("OUTSIDE THE DESK")
+              and "$" not in realized[di + 1], no_amount(realized[di + 1]))
+        check("#1192: the card prints the same line once, in the Realized card", page.inner_text("#realized").count(want) == 1)
+        q = page.evaluate("L => ({lines: realizedLines(L), html: realizedHTML(L), "
+                          "rd: classifyFills(L).map(f => [f.id, f.fill_class, f.lot_reading])})", SOLD_1192)
+        rd = {i: (c, r) for i, c, r in q["rd"]}
+        check("#1192: the readings from each fill's own fields: a close fee sold, an exit inside sold, exit 1 fee 0 "
+              "settled, no exit not established; the outside sale is outside the Desk",
+              rd == {"q-fee": ("desk", "sold"), "q-exit": ("desk", "sold"), "q-set": ("desk", "settled"),
+                     "q-null": ("desk", "not_established"), "q-out": ("outside_the_desk", "sold")}, str(rd))
+        qi = next(i for i, ln in enumerate(q["lines"]) if ln.startswith("DESK TOTAL"))
+        want_q = lot_line(2, 1, 1, 1)
+        check("#1192: the copied block says 2 sold before settlement (1 of them by the exit alone, 670 item 1 R3), "
+              "1 settled, 1 not established under DESK TOTAL (the outside sale never counted), no amount",
+              q["lines"][qi + 1] == want_q and "$" not in want_q, no_amount(q["lines"][qi + 1]))
+        card_row = '<tr class="lotline"><td colspan="8" class="note">' + want_q.replace("'", "&#39;") + "</td></tr>"
+        hi = q["html"].index("<td>DESK TOTAL</td>")
+        check("#1192: the card prints it in the row right after the DESK TOTAL row, before OUTSIDE THE DESK",
+              q["html"].count(card_row) == 1 and q["html"].index("</tr>", hi) < q["html"].index(card_row)
+              < q["html"].index("<td>OUTSIDE THE DESK</td>"))
         page.evaluate("document.getElementById('kalshiCsvFile').value='';"
                       "document.getElementById('ledgerNote').textContent=''")
         page.set_input_files("#kalshiCsvFile", csv_path)
@@ -341,6 +400,7 @@ def main():
         print("\n".join(line for line in block.splitlines() if line.strip() and
                         ("REALIZED" in line or line.startswith(("book", "system", "off-book", "fun", "DESK TOTAL", "OUTSIDE THE DESK",
                                                                  "the two totals", "the Desk:", "outside the Desk:",
+                                                                 "the Desk's fills by how each lot closed",
                                                                  "unmatched")))))
         browser.close()
     srv.shutdown()

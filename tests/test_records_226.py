@@ -108,7 +108,9 @@ def test_226_lane_leagues_pd_in_competitions_the_title_and_step_c_text():
     assert ln["competitions"] == ["PD", "SA", "BL1", "FL1", "ELC"]
     c = next(st for st in ln["steps"] if st["what"].startswith("step (c) (addendum 156 item 1)"))   # BL1's window
     assert ln["steps"][-1]["what"].startswith("BL1's 60th qualifying close")   # step follows it (addendum 303 item 3)
-    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-06", None)     # stands: no moved line
+    # 226 item 2: it stood at 2026-12-06 with no moved line, until addendum 685 item 4(c) moved it to 2026-12-20, with
+    # its line (ELC's window read 12-09, PASS)
+    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-20", None)
     assert c["what"].endswith(f'FL1\'s 60th corrected by 229 item 3: "{STEP_C}"; and 229 item 3\'s sentence, '
                               f'verbatim: "{CLOSE_SHARE}"')
     # addendum 229 items 1 and 3: the host-copy consoles cited, the laptop's earlier two named as the laptop's database;
@@ -116,7 +118,9 @@ def test_226_lane_leagues_pd_in_competitions_the_title_and_step_c_text():
     assert all("#322 host-copy consoles of 11-03" in c["what"] and cid in c["what"] for cid in HOST_CONSOLES)
     assert "the two earlier consoles of 11-03 read the laptop's database, addendum 229 item 1" in c["what"]
     assert "19476" not in c["what"]
-    assert all(m["which"] != c["what"] for m in ln["moved"]) and len(ln["moved"]) == 1
+    assert [(m["moved_on"], m["was"], m["now"], m["ruling"]) for m in ln["moved"] if m["which"] == c["what"]] == [
+        ("2026-12-09", "2026-12-06", "2026-12-20", "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c)")]
+    assert len(ln["moved"]) == 2
 
 
 def test_226_lane_pl_availability_the_two_moved_lines_and_the_count():

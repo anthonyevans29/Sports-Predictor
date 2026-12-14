@@ -56,6 +56,10 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/opt/sports-predictor/logs/availability/graph
 InaccessiblePaths=/etc/sports-predictor
+# The inferred layer's private stores and their backups are out of this unit's view (ARCHITECT 2026-12-03,
+# addendum 642 item 3 Q1, the form of 634 item 2(l)'s masking line): the "-" lets the unit start whether or
+# not the folders exist yet.
+InaccessiblePaths=-/var/lib/sports-predictor/private -/var/backups/sports-predictor-private
 BindReadOnlyPaths=/dev/null:/opt/sports-predictor/.env
 ProtectHome=yes
 TemporaryFileSystem=/tmp:ro /var/tmp:ro /opt/sports-predictor/data:ro /dev/shm:ro

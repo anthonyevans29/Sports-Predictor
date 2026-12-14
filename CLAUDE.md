@@ -239,6 +239,10 @@ become MORE binding under an income goal, never less."
   declared 2026-11-09T14:45:00Z, addendum 303) run as shadows on
   soccer-expansion-v1's frozen constants toward independent 60-game windows;
   market-only on the Desk.
+  leagues-elc-v1's window was read ONCE on 12-09 and PASSED its unchanged bar
+  by 0.000410 (1.060230 against the close's 1.060640 on the same 60 games;
+  addendum 685); ELC is CONFIRMING on 60 more at the same bar and stays
+  market-only on the Desk until its own addendum.
 - **NFL**: nfl_elo_v1 LIVE from Week 3 (2026-09-22) and UNCERTIFIED
   since 2026-11-02 (addendum 214): on the corrected 2024 warm-up it
   fails the frozen phase-2 gate's calibration band (70–80%: 7.7pp vs
@@ -321,7 +325,7 @@ become MORE binding under an income goal, never less."
   probe ran once on 11-13 and MISSED (16.43pp against <= 6.0; addendum
   367); the R-track is closed for the season; reopens only on
   soccer-v23's harness after v23 passes, at cup_exam's unchanged gate.
-  EFL Step A 12-15 gates nothing. The exam
+  EFL Step A was done 10-27. The exam
   harness + fix-v2 machinery stay merged. UNL: market-only today; lane
   unl (#220) is CONFIRMING on the roadmap — the 60th cohort fixture was
   played 2026-11-16 (done); the override table's lines are ruled by
@@ -424,3 +428,7 @@ board, never from chat. The pre-board queue text is history (git log).
   operator accepted on 2026-11-24 (addendum 516; #1122): its terms page
   speaks of non-commercial, personal use. Before anything of this project is
   sold, that risk is read again.
+- MLB data is read from the league's own feed under a risk the operator
+  accepted on 2026-12-09 (addendum 689; #1122): the notice its copyright line
+  names permits individual, non-commercial, non-bulk use. Before anything of
+  this project is sold, that risk is read again.

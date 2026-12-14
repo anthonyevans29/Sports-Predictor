@@ -89,7 +89,10 @@ NCAA fence's precedent)."): for a league whose verdict is not recorded (src/walt
 part scores and reads for quality only the finished games kicking off at or before its cut (the others are counted
 "fenced" on the record's line) and the parity part compares only those games (the others counted "fenced"); the cut
 is the entry's declared_at, or with no entry PRE_DECLARATION_CUT, 2026-10-30T15:00:00Z (the pre-declaration fence,
-ARCHITECT 2026-10-30 11:00 ET, addendum 181 item 1(b)). The cohort reader, scripts/leagues_window.py, is the
+ARCHITECT 2026-10-30 11:00 ET, addendum 181 item 1(b)). For a league whose verdict is a PASS and whose confirmation
+is not recorded, the cut is the confirmation's opening, inclusive (addendum 447 item 3 C2; 448 item 1(a)), or its
+declared_at while the run record holds no readable opening (law 4), and the record's line says which (addendum 687
+item 2(c)). The cohort reader, scripts/leagues_window.py, is the
 window's one reader.
 
 Run:  python3 scripts/leagues_close_receipt.py [--db COPY] [--from 2026-11-02T18:10:00Z] [--season 2026/27]

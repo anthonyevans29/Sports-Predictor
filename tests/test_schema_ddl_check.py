@@ -207,6 +207,8 @@ def test_this_repositorys_schema_compiles_the_same_twice_and_passes_itself():
     varied would refuse every PR), and the check of this checkout's HEAD against itself runs end to end and passes."""
     objs = ddl.compile_objects(ROOT)
     assert len(objs) > 100 and any(k.startswith("trigger:") for k in objs), len(objs)
+    # the second MetaData is compiled too (lane inferred-layer), its objects named private:<name>
+    assert "table:private:private_store" in objs and "trigger:private:trg_private_private_store_no_delete" in objs
     assert ddl.compile_objects(ROOT) == objs
     lines = []
     assert ddl.run("HEAD", "HEAD", say=lines.append, cwd=ROOT) == ddl.OK, lines
@@ -295,6 +297,116 @@ def test_contributing_states_the_limits():
     assert "scripts/schema_ddl_check.py" in text and "addendum 358 item 2" in text
     assert "DDL outside `Base.metadata`" in text and "a backfill with no DDL change" in text
     assert "the merge base" in text and "byte copy" in text
+    # the second MetaData (lane inferred-layer, addendum 634 item 5; critique F15: the limits no longer name one module)
+    assert "it sees only what two MetaData compile, `Base.metadata` and the private store's own `metadata` in " \
+           "`src/private/schema.py`" in text
+    assert "every private table is a Core `Table` on `src/private/schema.py`'s MetaData" in text
+    assert "it sees only what `Base.metadata` compiles" not in text
+
+
+def test_the_scripts_own_limits_name_the_second_metadata():
+    """Critique F15: the docstring's limits and the compile messages name src/private/schema.py beside
+    src/db/schema.py."""
+    src = (ROOT / "scripts" / "schema_ddl_check.py").read_text(encoding="utf-8")
+    doc = " ".join((ddl.__doc__ or "").split())
+    assert "DDL outside Base.metadata and the private store's metadata" in doc
+    assert "what `src.private.schema` declares on its own MetaData is compiled" in doc
+    assert src.count("(and src/private/schema.py if present)") == 2
+
+
+# ---------------------------------------------------------------------------
+# The second MetaData: the private store (lane inferred-layer, ARCHITECT 2026-12-03 addendum 634 item 5). Core Table
+# objects on their own MetaData, no __tablename__, triggers attached by after_create, as src/private/schema.py has it.
+# ---------------------------------------------------------------------------
+
+PRIVATE_SCHEMA = '''"""A minimal private store schema for the check's tests: its own MetaData, Core Tables."""
+from sqlalchemy import DDL, Column, Integer, MetaData, Table, Text, event
+
+metadata = MetaData()
+
+api_observations = Table(
+    "api_observations", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("body", Text, nullable=False),
+)
+event.listen(api_observations, "after_create", DDL(
+    "CREATE TRIGGER IF NOT EXISTS trg_private_api_observations_no_delete BEFORE DELETE ON api_observations "
+    "BEGIN SELECT RAISE(ABORT, 'append-only'); END"))
+'''
+PRIVATE_FILES = {"src/private/__init__.py": "", "src/private/schema.py": PRIVATE_SCHEMA}
+MIG_PRIVATE = {"migrate_private_0001.py": '"""#950 test: the first private migrate file."""\n'}
+
+
+def test_private_a_base_without_src_private_and_a_head_with_its_migration_passes(repo):
+    """Plan section 5: the merge base has no src/private/schema.py (it compiles the sports schema alone: no
+    ImportError); the head adds the private tables and migrate_private_0001.py, so it passes."""
+    assert not (repo / "src" / "private").exists()
+    _commit(repo, files={**PRIVATE_FILES, **MIG_PRIVATE})
+    code, out = _check(repo)
+    assert code == ddl.OK, out
+    assert "  ADDED    table:private:api_observations (on private:api_observations, a new table)" in out
+    assert ("  ADDED    trigger:private:trg_private_api_observations_no_delete (on private:api_observations, "
+            "a new table)") in out
+    assert "the PR ships migrate_private_0001.py" in out
+    assert not any(ln.startswith("  ADDED    table:teams") for ln in out.splitlines()), out   # sports unchanged
+
+
+def test_private_the_same_head_without_its_migration_is_refused(repo):
+    _commit(repo, files=PRIVATE_FILES)
+    code, out = _check(repo)
+    assert code == ddl.REFUSED, out
+    assert "  ADDED    table:private:api_observations (on private:api_observations, a new table)" in out
+    assert "new migrate_*.py in this PR: none" in out and "SCHEMA: REFUSED (0 changed, 2 added" in out
+
+
+def test_private_a_change_to_a_private_table_on_the_base_needs_a_migration(repo):
+    """Once the private store is on the base, a column added to one of its tables is a CHANGED object like any
+    sports one: refused without a new migrate_*.py, passing with one."""
+    _commit(repo, files={**PRIVATE_FILES, **MIG_PRIVATE}, msg="the private store")
+    _git(repo, "tag", "-f", "base")
+    changed = PRIVATE_SCHEMA.replace('    Column("body", Text, nullable=False),\n',
+                                     '    Column("body", Text, nullable=False),\n    Column("note", Text),\n')
+    assert changed != PRIVATE_SCHEMA
+    _commit(repo, files={"src/private/schema.py": changed})
+    code, out = _check(repo)
+    assert code == ddl.REFUSED and "  CHANGED  table:private:api_observations (on private:api_observations)" in out, out
+    _commit(repo, files={"migrate_private_0002.py": '"""#950 test: the note column."""\n'})
+    code, out = _check(repo)
+    assert code == ddl.OK and "the PR ships migrate_private_0002.py" in out, out
+
+
+def test_private_objects_never_merge_with_a_sports_object_of_the_same_name(repo):
+    """The private MetaData compiles in its own engine and its objects are named private:<name>: a private table
+    named like a sports one is its own ADDED object, never read as the sports table unchanged."""
+    _commit(repo, files={"src/private/__init__.py": "", "src/private/schema.py": PRIVATE_SCHEMA.replace(
+        '"api_observations", metadata', '"teams", metadata').replace("ON api_observations", "ON teams")})
+    code, out = _check(repo)
+    assert code == ddl.REFUSED, out
+    assert "  ADDED    table:private:teams (on private:teams, a new table)" in out
+    assert "table:teams" not in out.replace("table:private:teams", "")       # the sports table is unchanged
+
+
+@pytest.mark.parametrize("how", ["syntax", "import"])
+def test_private_a_broken_private_schema_exits_2_never_passes(repo, how, monkeypatch, capsys):
+    """Law 4: the file's presence is checked, never an ImportError caught, so a head whose private schema does not
+    compile (a syntax error, or an import that fails) is exit 2, even with its migration in the PR."""
+    broken = PRIVATE_SCHEMA + ("    oops = (\n" if how == "syntax" else "import no_such_module_anywhere  # noqa\n")
+    _commit(repo, files={"src/private/__init__.py": "", "src/private/schema.py": broken, **MIG_PRIVATE})
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(ddl, "ROOT", repo)
+    code = ddl.main(["--base", "base", "--head", "HEAD"])
+    out = capsys.readouterr().out
+    assert code == ddl.FAILED and "SCHEMA: FAILED" in out and "never a pass" in out, out
+    assert "(and src/private/schema.py if present) failed" in out, out
+
+
+def test_private_a_src_private_package_without_schema_py_compiles_the_sports_schema_alone(repo):
+    """The check is on the file src/private/schema.py itself: a src/private/ holding other modules only adds no
+    private object (and imports nothing from it)."""
+    _commit(repo, files={"src/private/__init__.py": "",
+                         "src/private/store.py": "raise RuntimeError('never imported')\n"})
+    code, out = _check(repo)
+    assert code == ddl.OK and "the compiled DDL is unchanged" in out, out
 
 
 def test_codex_968_a_migration_added_then_renamed_inside_the_pr_is_not_new(repo):

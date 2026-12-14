@@ -16,6 +16,7 @@ on them.
 """
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 
@@ -87,6 +88,74 @@ def fill_class(cls: dict, by_id: dict) -> str:
     """DESK where the matcher booked the fill system_matched under the id of a Desk call; OUTSIDE_THE_DESK else."""
     return DESK if (cls.get("book") == "system_matched" and cls.get("call_id") is not None
                     and desk_call(by_id.get(cls["call_id"]))) else OUTSIDE_THE_DESK
+
+
+# HOW A LOT CLOSED (ARCHITECT 2026-11-30, addendum 597 item 5(a); finding #1192, from 594 item 4): "THE THREE READINGS
+# STAND AS YOU WRITE THEM: sold, by a close fee above zero or an exit strictly inside 0 and 1; settled, by an exit of 0
+# or 1 with a close fee of zero, said as a reading and not as proof; not established, by a null. The close time is no
+# evidence and is not printed." Derived at every read like the class (the export stores none); its page twin is
+# tools/cockpit.html lotReading (tests/test_1192_sold_lot_line.py holds the two equal). A value of no other shape (an
+# exit outside 0 to 1, a negative close fee, a non-number) is not established too, never guessed: "VALUES OF NO SHAPE:
+# KEEP THEM NOT ESTABLISHED (law 4)" (ARCHITECT 2026-12-07, addendum 670 item 1 R1). A null exit with a close fee above
+# zero reads sold, as built (670 item 1 R2). Of the sold count, the lots the exit alone decides (an exit inside 0 and 1,
+# the close fee not above zero) are counted beside it, worded as a reading (670 item 1 R3): LOT_SOLD_BY_EXIT_ALONE.
+LOT_SOLD = "sold"
+LOT_SETTLED = "settled"
+LOT_NOT_ESTABLISHED = "not_established"
+LOT_READINGS = (LOT_SOLD, LOT_SETTLED, LOT_NOT_ESTABLISHED)
+LOT_SOLD_BY_EXIT_ALONE = "sold_by_exit_alone"   # a sub-count of LOT_SOLD, never a fourth reading (670 item 1 R3)
+
+
+def _lot_num(v):
+    """A stored number, or None: a missing key, a null, a bool, a string or a non-finite value reads as no value. An
+    integer too large for a float (a long JSON literal, which the page's JSON.parse reads as Infinity) is no value too."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    try:
+        return v if math.isfinite(v) else None
+    except OverflowError:
+        return None
+
+
+def lot_reading(fx: dict) -> str:
+    """SOLD (a close fee above zero, or an exit strictly between 0 and 1), SETTLED (an exit of exactly 0 or 1 with a close
+    fee of zero: a reading, not proof) or NOT_ESTABLISHED (a null or unreadable exit or close fee decides). `closed` is
+    never read.
+
+    One row is one close leg: each fill row is read as one lot closed once, by its own exit and close fee. That stands as
+    an assumption (addendum 670 item 1 R6), not a check: a row that carried more than one close leg would be read as one.
+
+    The other reader of a sale is early_arm._sale, which answers the arm's narrower question, whether the arm paid to
+    leave, and keeps its own unread state; the two differ where an exit inside 0 and 1 carries no close fee above zero
+    (SOLD here, not read there), where a row has no readable exit, no close fee above zero and no close time
+    (NOT_ESTABLISHED here, no sale there), and where a close fee is infinite (no value here, a sale there), and neither
+    feeds the other (670 item 1 R4)."""
+    x, cf = _lot_num(fx.get("exit")), _lot_num(fx.get("close_fee"))
+    if cf is not None and cf > 0:
+        return LOT_SOLD
+    if x is not None and 0 < x < 1:
+        return LOT_SOLD
+    if x is not None and x in (0, 1):
+        return LOT_SETTLED if cf == 0 else LOT_NOT_ESTABLISHED
+    return LOT_NOT_ESTABLISHED
+
+
+def lot_sold_by_exit_alone(fx: dict) -> bool:
+    """True where the lot reads SOLD by its exit alone: an exit strictly inside 0 and 1 and a close fee not above zero
+    (zero, null or unreadable). Such an exit also fits a settlement at a part value (addendum 670 item 1 R3)."""
+    cf = _lot_num(fx.get("close_fee"))
+    return lot_reading(fx) == LOT_SOLD and not (cf is not None and cf > 0)
+
+
+def lot_counts(fills) -> dict:
+    """The three counts over `fills` (the page's lotCounts), every reading present, zero included, and beside them the
+    sold count's sub-count by the exit alone (LOT_SOLD_BY_EXIT_ALONE, 670 item 1 R3). Counts only."""
+    c = dict.fromkeys(LOT_READINGS, 0)
+    c[LOT_SOLD_BY_EXIT_ALONE] = 0
+    for f in fills or []:
+        c[lot_reading(f)] += 1
+        c[LOT_SOLD_BY_EXIT_ALONE] += lot_sold_by_exit_alone(f)
+    return c
 
 
 def calls_by_id(calls) -> dict:
@@ -500,7 +569,8 @@ def fee_leg_class(fee, price, qty, fam, combo):
 
 def classify_fills(L: dict) -> list[dict]:
     """classifyFills: every fill re-derived (ticker + side) and booked; parlays are 'fun'. Each row carries its
-    fill_class (DESK or OUTSIDE_THE_DESK, 590 item 5(a)), derived after the book, over any stored key."""
+    fill_class (DESK or OUTSIDE_THE_DESK, 590 item 5(a)), derived after the book, over any stored key, and its
+    lot_reading (sold / settled / not_established, 597 item 5(a)), from its own exit and close fee."""
     calls, picks = L.get("calls") or [], L.get("system_picks") or []
     by_id = calls_by_id(calls)
     out = []
@@ -515,6 +585,7 @@ def classify_fills(L: dict) -> list[dict]:
         combo = fx["kind"] == "parlay"
         fam = None if combo else fx.get("family")
         out.append({**fx, **cls, "fill_class": fill_class(cls, by_id),     # 590 item 5(a): derived, never stored
+                    "lot_reading": lot_reading(fx),                         # 597 item 5(a): derived, never stored
                     "fee_class_open": fee_leg_class(fx.get("open_fee"), fx.get("entry"), fx.get("qty"), fam, combo),
                     "fee_class_close": (fee_leg_class(fx.get("close_fee"), fx.get("exit"), fx.get("qty"), fam, combo)
                                         if (fx.get("close_fee") or 0) > 0 else None)})

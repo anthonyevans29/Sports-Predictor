@@ -2182,9 +2182,132 @@
     "confirmation_window": "none: a PASS makes the rule v23 by a ruling and a version bump (addendum 198 item 3); no confirmation window is declared",
     "confirmation_plan": null,
     "declared_at": "2026-11-01T15:05:00Z",
-    "status": "declared",
-    "run": null,
-    "verdict": null,
+    "status": "closed",
+    "run": {
+      "run_at": "2026-12-15T12:13:04Z",
+      "n_scored": 60,
+      "ids_sha256": "bce23c067b59752e297d64311f36f3192755119c6c1c0161cf7419e4e9b3e7a1",
+      "ids_file": "docs/registry/ids/pl-availability-v1.txt",
+      "result": {
+        "n": 60,
+        "ll_v22": 1.0526613164660836,
+        "ll_candidate": 1.0510121032527933,
+        "diff": 0.001649213213290368,
+        "ll_close": 1.0659298177073333,
+        "brier_v22": 0.2114938693320089,
+        "brier_candidate": 0.21055022535645948,
+        "clubs": {
+          "Arsenal": {
+            "games": 6,
+            "model_missing": 23,
+            "candidate_missing": 8
+          },
+          "Aston Villa": {
+            "games": 6,
+            "model_missing": 28,
+            "candidate_missing": 2
+          },
+          "Bournemouth": {
+            "games": 6,
+            "model_missing": 54,
+            "candidate_missing": 11
+          },
+          "Brentford": {
+            "games": 6,
+            "model_missing": 51,
+            "candidate_missing": 29
+          },
+          "Brighton": {
+            "games": 6,
+            "model_missing": 64,
+            "candidate_missing": 13
+          },
+          "Chelsea": {
+            "games": 6,
+            "model_missing": 36,
+            "candidate_missing": 24
+          },
+          "Coventry": {
+            "games": 6,
+            "model_missing": 42,
+            "candidate_missing": 19
+          },
+          "Crystal Palace": {
+            "games": 6,
+            "model_missing": 63,
+            "candidate_missing": 8
+          },
+          "Everton": {
+            "games": 7,
+            "model_missing": 10,
+            "candidate_missing": 5
+          },
+          "Fulham": {
+            "games": 6,
+            "model_missing": 24,
+            "candidate_missing": 20
+          },
+          "Hull City": {
+            "games": 5,
+            "model_missing": 45,
+            "candidate_missing": 24
+          },
+          "Ipswich": {
+            "games": 6,
+            "model_missing": 6,
+            "candidate_missing": 3
+          },
+          "Leeds": {
+            "games": 6,
+            "model_missing": 18,
+            "candidate_missing": 10
+          },
+          "Liverpool": {
+            "games": 6,
+            "model_missing": 55,
+            "candidate_missing": 19
+          },
+          "Manchester City": {
+            "games": 6,
+            "model_missing": 14,
+            "candidate_missing": 2
+          },
+          "Manchester United": {
+            "games": 6,
+            "model_missing": 64,
+            "candidate_missing": 23
+          },
+          "Newcastle": {
+            "games": 7,
+            "model_missing": 28,
+            "candidate_missing": 12
+          },
+          "Nottingham Forest": {
+            "games": 6,
+            "model_missing": 28,
+            "candidate_missing": 9
+          },
+          "Sunderland": {
+            "games": 6,
+            "model_missing": 74,
+            "candidate_missing": 20
+          },
+          "Tottenham": {
+            "games": 5,
+            "model_missing": 38,
+            "candidate_missing": 20
+          }
+        },
+        "verdict": "REJECT"
+      },
+      "prior_reads": [],
+      "prior_read_count": 0
+    },
+    "verdict": {
+      "verdict": "REJECT",
+      "ruling": "REJECT (ARCHITECT 2026-12-15, addendum 719). pl-availability-v1, the one read of its window: 60 games, v22 at a mean three-way log-loss of 1.0526613164660836, the candidate at 1.0510121032527933, the candidate below by 0.001649 where at least 0.0050 was asked. The rule is retired and the finding closes with a written no. v22 stays the live model as it is. The bar did not move.",
+      "at": "2026-12-15T13:20:05Z"
+    },
     "competition": "PL",
     "base_version": "v22",
     "rule": "an injury entry counts as a player missing a fixture only if its type is exactly \"Missing Fixture\" AND its fixture_source_id is THAT fixture's (this fixture only \u2014 not a later one: a later entry carries the European-squad class the receipt exposed, and the feed publishes this-fixture entries before the slate). \"Questionable\" entries, entries naming any other fixture, and entries naming no fixture count for nothing.",

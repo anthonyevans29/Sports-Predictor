@@ -95,6 +95,7 @@ run's files arrive on `main` as the laptop wrote them (each one's adding commit 
 - `docs/registry/ids/nhl-v6.txt`: nhl-v6's scored ids, written by `record_run()` from `python cli.py nhl-backtest`. **record**. #153.
 - `docs/registry/ids/nhl-v7.txt`: nhl-v7's scored ids, written by `record_run()` from `python cli.py nhl-backtest`. **record**. #153.
 - `docs/registry/ids/nhl-v8.txt`: nhl-v8's scored ids, written by `record_run()` from `python cli.py nhl-backtest`. **record**. #153.
+- `docs/registry/ids/pl-availability-v1.txt`: pl-availability-v1's 60 window ids from the one read, written by `record_run()` (addendum 719 item 3(c)(ii)). **record**. Lane pl-availability (#754).
 - `docs/registry/ids/soccer-expansion-v1.txt`: soccer-expansion-v1's scored ids, written by `python cli.py soccer-expansion-gate`. **record**. Lane pd (#322).
 - `docs/registry/ids/soccer-v23.txt`: soccer-v23's scored ids from the one run (14,887), written by `python cli.py soccer-v23-gate`. **record**. Lane soccer-v23 (#656).
 - `docs/registry/ids/soccer-expansion-v1.cohort.txt`: soccer-expansion-v1's frozen confirmation cohort (60 PD fixtures), written by `python cli.py soccer-expansion-confirm --freeze-cohort`. **record**. Lane pd (#322).
@@ -102,6 +103,7 @@ run's files arrive on `main` as the laptop wrote them (each one's adding commit 
 - `docs/registry/ncaa-elo-v1r.started.json`: ncaa-elo-v1r's run reservation, written by `python cli.py ncaa-v1r-gate`. **record**. #79.
 - `docs/registry/ncaa-elo-v2.started.json`: ncaa-elo-v2's run reservation, kept as the record that the one run was spent (addendum 302 item 3): the architect's word, the cross-ref guard's line, the stream fingerprint and its game count, the scored set's size, the coverage by season, the frozen logistic scale, and the second read's coverage, size and baseline flag. Written by `python cli.py ncaa-gate --id ncaa-elo-v2`. **record**. Lane ncaa (#79).
 - `docs/registry/nfl-elo-v2.started.json`: nfl-elo-v2's run reservation, written by `python cli.py nfl-v2-gate`. **record**. Lane nfl-v2 (#783).
+- `docs/registry/pl-availability-v1.started.json`: pl-availability-v1's read reservation, written by `scripts/pl_availability_window.py --read` on the laptop and merged byte-identical (addendum 719 item 3(c)(i)). **record**. Lane pl-availability (#754).
 - `docs/registry/soccer-v23.started.json`: soccer-v23's run reservation, written by `python cli.py soccer-v23-gate`. **record**. Lane soccer-v23 (#656).
 - `docs/registry/soccer-expansion-v1.started.json`: soccer-expansion-v1's run reservation, written by `python cli.py soccer-expansion-gate`. **record**. Lane pd (#322).
 

@@ -77,8 +77,10 @@ THE STATISTIC AND THE TWO READS (716 item 3), frozen:
   cause, pending (what the read still needs). No hit, no rate, no return and no z. A read whose number is not reached
   by the season's last graded game stays at counts only, with no verdict (717 item 3 Q1).
 - THE STORED MATCHES OF EACH CUT (717 item 3 Q2(ii)), so that a read cannot be short without saying so: of the stored
-  PL 2026/27 matches (from --since) inside the look back and inside the forward cut, how many have a graded row (the
-  sibling's) and how many have none, the latter by their stored status. Only a match's id, kickoff, status, season and
+  PL 2026/27 matches inside the look back and inside the forward cut (716 item 5(a)'s cuts by kickoff), how many have a
+  graded row (the sibling's) and how many have none, the latter by their stored status; a stored 2026/27 match that
+  kicks off before the rows' window (the sibling's DEFAULT_SINCE, 2026-08-01) is one with none, so labelled. The
+  2026-12-14 matches and any with no stored kickoff are counted apart. Only a match's id, kickoff, status, season and
   competition are read: no price and no prediction of an ungraded match.
 
 THE TWO FORMS:
@@ -206,17 +208,24 @@ def _probe_copy(s, path: Path, db_copy) -> None:
                                   f"({type(err).__name__}: {err}); no fallback; nothing read") from None
 
 
-def stored_matches(s, since: str) -> list[tuple]:
-    """717 item 3 Q2(ii): the stored PL SEASON matches from `since` (the sibling's PL competition and window) as (id,
-    kickoff as naive UTC, status name). A match's id, kickoff, status, season and competition only: no price and no
-    prediction."""
+def cut_of(ko: datetime | None) -> str | None:
+    """716 item 3's cuts by kickoff (naive UTC), the one place they are drawn: "look" before LOOK_BACK_BEFORE (3(b)),
+    "day" on 2026-12-14 (3(e): in neither set), "forward" on or after FORWARD_FROM (3(d)); None with no kickoff."""
+    if ko is None:
+        return None
+    return "look" if ko < LOOK_BACK_BEFORE else "forward" if ko >= FORWARD_FROM else "day"
+
+
+def stored_matches(s) -> list[tuple]:
+    """717 item 3 Q2(ii): every stored PL SEASON match (the sibling's PL competition; no kickoff bound, so a match the
+    rows' window leaves out is still counted) as (id, kickoff as naive UTC or None, status name). A match's id,
+    kickoff, status, season and competition only: no price and no prediction."""
     from sqlalchemy import select
 
     from src.db.schema import Match, Sport
     comp = pe.pl_competition(s)
     q = (select(Match.id, Match.utc_date, Match.status)
-         .where(Match.sport == Sport.SOCCER, Match.competition_id == comp.id, Match.season == SEASON,
-                Match.utc_date >= datetime.fromisoformat(since))
+         .where(Match.sport == Sport.SOCCER, Match.competition_id == comp.id, Match.season == SEASON)
          .order_by(Match.id))
     return [(mid, as_utc(ko), getattr(st, "name", st)) for mid, ko, st in s.execute(q).all()]
 
@@ -226,20 +235,34 @@ CUT_NAMES = (("look", f"the look back (before {LOOK_BACK_BEFORE:%Y-%m-%dT%H:%M:%
                          "gate read's rest under 3(c))"))
 
 
-def cut_counts(stored: list[tuple], graded: set) -> dict:
-    """717 item 3 Q2(ii): per cut, the stored matches, those with a graded row (in `graded`, the sibling's rows) and
-    those with none by stored status. 2026-12-14 is in neither cut; a match with no kickoff in neither."""
+def outside_window(since: str) -> str:
+    """The label of a stored match that kicks off before the rows' window (the sibling's `since`): it has no row."""
+    return f"kicks off before {since}, outside the rows' window"
+
+
+def cut_counts(stored: list[tuple], graded: set, since: str) -> dict:
+    """717 item 3 Q2(ii): per cut (cut_of), the stored matches, those with a graded row (in `graded`, the sibling's
+    rows) and those with none, by stored status; a match that kicks off before `since` (the rows' window) is one with
+    none, under outside_window's label. The 2026-12-14 matches (in neither set) and those with no kickoff are
+    counted apart."""
     out = {k: {"stored": 0, "graded": 0, "none": {}} for k, _ in CUT_NAMES}
+    out.update(day=0, no_kickoff=0)
+    start = datetime.fromisoformat(since)
     for mid, ko, status in stored:
-        k = None if ko is None else "look" if ko < LOOK_BACK_BEFORE else "forward" if ko >= FORWARD_FROM else None
+        k = cut_of(ko)
         if k is None:
+            out["no_kickoff"] += 1
+            continue
+        if k == "day":
+            out["day"] += 1
             continue
         c = out[k]
         c["stored"] += 1
         if mid in graded:
             c["graded"] += 1
         else:
-            c["none"][str(status)] = c["none"].get(str(status), 0) + 1
+            why = outside_window(since) if ko < start else str(status)
+            c["none"][why] = c["none"].get(why, 0) + 1
     return out
 
 
@@ -371,8 +394,8 @@ def reads(members: list[dict]) -> dict:
     back's first, then the forward cut's), and the confirmation's set (the CONFIRM_N forward members after the gate
     read's last member). "reached" says whether a read's number is in; "pending" what it still needs."""
     order = sorted(members, key=lambda m: (m["ko"], m["match_id"]))
-    look = [m for m in order if m["ko"] < LOOK_BACK_BEFORE]
-    fwd = [m for m in order if m["ko"] >= FORWARD_FROM]
+    look = [m for m in order if cut_of(m["ko"]) == "look"]
+    fwd = [m for m in order if cut_of(m["ko"]) == "forward"]
     if len(look) >= GATE_N:
         gate, rest = look, fwd
     else:
@@ -382,7 +405,7 @@ def reads(members: list[dict]) -> dict:
     conf = rest[:CONFIRM_N] if g_reached else []
     return {"look": look, "forward": fwd,
             "gate": {"members": gate, "reached": g_reached, "pending": max(0, GATE_N - len(gate)),
-                     "from_look": sum(1 for m in gate if m["ko"] < LOOK_BACK_BEFORE)},
+                     "from_look": sum(1 for m in gate if cut_of(m["ko"]) == "look")},
             "confirm": {"members": conf, "reached": g_reached and len(conf) >= CONFIRM_N,
                         "pending": CONFIRM_N - len(conf)}}
 
@@ -416,7 +439,7 @@ def read(exports_dir, db: str | None = None, since: str = pe.DEFAULT_SINCE) -> d
     """Every row through the rule; the cuts and the reads. Writes nothing."""
     with ro_session(db) as (s, label):
         res = pe.read_db(since, session=s, season=SEASON)
-        stored = stored_matches(s, since)
+        stored = stored_matches(s)
     res["label"] = label
     res["secondary"] = pe.read_results(exports_dir)
     res["check"] = pe.cross_check(res, res["secondary"])
@@ -431,7 +454,7 @@ def read(exports_dir, db: str | None = None, since: str = pe.DEFAULT_SINCE) -> d
         if ko is None:
             left["no_kickoff"].append(game)
             continue
-        if LOOK_BACK_BEFORE <= ko < FORWARD_FROM:          # 3(e): match 9314's day, never read further
+        if cut_of(ko) == "day":                            # 3(e): match 9314's day, never read further
             left["the_day"].append(game)
             continue
         e, lab, differ = pe.closing_entry(cr, mid, r)
@@ -443,7 +466,7 @@ def read(exports_dir, db: str | None = None, since: str = pe.DEFAULT_SINCE) -> d
             continue
         members.append({**game, **info, "ko": ko, "call": pe.call_label(e, differ)})
     return {"results": res, "closing": cr, "left": left, "members": members, "reads": reads(members),
-            "teams_differ": teams_differ, "stored": cut_counts(stored, set(res["rows"]))}
+            "teams_differ": teams_differ, "stored": cut_counts(stored, set(res["rows"]), since)}
 
 
 def _game(x: dict) -> str:
@@ -541,6 +564,8 @@ def report(exports_dir, db: str | None = None, read_form: bool = False, echo=pri
         none = sum(x["none"].values())
         echo(f"  {text}: stored {x['stored']} · with a graded row {x['graded']} · with none {none}"
              + (" (" + " · ".join(f"{st} {n}" for st, n in sorted(x["none"].items())) + ")" if none else ""))
+    echo(f"  on 2026-12-14 UTC (in neither set, 3(e)): stored {out['stored']['day']} · with no kickoff stored: "
+         f"{out['stored']['no_kickoff']}")
     stale = sum(1 for m in out["members"] if m["stale"])
     echo(f"MEMBERS SO FAR: {len(out['members'])} · the look back {len(rd['look'])} · the forward cut "
          f"{len(rd['forward'])} · with a stale stamp {stale} (counted, never dropped)")

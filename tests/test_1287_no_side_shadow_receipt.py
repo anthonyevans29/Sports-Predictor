@@ -45,8 +45,8 @@ def world(monkeypatch, rows, stored=()):
                 "unreadable": [], "not_pl": [], "rows_read": len(rows), "dupes": [], "source": "db", "since": since}
     monkeypatch.setattr(ns, "ro_session", fake)
     monkeypatch.setattr(ns.pe, "read_db", read_db)
-    monkeypatch.setattr(ns, "stored_matches", lambda s, since: [(r["match_id"], as_utc(r["date"]), "FINISHED")
-                                                                for r in rows] + list(stored))
+    monkeypatch.setattr(ns, "stored_matches", lambda s: [(r["match_id"], as_utc(r["date"]), "FINISHED")
+                                                         for r in rows] + list(stored))
 
 
 def run(tmp_path, monkeypatch, rows, read=False, stored=()):
@@ -149,6 +149,8 @@ def test_a_match_of_2026_12_14_is_in_neither_set(tmp_path, monkeypatch):
     assert causes(res) == {"the_day": [2, 3, 4]}
     assert [m["match_id"] for m in res["reads"]["look"]] == [1]
     assert [m["match_id"] for m in res["reads"]["forward"]] == [5]
+    assert res["stored"] == {"look": {"stored": 1, "graded": 1, "none": {}},             # the count's cuts, the same
+                             "forward": {"stored": 1, "graded": 1, "none": {}}, "day": 3, "no_kickoff": 0}
 
 
 def test_twenty_nine_members_give_no_verdict(tmp_path, monkeypatch):
@@ -298,12 +300,16 @@ def test_the_stored_matches_of_each_cut_graded_and_not_by_status(tmp_path, monke
     rows = [row(1), row(2, close=None), row(3, date=FWD), row(4, date="2026-12-14T15:00:00")]
     stored = [(10, as_utc("2026-11-02T15:00:00"), "FINISHED"), (11, as_utc("2026-11-03T20:00:00"), "POSTPONED"),
               (12, as_utc("2026-12-14T20:00:00"), "FINISHED"), (13, as_utc("2027-01-01T15:00:00"), "SCHEDULED"),
-              (14, as_utc("2027-01-02T15:00:00"), "SCHEDULED"), (15, None, "SCHEDULED")]
+              (14, as_utc("2027-01-02T15:00:00"), "SCHEDULED"), (15, None, "SCHEDULED"),
+              (16, as_utc("2026-07-20T14:00:00"), "FINISHED")]                  # before the rows' window: no row
     text, res = run(tmp_path, monkeypatch, rows, stored=stored)
-    assert res["stored"] == {"look": {"stored": 4, "graded": 2, "none": {"FINISHED": 1, "POSTPONED": 1}},
-                             "forward": {"stored": 3, "graded": 1, "none": {"SCHEDULED": 2}}}
-    assert ("the look back (before 2026-12-14T00:00:00Z; the gate read's, 3(b)): stored 4 · with a graded row 2 · "
-            "with none 2 (FINISHED 1 · POSTPONED 1)") in text
+    out = "kicks off before 2026-08-01, outside the rows' window"
+    assert res["stored"] == {"look": {"stored": 5, "graded": 2, "none": {"FINISHED": 1, "POSTPONED": 1, out: 1}},
+                             "forward": {"stored": 3, "graded": 1, "none": {"SCHEDULED": 2}}, "day": 2,
+                             "no_kickoff": 1}
+    assert ("the look back (before 2026-12-14T00:00:00Z; the gate read's, 3(b)): stored 5 · with a graded row 2 · "
+            f"with none 3 (FINISHED 1 · POSTPONED 1 · {out} 1)") in text
+    assert "on 2026-12-14 UTC (in neither set, 3(e)): stored 2 · with no kickoff stored: 1" in text
     assert "the confirmation's, and the gate read's rest under 3(c)): stored 3 · with a graded row 1 · with none 2 " \
            "(SCHEDULED 2)" in text
     payload = json.loads(text.split("PL-NO-SIDE-SHADOW-RECEIPT ", 1)[1])
@@ -385,7 +391,9 @@ def test_a_copy_is_read_through_the_siblings_reader(tmp_path, monkeypatch):
     # PL 23 (0.62, 0.20, 0.18) at (0.50, 0.25, 0.25): AWAY +7, under the line; 22 (#569), 24 (ELC), 25 (July): no row
     assert [m["match_id"] for m in res["members"]] == [21] and causes(res) == {"below": [23]}
     assert res["members"][0]["side"] == "HOME"                 # the latest prediction's side (the earlier's is AWAY)
-    assert res["stored"]["look"] == {"stored": 3, "graded": 2, "none": {"FINISHED": 1}}    # 22: its one prediction #569
+    # 22: its one prediction #569-marked; 25: PL 2026/27 on 2026-07-20, before the rows' window
+    assert res["stored"]["look"] == {"stored": 4, "graded": 2, "none": {
+        "FINISHED": 1, "kicks off before 2026-08-01, outside the rows' window": 1}}
     assert sorted(x.name for x in tmp_path.iterdir()) == before and db.read_bytes() == data
 
 
@@ -398,7 +406,8 @@ def test_the_season_is_the_stored_2026_27_through_the_siblings_reader_its_own_ou
     out = []
     res = ns.report(tmp_path, db=str(db), echo=out.append)
     assert [m["match_id"] for m in res["members"]] == [21] and causes(res) == {}     # 23 is not of 2026/27
-    assert res["stored"]["look"] == {"stored": 2, "graded": 1, "none": {"FINISHED": 1}}  # 21 graded; 22 (#569) none
+    assert res["stored"]["look"] == {"stored": 3, "graded": 1, "none": {                 # 21 graded; 22 (#569), 25
+        "FINISHED": 1, "kicks off before 2026-08-01, outside the rows' window": 1}}       # (July) none; 23 not 2026/27
     from sqlalchemy.orm import Session
     eng = db_copy.copy_engine(db)
     with Session(eng) as s:

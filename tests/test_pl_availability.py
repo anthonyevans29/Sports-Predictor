@@ -542,13 +542,15 @@ def test_the_registry_entry_holds_the_frozen_rule_and_its_one_read(tmp_path):
     assert hashlib.sha256(e["rule"].encode()).hexdigest() == hashlib.sha256(pa.RULE_TEXT.encode()).hexdigest()
 
 
-def test_the_roadmap_lane_validates_and_is_declared():
+def test_the_roadmap_lane_validates_and_is_closed():
     from src import roadmap as rm
     doc = rm.load()
     (ln,) = [x for x in doc["lanes"] if x["lane"] == "pl-availability"]
     assert rm.validate(doc) == []
+    # ARCHITECT 2026-12-15 07:37 ET, addendum 719 item 5 (and 721 item 7): the lane closed with the ruling, by the
+    # file's fourth rule; earliest_live stays null
     assert (ln["issue"], ln["registry_id"], ln["state"], ln["competitions"], ln["earliest_live"]) == \
-           (754, "pl-availability-v1", "declared", ["PL"], None)
+           (754, "pl-availability-v1", "closed", ["PL"], None)
     steps = ln["steps"]
     assert [s["owner"] for s in steps] == ["code", "operator", "calendar", "architect"]
     assert steps[0]["due"] == "2026-11-05" and steps[0]["what"].startswith("the shadow PR")
@@ -562,15 +564,26 @@ def test_the_roadmap_lane_validates_and_is_declared():
     assert rc.endswith("the deploy receipt: addendum 220's head, verbatim in part: \"v1.6.2 (the fence, the cohort reader, "
                        "the export switch) is on the host, deploy receipt 11-02 14:22Z\"")
     # ARCHITECT 2026-12-14 09:43 ET, addendum 712 item 3: the 60th-game step is done, dated 2026-12-13, its receipt
-    # that item alone; the one read's step stands
-    assert steps[2]["done"]["date"] == "2026-12-13" and steps[3]["done"] is None
+    # that item alone
+    assert steps[2]["done"]["date"] == "2026-12-13"
     assert steps[2]["done"]["receipt"].startswith(
         "ARCHITECT 2026-12-14 09:43 ET, addendum 712 item 3, verbatim: \"DEV 3: THE CALENDAR STEP \"the 60th window "
         "game is final\" (lane pl-availability, due today) IS DONE, on the count of item 1(c): its 60th member, "
         "match 9312, was played on 2026-12-13")
     assert steps[2]["done"]["receipt"].endswith("a head by today 17:00 ET. No date moves.\"")
-    j, nxt = rm.next_step(ln)
-    assert nxt is steps[3] and (nxt["due"], rm.overdue_steps(ln, datetime(2026, 11, 2).date())) == ("2026-12-15", [])
+    # addendum 719 item 5: the one read and the verdict, done on 2026-12-15, its receipt 719 item 1 (verbatim, whole)
+    rv = steps[3]["done"]
+    assert rv["date"] == "2026-12-15"
+    assert rv["receipt"].startswith("ARCHITECT 2026-12-15 07:37 ET, addendum 719 item 1, verbatim: \"THE VERDICT: "
+                                    "REJECT. It is written from the command's console alone (711 item 2(f))")
+    assert all(x in rv["receipt"] for x in ("v22 1.0526613164660836", "the candidate 1.0510121032527933",
+                                            "v22 minus the candidate 0.001649213213290368", "VERDICT: REJECT"))
+    assert rv["receipt"].endswith("The twenty clubs' lines are in the kept console.\"")
+    # every step done: no next step, nothing overdue
+    assert rm.next_step(ln) is None and rm.overdue_steps(ln, datetime(2026, 12, 16).date()) == []
+    # 721 item 7: the ruling at the head of live_needs, in 719 item 3(d)'s words, the earlier text kept after it
+    assert ln["live_needs"].startswith(RULING_719 + " addendum 198 item 3: a PASS on the pre-registered window")
+    assert ln["live_needs"].endswith("earliest_live stays null: the verdict decides, never a date.")
     # addendum 199 item 3: the two later steps are projections, not floors; each date move has its moved line.
     # ARCHITECT 2026-11-02 18:20 ET, addendum 224 item 3: 12-20 -> 12-14 and 12-21 -> 12-15 on #754's count, the step
     # texts carrying the count in place of the six-rounds projection (224 item 4); the earlier lines stay, word for word

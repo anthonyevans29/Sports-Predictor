@@ -16,6 +16,7 @@ import pytest
 import scripts.pl_no_side_shadow_receipt as ns
 from src.walters import db_copy
 from src.walters.pl_availability import RESULT_KEY
+from src.walters.redated import as_utc
 from tests.test_pl_positive_edge_receipt import db_world, result_row
 from tests.test_void_redated import write_closing
 
@@ -31,19 +32,25 @@ def row(mid, date=LOOK, model=MODEL, close=CLOSE, score=(2, 1), **extra):
     return result_row(mid, p=model, fair=close, hit=None, score=score, date=date, **extra)
 
 
-def world(monkeypatch, rows):
-    """The database read replaced by invented rows: the sibling's read_db returns them, in its own shape."""
+def world(monkeypatch, rows, stored=()):
+    """The database read replaced by invented rows: the sibling's read_db returns them, in its own shape, asked for the
+    season 2026/27 (717 item 3 Q1); the stored matches are the rows' (FINISHED) and `stored`, (id, kickoff, status)."""
     @contextmanager
     def fake(db):
         yield None, "invented rows (a test)"
+
+    def read_db(since, session=None, season=None):
+        assert season == "2026/27"
+        return {"rows": {r["match_id"]: (f"prediction {r['match_id']}", r) for r in rows}, "files": [],
+                "unreadable": [], "not_pl": [], "rows_read": len(rows), "dupes": [], "source": "db", "since": since}
     monkeypatch.setattr(ns, "ro_session", fake)
-    monkeypatch.setattr(ns.pe, "read_db", lambda since, session=None: {
-        "rows": {r["match_id"]: (f"prediction {r['match_id']}", r) for r in rows}, "files": [], "unreadable": [],
-        "not_pl": [], "rows_read": len(rows), "dupes": [], "source": "db", "since": since})
+    monkeypatch.setattr(ns.pe, "read_db", read_db)
+    monkeypatch.setattr(ns, "stored_matches", lambda s, since: [(r["match_id"], as_utc(r["date"]), "FINISHED")
+                                                                for r in rows] + list(stored))
 
 
-def run(tmp_path, monkeypatch, rows, read=False):
-    world(monkeypatch, rows)
+def run(tmp_path, monkeypatch, rows, read=False, stored=()):
+    world(monkeypatch, rows, stored)
     out = []
     res = ns.report(tmp_path, read_form=read, echo=out.append)
     return "\n".join(out), res
@@ -233,7 +240,7 @@ def test_the_counts_form_lists_no_member_and_no_figure(tmp_path, monkeypatch):
     assert figures(text) == [] and "verdicts" not in text
     payload = json.loads(text.split("PL-NO-SIDE-SHADOW-RECEIPT ", 1)[1])
     assert set(payload) == {"form", "source", "matches", "rows_read", "left", "members", "look_back", "forward",
-                            "stale", "teams_differ", "gate", "confirm"}                       # counts, no figure
+                            "stale", "teams_differ", "stored", "gate", "confirm"}             # counts, no figure
     assert set(payload["gate"]) == set(payload["confirm"]) == {"members", "pending"}
     assert "THE GATE READ (716 item 3(b), 3(c)): 30 members, 30 needed (from the look back 30" in text
     assert "THE CONFIRMATION (716 item 3(d)): 60 of 60 forward members after the gate read's last · pending 0" in text
@@ -285,6 +292,22 @@ def test_no_close_a_kalshi_close_no_result_no_probabilities_and_a_void_are_count
     text, res = run(tmp_path, monkeypatch, [unpriced, zero, kalshi, nores, noprob, void])
     assert causes(res) == {"no_close": [1, 2], "not_book": [3], "ungraded": [4], "no_probs": [5], "void": [6]}
     assert "no close: match 1" in text and "close not the book close: match 3" in text and "void: match 6" in text
+
+
+def test_the_stored_matches_of_each_cut_graded_and_not_by_status(tmp_path, monkeypatch):
+    rows = [row(1), row(2, close=None), row(3, date=FWD), row(4, date="2026-12-14T15:00:00")]
+    stored = [(10, as_utc("2026-11-02T15:00:00"), "FINISHED"), (11, as_utc("2026-11-03T20:00:00"), "POSTPONED"),
+              (12, as_utc("2026-12-14T20:00:00"), "FINISHED"), (13, as_utc("2027-01-01T15:00:00"), "SCHEDULED"),
+              (14, as_utc("2027-01-02T15:00:00"), "SCHEDULED"), (15, None, "SCHEDULED")]
+    text, res = run(tmp_path, monkeypatch, rows, stored=stored)
+    assert res["stored"] == {"look": {"stored": 4, "graded": 2, "none": {"FINISHED": 1, "POSTPONED": 1}},
+                             "forward": {"stored": 3, "graded": 1, "none": {"SCHEDULED": 2}}}
+    assert ("the look back (before 2026-12-14T00:00:00Z; the gate read's, 3(b)): stored 4 · with a graded row 2 · "
+            "with none 2 (FINISHED 1 · POSTPONED 1)") in text
+    assert "the confirmation's, and the gate read's rest under 3(c)): stored 3 · with a graded row 1 · with none 2 " \
+           "(SCHEDULED 2)" in text
+    payload = json.loads(text.split("PL-NO-SIDE-SHADOW-RECEIPT ", 1)[1])
+    assert payload["stored"] == res["stored"] and figures(text) == []
 
 
 def test_the_closing_files_give_the_desks_final_call_and_their_void(tmp_path, monkeypatch):
@@ -362,7 +385,26 @@ def test_a_copy_is_read_through_the_siblings_reader(tmp_path, monkeypatch):
     # PL 23 (0.62, 0.20, 0.18) at (0.50, 0.25, 0.25): AWAY +7, under the line; 22 (#569), 24 (ELC), 25 (July): no row
     assert [m["match_id"] for m in res["members"]] == [21] and causes(res) == {"below": [23]}
     assert res["members"][0]["side"] == "HOME"                 # the latest prediction's side (the earlier's is AWAY)
+    assert res["stored"]["look"] == {"stored": 3, "graded": 2, "none": {"FINISHED": 1}}    # 22: its one prediction #569
     assert sorted(x.name for x in tmp_path.iterdir()) == before and db.read_bytes() == data
+
+
+def test_the_season_is_the_stored_2026_27_through_the_siblings_reader_its_own_output_unchanged(tmp_path):
+    db = db_world(tmp_path, _NoSettings())
+    con = sqlite3.connect(db)
+    con.execute("UPDATE matches SET season = '2027/28' WHERE id = 23")       # the throwaway file's own row, a test
+    con.commit()
+    con.close()
+    out = []
+    res = ns.report(tmp_path, db=str(db), echo=out.append)
+    assert [m["match_id"] for m in res["members"]] == [21] and causes(res) == {}     # 23 is not of 2026/27
+    assert res["stored"]["look"] == {"stored": 2, "graded": 1, "none": {"FINISHED": 1}}  # 21 graded; 22 (#569) none
+    from sqlalchemy.orm import Session
+    eng = db_copy.copy_engine(db)
+    with Session(eng) as s:
+        assert sorted(ns.pe.read_db("2026-08-01", session=s)["rows"]) == [21, 23]         # the sibling: every season
+        assert sorted(ns.pe.read_db("2026-08-01", session=s, season="2026/27")["rows"]) == [21]
+    eng.dispose()
 
 
 def test_a_copy_missing_a_table_the_read_needs_is_refused_after_the_open_exit_2(tmp_path, capsys):

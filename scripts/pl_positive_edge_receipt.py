@@ -185,7 +185,7 @@ def read_results(exports_dir) -> dict:
 DEFAULT_SINCE = "2026-08-01"                   # the PL 2026/27 season's first matchday is after this
 
 
-def read_db(since: str = DEFAULT_SINCE, session=None) -> dict:
+def read_db(since: str = DEFAULT_SINCE, session=None, season: str | None = None) -> dict:
     """THE PRIMARY SOURCE (#706; ARCHITECT 2026-10-27 08:20 ET: "Both read the database read-only (prediction_outcomes,
     mode=ro) as the primary source, the closing files beside, export files secondary; a receipt line says which source
     it read"): the PL graded rows from the database, opened mode=ro (venue_quote_age.readonly_session: a missing file
@@ -194,30 +194,41 @@ def read_db(since: str = DEFAULT_SINCE, session=None) -> dict:
     prediction carrying factor_breakdown.dedupe_569 is never one (#569 (c)). Same shape as read_results.
     `session`: a read-only session the caller opened and closes (the no-side shadow's --db, addendum 716 item 5(a):
     scripts/pl_no_side_shadow_receipt.py reads its rows through this reader, never a copy of it); None opens
-    venue_quote_age.readonly_session, as this receipt always has."""
+    venue_quote_age.readonly_session, as this receipt always has.
+    `season`: the stored season to keep (Match.season); None keeps every season, as this receipt always has (the
+    no-side shadow passes "2026/27": ARCHITECT 2026-12-14, addendum 717 item 3 Q1)."""
     if session is None:
         from src.walters.venue_quote_age import readonly_session
         with readonly_session() as s:
-            return _db_rows(s, since)
-    return _db_rows(session, since)
+            return _db_rows(s, since, season)
+    return _db_rows(session, since, season)
 
 
-def _db_rows(s, since: str) -> dict:
-    """read_db's rows, read in the session `s` (read_db's docstring)."""
-    from datetime import datetime as _dt
-
+def pl_competition(s):
+    """The PL competition in the session `s`, by sport and code; none is a refusal (law 4), never an empty cohort."""
     from sqlalchemy import select
 
-    from src.db.schema import Competition, Match, Prediction, PredictionOutcome, Sport
-    from src.walters.export import result_row
-    out: dict = {}
-    dupes, n = [], 0
+    from src.db.schema import Competition, Sport
     # Codex on #711: competitions are unique by (sport, code), so the lookup names the sport
     comp = s.execute(select(Competition).where(Competition.sport == Sport.SOCCER,
                                                Competition.code == "PL")).scalar_one_or_none()
     if comp is None:                        # law 4: no PL competition is a refusal, never an empty cohort
         from src.walters.venue_quote_age import Refused
         raise Refused("REFUSED: no PL competition in the database")
+    return comp
+
+
+def _db_rows(s, since: str, season: str | None = None) -> dict:
+    """read_db's rows, read in the session `s` (read_db's docstring)."""
+    from datetime import datetime as _dt
+
+    from sqlalchemy import select
+
+    from src.db.schema import Match, Prediction, PredictionOutcome, Sport
+    from src.walters.export import result_row
+    out: dict = {}
+    dupes, n = [], 0
+    comp = pl_competition(s)
     q = (select(Prediction, PredictionOutcome, Match)
          .join(PredictionOutcome, PredictionOutcome.prediction_id == Prediction.id)
          .join(Match, Match.id == Prediction.match_id)
@@ -225,6 +236,8 @@ def _db_rows(s, since: str) -> dict:
                 PredictionOutcome.actual_home_score.isnot(None),
                 Match.competition_id == comp.id)
          .order_by(Match.id, Prediction.computed_at, Prediction.id))
+    if season is not None:
+        q = q.where(Match.season == season)
     for pred, oc, m in s.execute(q).all():
         if (pred.factor_breakdown or {}).get("dedupe_569"):
             continue

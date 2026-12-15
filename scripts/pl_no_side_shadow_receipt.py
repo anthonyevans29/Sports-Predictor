@@ -12,8 +12,16 @@ fair NO price, before spread and fee; z with A named; and COMPUTED VERDICT by it
 and never knobs: by disputed side; a gap of 20 points or more; the Desk's final call where a closing row is found; a
 stale stamp."
 
-THE ROWS: the sibling's own readers (pl_positive_edge_receipt.read_db, .read_results, .cross_check, .closing_entry,
-.call_label, .stats; redated.closing_rows). One row a match, its latest graded prediction, built by export.result_row.
+THE ANSWERS (ARCHITECT 2026-12-14 20:39 ET, addendum 717 item 3, to the five questions on #1287): the stored season
+"2026/27" through one optional season argument on the sibling's reader (Q1); "pending" as two lines, what a read still
+needs and the stored matches of each cut with a graded row and without, the latter by stored status (Q2); the model's
+probability rounded to nine places before "0.50 or less" (Q3); the read form as below (Q4); kickoff, then match id
+(Q5). Its two accepted changes: the exact comparison and the closing files of the database's own machine. 3(d)'s
+database, named there: the gate read's source, the newest pulled copy of the host's database on the laptop at the read.
+
+THE ROWS: the sibling's own readers (pl_positive_edge_receipt.read_db with season "2026/27", .pl_competition,
+.read_results, .cross_check, .closing_entry, .call_label, .stats; redated.closing_rows). One row a match of the stored
+season 2026/27 (Match.season; 716 item 2(a), 717 item 3 Q1), its latest graded prediction, built by export.result_row.
 The row reads the live model's published probabilities and no others (716 item 2(a)): predicted.home_win_prob,
 draw_prob and away_win_prob. Nothing of any candidate's arm is read: the pl-availability arm result_row adds beside
 `predicted` (pl_availability.RESULT_KEY) is never opened (addendum 709 item 2).
@@ -64,9 +72,14 @@ THE STATISTIC AND THE TWO READS (716 item 3), frozen:
   is rounded. The console prints the two sides of each comparison exactly beside COMPUTED VERDICT; the table's z is
   for reading only.
 - KICKOFF ORDER (3(c), 3(d)): by the row's kickoff; members that kick off at the same instant are ordered by match id
-  (the database's, of the machine read). Printed on the CUTS line; asked on #1287 (716 item 5(e)).
+  (the database's, of the machine read). Printed on the CUTS line; ruled by 717 item 3 Q5.
 - BEFORE A READ's NUMBER IS REACHED (3(g)) the receipt prints counts only for that read: members so far, exclusions by
-  cause, pending (what the read still needs). No hit, no rate, no return and no z.
+  cause, pending (what the read still needs). No hit, no rate, no return and no z. A read whose number is not reached
+  by the season's last graded game stays at counts only, with no verdict (717 item 3 Q1).
+- THE STORED MATCHES OF EACH CUT (717 item 3 Q2(ii)), so that a read cannot be short without saying so: of the stored
+  PL 2026/27 matches (from --since) inside the look back and inside the forward cut, how many have a graded row (the
+  sibling's) and how many have none, the latter by their stored status. Only a match's id, kickoff, status, season and
+  competition are read: no price and no prediction of an ungraded match.
 
 THE TWO FORMS:
 - the counts form (the default): the counts above, for every read. No member is listed.
@@ -97,6 +110,7 @@ from src.walters.close import KALSHI_SOURCES, STALE_BOOK_H  # noqa: E402
 from src.walters.redated import as_utc, closing_rows, void_counts  # noqa: E402
 
 CANDIDATE = "desk-no-side-shadow-v1"
+SEASON = "2026/27"              # 716 item 2(a); 717 item 3 Q1: the stored season (Match.season)
 P_MAX = 0.50                    # 716 item 2(d), 2(g): the Desk's pMin of POLICY["SOCCER"], read at v1.2; frozen here
 GAP_PP = 10.0                   # 716 item 2(d), 2(g): the Desk's eLad of POLICY["SOCCER"], read at v1.2; frozen here
 ALLOWANCE = 0.03                # A, 716 item 3(a): an allowance a member, not a measured cost
@@ -134,7 +148,9 @@ KEYS = ("results row (export.result_row through pl_positive_edge_receipt.read_db
         "actual.home_score, actual.away_score, graded.close_fair[HOME|DRAW|AWAY], graded.close_reference, "
         "graded.close_book_stamp_age_h, graded.close_at, graded.close_books, graded.close_stale_book, redated · "
         "closing row (pl_positive_edge_receipt.closing_entry): home_team, away_team, utc_date, desk.call; the run start "
-        "(closing.start, else the file name's stamp), which picks the Desk's final entry and the void label · the rule "
+        "(closing.start, else the file name's stamp), which picks the Desk's final entry and the void label · matches "
+        "(the stored matches of each cut, 717 item 3 Q2(ii)): id, utc_date, status, season, competition_id; no price "
+        "and no prediction · the rule "
         "reads neither predicted.top_pick nor graded.top_pick_hit (the sibling's cross-check alone compares them, "
         "database against files) · never read: any candidate's arm")
 COPY_PROBE_TABLES = ("competitions", "matches", "teams", "predictions", "prediction_outcomes", "odds",
@@ -188,6 +204,43 @@ def _probe_copy(s, path: Path, db_copy) -> None:
         err = getattr(e, "orig", None) or e
         raise db_copy.CopyRefused(f"REFUSED: --db {path}: cannot be read through a mode=ro&immutable=1 URI "
                                   f"({type(err).__name__}: {err}); no fallback; nothing read") from None
+
+
+def stored_matches(s, since: str) -> list[tuple]:
+    """717 item 3 Q2(ii): the stored PL SEASON matches from `since` (the sibling's PL competition and window) as (id,
+    kickoff as naive UTC, status name). A match's id, kickoff, status, season and competition only: no price and no
+    prediction."""
+    from sqlalchemy import select
+
+    from src.db.schema import Match, Sport
+    comp = pe.pl_competition(s)
+    q = (select(Match.id, Match.utc_date, Match.status)
+         .where(Match.sport == Sport.SOCCER, Match.competition_id == comp.id, Match.season == SEASON,
+                Match.utc_date >= datetime.fromisoformat(since))
+         .order_by(Match.id))
+    return [(mid, as_utc(ko), getattr(st, "name", st)) for mid, ko, st in s.execute(q).all()]
+
+
+CUT_NAMES = (("look", f"the look back (before {LOOK_BACK_BEFORE:%Y-%m-%dT%H:%M:%S}Z; the gate read's, 3(b))"),
+             ("forward", f"the forward cut (on or after {FORWARD_FROM:%Y-%m-%dT%H:%M:%S}Z; the confirmation's, and the "
+                         "gate read's rest under 3(c))"))
+
+
+def cut_counts(stored: list[tuple], graded: set) -> dict:
+    """717 item 3 Q2(ii): per cut, the stored matches, those with a graded row (in `graded`, the sibling's rows) and
+    those with none by stored status. 2026-12-14 is in neither cut; a match with no kickoff in neither."""
+    out = {k: {"stored": 0, "graded": 0, "none": {}} for k, _ in CUT_NAMES}
+    for mid, ko, status in stored:
+        k = None if ko is None else "look" if ko < LOOK_BACK_BEFORE else "forward" if ko >= FORWARD_FROM else None
+        if k is None:
+            continue
+        c = out[k]
+        c["stored"] += 1
+        if mid in graded:
+            c["graded"] += 1
+        else:
+            c["none"][str(status)] = c["none"].get(str(status), 0) + 1
+    return out
 
 
 # ---- the rule (716 item 2) ----------------------------------------------------------------------------------------
@@ -362,7 +415,8 @@ def cells(ms: list[dict]) -> dict:
 def read(exports_dir, db: str | None = None, since: str = pe.DEFAULT_SINCE) -> dict:
     """Every row through the rule; the cuts and the reads. Writes nothing."""
     with ro_session(db) as (s, label):
-        res = pe.read_db(since, session=s)
+        res = pe.read_db(since, session=s, season=SEASON)
+        stored = stored_matches(s, since)
     res["label"] = label
     res["secondary"] = pe.read_results(exports_dir)
     res["check"] = pe.cross_check(res, res["secondary"])
@@ -389,7 +443,7 @@ def read(exports_dir, db: str | None = None, since: str = pe.DEFAULT_SINCE) -> d
             continue
         members.append({**game, **info, "ko": ko, "call": pe.call_label(e, differ)})
     return {"results": res, "closing": cr, "left": left, "members": members, "reads": reads(members),
-            "teams_differ": teams_differ}
+            "teams_differ": teams_differ, "stored": cut_counts(stored, set(res["rows"]))}
 
 
 def _game(x: dict) -> str:
@@ -452,7 +506,8 @@ def report(exports_dir, db: str | None = None, read_form: bool = False, echo=pri
          f"and eLad of POLICY[\"SOCCER\"], read 2026-12-14 at policy v1.2; they stay if the Desk's change) · {A_NOTE}")
     echo(f"keys: {KEYS}")
     ck, sec = res["check"], res["secondary"]
-    echo(f"SOURCE: {res['label']}: prediction_outcomes of PL matches from {res['since']}, each row built by "
+    echo(f"SOURCE: {res['label']}: prediction_outcomes of PL {SEASON} matches (Match.season) from {res['since']}, "
+         "each row built by "
          "export.result_row through the sibling's reader (pl_positive_edge_receipt.read_db)")
     echo(f"  graded predictions read {res['rows_read']} · matches {len(res['rows'])} · earlier predictions of a match "
          f"not taken {len(res['dupes'])} (one row per match: its latest graded prediction)")
@@ -479,6 +534,13 @@ def report(exports_dir, db: str | None = None, read_form: bool = False, echo=pri
         echo(f"  no close: {_game(x)}: {x['why']} (books {x['books']})")
     for x in left["not_book"]:
         echo(f"  close not the book close: {_game(x)}: close_reference {x['reference']}")
+    echo(f"STORED PL {SEASON} MATCHES IN EACH CUT (717 item 3 Q2(ii); a match's id, kickoff and status only, no price "
+         "and no prediction of an ungraded match):")
+    for k, text in CUT_NAMES:
+        x = out["stored"][k]
+        none = sum(x["none"].values())
+        echo(f"  {text}: stored {x['stored']} · with a graded row {x['graded']} · with none {none}"
+             + (" (" + " · ".join(f"{st} {n}" for st, n in sorted(x["none"].items())) + ")" if none else ""))
     stale = sum(1 for m in out["members"] if m["stale"])
     echo(f"MEMBERS SO FAR: {len(out['members'])} · the look back {len(rd['look'])} · the forward cut "
          f"{len(rd['forward'])} · with a stale stamp {stale} (counted, never dropped)")
@@ -526,7 +588,7 @@ def report(exports_dir, db: str | None = None, read_form: bool = False, echo=pri
     counts = {"form": "read" if read_form else "counts", "source": res["label"], "matches": len(res["rows"]),
               "rows_read": res["rows_read"], "left": {k: len(v) for k, v in left.items()},
               "members": len(out["members"]), "look_back": len(rd["look"]), "forward": len(rd["forward"]),
-              "stale": stale, "teams_differ": len(td), "gate": {"members": len(g["members"]), "pending": g["pending"]},
+              "stale": stale, "teams_differ": len(td), "stored": out["stored"], "gate": {"members": len(g["members"]), "pending": g["pending"]},
               "confirm": {"members": len(c["members"]), "pending": c["pending"]}}
     if read_form:                                     # the counts form computes no verdict (3(g))
         counts["verdicts"] = out["verdicts"]

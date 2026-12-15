@@ -1470,6 +1470,8 @@ def test_the_run_refuses_in_order_and_records_nothing(declared, monkeypatch):
         v.run("w", "0" * 64, db=declared["copy"])
     entries = json.loads(declared["ledger"].read_text())
     e = next(x for x in entries if x["id"] == v.EID)
+    pla = next(x for x in entries if x["id"] == "pl-availability-v1")  # as it stood before its verdict (addendum 719
+    pla.update(status="declared", run=None, verdict=None)              # lifted the fence): the fence this cut crosses
     e[v.SLOTS_KEY]["cut"] = "2026-11-03T00:00:00Z"                     # past the pl-availability window's opening
     declared["ledger"].write_text(json.dumps(entries))
     with pytest.raises(v.GateRefused, match="fence"):

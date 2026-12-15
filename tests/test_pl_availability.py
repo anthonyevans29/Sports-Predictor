@@ -461,10 +461,55 @@ def test_the_desk_reads_nothing_of_the_candidate_keys(iso_db, monkeypatch):
 
 # ===================================================================================================== registry --
 
-def test_the_registry_entry_is_declared_with_the_frozen_rule():
+# addendum 719 item 3(d), verbatim: the ruling words the verdict records
+RULING_719 = ("REJECT (ARCHITECT 2026-12-15, addendum 719). pl-availability-v1, the one read of its window: 60 games, v22 "
+              "at a mean three-way log-loss of 1.0526613164660836, the candidate at 1.0510121032527933, the candidate "
+              "below by 0.001649 where at least 0.0050 was asked. The rule is retired and the finding closes with a "
+              "written no. v22 stays the live model as it is. The bar did not move.")
+# addendum 719 item 3(e): the 60 ids in the window's order, and the sha256 of the sorted ids one a line
+IDS_719 = [9247, 9260, 9264, 9258, 9259, 9265, 9261, 9262, 9263, 9266, 9257, 9272, 9268, 9270, 9271, 9275, 9276, 9267,
+           9274, 9269, 9273, 9285, 9277, 9284, 9283, 9280, 9278, 9281, 9282, 9286, 9279, 9296, 9289, 9291, 9292, 9294,
+           9287, 9288, 9293, 9295, 9290, 9302, 9299, 9304, 9306, 9297, 9305, 9303, 9298, 9300, 9301, 9307, 9308, 9313,
+           9310, 9309, 9311, 9315, 9316, 9312]
+IDS_SHA_719 = "9b7c6bc205799b0ec1263ba53aecb8ccde17a7a6bd9e16336c3505def7273a71"
+
+
+def test_the_registry_entry_holds_the_frozen_rule_and_its_one_read(tmp_path):
+    """The declaration's pins, and since addendum 719 the one read recorded: the run (its result the console's figures,
+    run_at the reservation's instant, 719 item 3(c)(ii)) and the verdict REJECT with 719 item 3(d)'s words; status
+    closed (registry.record_verdict: anything but PASS closes)."""
     e = reg.get(pa.EID)
     assert e is not None
-    assert (e["status"], e["run"], e["verdict"]) == ("declared", None, None)
+    assert e["status"] == "closed"
+    run, v = e["run"], e["verdict"]
+    assert (run["run_at"], run["n_scored"], run["ids_file"]) == \
+        ("2026-12-15T12:13:04Z", 60, "docs/registry/ids/pl-availability-v1.txt")
+    assert run["ids_sha256"] == reg._ids_sha(IDS_719) and (run["prior_reads"], run["prior_read_count"]) == ([], 0)
+    ids_file = (ROOT / run["ids_file"]).read_bytes()
+    assert hashlib.sha256(ids_file).hexdigest() == IDS_SHA_719 and ids_file.decode().split() == \
+        [str(i) for i in sorted(IDS_719)] and len(set(IDS_719)) == 60
+    r = run["result"]
+    assert list(r) == ["n", "ll_v22", "ll_candidate", "diff", "ll_close", "brier_v22", "brier_candidate", "clubs",
+                       "verdict"]                                           # pa.aggregate's own names
+    assert (r["n"], r["ll_v22"], r["ll_candidate"], r["diff"], r["ll_close"], r["brier_v22"], r["brier_candidate"],
+            r["verdict"]) == (60, 1.0526613164660836, 1.0510121032527933, 0.001649213213290368, 1.0659298177073333,
+                              0.2114938693320089, 0.21055022535645948, "REJECT")
+    assert pa.verdict(r["ll_v22"], r["ll_candidate"]) == "REJECT" and r["diff"] < pa.BAR
+    clubs = r["clubs"]
+    assert len(clubs) == 20 and list(clubs) == sorted(clubs)
+    assert all(list(c) == ["games", "model_missing", "candidate_missing"] for c in clubs.values())
+    assert [sum(c[k] for c in clubs.values()) for k in ("games", "model_missing", "candidate_missing")] == [120, 765, 281]
+    assert clubs["Arsenal"] == {"games": 6, "model_missing": 23, "candidate_missing": 8}
+    assert clubs["Tottenham"] == {"games": 5, "model_missing": 38, "candidate_missing": 20}
+    assert (v["verdict"], v["ruling"]) == ("REJECT", RULING_719) and v["at"] >= run["run_at"]
+    started = (ROOT / "docs" / "registry" / "pl-availability-v1.started.json").read_bytes()
+    assert hashlib.sha256(started).hexdigest() == "a801e48c816dc0a44e5edf9f1f03f29d98452552e5d616b37cf4a96c026d9d82"
+    assert json.loads(started)["started_at"] == run["run_at"]
+    copy = tmp_path / "experiments.json"                                    # a copy: the real file is never written
+    copy.write_bytes((ROOT / "docs" / "registry" / "experiments.json").read_bytes())
+    with pytest.raises(reg.RegistryError, match="already ran"):              # the test set is read once
+        reg.record_run(pa.EID, IDS_719, r, path=str(copy), ids_dir=str(tmp_path / "ids"))
+    assert not (tmp_path / "ids").exists()
     assert e["declared_at"] == "2026-11-01T15:05:00Z" and e["sport"] == "soccer" and e["competition"] == "PL"
     assert all(e.get(k) for k in reg.DECLARE_FIELDS)
     assert e["declaration"] == "docs/specs/pl-availability-v1.md" and (ROOT / e["declaration"]).is_file()
@@ -551,9 +596,24 @@ def test_the_entry_records_the_one_entry_per_player_limitation():
 
 # ===================================================================================================== the fence --
 
-def test_the_real_registry_fences_pl_2026_27_from_the_recorded_window():
-    """Addendum 220 item 6: window_opens_at is recorded (2026-11-02T20:00:00Z), so it is the cut; before it was
-    recorded the cut was declared_at (the fixture-registry test below keeps that case)."""
+def test_the_real_registry_lifts_the_fence_at_the_recorded_verdict():
+    """Addendum 719 item 4(d): with the verdict recorded the fence lifts in the code (fence_cutoff: no cut once the
+    entry holds a verdict). The lift grants no run (719 item 4(f)). Before the verdict the cut was window_opens_at
+    (addendum 220 item 6); the fixture-registry tests below keep that case, and the walks' refusal, whole."""
+    assert pa.verdict_recorded(pa._entry())
+    assert pa.fence_cutoff(SEASON) is None and pa.fence_cutoff(None) is None and pa.fence_cutoff("2025/26") is None
+    assert pa.fence_refusal("PL", SEASON) is None and pa.fence_refusal("pl", None) is None
+    assert pa.fence_refusal("PL", SEASON, through=WINDOW_OPENS) is None and pa.fence_refusal("SA", SEASON) is None
+    at = SimpleNamespace(season=SEASON, utc_date=WINDOW_OPENS)
+    assert not pa.fenced(pa.fence_cutoff(SEASON), at)
+    from src.walters import soccer_expansion as sx
+    assert sx.guards_backtest("PL", SEASON) is None                         # the leagues' fence is untouched
+
+
+def test_the_recorded_window_was_the_cut_before_the_verdict(ledger):
+    """Addendum 220 item 6 on the real entry's window (2026-11-02T20:00:00Z), the entry as it stood before 719: the
+    window is the cut, the refusal names it, and a game between the declaration and the window is not fenced."""
+    ledger(window_opens_at=WINDOW_OPENS_TEXT)
     assert pa.fence_cutoff(SEASON) == WINDOW_OPENS == pa.fence_cutoff(None)
     assert pa.fence_cutoff("2025/26") is None
     why = pa.fence_refusal("PL", SEASON)
@@ -567,8 +627,6 @@ def test_the_real_registry_fences_pl_2026_27_from_the_recorded_window():
     at = SimpleNamespace(season=SEASON, utc_date=WINDOW_OPENS)
     between = SimpleNamespace(season=SEASON, utc_date=datetime(2026, 11, 2, 17, 30))
     assert pa.fenced(pa.fence_cutoff(SEASON), at) and not pa.fenced(pa.fence_cutoff(SEASON), between)
-    from src.walters import soccer_expansion as sx
-    assert sx.guards_backtest("PL", SEASON) is None                         # the leagues' fence is untouched
 
 
 def test_the_cut_moves_to_window_opens_at_and_lifts_at_the_verdict(ledger, tmp_path):
@@ -587,7 +645,10 @@ def test_the_cut_moves_to_window_opens_at_and_lifts_at_the_verdict(ledger, tmp_p
     assert pa.fence_cutoff(SEASON) == datetime.min and "the whole season" in pa.fence_refusal("PL", SEASON)
 
 
-def test_the_walks_and_soccer_backtest_refuse_the_window(iso_db):
+def test_the_walks_and_soccer_backtest_refuse_the_window(iso_db, ledger):
+    """Before the verdict (the entry as it stood before addendum 719, window_opens_at recorded): every PL walk that
+    would read the window is refused. The real registry's recorded verdict lifts this (the test above)."""
+    ledger(window_opens_at=WINDOW_OPENS_TEXT)
     from click.testing import CliRunner
 
     import cli

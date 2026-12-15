@@ -982,8 +982,11 @@ def test_the_real_roadmap_records_the_quarterback_probe_done():
     assert lane["steps"][2]["done"] == {"date": "2026-11-02", "receipt": "addendum 209"}
     # ARCHITECT 2026-11-16 12:55 ET, addendum 415 item 4: the 11-16 step done ("addendum 415"); two steps appended,
     # 2026-12-15 (code, the quarterback agreement receipt) and 2027-02-16 (architect, the ruling on it); no date moves.
+    # ARCHITECT 2026-12-15 07:12 ET, addendum 718 item 4(a): the receipt's due moves 2026-12-15 to 2026-12-17, one line.
     assert [st["due"] for st in lane["steps"]] == ["2026-10-21", "2026-10-23", "2026-11-02", "2026-11-13",
-                                                  "2026-11-16", "2026-12-15", "2027-02-16"] and lane["moved"] == []
+                                                  "2026-11-16", "2026-12-17", "2027-02-16"]
+    assert [(m["which"], m["was"], m["now"]) for m in lane["moved"]] == [
+        (lane["steps"][5]["what"], "2026-12-15", "2026-12-17")]
     assert [st["owner"] for st in lane["steps"][3:]] == ["operator", "architect", "code", "architect"]
     # ARCHITECT 2026-11-13 16:40 ET, addendum 375 item 3(b): "lane nfl-qb: the 11-13 sourcing step done on item 1(vi);
     # the 11-16 step stands."
@@ -996,11 +999,11 @@ def test_the_real_roadmap_records_the_quarterback_probe_done():
                                         "candidate's declaration as a named input with its as-of rule, or a written no")
     assert all(st["done"] is None for st in lane["steps"][5:])
     assert lane["earliest_live"] is None and lane["state"] == "to declare"
-    # The next step is the code step of 12-15.
+    # The next step is the code step, moved to 12-17 by 718 item 4(a).
     nx = rm.next_step(lane)
-    assert nx[0] == 6 and nx[1]["owner"] == "code" and nx[1]["due"] == "2026-12-15"
+    assert nx[0] == 6 and nx[1]["owner"] == "code" and nx[1]["due"] == "2026-12-17"
     lines, _ = rm.report(date(2026, 11, 16))
-    assert f"  next: {lane['steps'][5]['what']} · code · due 2026-12-15 · in 29 days" in lines
+    assert f"  next: {lane['steps'][5]['what']} · code · due 2026-12-17 · in 31 days" in lines
 
 
 def test_a_done_milestone_prints_done_and_is_never_overdue(tmp_path, monkeypatch):
@@ -1083,7 +1086,8 @@ def test_the_real_roadmap_moves_the_nba_probe_step_to_the_host_sitting():
     lane = _lane(_real(), "availability-record")
     st = [s for s in lane["steps"] if s["what"].startswith("the NBA injury-report probe")]
     assert len(st) == 1 and st[0]["due"] == "2026-11-25" and st[0]["owner"] == "architect"
-    (mv,) = lane["moved"]
+    mv = lane["moved"][0]          # the lane's first line; 718 item 4(b) appends a second, for the direct-document probe
+    assert len(lane["moved"]) == 2
     assert (mv["moved_on"], mv["which"], mv["was"], mv["now"]) == ("2026-11-24", st[0]["what"], "2026-11-24", "2026-11-25")
     assert mv["why"] == ("the report phase is the architect's block on the host (368 item 4); the host sitting is "
                          "Wednesday 2026-11-25 (addendum 492 item 4)")
@@ -1127,7 +1131,7 @@ def test_the_real_roadmap_marks_the_nba_probe_step_done_and_orders_no_nba_feed()
     assert "waits on the architect" not in ln
     assert lane["live_needs"].endswith("the lane is done when its steps are done. No model goes live from it; the first "
                                        "host reads and the timers' enablement are the architect's blocks.")
-    assert len(lane["moved"]) == 1          # 492 item 4's line, kept; 531 moves no date
+    assert len(lane["moved"]) == 2          # 492 item 4's line, kept; 531 moves no date; 718 item 4(b) appends one
     assert rm.validate(_real()) == []
 
 
@@ -1141,11 +1145,11 @@ def test_the_real_roadmap_appends_the_nba_direct_document_probe_step_and_moves_n
     lane = _lane(_real(), "availability-record")
     st = lane["steps"][-1]
     assert st == {"what": "the NBA injury report's direct-document probe on the host (553)", "owner": "architect",
-                  "due": "2026-12-15", "done": None}
+                  "due": "2026-12-17", "done": None}      # moved from 2026-12-15 by 718 item 4(b)
     assert [s["what"] for s in lane["steps"]].count(st["what"]) == 1
     assert all(s["done"] is not None for s in lane["steps"][:-1])
     assert rm.next_step(lane) == (len(lane["steps"]), st)
-    assert len(lane["moved"]) == 1 and lane["moved"][0]["now"] == "2026-11-25"     # 492 item 4's line only
+    assert len(lane["moved"]) == 2 and lane["moved"][0]["now"] == "2026-11-25"     # 492 item 4's line, then 718's
     assert lane["state"] == "live" and lane["earliest_live"] is None
     line = ("A probe of one NBA injury-report document is ordered, and no NBA feed (553 item 2(f)).")
     ln = lane["live_needs"]
@@ -1158,3 +1162,38 @@ def test_the_real_roadmap_appends_the_nba_direct_document_probe_step_and_moves_n
     basketball = claude[claude.index("- **Basketball (NBA, NCAAMB, WNBA)**"):claude.index("- Season strings:")]
     assert line in " ".join(basketball.split())          # the same sentence, as CLAUDE.md wraps it
     assert rm.validate(_real()) == []
+
+
+def test_the_real_roadmap_moves_two_steps_to_the_thursday_host_sitting():
+    """ARCHITECT 2026-12-15 07:12 ET, addendum 718 item 4, verbatim in part: "4. TWO STEPS DUE TODAY MOVE TO THU
+    2026-12-17, by me and for one reason: Tuesday's operator hours go to the one read and its record, and Thursday needs
+    one host sitting that serves all of this." and "(c) DEV 4: one roadmap PR, today, head by 17:00 ET, and nothing else
+    in it. Each of the two steps' due goes from 2026-12-15 to 2026-12-17 with its moved line, quoting this item. Neither
+    step is marked done by it." Lane nfl-qb's agreement receipt (item 4(a)) and lane availability-record's direct-document
+    probe (item 4(b)): each due 2026-12-17, not done, its text and owner unchanged; each moved line names its step word
+    for word, was 2026-12-15, now 2026-12-17, and quotes item 4's head, its own sub-item and (c)."""
+    doc = _real()
+    head = ("\"4. TWO STEPS DUE TODAY MOVE TO THU 2026-12-17, by me and for one reason: Tuesday's operator hours go to "
+            "the one read and its record, and Thursday needs one host sitting that serves all of this.")
+    c = ("(c) DEV 4: one roadmap PR, today, head by 17:00 ET, and nothing else in it. Each of the two steps' due goes "
+         "from 2026-12-15 to 2026-12-17 with its moved line, quoting this item. Neither step is marked done by it.\"")
+    for lane_id, owner, sub in (
+            ("nfl-qb", "code", "(a) LANE nfl-qb, THE AGREEMENT RECEIPT. DEV 4's line on #427 is read and accepted as "
+                               "written (534 item 1: my two blocks, in order, on one day)."),
+            ("availability-record", "architect", "(b) LANE availability-record, THE NBA's DIRECT-DOCUMENT PROBE on the "
+                                                 "host (553): the same host sitting on Thursday.")):
+        lane = _lane(doc, lane_id)
+        (st,) = [s for s in lane["steps"] if s["due"] == "2026-12-17"]
+        assert st["owner"] == owner and st["done"] is None
+        assert rm.next_step(lane)[1] is st
+        mv = lane["moved"][-1]
+        assert (mv["moved_on"], mv["which"], mv["was"], mv["now"]) == ("2026-12-15", st["what"], "2026-12-15",
+                                                                      "2026-12-17")
+        assert mv["ruling"].startswith("ARCHITECT 2026-12-15 07:12 ET, addendum 718 item 4 (MOVED LINE; two steps, "
+                                       "two lines; neither step is marked done by it), verbatim: " + head)
+        assert sub in mv["ruling"] and mv["ruling"].endswith(c)
+        assert "718 item 4(" in mv["why"]
+    assert _lane(doc, "nfl-qb")["steps"][5]["what"].startswith("the quarterback agreement receipt, read-only,")
+    assert _lane(doc, "availability-record")["steps"][-1]["what"] == ("the NBA injury report's direct-document probe "
+                                                                      "on the host (553)")
+    assert rm.validate(doc) == []

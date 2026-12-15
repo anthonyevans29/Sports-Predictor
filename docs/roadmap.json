@@ -655,7 +655,7 @@
         {
           "what": "the quarterback agreement receipt, read-only, on the availability record: for every 2026 NFL game that kicked off after the feed's first load on our clock, the depth chart's first quarterback as of 24 h before kickoff and as of kickoff, each beside the game's starter read post hoc (the most pass attempts, the QB probe's rule), with the counts of agree, differ and no row; and the same two reads on nflverse's own load times for the 2025 season, labelled as the source's clock. It prints counts and judges nothing; no threshold exists and none is to be suggested",
           "owner": "code",
-          "due": "2026-12-15",
+          "due": "2026-12-17",
           "done": null
         },
         {
@@ -668,7 +668,16 @@
       "earliest_live": null,
       "live_needs": "a quarterback term that passes its frozen gate and its confirmation. The hold of 2026-10-11 ends with it and not before.",
       "vs_close": "ahead, with no quarterback term. The live model reads 0.6104 against the close's 0.6419 over the 46 games with a close and a result to 2026-10-13 (my read of nfl_NFL_results_2026-10-13.json).",
-      "moved": []
+      "moved": [
+        {
+          "moved_on": "2026-12-15",
+          "which": "the quarterback agreement receipt, read-only, on the availability record: for every 2026 NFL game that kicked off after the feed's first load on our clock, the depth chart's first quarterback as of 24 h before kickoff and as of kickoff, each beside the game's starter read post hoc (the most pass attempts, the QB probe's rule), with the counts of agree, differ and no row; and the same two reads on nflverse's own load times for the 2025 season, labelled as the source's clock. It prints counts and judges nothing; no threshold exists and none is to be suggested",
+          "was": "2026-12-15",
+          "now": "2026-12-17",
+          "why": "Tuesday's operator hours go to pl-availability-v1's one read and its record, and the receipt needs Thursday's one host sitting: a pull by the operator's own block first, so that the copy holds week 14 whole, then the payloads read by the agent, then the receipt by the operator's hand on that copy (718 item 4(a)); the step's text, its owner and what it prints are unchanged",
+          "ruling": "ARCHITECT 2026-12-15 07:12 ET, addendum 718 item 4 (MOVED LINE; two steps, two lines; neither step is marked done by it), verbatim: \"4. TWO STEPS DUE TODAY MOVE TO THU 2026-12-17, by me and for one reason: Tuesday's operator hours go to the one read and its record, and Thursday needs one host sitting that serves all of this. (a) LANE nfl-qb, THE AGREEMENT RECEIPT. DEV 4's line on #427 is read and accepted as written (534 item 1: my two blocks, in order, on one day). Thursday: a pull by the operator's own block first, so that the copy holds week 14 whole; then the payloads read by the agent; then the receipt by the operator's hand, on that copy. The de-vig receipt's two runs (695) are the same morning. [...] (c) DEV 4: one roadmap PR, today, head by 17:00 ET, and nothing else in it. Each of the two steps' due goes from 2026-12-15 to 2026-12-17 with its moved line, quoting this item. Neither step is marked done by it.\""
+        }
+      ]
     },
     {
       "lane": "nfl-v2",
@@ -1043,7 +1052,7 @@
         {
           "what": "the NBA injury report's direct-document probe on the host (553)",
           "owner": "architect",
-          "due": "2026-12-15",
+          "due": "2026-12-17",
           "done": null
         }
       ],
@@ -1058,6 +1067,14 @@
           "now": "2026-11-25",
           "why": "the report phase is the architect's block on the host (368 item 4); the host sitting is Wednesday 2026-11-25 (addendum 492 item 4)",
           "ruling": "ARCHITECT 2026-11-24 08:31 ET, addendum 492 item 4, verbatim: \"4. THE NBA INJURY-REPORT PROBE (lane availability-record, #830; the roadmap's step of 2026-11-24) IS NOT DONE TODAY, AND THE OPEN HALF IS MINE, NOT CODE'S. The script and its terms phase are done (357, 368). What remains is the report phase, which runs on the host only, by my block, with the reader installed there (368 item 4). I had it down as code's step; that was my error. It goes into Wednesday's host sitting, after v1.6.11 is deployed. DEV 1: lane availability-record, that step's date moves 2026-11-24 to 2026-11-25, with its moved line in these words: \"the report phase is the architect's block on the host (368 item 4); the host sitting is Wednesday 2026-11-25 (addendum 492 item 4)\". The owner stays as the file has it unless the file's own rules let you correct it to the architect; say which.\""
+        },
+        {
+          "moved_on": "2026-12-15",
+          "which": "the NBA injury report's direct-document probe on the host (553)",
+          "was": "2026-12-15",
+          "now": "2026-12-17",
+          "why": "Tuesday's operator hours go to pl-availability-v1's one read and its record, and the probe takes the same host sitting on Thursday (718 item 4(b)); the step's text and its owner are unchanged",
+          "ruling": "ARCHITECT 2026-12-15 07:12 ET, addendum 718 item 4 (MOVED LINE; two steps, two lines; neither step is marked done by it), verbatim: \"4. TWO STEPS DUE TODAY MOVE TO THU 2026-12-17, by me and for one reason: Tuesday's operator hours go to the one read and its record, and Thursday needs one host sitting that serves all of this. [...] (b) LANE availability-record, THE NBA's DIRECT-DOCUMENT PROBE on the host (553): the same host sitting on Thursday. (c) DEV 4: one roadmap PR, today, head by 17:00 ET, and nothing else in it. Each of the two steps' due goes from 2026-12-15 to 2026-12-17 with its moved line, quoting this item. Neither step is marked done by it.\""
         }
       ]
     },

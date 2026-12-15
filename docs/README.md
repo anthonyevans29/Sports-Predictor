@@ -50,6 +50,13 @@ Kinds: **live runbook** (steps or a reference read today); **spec** (a declarati
 - `docs/specs/nhl-xg-v7.md`: NHL-xG v7, the frozen declaration (v6 with the label leak removed). **spec**. #153; registry `nhl-v7` (closed, FAIL).
 - `docs/specs/nhl-xg-v8.md`: NHL-xG v8, the frozen declaration, the last candidate on the 2025 test season. **spec**. #153; registry `nhl-v8` (closed, FAIL).
 - `docs/specs/pl-availability-v1.md`: pl-availability-v1, the PL availability candidate. **spec**. Lane pl-availability (#754), addendum 198; registry `pl-availability-v1`.
+- `docs/specs/public-forward-record.md`: the public forward record, phase one: RULED by addendum 663 (2026-12-05), documents only; its status line says nothing is built, published, stamped or created, and the rule text stays a draft until the first scope names it (663 item 6(a)). **spec**. #1172; addenda 590 item 8, 591 item 1, 596 items 2-4, 663 items 1-6.
+- `docs/specs/public-forward-record/README.md`: what each file beside the spec is, and that in the samples every value from data is made up, phase one's fixed vocabulary shown as is. **spec**. #1172; addendum 596 item 4(a).
+- `docs/specs/public-forward-record/rule-pfr-v1.txt`: the draft rule text, written as it would be published (its draft status is in the spec and the folder's README, not in its bytes), whose SHA-256 every record carries (`rule=pfr-rule-v1/<sha256>`). **spec**. #1172; addendum 596 item 4(a).
+- `docs/specs/public-forward-record/scope-sample.txt`: a SAMPLE scope file, every value from data made up. **spec**. #1172; addendum 596 item 4(a).
+- `docs/specs/public-forward-record/record-sample.txt`: one SAMPLE record, the sixteen lines, every value from data made up. **spec**. #1172; addendum 596 item 4(a).
+- `docs/specs/public-forward-record/manifest-sample.txt`: one SAMPLE manifest, every value from data made up; its first fixture line (line 6) carries the sample record's commitment. **spec**. #1172; addendum 596 item 4(a).
+- `docs/specs/public-forward-record/settlement-sample.txt`: one SAMPLE settlement file, every value from data made up. **spec**. #1172; addendum 596 item 4(a).
 - `docs/specs/snapshot-retention.md`: snapshot retention, a ruled design; its status line says nothing in it is built. **spec**. #82.
 - `docs/specs/soccer-expansion-v1.md`: soccer-expansion-v1, the declaration (the production soccer model on PD, SA, BL1, FL1, ELC). **spec**. Roadmap lane pd (#322); registry `soccer-expansion-v1`.
 - `docs/specs/soccer-parity-acceptance.md`: soccer backtest/production acceptance: one parity test and five pins. **spec**. Addenda 230 item 1(e), 248 item 2(a), 249 item 1, 251 item 2, 253 item 2; #788.

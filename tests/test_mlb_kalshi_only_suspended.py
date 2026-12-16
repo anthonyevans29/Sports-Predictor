@@ -243,7 +243,8 @@ def test_cockpit_hold_render_and_the_30_call_count_run_in_node(tmp_path):
                         {"result": "win", "reference": "kalshi_only", "sport": "SOCCER"},
                         {"result": None, "reference": "kalshi_only", "sport": "NFL"},
                         {"result": "win", "reference": "books", "sport": "NFL"}]}
-    js = "\n".join([_fn(html, "esc"), _fn(html, "koHoldHTML"), _fn(html, "gradedCount"), _fn(html, "kalshiOnlyGraded"),
+    js = "\n".join([_fn(html, "esc"), _fn(html, "koHoldHTML"), _fn(html, "isDrawLadder"),   # gradedCount's #1201 test
+                    _fn(html, "gradedCount"), _fn(html, "kalshiOnlyGraded"),
                     f"function loadLedger(){{return {json.dumps(ledger)};}}",
                     f"console.log(JSON.stringify([koHoldHTML({json.dumps(hold)}), koHoldHTML(null), kalshiOnlyGraded()]));"])
     f = tmp_path / "k.js"

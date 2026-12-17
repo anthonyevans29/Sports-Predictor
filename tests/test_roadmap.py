@@ -997,13 +997,17 @@ def test_the_real_roadmap_records_the_quarterback_probe_done():
                                              "be suggested")
     assert lane["steps"][6]["what"] == ("my ruling on that receipt: the quarterback term written into the 2027 "
                                         "candidate's declaration as a named input with its as-of rule, or a written no")
-    assert all(st["done"] is None for st in lane["steps"][5:])
+    # ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 4(d): the 12-17 step done on (b), the agreement receipt's console
+    # (its receipt's start, key parts and end pinned in test_the_real_roadmap_marks_the_two_thursday_steps_done); the
+    # ruling of 2027-02-16 is still to do.
+    assert lane["steps"][5]["done"]["date"] == "2026-12-17"
+    assert lane["steps"][6]["done"] is None
     assert lane["earliest_live"] is None and lane["state"] == "to declare"
-    # The next step is the code step, moved to 12-17 by 718 item 4(a).
+    # The next step is the architect's ruling on that receipt, 2027-02-16 (728 item 4(c): "as the roadmap has it").
     nx = rm.next_step(lane)
-    assert nx[0] == 6 and nx[1]["owner"] == "code" and nx[1]["due"] == "2026-12-17"
+    assert nx[0] == 7 and nx[1]["owner"] == "architect" and nx[1]["due"] == "2027-02-16"
     lines, _ = rm.report(date(2026, 11, 16))
-    assert f"  next: {lane['steps'][5]['what']} · code · due 2026-12-17 · in 31 days" in lines
+    assert f"  next: {lane['steps'][6]['what']} · architect · due 2027-02-16 · in 92 days" in lines
 
 
 def test_a_done_milestone_prints_done_and_is_never_overdue(tmp_path, monkeypatch):
@@ -1104,7 +1108,9 @@ def test_the_real_roadmap_marks_the_nba_probe_step_done_and_orders_no_nba_feed()
     ordered (531 item 2)", then 531 item 2(d) in part and 2(e) whole, verbatim. No date moves.
     ARCHITECT 2026-11-25 17:59 ET, addendum 553 item 4: the lane's line "no longer says that no NBA feed is ordered and
     nothing more; it says a probe of one document is ordered and no feed (553 item 2(f))", and one step is appended
-    (pinned in the test after this one), so the lane's next step is that step."""
+    (pinned in the test after this one), so the lane's next step was that step.
+    ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 4(d): that step is done on 3(b) and the lane's line says "that the
+    NBA's documents are closed by access for this season and no NBA feed is ordered"; every step is done, no next step."""
     lane = _lane(_real(), "availability-record")
     (st,) = [s for s in lane["steps"] if s["what"].startswith("the NBA injury-report probe")]
     assert st["due"] == "2026-11-25" and st["done"]["date"] == "2026-11-25"
@@ -1112,7 +1118,7 @@ def test_the_real_roadmap_marks_the_nba_probe_step_done_and_orders_no_nba_feed()
     assert r.startswith("DONE on the architect's block's consoles on #839 (the step's own words: ")
     assert "addendum 531 item 2(a) to (d), verbatim in part" in r and "The answer was HTTP 403." in r
     assert "THE INDEX IS CLOSED BY ACCESS" in r and "No feed PR follows." in r
-    assert rm.next_step(lane)[1]["what"] == "the NBA injury report's direct-document probe on the host (553)"
+    assert rm.next_step(lane) is None        # 728 item 3(b): the last step, the direct-document probe, is done too
     assert lane["state"] == "live" and lane["earliest_live"] is None
     ln = lane["live_needs"]
     assert ln.startswith("ARCHITECT 2026-11-25 13:42 ET, addendum 537 item 3 Q1, verbatim: \"Q1. LANE "
@@ -1121,13 +1127,15 @@ def test_the_real_roadmap_marks_the_nba_probe_step_done_and_orders_no_nba_feed()
                          "line says so and then \"no NBA feed is ordered (531 item 2)\". A third feed is a new step by "
                          "addendum. Build what the validator needs for live and invent no date: if it needs one, it is "
                          "the day the first feed first ran on the host, read from the receipts.\" The lane is live: the "
-                         "record runs every day on the host with two feeds, the depth charts and the NHL game pages. A "
-                         "probe of one NBA injury-report document is ordered, and no NBA feed (553 item 2(f)). Ruled "
+                         "record runs every day on the host with two feeds, the depth charts and the NHL game pages. The "
+                         "NBA's documents are closed by access for this season, as the index is, and no NBA feed is "
+                         "ordered (addendum 728 item 3(b); 553 item 2(f)). Ruled "
                          "(ARCHITECT 2026-11-25 10:26 ET, addendum 531 item 2(d) in part, and 2(e) whole, verbatim): "
                          "\"No feed PR follows.\"")
-    assert ln.count("no NBA feed is ordered (531 item 2)") == 1      # in 537's quote; 553 item 4 replaced the line
+    assert ln.count("no NBA feed is ordered (531 item 2)") == 1      # in 537's quote; 553, then 728, replaced the line
     assert "Until he decides, nothing is built and nothing is read." in ln
-    assert "closed" not in ln.replace("NOT CLOSED", "").replace("is not closed", "")   # 537 Q1: no closed state line
+    # 537 Q1: no closed state line. 728 item 4(d): the NBA's documents are closed by access; the lane is not closed.
+    assert "closed" not in ln.replace("NOT CLOSED", "").replace("is not closed", "").replace("closed by access", "")
     assert "waits on the architect" not in ln
     assert lane["live_needs"].endswith("the lane is done when its steps are done. No model goes live from it; the first "
                                        "host reads and the timers' enablement are the architect's blocks.")
@@ -1140,27 +1148,35 @@ def test_the_real_roadmap_appends_the_nba_direct_document_probe_step_and_moves_n
     availability-record on the roadmap, appended, no date moved: "the NBA injury report's direct-document probe on the
     host (553)", owner architect, due Tuesday 2026-12-15. The lane's line no longer says that no NBA feed is ordered and
     nothing more; it says a probe of one document is ordered and no feed (553 item 2(f)). CLAUDE.md's basketball line
-    takes the same sentence. In your next records PR." The step is the lane's last, not done; every earlier step and
-    the one moved line stand; the line says the probe is ordered and no feed, with 553 items 1 and 2(f) quoted."""
+    takes the same sentence. In your next records PR." The step is the lane's last; every earlier step and the one
+    moved line stand; 553 items 1 and 2(f) are quoted. ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 4(d): the step is
+    done on 3(b) and the lane's line takes 728's words in place of 553's (pinned whole in
+    test_the_real_roadmap_marks_the_two_thursday_steps_done). Item 4(e): CLAUDE.md's basketball paragraph takes its
+    own sentence in place of 553's, in DEV 1's next records PR; until that PR it carries 553's."""
     lane = _lane(_real(), "availability-record")
     st = lane["steps"][-1]
-    assert st == {"what": "the NBA injury report's direct-document probe on the host (553)", "owner": "architect",
-                  "due": "2026-12-17", "done": None}      # moved from 2026-12-15 by 718 item 4(b)
+    assert {k: st[k] for k in ("what", "owner", "due")} == {
+        "what": "the NBA injury report's direct-document probe on the host (553)", "owner": "architect",
+        "due": "2026-12-17"}                              # moved from 2026-12-15 by 718 item 4(b)
+    assert st["done"]["date"] == "2026-12-17"            # done on 728 item 3(b)
     assert [s["what"] for s in lane["steps"]].count(st["what"]) == 1
     assert all(s["done"] is not None for s in lane["steps"][:-1])
-    assert rm.next_step(lane) == (len(lane["steps"]), st)
     assert len(lane["moved"]) == 2 and lane["moved"][0]["now"] == "2026-11-25"     # 492 item 4's line, then 718's
     assert lane["state"] == "live" and lane["earliest_live"] is None
     line = ("A probe of one NBA injury-report document is ordered, and no NBA feed (553 item 2(f)).")
     ln = lane["live_needs"]
-    assert ln.count(line) == 1
+    assert ln.count(line) == 0                           # 728 item 4(d) replaced it
     assert ("Ruled (ARCHITECT 2026-11-25 17:59 ET, addendum 553 items 1 and 2(f), verbatim in part): \"1. THE OPERATOR "
             "HAS DECIDED (17:58 ET today), in his words: \"go route 3 for now\".\" \"(f) THIS IS A PROBE OF ONE "
             "DOCUMENT, NOT A FEED. Whether a feed follows, and how it would know a document's name without the index, "
             "is ruled on the probe's console and not before.\"") in ln
     claude = (rm.ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    basketball = claude[claude.index("- **Basketball (NBA, NCAAMB, WNBA)**"):claude.index("- Season strings:")]
-    assert line in " ".join(basketball.split())          # the same sentence, as CLAUDE.md wraps it
+    basketball = " ".join(claude[claude.index("- **Basketball (NBA, NCAAMB, WNBA)**"):
+                                 claude.index("- Season strings:")].split())     # as CLAUDE.md wraps it
+    after_728 = ("The one-document probe ran once from the host on 2026-12-17 and got HTTP 403: the documents are closed "
+                 "by access as the index is, for this season, and there is no third door (553 item 2(d); addendum 728 "
+                 "item 3(b)).")                          # 728 item 4(e), DEV 1's next records PR
+    assert (line in basketball) != (after_728 in basketball)     # one of the two, never both
     assert rm.validate(_real()) == []
 
 
@@ -1170,8 +1186,9 @@ def test_the_real_roadmap_moves_two_steps_to_the_thursday_host_sitting():
     one host sitting that serves all of this." and "(c) DEV 4: one roadmap PR, today, head by 17:00 ET, and nothing else
     in it. Each of the two steps' due goes from 2026-12-15 to 2026-12-17 with its moved line, quoting this item. Neither
     step is marked done by it." Lane nfl-qb's agreement receipt (item 4(a)) and lane availability-record's direct-document
-    probe (item 4(b)): each due 2026-12-17, not done, its text and owner unchanged; each moved line names its step word
-    for word, was 2026-12-15, now 2026-12-17, and quotes item 4's head, its own sub-item and (c)."""
+    probe (item 4(b)): each due 2026-12-17, its text and owner unchanged, not done by it (both done since, on the
+    consoles that addendum 728 item 4(d) names); each moved line names its step word for word, was 2026-12-15, now
+    2026-12-17, and quotes item 4's head, its own sub-item and (c)."""
     doc = _real()
     head = ("\"4. TWO STEPS DUE TODAY MOVE TO THU 2026-12-17, by me and for one reason: Tuesday's operator hours go to "
             "the one read and its record, and Thursday needs one host sitting that serves all of this.")
@@ -1184,8 +1201,7 @@ def test_the_real_roadmap_moves_two_steps_to_the_thursday_host_sitting():
                                                  "host (553): the same host sitting on Thursday.")):
         lane = _lane(doc, lane_id)
         (st,) = [s for s in lane["steps"] if s["due"] == "2026-12-17"]
-        assert st["owner"] == owner and st["done"] is None
-        assert rm.next_step(lane)[1] is st
+        assert st["owner"] == owner and st["done"]["date"] == "2026-12-17"      # done by 728 item 4(d), not by 718
         mv = lane["moved"][-1]
         assert (mv["moved_on"], mv["which"], mv["was"], mv["now"]) == ("2026-12-15", st["what"], "2026-12-15",
                                                                       "2026-12-17")
@@ -1196,4 +1212,61 @@ def test_the_real_roadmap_moves_two_steps_to_the_thursday_host_sitting():
     assert _lane(doc, "nfl-qb")["steps"][5]["what"].startswith("the quarterback agreement receipt, read-only,")
     assert _lane(doc, "availability-record")["steps"][-1]["what"] == ("the NBA injury report's direct-document probe "
                                                                       "on the host (553)")
+    assert rm.validate(doc) == []
+
+
+def test_the_real_roadmap_marks_the_two_thursday_steps_done():
+    """ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 4(d), verbatim: "(d) DEV 4: ONE ROADMAP PR with nothing else in
+    it. Lane nfl-qb's step of 12-17 done on (b), this item quoted. Lane availability-record's step of 12-17 done on
+    3(b), that item quoted, and the lane's line saying that the NBA's documents are closed by access for this season and
+    no NBA feed is ordered. No date moves. A reviewable head by Mon 2026-12-21 12:00 ET." Lane nfl-qb's agreement receipt
+    is done 2026-12-17 on 4(b)'s console, with item 4 quoted whole; the ruling on it (2027-02-16) is the lane's next
+    step. Lane availability-record's direct-document probe is done 2026-12-17 on 3(b)'s console, with 3(b) quoted whole;
+    every step of the lane is done and it stays live. The lane's line says the documents are closed by access for this
+    season and no NBA feed is ordered. No due, no moved line and no earliest_live changes."""
+    doc = _real()
+    qb = _lane(doc, "nfl-qb")
+    st = qb["steps"][5]
+    assert st["what"].startswith("the quarterback agreement receipt, read-only,") and st["due"] == "2026-12-17"
+    assert st["done"]["date"] == "2026-12-17"
+    r = st["done"]["receipt"]
+    assert r.startswith("DONE on the agreement receipt's console: the operator's block on the 2026-12-17 copy of the "
+                        "host's backup (addendum 728 item 4(b)). ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 4, "
+                        "verbatim: \"4. THE QUARTERBACK READS (lane nfl-qb; 534 item 1). (a) THE PAYLOADS, ")
+    for part in ("(b) THE AGREEMENT RECEIPT, the operator's block on today's copy of the host's backup: exit 0;",
+                 "T-24h: agree 128 · differ 11, the starter second on the chart in every one · no pair 5 · no row 0.",
+                 "(c) THE STEP OF 2026-12-17 IS DONE on that console. The receipt judges nothing and neither do I "
+                 "today: my ruling on it is the lane's next step, 2027-02-16, as the roadmap has it.",
+                 "(d) DEV 4: ONE ROADMAP PR with nothing else in it."):
+        assert r.count(part) == 1
+    assert r.endswith("there is no third door (553 item 2(d); addendum 728 item 3(b)).\"\" The addendum is #1092 "
+                      "comment 7811157006. Its due 2026-12-17 stays as written; no date moves.")
+    assert qb["steps"][6]["done"] is None and rm.next_step(qb) == (7, qb["steps"][6])
+    assert qb["steps"][6]["owner"] == "architect" and qb["steps"][6]["due"] == "2027-02-16"
+    assert [(m["was"], m["now"]) for m in qb["moved"]] == [("2026-12-15", "2026-12-17")]      # 718's line only
+    assert qb["state"] == "to declare" and qb["earliest_live"] is None
+
+    av = _lane(doc, "availability-record")
+    st = av["steps"][-1]
+    assert st["what"] == "the NBA injury report's direct-document probe on the host (553)" and st["due"] == "2026-12-17"
+    assert st["done"]["date"] == "2026-12-17"
+    r = st["done"]["receipt"]
+    assert r.startswith("DONE on the architect's block's console from the host, 2026-12-17 14:15Z (addendum 728 item "
+                        "3(b)). ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 3(b), verbatim: \"(b) THE NBA's ONE "
+                        "DOCUMENT (553). One request at 14:15Z, ")
+    for part in ("The answer was HTTP 403. No document was read;",
+                 "\"A REFUSAL THERE ENDS IT. If that host refuses our client, the documents are closed by access as the "
+                 "index is, for this season, and there is no third door.\" No feed follows (553 item 2(f)).",
+                 "The NBA stays market-only, with no candidate, no declaration and no date (533 item 2(a))."):
+        assert r.count(part) == 1
+    assert r.endswith("THE ROADMAP's STEP of 2026-12-17 on lane availability-record IS DONE TODAY on that console: a "
+                      "date commits to the step, never to its outcome (59 item 5(c)).\" The addendum is #1092 comment "
+                      "7811157006. Its due 2026-12-17 stays as written; no date moves.")
+    assert all(s["done"] is not None for s in av["steps"]) and rm.next_step(av) is None
+    assert av["state"] == "live" and av["earliest_live"] is None
+    assert [(m["was"], m["now"]) for m in av["moved"]] == [("2026-11-24", "2026-11-25"), ("2026-12-15", "2026-12-17")]
+    line = ("The NBA's documents are closed by access for this season, as the index is, and no NBA feed is ordered "
+            "(addendum 728 item 3(b); 553 item 2(f)).")
+    assert av["live_needs"].count(line) == 1
+    assert "A probe of one NBA injury-report document is ordered" not in av["live_needs"]
     assert rm.validate(doc) == []

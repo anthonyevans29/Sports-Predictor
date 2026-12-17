@@ -731,7 +731,8 @@ def test_the_lane_is_in_the_roadmap_with_no_competitions_and_no_moved_date():
     availability-record IS LIVE, NOT CLOSED"; the state reads live, earliest_live null (invent no date). Addendum 553
     item 4: one step appended, "the NBA injury report's direct-document probe on the host (553)", owner architect, due
     2026-12-15, not done; no date moved. Addendum 718 item 4(b): that step's due moves 2026-12-15 to 2026-12-17, the
-    same host sitting as lane nfl-qb's receipt, its moved line appended after 492 item 4's."""
+    same host sitting as lane nfl-qb's receipt, its moved line appended after 492 item 4's. Addendum 728 item 4(d): that
+    step is done 2026-12-17 on 3(b)'s console; every step is done, the lane stays live, no date moves."""
     from src import roadmap as rm
     doc = rm.load()
     (ln,) = [x for x in doc["lanes"] if x["lane"] == "availability-record"]
@@ -749,7 +750,7 @@ def test_the_lane_is_in_the_roadmap_with_no_competitions_and_no_moved_date():
         ("architect", "2026-12-17")]     # the NBA injury report's direct-document probe on the host, appended (553 item 4);
                                          # moved from 2026-12-15 by 718 item 4(b)
     assert all(st["done"] is not None for st in ln["steps"][:-1]) and ln["steps"][7]["done"]["date"] == "2026-11-25"  # 531
-    assert ln["steps"][-1]["done"] is None                            # 553 item 4: the probe of one document, to do
+    assert ln["steps"][-1]["done"]["date"] == "2026-12-17"           # 553 item 4's probe of one document; 728 item 3(b)
     assert ln["state"] == "live" and ln["earliest_live"] is None     # 537 item 3 Q1: live, not closed; no date
     assert ln["live_needs"].startswith("ARCHITECT 2026-11-25 13:42 ET, addendum 537 item 3 Q1, verbatim: \"Q1. LANE "
                                        "availability-record IS LIVE, NOT CLOSED.")

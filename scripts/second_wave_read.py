@@ -52,7 +52,8 @@ THE FOUR MODES
           its title, category or tags, or a ticker the adapter maps or reserves for soccer; the rule is a hypothesis
           and says so), by TICKER only (no served title is printed). Then, in this order, EL1 and CZE, the nine in the pot (NED, POR, BEL, SCO, TUR, AUT, SUI,
           GRE, EL2) and the ticker-only three (2. Bundesliga, Brasileirao, MYSL): which served series match the
-          reserved ticker (KalshiAdapter.SOCCER_SERIES_RESERVED, read from the adapter, never typed here), the
+          reserved ticker (KalshiAdapter.SOCCER_SERIES_RESERVED; for EL1 and CZE alone, else SOCCER_GAME_SERIES,
+          since addendum 731 item 4 mapped them; read from the adapter, never typed here), the
           ticker the 2026-10-07 receipt's comments name (an INFERENCE), or the league's search keywords (CANDIDATE;
           a candidate the soccer rule above does not pass is listed as NOT SOCCER and never read). For each matched
           series (exact, or a soccer CANDIDATE) whose ticker ends "GAME" (the game-winner shape every wired series has,
@@ -127,12 +128,12 @@ THE FOUR MODES
           The copy is read, re-hashed and closed BEFORE the first Kalshi call, so a refused copy makes no call. What
           it reads: for each code of --codes (default the eleven), the code's competition rows and every stored match
           with a kickoff, with its two teams' stored names (matches joined to teams, schema.py:133-193); held in
-          memory, never printed. The series read are the kalshi mode's (the reserved or inferred ticker, and every
-          keyword CANDIDATE the soccer rule passes, GAME shape only). For each series and each code, the series' open
-          markets are placed by THE SHARED MATCHER, kalshi_match.place (one call per series and code, as the sync
-          calls it per series; never a union of codes, so a cross-league fit cannot hide), on the code's stored
-          games whose kickoff falls in kalshi_match.day_span of the markets (kalshi_sync.stored_games' rule,
-          re-written over sqlite3 because kalshi_sync imports the engine module). The matcher's settings are the
+          memory, never printed. The series read are the kalshi mode's (the reserved ticker, EL1's and CZE's mapped one,
+          the inferred one, and every keyword CANDIDATE the soccer rule passes, GAME shape only). For each series and
+          each code, the series' open markets are placed by THE SHARED MATCHER, kalshi_match.place (one call per series
+          and code, as the sync calls it per series; never a union of codes, so a cross-league fit cannot hide), on the
+          code's stored games whose kickoff falls in kalshi_match.day_span of the markets (kalshi_sync.stored_games'
+          rule, re-written over sqlite3 because kalshi_sync imports the engine module). The matcher's settings are the
           read-only replay's (kalshi_history.place_events): now 1970-01-01 and an unbounded window (in play and
           outside the window never decide a pairing), a constant price reader (no quote is read and NO_PRICE never
           fires), no spread guard, KalshiAdapter.is_tie_market for the Tie leg, and no name table (tables={}: no
@@ -213,7 +214,8 @@ HEADER = "SECOND WAVE READ ({}; DEV 3) · mode {} · read-only, counts only · {
 UNCONFIRMED = "NOTHING HERE WAS CONFIRMED AGAINST A LIVE ANSWER: typed tickers and words are search keywords"
 
 # ---- Q1: the leagues, in the ruling's order ---------------------------------------------------------------------
-# reserved: the code whose ticker KalshiAdapter.SOCCER_SERIES_RESERVED holds (read from the adapter at run time).
+# reserved: the code whose reserved or mapped ticker the adapter holds: KalshiAdapter.SOCCER_SERIES_RESERVED, else
+# SOCCER_GAME_SERIES (EL1 and CZE, mapped by addendum 731 item 4; read from the adapter at run time).
 # inference: a ticker named only in kalshi.py's comments quoting the 2026-10-07 receipt (kalshi.py:217-218), a
 # hypothesis. keywords: search words, each a hypothesis (law 1): a match by them is a CANDIDATE.
 LEAGUES = (
@@ -404,15 +406,19 @@ def is_game(ticker) -> bool:
 
 def league_matches(lg: dict, series: list) -> dict:
     """{'exact': [(served ticker, how)], 'candidates': [(served ticker, the keyword that matched, soccer?)]}. Exact:
-    the served ticker equals (case ignored) the adapter's reserved ticker or the comment's inferred one. Candidates: a
-    keyword found in title, category, tags or ticker (find_series's haystack), the exact ones excluded, each flagged
-    by is_soccer: only a soccer candidate is read (a rugby "premiership" or a basketball "turkish" is never read)."""
+    the served ticker equals (case ignored) the adapter's reserved or mapped ticker or the comment's inferred one.
+    Candidates: a keyword found in title, category, tags or ticker (find_series's haystack), the exact ones excluded,
+    each flagged by is_soccer: only a soccer candidate is read (a rugby "premiership" or a basketball "turkish" is never
+    read)."""
     want = {}
     if lg.get("reserved"):
         t = KalshiAdapter.SOCCER_SERIES_RESERVED.get(lg["reserved"])
+        mapped = KalshiAdapter.SOCCER_GAME_SERIES.get(lg["reserved"])
         if t:
             want[str(t).upper()] = "RESERVED in the adapter ({})".format(
                 KalshiAdapter.SOCCER_SERIES_RESERVED_RULING.get(lg["reserved"], "ruling not named"))
+        elif mapped:                                  # reserved until addendum 731 item 4 mapped it (EL1, CZE)
+            want[str(mapped).upper()] = "MAPPED in the adapter (731 item 4)"
     if lg.get("inference"):
         want[lg["inference"].upper()] = "INFERENCE (kalshi.py comments quoting the 2026-10-07 receipt)"
     exact, cands = [], []

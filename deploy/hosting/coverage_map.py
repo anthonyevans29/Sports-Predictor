@@ -96,9 +96,11 @@ v7"."
                    skips it, or fails it on a malformed setting): no schedule that day, the gate named on the line.
       MARKET-ONLY  the code's own market-only sets, imported (market_only_sets): desk_policy.SHADOW_VENUE_COMPS (the set
                    cli._refuse_shadow_league refuses), chains.EXPANSION_CODES, chains.KALSHI_CAPTURE_ONLY,
-                   export._MARKET_ONLY_REASON (the market-only fixtures file's NHL, NCAA, UNL, NBA, NCAAMB, ATP, WTA) and cup_coeff.EXAM_COMPS
-                   (the cup track's competitions, market-only until its gate passes; EL is the adapter's alias for
-                   UEL). SHADOW and MARKET-ONLY both: `MARKET-ONLY · shadow <tag>`.
+                   export._MARKET_ONLY_REASON (the market-only fixtures file's NHL, NCAA, UNL, NBA, NCAAMB, ATP, WTA,
+                   and the second wave's EL1, SCO, NED, CZE, AUT, SUI: ARCHITECT 2026-12-18, addendum 731 item 4(b),
+                   verbatim: "With the export's entry the six read MARKET-ONLY.") and cup_coeff.EXAM_COMPS (the cup
+                   track's competitions, market-only until its gate passes; EL is the adapter's alias for UEL).
+                   SHADOW and MARKET-ONLY both: `MARKET-ONLY · shadow <tag>`.
       UNKNOWN      none applies (law 4), with every reason: no closing family or no live model, no lane names it or
                    none qualifies, in none of the market-only sets. A roadmap or registry that cannot be read judges no
                    shadow (MARKET-ONLY still holds from code, the line says the shadow was not judged).
@@ -107,9 +109,12 @@ v7"."
     whose model step writes them ("— soccer-prematch has not run"), derived from chains.py: the closing chain's step
     whose command writes prediction rows (PREDICT_COMMANDS), found word for word in a chain that is neither a closing
     nor a freshen chain; no chain found, no hint. No chain runs a predict step for a SHADOW or MARKET-ONLY competition
-    (its shadow, if any, prices in its own export), so no row is expected and no gap is claimed. A LIVE competition
-    whose family this machine refuses (MLB on the host: a laptop duty) claims no gap either; its line shows the
-    refusal. UNKNOWN competitions are named once, in capitals, with no gap judged for them.
+    (its shadow, if any, prices in its own export), so no row is expected and no gap is claimed. A row stored for one
+    anyway still prints on its line (`rows: <model_version> <n> (...)`, and the --json file's rows and rows_text), and
+    raises no gap line: the second wave's case (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q7: none, as
+    CL has none; a prediction row on a wave league is a finding for me the same day, and the map prints it."). A LIVE
+    competition whose family this machine refuses (MLB on the host: a laptop duty) claims no gap either; its line shows
+    the refusal. UNKNOWN competitions are named once, in capitals, with no gap judged for them.
 
 THE SLATE LINE (ARCHITECT 2026-10-18, addendum 126 item 2(b), #590), verbatim: "`coverage` gains a SLATE line per LIVE
 competition: the newest exports file of that family's slate kind that covers EVERY game of the day by match id, with

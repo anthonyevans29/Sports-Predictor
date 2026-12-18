@@ -1286,7 +1286,8 @@ def test_the_three_timers_keep_their_schedules_and_run_only_the_kept_steps():
 
 def test_185_d2_the_shadow_export_is_the_last_step_of_every_soccer_sync_chain_and_nowhere_else():
     """D2: the bare step closes soccer-prematch (sp-soccer-friday, sp-soccer-saturday) and soccer-morning-after; not
-    intl-daily (no league sync precedes it there) and no other chain; no new timer; UNMETERED (it reads the DB only, so
+    intl-daily (no league sync preceded it there; the second wave's six lines that do since addendum 731 item 4(a) Q4
+    have "no shadow export follows them") and no other chain; no new timer; UNMETERED (it reads the DB only, so
     designated-days mode never skips it as a provider call). The three timers that start those chains are the ones
     soccer_expansion.SYNC_CHAIN_TIMERS declares (pinned to the timer files in tests/test_leagues_export.py)."""
     from src.walters import soccer_expansion as sx
@@ -2047,6 +2048,8 @@ def test_window_kalshi_table_pinned_to_adapter_series():
     soccer = {code for code, steps in chains.WINDOW_KALSHI.items()
               if steps and steps[0][0] == "sync-kalshi-soccer"}
     capture = set(chains.KALSHI_CAPTURE_ONLY)       # ARCHITECT 2026-10-07: pinned, capture only, never live
+    capture |= set(chains.WAVE_CODES)               # ARCHITECT 2026-12-18, addendum 731 item 4: the second wave's six
+    assert capture == set(chains.WINDOW_KALSHI_CAPTURE_ONLY)
     assert not soccer & capture
     assert soccer | capture == set(KalshiAdapter.SOCCER_GAME_SERIES) | set(KalshiAdapter.SOCCER_SERIES_DISCOVERY)
     cli = _cli()
@@ -2055,17 +2058,20 @@ def test_window_kalshi_table_pinned_to_adapter_series():
             assert st[0] in cli.commands
 
 
-def test_window_capture_only_table_is_the_expansion_leagues_one_series_per_step():
+def test_window_capture_only_table_is_the_five_and_the_wave_one_series_per_step():
     """CAPTURE QUALITY (ARCHITECT 2026-10-24, addendum 164 item 2(a)): "the four series plus KXLALIGAGAME join the
     host's hourly window chain's Kalshi capture [...] a capture-only step, no export, no call; [...] one series per
-    call". The table is KALSHI_CAPTURE_ONLY, one sync-kalshi-soccer step per code, each code mapped in the adapter (no
-    --series flag); WINDOW_KALSHI still excludes them (the card's venue lines are unchanged)."""
+    call". The table is KALSHI_CAPTURE_ONLY and, since ARCHITECT 2026-12-18, addendum 731 item 4(a) ("Q3: not paged;
+    logged in the capture-only table."), WAVE_CODES: one sync-kalshi-soccer step per code, each code mapped in the
+    adapter (no --series flag); WINDOW_KALSHI still excludes them (the card's venue lines are unchanged)."""
     from src.adapters.kalshi import KalshiAdapter
     assert chains.WINDOW_KALSHI_CAPTURE_ONLY == {c: [["sync-kalshi-soccer", "--competition", c]]
-                                                 for c in chains.KALSHI_CAPTURE_ONLY}
+                                                 for c in (*chains.KALSHI_CAPTURE_ONLY, *chains.WAVE_CODES)}
     assert set(chains.KALSHI_CAPTURE_ONLY) == {"PD", "SA", "BL1", "FL1", "ELC"}
     assert {KalshiAdapter.SOCCER_GAME_SERIES[c] for c in chains.WINDOW_KALSHI_CAPTURE_ONLY} == {
-        "KXLALIGAGAME", "KXSERIEAGAME", "KXBUNDESLIGAGAME", "KXLIGUE1GAME", "KXEFLCHAMPIONSHIPGAME"}
+        "KXLALIGAGAME", "KXSERIEAGAME", "KXBUNDESLIGAGAME", "KXLIGUE1GAME", "KXEFLCHAMPIONSHIPGAME",
+        "KXEFLL1GAME", "KXSCOTTISHPREMGAME", "KXEREDIVISIEGAME", "KXCZEFLGAME", "KXAUTBUNDESGAME",
+        "KXSWISSLEAGUEGAME"}                                            # addendum 678 item 1's six
     assert not set(chains.WINDOW_KALSHI_CAPTURE_ONLY) & set(chains.WINDOW_KALSHI)
     assert not any("--series" in st for sts in chains.WINDOW_KALSHI_CAPTURE_ONLY.values() for st in sts)
     cli = _cli()
@@ -2962,7 +2968,9 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
     kickoff) [...] Test: a 6pp move on a captured ELC quote produces the log line and no page; the same move on a PL
     quote still pages." """
     assert sp_window_page.CAPTURE_ONLY == frozenset(chains.WINDOW_KALSHI_CAPTURE_ONLY) - frozenset(chains.WINDOW_KALSHI)
-    assert sp_window_page.CAPTURE_ONLY == {"PD", "SA", "BL1", "FL1", "ELC"} and "PL" not in sp_window_page.CAPTURE_ONLY
+    assert sp_window_page.CAPTURE_ONLY == {"PD", "SA", "BL1", "FL1", "ELC",            # the five, and since addendum
+                                           "EL1", "SCO", "NED", "CZE", "AUT", "SUI"}   # 731 item 4(a) Q3 the wave's six
+    assert "PL" not in sp_window_page.CAPTURE_ONLY
     monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
     day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
     quiet = _card({1: {"competition": "ELC", "sport": "soccer", "engine": "market_only", "tier": None},
@@ -4705,17 +4713,21 @@ def test_343_the_throttled_units_name_the_two_five_minute_watches():
     assert sp_notify.held_behind("sp-chain@window.service") is None                # a chain unit is never held
 
 
-def test_intl_daily_reads_the_four_cup_schedules_last():
+def test_intl_daily_reads_the_four_cup_schedules_then_the_wave():
     """#707 (ARCHITECT 2026-10-27): "a daily cup schedule step (EFL, CL, UEL, FAC) on an existing daily chain [...],
-    listed in the chain's steps". intl-daily runs every day (07:20 UTC); the cup reads come after the intl steps."""
+    listed in the chain's steps". intl-daily runs every day (07:20 UTC); the cup reads come after the intl steps, and
+    the second wave's six sync-matches lines after the cups' (ARCHITECT 2026-12-18, addendum 731 item 4(a) Q5: "On
+    intl-daily the six go last among the syncs, before the coverage step, at the cups' risk, with no go_on.")."""
     steps = chains.CHAINS["intl-daily"]["steps"]
     assert steps[:3] == [["intl-sync", "--since", "{today}", "--save", "exports/intl_daily"],
                          ["intl-venue-sync", "--from-dir", "exports/intl_daily", "--venues-dir", "exports/intl_venues"],
                          ["export-unl-predictions"]]
     # #728 (ARCHITECT 2026-11-01, addendum 204 item 3(b)): each cup's sync-teams immediately before its sync-matches
-    assert steps[3:-1] == [[v, "--competition", c, "--season", "2026/27"] for c in ("EFL", "CL", "UEL", "FAC")
+    assert steps[3:11] == [[v, "--competition", c, "--season", "2026/27"] for c in ("EFL", "CL", "UEL", "FAC")
                            for v in ("sync-teams", "sync-matches")]
-    assert steps[-1] == ["coverage", "--json"]                    # #805 (addendum 225 item 5): after the cups, last
+    assert steps[11:-1] == [["sync-matches", "--competition", c, "--season", "2026/27"]
+                            for c in ("EL1", "SCO", "NED", "CZE", "AUT", "SUI")]          # addendum 731 item 4(a) Q5
+    assert steps[-1] == ["coverage", "--json"]                    # #805 (addendum 225 item 5): after the syncs, last
     t = (HOSTING / "systemd" / "sp-intl-daily.timer").read_text()
     assert re.findall(r"^OnCalendar=(.+)$", t, re.M) == ["*-*-* 07:20:00 UTC"]           # daily
 

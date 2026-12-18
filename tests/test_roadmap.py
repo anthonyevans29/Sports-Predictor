@@ -166,7 +166,8 @@ def test_lanes_data_is_the_print_as_data_with_no_eta_for_an_undated_lane(tmp_pat
                                                                  "ncaa",                  # addendum 302 item 3
                                                                  "nhl",                   # addendum 375 item 3(a)
                                                                  "inferred-layer",        # addendum 375 item 3(c)
-                                                                 "mlb-successor"}         # addendum 632 item 5: earliest_live null
+                                                                 "mlb-successor",         # addendum 632 item 5: earliest_live null
+                                                                 "nfl-2027"}              # addendum 731 item 1(l): earliest_live null
     # ncaa: since ARCHITECT 2026-11-09 09:35 ET, addendum 302 item 3, the one run's step done on the #79 console and the
     # two on-PASS steps cleared by the FAIL; ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1): state "to declare"
     # with ONE dated step, the 2027 candidate's declaration due 2027-02-01 (owner architect): its next step
@@ -324,6 +325,7 @@ BROKEN = [
 # NBA, NCAAMB, WNBA; Sport.BASKETBALL = "basketball")".
 # ARCHITECT 2026-11-23 15:51 ET, addendum 472 item 1: lane mlb-retire on #746, "competitions ["MLB"]".
 # ARCHITECT 2026-12-03 08:12 ET, addendum 632 item 5: lane mlb-successor on #1231, "competitions MLB".
+# ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(l): lane nfl-2027 on #780; the order names no competitions.
 RULED_COMPETITIONS = {"unl": ["UNL"], "pd": ["PD"], "leagues": ["PD", "SA", "BL1", "FL1", "ELC"], "ncaa": ["NCAA"],
                       "nhl": ["NHL"], "cups": ["CL", "EFL", "UEL"], "nfl-qb": ["NFL"], "nfl-v2": ["NFL"],
                       "nfl-confirm": ["NFL"], "mlb-pitchers": ["MLB"], "pl-availability": ["PL"],
@@ -333,7 +335,8 @@ RULED_COMPETITIONS = {"unl": ["UNL"], "pd": ["PD"], "leagues": ["PD", "SA", "BL1
                       "tennis-market-only": ["ATP", "WTA"],   # addendum 261 item 2: "competitions ATP, WTA"
                       "inferred-layer": None,   # addendum 375 item 3(c): a data layer across sports, no competitions ruled
                       "mlb-retire": ["MLB"],   # addendum 472 item 1: competitions ["MLB"]
-                      "mlb-successor": ["MLB"]}   # addendum 632 item 5: competitions MLB
+                      "mlb-successor": ["MLB"],   # addendum 632 item 5: competitions MLB
+                      "nfl-2027": None}   # addendum 731 item 1(l): the order names no competitions, so none is set
 
 
 def test_each_lane_carries_the_ruled_competitions():
@@ -1269,4 +1272,46 @@ def test_the_real_roadmap_marks_the_two_thursday_steps_done():
             "(addendum 728 item 3(b); 553 item 2(f)).")
     assert av["live_needs"].count(line) == 1
     assert "A probe of one NBA injury-report document is ordered" not in av["live_needs"]
+    assert rm.validate(doc) == []
+
+
+def test_the_real_roadmap_appends_lane_nfl_2027_to_declare_with_one_step():
+    """ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(l), in part, verbatim: "Before it, one roadmap PR with nothing
+    else in it: a lane for the 2027 candidate, state to declare, its Issue #780 until its own exists, its one step my
+    declaration at 2027-04-30, earliest_live null; a reviewable head by Tue 2027-01-05 12:00 ET." The lane is appended
+    after mlb-successor; a later lane may append after it. Its one step is item 1(j)'s declaration, owner architect.
+    Its live_needs quotes items 1(a), 1(d) and 1(k) verbatim, and its vs_close cites 1(j) and 1(g). The order names no
+    competitions, so the lane carries none (RULED_COMPETITIONS)."""
+    doc = _real()
+    names = [x["lane"] for x in doc["lanes"]]
+    assert names.count("nfl-2027") == 1 and names.index("nfl-2027") > names.index("mlb-successor")   # appended
+    lane = _lane(doc, "nfl-2027")
+    assert (lane["title"], lane["issue"], lane["registry_id"], lane["state"]) == (
+        "NFL: the 2027 candidate, tested on the 2027 season as it accrues", 780, None, "to declare")
+    assert "competitions" not in lane and lane["earliest_live"] is None and lane["moved"] == []
+    (st,) = lane["steps"]
+    assert (st["owner"], st["due"], st["done"]) == ("architect", "2027-04-30", None)
+    assert st["what"] == ("my declaration of the 2027 candidate, by its own gate-class addendum, with the lane's own "
+                          "Issue (addendum 731 item 1(j); 465 item 3 Q1); its inputs v1's read of 02-09, the "
+                          "quarterback ruling of 02-16 and the capture's NFL read")
+    assert rm.next_step(lane) == (1, st)
+    ln = lane["live_needs"]
+    assert ln.startswith("ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(a), verbatim: \"Q2. THE 2027 CANDIDATE's "
+                         "TEST SEASON IS THE 2027 SEASON AS IT ACCRUES: regular season and postseason, preseason out, "
+                         "every game that kicks off after the declaration's stamp. It is not 2026.\" ")
+    for part in ("Item 1(d), verbatim: \"THE COST, SAID PLAINLY: the NFL has no certified model before the end of the "
+                 "2027 season (465 item 4(a)). It stays market-only through it; the pages, the shadows and the record "
+                 "go on. No date is a reason to rule otherwise (59 item 5(c)).\"",
+                 "Item 1(k), verbatim: \"THE FENCE OF 465 ITEM 4(a) STANDS UNTIL THAT DECLARATION: no session and not "
+                 "I compute a figure of any candidate on a 2026 game before it says how the warm-up is fitted.\""):
+        assert ln.count(part) == 1
+    assert ln.endswith("before it says how the warm-up is fitted.\"")
+    assert lane["vs_close"] == ("not read: no candidate is declared and nothing is priced (addendum 731 item 1(j): "
+                                "the declaration is the architect's by 2027-04-30). The gate reads no close: its bar "
+                                "is the baseline's, and the close printed beside the run and kept in the candidate's "
+                                "forward record is named in the declaration (addendum 731 item 1(g); 415 item 2)")
+    lines, _ = rm.report(date(2026, 12, 18))
+    assert f"  next: {st['what']} · architect · due 2027-04-30 · in 133 days" in lines
+    assert ("NFL: the 2027 candidate, tested on the 2027 season as it accrues · #780 · to declare · earliest live not "
+            "set · vs close: not read:") in "\n".join(lines)
     assert rm.validate(doc) == []

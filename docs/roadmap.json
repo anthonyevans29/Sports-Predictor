@@ -1358,6 +1358,25 @@
       "live_needs": "ARCHITECT 2026-12-03 08:12 ET, addendum 632 item 3(h), verbatim: \"WHAT IT GRANTS: nothing but the read. No candidate is declared, no lane step beyond it is dated, and no fetch is ordered: a source's line on the risk log and a fetch by my block come after the read, if he accepts them.\" Item 3(f), verbatim: \"THE TEST, his words: \"Any successor requires a separately declared prospective evaluation, with the market used only as a reference and no Desk calls until its certification and confirmation requirements are satisfied.\" The proposal says where a ceiling probe would stand before any pregame pipeline is built (491's form: do the realised starter and lineup move the form past its bar at all), as a step proposed and not run.\"",
       "vs_close": "not read: no candidate is declared and nothing is priced (addendum 632 item 3(h)); a successor's test uses the market only as a reference (632 item 3(f))",
       "moved": []
+    },
+    {
+      "lane": "nfl-2027",
+      "title": "NFL: the 2027 candidate, tested on the 2027 season as it accrues",
+      "issue": 780,
+      "registry_id": null,
+      "state": "to declare",
+      "steps": [
+        {
+          "what": "my declaration of the 2027 candidate, by its own gate-class addendum, with the lane's own Issue (addendum 731 item 1(j); 465 item 3 Q1); its inputs v1's read of 02-09, the quarterback ruling of 02-16 and the capture's NFL read",
+          "owner": "architect",
+          "due": "2027-04-30",
+          "done": null
+        }
+      ],
+      "earliest_live": null,
+      "live_needs": "ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(a), verbatim: \"Q2. THE 2027 CANDIDATE's TEST SEASON IS THE 2027 SEASON AS IT ACCRUES: regular season and postseason, preseason out, every game that kicks off after the declaration's stamp. It is not 2026.\" Item 1(d), verbatim: \"THE COST, SAID PLAINLY: the NFL has no certified model before the end of the 2027 season (465 item 4(a)). It stays market-only through it; the pages, the shadows and the record go on. No date is a reason to rule otherwise (59 item 5(c)).\" Item 1(k), verbatim: \"THE FENCE OF 465 ITEM 4(a) STANDS UNTIL THAT DECLARATION: no session and not I compute a figure of any candidate on a 2026 game before it says how the warm-up is fitted.\"",
+      "vs_close": "not read: no candidate is declared and nothing is priced (addendum 731 item 1(j): the declaration is the architect's by 2027-04-30). The gate reads no close: its bar is the baseline's, and the close printed beside the run and kept in the candidate's forward record is named in the declaration (addendum 731 item 1(g); 415 item 2)",
+      "moved": []
     }
   ]
 }

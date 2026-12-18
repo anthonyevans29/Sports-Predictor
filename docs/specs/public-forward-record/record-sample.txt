@@ -1,0 +1,16 @@
+pfr=1
+fixture=sample:2029/30:900001
+kalshi_event=KXTESTGAME-30JAN05ALOBEH
+sport=soccer
+competition=PL
+home=Alpha Owls
+away=Beta Hawks
+kickoff=2030-01-05T15:00:00Z
+rule=pfr-rule-v1/099ddab9f61944fc3568767afcef2d9934af94cf27501dc2d439110a3cb6bfdd
+model=soccer_elo_poisson/v22
+role=live
+horizon=closing
+computed_at=2030-01-05T14:27:41Z
+outcomes=H,D,A
+p=0.4512,0.2733,0.2755
+nonce=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef

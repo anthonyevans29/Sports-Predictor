@@ -96,7 +96,35 @@ THE TABLE (item 1), for the cohort and for the MIRROR set (gap <= -min_gap_pp: t
 
 No verdict, no p-value, no threshold judgment: the read says what the cohort did. Writes nothing.
 
-    python3 scripts/pl_positive_edge_receipt.py [--exports DIR (default exports)] [--min-gap-pp 5]
+THE CUT OF THE n=60 READ AND THE COPY (ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 3), verbatim in part:
+
+"(c) THE CUT: THE FIRST 60 MEMBERS IN ORDER OF KICKOFF, ties by match id, on the definition unchanged (top pick, +5pp,
+the book close, stale stamps counted). The members after the 60th, three today, are not in the read, and nobody prints a
+figure of them before it or in it. The mirror set is cut at the 60th member's kickoff, that kickoff included. The table,
+the two cells and the injury split are the receipt's own, on those 60."
+"(e) THE VEHICLE. The receipt cannot cut, and it reads only the live database of the machine it runs on. DEV 2: one
+small PR, read-only code: --first-n N, the cut of (c), printing the Nth member's kickoff and how many members lie after
+it and nothing else of them; and --db COPY, mode=ro with immutable=1 (198 item 6(ii)); --exports as now. Tests on
+synthetic rows only."
+- --first-n N (cut): the members in order of kickoff (the row's date, naive UTC), ties by match id; the first N are the
+  read. Of the members after the Nth the receipt prints how many there are, and nothing else: no id, no line, no count
+  that holds one. Every other set (the mirror, every left-out list, the graded count, the source's counts and its
+  cross-check, the results files and the closing files counted on the rows read) is read to the Nth member's kickoff,
+  that kickoff included, as (c) rules the mirror; an unreadable file's name stays whole, holding no row read. The
+  table, the two cells, the injury split and the Desk's calls are computed on the N. It cuts the ruled definition only: with
+  --min-gap-pp other than 5 it is an argument error. REFUSED (exit 2, nothing printed but the one line) when the cohort
+  holds fewer than N members, or a member carries no kickoff the cut can order. A game that is not a member and carries
+  no kickoff is outside the read, counted on the cut's line.
+- --db PATH (the database it reads; --source db only): the app's configured database, by resolved path or by identity,
+  keeps its own mode=ro open (venue_quote_age.readonly_session, as without --db); any other file is a copy, opened
+  mode=ro with immutable=1 and no fallback (src/walters/db_copy.py, addendum 582 item 4), refused before any open
+  (exit 2, nothing read) under data/, with a -wal, -shm or -journal sidecar beside it, or absent, and after the open
+  when a table the read needs is missing, or the read fails on the copy (the driver's message alone, never a
+  value). The rows are built in that session by export.result_row, as without --db.
+  --exports names the closing files and results files of the machine whose database is read.
+
+    python3 scripts/pl_positive_edge_receipt.py [--exports DIR (default exports)] [--min-gap-pp 5] [--db PATH]
+                                                [--first-n N]
 """
 from __future__ import annotations
 
@@ -104,6 +132,8 @@ import argparse
 import json
 import math
 import sys
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,6 +172,15 @@ KEYS = ("results row: match_id, date, home_team, away_team, predicted.top_pick +
         "close_stale_unswitched, close_stale_book, redated · closing row: prediction.computed_at, "
         "prediction.model_version, input_quality.injuries.{home,away}.count (else injuries.home_count/away_count), "
         "desk.call, desk.pass_kind, desk.pick, home_team, away_team, utc_date; the run start (closing.start)")
+CUT_RULING = ("THE CUT: THE FIRST 60 MEMBERS IN ORDER OF KICKOFF, ties by match id, on the definition unchanged (top "
+              "pick, +5pp, the book close, stale stamps counted). The members after the 60th, three today, are not in "
+              "the read, and nobody prints a figure of them before it or in it. The mirror set is cut at the 60th "
+              "member's kickoff, that kickoff included. The table, the two cells and the injury split are the "
+              "receipt's own, on those 60.")                       # ARCHITECT 2026-12-18, addendum 731 item 3(c)
+CUT_BY = "ARCHITECT 2026-12-18, addendum 731 item 3(c)"
+COPY_FORM = "a copy (mode=ro&immutable=1, no fallback; addendum 198 item 6(ii))"
+COPY_PROBE_TABLES = ("competitions", "teams", "matches", "predictions", "prediction_outcomes", "odds",
+                     "odds_snapshots")                  # what read_db and export.result_row read; probed before the read
 
 
 def _num(v) -> float | None:
@@ -193,8 +232,8 @@ def read_db(since: str = DEFAULT_SINCE, session=None, season: str | None = None)
     export-results file would hold. One row per match: the match's latest graded prediction (computed_at, then id); a
     prediction carrying factor_breakdown.dedupe_569 is never one (#569 (c)). Same shape as read_results.
     `session`: a read-only session the caller opened and closes (the no-side shadow's --db, addendum 716 item 5(a):
-    scripts/pl_no_side_shadow_receipt.py reads its rows through this reader, never a copy of it); None opens
-    venue_quote_age.readonly_session, as this receipt always has.
+    scripts/pl_no_side_shadow_receipt.py reads its rows through this reader, never a copy of it; and this receipt's own
+    --db, addendum 731 item 3(e): ro_session); None opens venue_quote_age.readonly_session, as this receipt always has.
     `season`: the stored season to keep (Match.season); None keeps every season, as this receipt always has (the
     no-side shadow passes "2026/27": ARCHITECT 2026-12-14, addendum 717 item 3 Q1)."""
     if session is None:
@@ -249,6 +288,58 @@ def _db_rows(s, since: str, season: str | None = None) -> dict:
         out[m.id] = (label, result_row(s, pred, oc, m))
     return {"rows": out, "files": [], "unreadable": [], "not_pl": [], "rows_read": n, "dupes": dupes,
             "source": "db", "since": since}
+
+
+@contextmanager
+def ro_session(db: str):
+    """(session, label) for --db (addendum 731 item 3(e)). The app's configured database, by resolved path or by
+    identity, keeps this receipt's own open (venue_quote_age.readonly_session, mode=ro); any other file is a copy,
+    mode=ro&immutable=1 with no fallback (db_copy, addendum 582 item 4; 198 item 6(ii)), refused before any open under
+    data/, with a sidecar beside it, or absent, and after the open when a table the read needs is missing
+    (db_copy.CopyRefused, one line, nothing read). The caller reads inside the block; the session is closed after. A
+    read that fails on the copy (a column or type the read needs and the copy lacks) is refused the same way: one line,
+    the driver's message alone (never the statement or its values), nothing printed."""
+    import sqlite3
+
+    from sqlalchemy.exc import DBAPIError
+
+    from src.walters import db_copy
+    from src.walters.venue_quote_age import readonly_session
+    kind, path = db_copy.classify(db)                 # 582 item 4(b): a copy refused here, before any open
+    if kind == "live":
+        with readonly_session() as s:
+            yield s, f"--db {path}: the app's configured database (mode=ro)"
+        return
+    from sqlalchemy.orm import Session
+    eng = db_copy.copy_engine(path)                   # mode=ro&immutable=1, nothing created beside it, no fallback
+    s = Session(eng, autoflush=False, expire_on_commit=False)
+    try:
+        _probe_copy(s, path, db_copy)
+        try:
+            yield s, f"--db {path}: {COPY_FORM}"
+        except (DBAPIError, sqlite3.Error) as e:       # a copy whose schema the read does not find (a column, a type)
+            err = getattr(e, "orig", None) or e        # the driver's message alone: never the statement or its values
+            raise db_copy.CopyRefused(f"REFUSED: --db {path}: the read failed on the copy ({type(err).__name__}: "
+                                      f"{err}); no fallback; nothing printed") from None
+    finally:
+        s.close()
+        eng.dispose()
+
+
+def _probe_copy(s, path: Path, db_copy) -> None:
+    """A copy that cannot be read through mode=ro&immutable=1 (not a SQLite file, or a table in COPY_PROBE_TABLES
+    missing) is refused: one line, the path and the error class, never a row; no fallback."""
+    import sqlite3
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+    try:
+        for t in COPY_PROBE_TABLES:
+            s.execute(text(f"SELECT 1 FROM {t} LIMIT 1"))
+    except (DBAPIError, sqlite3.Error) as e:
+        err = getattr(e, "orig", None) or e
+        raise db_copy.CopyRefused(f"REFUSED: --db {path}: cannot be read through a mode=ro&immutable=1 URI "
+                                  f"({type(err).__name__}: {err}); no fallback; nothing read") from None
 
 
 def _since(v: str) -> str:
@@ -401,9 +492,15 @@ def injury_split(members: list[dict]) -> dict:
     return out
 
 
-def read(exports_dir, min_gap_pp: float = MIN_GAP_PP, source: str = "db", since: str = DEFAULT_SINCE) -> dict:
+def read(exports_dir, min_gap_pp: float = MIN_GAP_PP, source: str = "db", since: str = DEFAULT_SINCE,
+         db: str | None = None) -> dict:
     if source == "db":
-        res = read_db(since)
+        if db is None:
+            res = read_db(since)
+        else:                                        # --db (addendum 731 item 3(e)): the file named, live or a copy
+            with ro_session(db) as (s, label):
+                res = read_db(since, session=s)
+            res["open"] = label
         # Codex on #711: the secondary read is kept whole, so its files, unreadable and non-PL files are printed
         res["secondary"] = read_results(exports_dir)
         res["check"] = cross_check(res, res["secondary"])
@@ -468,16 +565,121 @@ def read(exports_dir, min_gap_pp: float = MIN_GAP_PP, source: str = "db", since:
                      inj=injuries(row), desk_pick=desk.get("pick") if desk else None,
                      pass_kind=desk.get("pass_kind") if desk else None)
         members.append(m)
+    return {"results": res, "closing": cr, "min_gap_pp": min_gap_pp, "graded": graded, "members": members,
+            "below": below, "no_close": no_close, "not_book": not_book, "void": void, "ungraded": ungraded,
+            "no_pick": no_pick, "mirror": mirror, **tally(members, mirror)}
+
+
+def tally(members: list[dict], mirror: list[dict]) -> dict:
+    """What is computed on the members and the mirror set: the hits, the Desk's calls, addendum 163 item 1's two
+    tables, the cells and the injury split (read's, and the cut's on its N, 731 item 3(c))."""
     by_call: dict = {}
     for m in members:
         c = by_call.setdefault(m["call"], {"n": 0, "hits": 0})
         c["n"] += 1
         c["hits"] += m["hit"]
-    return {"results": res, "closing": cr, "min_gap_pp": min_gap_pp, "graded": graded, "members": members,
-            "below": below, "no_close": no_close, "not_book": not_book, "void": void, "ungraded": ungraded,
-            "no_pick": no_pick, "hits": sum(m["hit"] for m in members), "by_call": by_call, "mirror": mirror,
-            "table": stats(members), "mirror_table": stats(mirror), "cells": cells(members),
-            "split": injury_split(members)}
+    return {"hits": sum(m["hit"] for m in members), "by_call": by_call, "table": stats(members),
+            "mirror_table": stats(mirror), "cells": cells(members), "split": injury_split(members)}
+
+
+# ---- THE CUT (ARCHITECT 2026-12-18, addendum 731 item 3(c) and (e)) ---------------------------------------------
+
+def kickoff(x: dict) -> datetime | None:
+    """A row's kickoff, its "date" (the match's current start) as naive UTC; None when it has none or it is not an ISO
+    time (the cut cannot place it)."""
+    v = x.get("date")
+    if not isinstance(v, str) or not v.strip():
+        return None
+    try:
+        d = datetime.fromisoformat(v.strip())
+    except ValueError:
+        return None
+    return d.astimezone(timezone.utc).replace(tzinfo=None) if d.tzinfo else d
+
+
+def _ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def _refuse(msg: str):
+    from src.walters.venue_quote_age import Refused
+    return Refused(msg)
+
+
+def cut(out: dict, n: int) -> dict:
+    """731 item 3(c) on read's output, before anything is printed: the first `n` members in order of kickoff, ties by
+    match id, are the read; every other set is read to the Nth member's kickoff, that kickoff included (as 3(c) cuts
+    the mirror). Of the members after the Nth only their number is kept (3(e): "how many members lie after it and
+    nothing else of them"). REFUSED (Refused, one line, nothing else printed) when the cohort holds fewer than `n`
+    members or a member has no kickoff the cut can order. A non-member with no kickoff is outside the read, counted."""
+    members = out["members"]
+    if len(members) < n:
+        raise _refuse(f"REFUSED: --first-n {n}: the cohort holds {len(members)} members, fewer than {n}: no cut "
+                      f"({CUT_BY}); nothing printed")
+    undated = sum(1 for m in members if kickoff(m) is None)
+    if undated:
+        raise _refuse(f"REFUSED: --first-n {n}: {undated} member(s) carry no kickoff the cut can order ({CUT_BY}: in "
+                      "order of kickoff); no cut; nothing printed")
+    order = sorted(members, key=lambda m: (kickoff(m), m["match_id"]))
+    keep, after = order[:n], order[n:]
+    ko = kickoff(keep[-1])
+    dropped = {m["match_id"] for m in after}
+
+    def inside(x: dict) -> bool:
+        k = kickoff(x)
+        return k is not None and k <= ko and x["match_id"] not in dropped
+
+    res = out["results"]
+    rows = {mid: v for mid, v in res["rows"].items() if inside({"match_id": mid, "date": v[1].get("date")})}
+    no_ko = sum(1 for mid, v in res["rows"].items() if mid not in dropped and kickoff(v[1]) is None)
+    res_c = {**res, "rows": rows, "dupes": [d for d in res["dupes"] if d[0] in rows]}
+    res_c["rows_read"] = len(rows) + len(res_c["dupes"])
+    if res["source"] == "exports":
+        res_c["files"] = _files_holding(res["files"], rows, res_c["dupes"])
+    outside = (set(res["rows"]) - set(rows)) | dropped
+    if "secondary" in res:                       # the cross-check on the read's matches; a files-only one by its date
+        sec = res["secondary"]
+        srows = {mid: v for mid, v in sec["rows"].items()
+                 if mid in rows or (mid not in res["rows"] and inside({"match_id": mid, "date": v[1].get("date")}))}
+        no_ko += sum(1 for mid, v in sec["rows"].items()
+                     if mid not in res["rows"] and mid not in dropped and kickoff(v[1]) is None)
+        sdupes = [d for d in sec["dupes"] if d[0] in srows]
+        res_c["secondary"] = {**sec, "rows": srows, "dupes": sdupes, "files": _files_holding(sec["files"], srows, sdupes)}
+        res_c["secondary"]["rows_read"] = len(srows) + len(sdupes)
+        res_c["check"] = cross_check(res_c, res_c["secondary"])
+        outside |= set(sec["rows"]) - set(srows)
+    sets = {k: [x for x in out[k] if inside(x)]
+            for k in ("below", "no_close", "not_book", "void", "ungraded", "no_pick", "mirror")}
+    graded = len(keep) + sum(len(sets[k]) for k in ("below", "no_close", "not_book", "no_pick"))
+    return {**out, "results": res_c, "closing": _closing_to(out["closing"], ko, outside), **sets, "members": keep,
+            "graded": graded, **tally(keep, sets["mirror"]),
+            "cut": {"n": n, "kickoff": ko, "after": len(after), "no_kickoff": no_ko}}
+
+
+def _files_holding(names: list, rows: dict, dupes: list) -> list:
+    """Under the cut, the results files that hold a row read to it (a kept row, or either copy of a kept duplicate), in
+    the reader's order: a file holding only games after the cut is not named or counted."""
+    held = {v[0] for v in rows.values()} | {f for d in dupes for f in d[1:]}
+    return [x for x in names if x in held]
+
+
+def _closing_to(cr: dict, ko: datetime, outside: set) -> dict:
+    """Under the cut, the closing files' inventory read to the cut's kickoff, that kickoff included: the entries of a
+    run that starts at or before it (a run with no start kept), less every entry of a PL game outside the read. Files,
+    runs, families and matches are counted on those entries; the unreadable names stay whole (they hold no row read).
+    The members' injury inputs were read before the cut, from every file, as without it."""
+    rows, srcs = {}, {}
+    for mid, v in cr["rows"].items():
+        if mid in outside:
+            continue
+        pairs = [(e, x) for e, x in zip(v, (cr.get("exports") or {}).get(mid) or [{}] * len(v))
+                 if e[0] is None or e[0] <= ko]
+        if pairs:
+            rows[mid], srcs[mid] = [e for e, _ in pairs], [x for _, x in pairs]
+    runs = [e[0] for v in rows.values() for e in v if e[0] is not None]
+    files = {x.get("file") for v in srcs.values() for x in v if x.get("file")}
+    return {**cr, "rows": rows, "exports": srcs, "files": len(files), "runs": (min(runs), max(runs)) if runs else None,
+            "families": sorted({e[1] for v in rows.values() for e in v if e[1]})}
 
 
 def _game(x: dict) -> str:
@@ -560,8 +762,10 @@ def table_lines(out: dict) -> list[str]:
 
 
 def report(exports_dir, min_gap_pp: float = MIN_GAP_PP, echo=print, source: str = "db",
-           since: str = DEFAULT_SINCE) -> dict:
-    out = read(exports_dir, min_gap_pp, source, since)
+           since: str = DEFAULT_SINCE, db: str | None = None, first_n: int | None = None) -> dict:
+    out = read(exports_dir, min_gap_pp, source, since, db)
+    if first_n is not None:                          # 731 item 3(c): cut before a line is printed
+        out = cut(out, first_n)
     res, cr = out["results"], out["closing"]
     d = str(exports_dir).rstrip("/")
     echo("PL POSITIVE-EDGE RECEIPT (ARCHITECT addendum 162 item 2(a); #92): read-only, no verdict")
@@ -571,7 +775,8 @@ def report(exports_dir, min_gap_pp: float = MIN_GAP_PP, echo=print, source: str 
     echo(f"keys: {KEYS}")
     if res["source"] == "db":
         ck = res["check"]
-        echo(f"SOURCE: the database, read-only (mode=ro): prediction_outcomes of PL matches from {res['since']}, "
+        echo(f"SOURCE: the database, read-only ({res.get('open') or 'mode=ro'}): prediction_outcomes of PL matches "
+             f"from {res['since']}, "
              "each row built by export.result_row (#706: the primary source; the closing files beside; the results "
              "exports secondary)")
         echo(f"  graded predictions read {res['rows_read']} · matches {len(res['rows'])} · earlier predictions of a "
@@ -600,6 +805,16 @@ def report(exports_dir, min_gap_pp: float = MIN_GAP_PP, echo=print, source: str 
     echo(f"  closing files {d}/closing_*.json (redated.closing_rows; host/ never read): {cr['files']} read, {runs}, "
          f"families {', '.join(cr['families']) or '-'}, matches {len(cr['rows'])}"
          + (f" · unreadable {len(cr['unreadable'])}: {', '.join(cr['unreadable'])}" if cr["unreadable"] else ""))
+    ct = out.get("cut")
+    if ct:
+        echo(f"THE CUT ({CUT_BY}): \"{CUT_RULING}\"")
+        echo(f"  --first-n {ct['n']}: the first {ct['n']} members in order of kickoff, ties by match id · the "
+             f"{_ordinal(ct['n'])} member's kickoff {ct['kickoff']:%Y-%m-%d %H:%M}Z · members after it "
+             f"{ct['after']} (not in the read; nothing else of them is printed) · every other set read to that "
+             "kickoff, that kickoff included (the results files and the closing files counted on the rows read to "
+             "it)"
+             + (f" · games with no kickoff the cut can place {ct['no_kickoff']} (outside the read)"
+                if ct["no_kickoff"] else ""))
     echo(f"LEFT OUT: void {len(out['void'])} ({void_counts(x['label'] for x in out['void'])}) · ungraded "
          f"{len(out['ungraded'])} · no top pick {len(out['no_pick'])} · no close {len(out['no_close'])} · close not "
          f"the book close {len(out['not_book'])} · below the line {len(out['below'])}")
@@ -634,8 +849,22 @@ def report(exports_dir, min_gap_pp: float = MIN_GAP_PP, echo=print, source: str 
         "ungraded": len(out["ungraded"]), "no_pick": len(out["no_pick"]), "no_close": len(out["no_close"]),
         "not_book": len(out["not_book"]), "below": len(out["below"]), "mirror": len(out["mirror"]),
         "table": out["table"], "mirror_table": out["mirror_table"], "cells": out["cells"], "split": out["split"],
-        "read_at_n": READ_AT_N}, sort_keys=True))
+        "read_at_n": READ_AT_N,
+        **({"first_n": ct["n"], "cut_kickoff": ct["kickoff"].isoformat() + "Z", "after_cut": ct["after"],
+            "no_kickoff": ct["no_kickoff"]} if ct else {}),
+        **({"db": res["open"]} if res.get("open") else {})}, sort_keys=True))
     return out
+
+
+def _first_n(v: str) -> int:
+    """--first-n as a whole number of 1 or more: anything else is argparse's error, exit 2, never a traceback."""
+    try:
+        n = int(v)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"not a whole number of 1 or more: {v!r}")
+    return n
 
 
 def main(argv=None) -> int:
@@ -649,12 +878,27 @@ def main(argv=None) -> int:
                          "results files alone (the database not opened)")
     ap.add_argument("--since", default=DEFAULT_SINCE, type=_since,
                     help="--source db: matches from this date (UTC, YYYY-MM-DD)")
+    ap.add_argument("--db", default=None,
+                    help="--source db: the database to read. The app's configured file keeps its mode=ro open; any "
+                         "other file is a copy, opened mode=ro&immutable=1 with no fallback, and refused (exit 2, "
+                         "nothing read) under data/, with a -wal, -shm or -journal sidecar beside it, or absent "
+                         "(addendum 731 item 3(e); 198 item 6(ii); 582 item 4). Default: the app's configured file")
+    ap.add_argument("--first-n", type=_first_n, default=None, metavar="N",
+                    help="the cut of addendum 731 item 3(c): the first N members in order of kickoff, ties by match "
+                         "id; of the members after the Nth only their number is printed; every other set read to the "
+                         "Nth member's kickoff, that kickoff included. Refused (exit 2) with fewer than N members")
     a = ap.parse_args(argv)
+    if a.db is not None and a.source != "db":
+        ap.error("--db names the database to read; --source exports never opens one")
+    if a.first_n is not None and a.min_gap_pp != MIN_GAP_PP:
+        ap.error(f"--first-n is the cut of {CUT_BY}, on the definition unchanged: --min-gap-pp must be "
+                 f"{MIN_GAP_PP:g}, the ruled line")
     try:
-        report(a.exports, a.min_gap_pp, source=a.source, since=a.since)
-    except Exception as e:                                       # a refused read-only open (no DB file): exit 2
+        report(a.exports, a.min_gap_pp, source=a.source, since=a.since, db=a.db, first_n=a.first_n)
+    except Exception as e:                       # a refused read-only open, copy or cut: one line, exit 2
+        from src.walters import db_copy
         from src.walters.venue_quote_age import Refused
-        if isinstance(e, Refused):
+        if isinstance(e, (Refused, db_copy.CopyRefused)):
             print(str(e))
             return 2
         raise

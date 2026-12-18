@@ -655,8 +655,11 @@
         {
           "what": "the quarterback agreement receipt, read-only, on the availability record: for every 2026 NFL game that kicked off after the feed's first load on our clock, the depth chart's first quarterback as of 24 h before kickoff and as of kickoff, each beside the game's starter read post hoc (the most pass attempts, the QB probe's rule), with the counts of agree, differ and no row; and the same two reads on nflverse's own load times for the 2025 season, labelled as the source's clock. It prints counts and judges nothing; no threshold exists and none is to be suggested",
           "owner": "code",
-          "due": "2026-12-15",
-          "done": null
+          "due": "2026-12-17",
+          "done": {
+            "date": "2026-12-17",
+            "receipt": "DONE on the agreement receipt's console: the operator's block on the 2026-12-17 copy of the host's backup (addendum 728 item 4(b)). ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 4, verbatim: \"4. THE QUARTERBACK READS (lane nfl-qb; 534 item 1). (a) THE PAYLOADS, the agent's block, 13:50Z to 13:57Z: whole, 0 left and 0 failed. Passing lines for both teams in 334 of 334 finished games of 2025 and 257 of 257 of 2026, which is through week 14; the coverage gate reads 100.0% in both (285 of 285; 208 of 208). Three roster asks were answered empty, the all-star sides': a nit for the script's next change, and no PR for it alone. (b) THE AGREEMENT RECEIPT, the operator's block on today's copy of the host's backup: exit 0; the copy's sha256 the same after; no sidecar. THE 2026 WINDOW opens at the chart's first observation on our clock, 2026-11-10T08:45Z: 72 finished games in it, 144 sides. T-24h: agree 128 · differ 11, the starter second on the chart in every one · no pair 5 · no row 0. T-0: the same four counts. 2025, ON THE SOURCE's CLOCK: 285 games, 570 sides. T-24h: agree 492 · differ 58 (second 52, third or lower 4, not on the chart 2) · no pair 18 · no row 2, a tie for the most attempts. T-0: agree 494 · differ 57 (second 52, third or lower 5) · no pair 17 · no row 2. Every pair is by name within the team; none is by id. No team of the chart is unmapped. (c) THE STEP OF 2026-12-17 IS DONE on that console. The receipt judges nothing and neither do I today: my ruling on it is the lane's next step, 2027-02-16, as the roadmap has it. (d) DEV 4: ONE ROADMAP PR with nothing else in it. Lane nfl-qb's step of 12-17 done on (b), this item quoted. Lane availability-record's step of 12-17 done on 3(b), that item quoted, and the lane's line saying that the NBA's documents are closed by access for this season and no NBA feed is ordered. No date moves. A reviewable head by Mon 2026-12-21 12:00 ET. (e) DEV 1: in your next records PR, CLAUDE.md's basketball paragraph takes this in place of its last sentence: \"The one-document probe ran once from the host on 2026-12-17 and got HTTP 403: the documents are closed by access as the index is, for this season, and there is no third door (553 item 2(d); addendum 728 item 3(b)).\"\" The addendum is #1092 comment 7811157006. Its due 2026-12-17 stays as written; no date moves."
+          }
         },
         {
           "what": "my ruling on that receipt: the quarterback term written into the 2027 candidate's declaration as a named input with its as-of rule, or a written no",
@@ -668,7 +671,16 @@
       "earliest_live": null,
       "live_needs": "a quarterback term that passes its frozen gate and its confirmation. The hold of 2026-10-11 ends with it and not before.",
       "vs_close": "ahead, with no quarterback term. The live model reads 0.6104 against the close's 0.6419 over the 46 games with a close and a result to 2026-10-13 (my read of nfl_NFL_results_2026-10-13.json).",
-      "moved": []
+      "moved": [
+        {
+          "moved_on": "2026-12-15",
+          "which": "the quarterback agreement receipt, read-only, on the availability record: for every 2026 NFL game that kicked off after the feed's first load on our clock, the depth chart's first quarterback as of 24 h before kickoff and as of kickoff, each beside the game's starter read post hoc (the most pass attempts, the QB probe's rule), with the counts of agree, differ and no row; and the same two reads on nflverse's own load times for the 2025 season, labelled as the source's clock. It prints counts and judges nothing; no threshold exists and none is to be suggested",
+          "was": "2026-12-15",
+          "now": "2026-12-17",
+          "why": "Tuesday's operator hours go to pl-availability-v1's one read and its record, and the receipt needs Thursday's one host sitting: a pull by the operator's own block first, so that the copy holds week 14 whole, then the payloads read by the agent, then the receipt by the operator's hand on that copy (718 item 4(a)); the step's text, its owner and what it prints are unchanged",
+          "ruling": "ARCHITECT 2026-12-15 07:12 ET, addendum 718 item 4 (MOVED LINE; two steps, two lines; neither step is marked done by it), verbatim: \"4. TWO STEPS DUE TODAY MOVE TO THU 2026-12-17, by me and for one reason: Tuesday's operator hours go to the one read and its record, and Thursday needs one host sitting that serves all of this. (a) LANE nfl-qb, THE AGREEMENT RECEIPT. DEV 4's line on #427 is read and accepted as written (534 item 1: my two blocks, in order, on one day). Thursday: a pull by the operator's own block first, so that the copy holds week 14 whole; then the payloads read by the agent; then the receipt by the operator's hand, on that copy. The de-vig receipt's two runs (695) are the same morning. [...] (c) DEV 4: one roadmap PR, today, head by 17:00 ET, and nothing else in it. Each of the two steps' due goes from 2026-12-15 to 2026-12-17 with its moved line, quoting this item. Neither step is marked done by it.\""
+        }
+      ]
     },
     {
       "lane": "nfl-v2",
@@ -878,7 +890,7 @@
       "issue": 754,
       "registry_id": "pl-availability-v1",
       "competitions": ["PL"],
-      "state": "declared",
+      "state": "closed",
       "steps": [
         {
           "what": "the shadow PR (addendum 198 item 5, gate-class): the second probability set on the PL rows (slate and closing, host only), the registry entry pl-availability-v1 and the frozen rule, the grader's second arm, the window reader (counts only before 60), the fence, tests on synthetic injury rows, this lane and the ledger entry",
@@ -911,11 +923,14 @@
           "what": "the one read and the verdict (addendum 198 item 3): mean three-way log-loss of each arm, unrounded; PASS only if the candidate's is below v22's by at least 0.0050, less or a tie rejects; the close's printed beside both, gating nothing; Brier and the per-club counts for the record (scripts/pl_availability_window.py --read, in the architect's block); the verdict recorded in the entry by Code's PR. The day after the projected 60th game (addendum 199 item 3): the #754 count of 2026-11-02 puts it ninth in the 12-12 round, whose last day is 12-14 (addendum 224 items 1 and 3); the declaration governs the read itself, the day after the 60th game is final (198 item 3)",
           "owner": "architect",
           "due": "2026-12-15",
-          "done": null
+          "done": {
+            "date": "2026-12-15",
+            "receipt": "ARCHITECT 2026-12-15 07:37 ET, addendum 719 item 1, verbatim: \"THE VERDICT: REJECT. It is written from the command's console alone (711 item 2(f)), which the operator pasted whole at 07:24 ET. (a) THE READ: once, by the operator's own hand on the laptop, by the block of 718 item 3, at main 21b84aa3. It began at 12:13:04Z and ended with exit 0 at 12:13:06Z. Every check before it held: main at the commit named, no tracked change, the registry folder clean, no reservation; the pulled copy and the working copy by their sha256 (2ada0e9e and f939ca4a), six header bytes apart; 60 members of 60, state ready, the sorted ids' sha256 the rehearsal's (9b7c6bc2). The cross-ref guard fetched the laptop branches, scanned 299 refs and found no other record of this entry. (b) THE CONSOLE, unrounded. n 60. Mean three-way log-loss: v22 1.0526613164660836; the candidate 1.0510121032527933; v22 minus the candidate 0.001649213213290368; the bar 0.005. The close's, gating nothing: 1.0659298177073333. Brier: v22 0.2114938693320089; the candidate 0.21055022535645948. Its own word: VERDICT: REJECT. (c) THE RULE, 198 item 3, verbatim: \"PASS only if the candidate's is below v22's by at least 0.0050 (the house bar), less or a tie REJECTS\". The candidate's is below v22's by 0.001649. That is less. REJECT. The bar did not move. (d) THE COUNTS, for the record: over the window's 120 sides the model counted 765 entries as missing players and the rule counted 281. The twenty clubs' lines are in the kept console.\""
+          }
         }
       ],
       "earliest_live": null,
-      "live_needs": "addendum 198 item 3: a PASS on the pre-registered window (the first 60 FINISHED PL games with a three-way close from window_opens_at; the candidate's mean three-way log-loss below v22's by at least 0.0050, a tie a rejection) makes the rule v23 by a ruling and a version bump, no other change riding it; a REJECT retires the rule and #754 closes with a written no. PL stays live on v22 throughout and the Desk's calls come from v22 (item 4); earliest_live stays null: the verdict decides, never a date.",
+      "live_needs": "REJECT (ARCHITECT 2026-12-15, addendum 719). pl-availability-v1, the one read of its window: 60 games, v22 at a mean three-way log-loss of 1.0526613164660836, the candidate at 1.0510121032527933, the candidate below by 0.001649 where at least 0.0050 was asked. The rule is retired and the finding closes with a written no. v22 stays the live model as it is. The bar did not move. addendum 198 item 3: a PASS on the pre-registered window (the first 60 FINISHED PL games with a three-way close from window_opens_at; the candidate's mean three-way log-loss below v22's by at least 0.0050, a tie a rejection) makes the rule v23 by a ruling and a version bump, no other change riding it; a REJECT retires the rule and #754 closes with a written no. PL stays live on v22 throughout and the Desk's calls come from v22 (item 4); earliest_live stays null: the verdict decides, never a date.",
       "vs_close": "behind: addendum 196 item 1 reads the PL model's divergence from the market as anti-predictive (13/30, behind the close). The candidate's figure against the close is printed at the one read beside both arms and gates nothing (addendum 198 item 3).",
       "moved": [
         {
@@ -1043,12 +1058,15 @@
         {
           "what": "the NBA injury report's direct-document probe on the host (553)",
           "owner": "architect",
-          "due": "2026-12-15",
-          "done": null
+          "due": "2026-12-17",
+          "done": {
+            "date": "2026-12-17",
+            "receipt": "DONE on the architect's block's console from the host, 2026-12-17 14:15Z (addendum 728 item 3(b)). ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 3(b), verbatim: \"(b) THE NBA's ONE DOCUMENT (553). One request at 14:15Z, the probe's own client name, no redirect followed, nothing asked twice. The answer was HTTP 403. No document was read; the receipt is on the host, mode 600. RULED, in 553 item 2(d)'s own words: \"A REFUSAL THERE ENDS IT. If that host refuses our client, the documents are closed by access as the index is, for this season, and there is no third door.\" No feed follows (553 item 2(f)). The NBA stays market-only, with no candidate, no declaration and no date (533 item 2(a)). THE ROADMAP's STEP of 2026-12-17 on lane availability-record IS DONE TODAY on that console: a date commits to the step, never to its outcome (59 item 5(c)).\" The addendum is #1092 comment 7811157006. Its due 2026-12-17 stays as written; no date moves."
+          }
         }
       ],
       "earliest_live": null,
-      "live_needs": "ARCHITECT 2026-11-25 13:42 ET, addendum 537 item 3 Q1, verbatim: \"Q1. LANE availability-record IS LIVE, NOT CLOSED. The record runs every day on the host with two feeds, the depth charts and the NHL game pages; a lane whose product is running is not closed. Its line says so and then \"no NBA feed is ordered (531 item 2)\". A third feed is a new step by addendum. Build what the validator needs for live and invent no date: if it needs one, it is the day the first feed first ran on the host, read from the receipts.\" The lane is live: the record runs every day on the host with two feeds, the depth charts and the NHL game pages. A probe of one NBA injury-report document is ordered, and no NBA feed (553 item 2(f)). Ruled (ARCHITECT 2026-11-25 10:26 ET, addendum 531 item 2(d) in part, and 2(e) whole, verbatim): \"No feed PR follows.\" \"(e) WHAT STANDS: 261 item 1(f). No NBA candidate without an as-of availability term, and today the NBA has no source for one. Whether another route to the published documents is ever tried, or the term waits for another source, is the operator's decision; I bring it to him. Until he decides, nothing is built and nothing is read.\" Ruled (ARCHITECT 2026-11-25 17:59 ET, addendum 553 items 1 and 2(f), verbatim in part): \"1. THE OPERATOR HAS DECIDED (17:58 ET today), in his words: \"go route 3 for now\".\" \"(f) THIS IS A PROBE OF ONE DOCUMENT, NOT A FEED. Whether a feed follows, and how it would know a document's name without the index, is ruled on the probe's console and not before.\" Tooling, not a model (addendum 252 item 7: \"the first tooling that unblocks a model lane rather than waits beside one\"): the lane is done when its steps are done. No model goes live from it; the first host reads and the timers' enablement are the architect's blocks.",
+      "live_needs": "ARCHITECT 2026-11-25 13:42 ET, addendum 537 item 3 Q1, verbatim: \"Q1. LANE availability-record IS LIVE, NOT CLOSED. The record runs every day on the host with two feeds, the depth charts and the NHL game pages; a lane whose product is running is not closed. Its line says so and then \"no NBA feed is ordered (531 item 2)\". A third feed is a new step by addendum. Build what the validator needs for live and invent no date: if it needs one, it is the day the first feed first ran on the host, read from the receipts.\" The lane is live: the record runs every day on the host with two feeds, the depth charts and the NHL game pages. The NBA's documents are closed by access for this season, as the index is, and no NBA feed is ordered (addendum 728 item 3(b); 553 item 2(f)). Ruled (ARCHITECT 2026-11-25 10:26 ET, addendum 531 item 2(d) in part, and 2(e) whole, verbatim): \"No feed PR follows.\" \"(e) WHAT STANDS: 261 item 1(f). No NBA candidate without an as-of availability term, and today the NBA has no source for one. Whether another route to the published documents is ever tried, or the term waits for another source, is the operator's decision; I bring it to him. Until he decides, nothing is built and nothing is read.\" Ruled (ARCHITECT 2026-11-25 17:59 ET, addendum 553 items 1 and 2(f), verbatim in part): \"1. THE OPERATOR HAS DECIDED (17:58 ET today), in his words: \"go route 3 for now\".\" \"(f) THIS IS A PROBE OF ONE DOCUMENT, NOT A FEED. Whether a feed follows, and how it would know a document's name without the index, is ruled on the probe's console and not before.\" Tooling, not a model (addendum 252 item 7: \"the first tooling that unblocks a model lane rather than waits beside one\"): the lane is done when its steps are done. No model goes live from it; the first host reads and the timers' enablement are the architect's blocks.",
       "vs_close": "n/a: no model; the record prices nothing (addendum 252 item 5: no model change, no Desk input)",
       "moved": [
         {
@@ -1058,6 +1076,14 @@
           "now": "2026-11-25",
           "why": "the report phase is the architect's block on the host (368 item 4); the host sitting is Wednesday 2026-11-25 (addendum 492 item 4)",
           "ruling": "ARCHITECT 2026-11-24 08:31 ET, addendum 492 item 4, verbatim: \"4. THE NBA INJURY-REPORT PROBE (lane availability-record, #830; the roadmap's step of 2026-11-24) IS NOT DONE TODAY, AND THE OPEN HALF IS MINE, NOT CODE'S. The script and its terms phase are done (357, 368). What remains is the report phase, which runs on the host only, by my block, with the reader installed there (368 item 4). I had it down as code's step; that was my error. It goes into Wednesday's host sitting, after v1.6.11 is deployed. DEV 1: lane availability-record, that step's date moves 2026-11-24 to 2026-11-25, with its moved line in these words: \"the report phase is the architect's block on the host (368 item 4); the host sitting is Wednesday 2026-11-25 (addendum 492 item 4)\". The owner stays as the file has it unless the file's own rules let you correct it to the architect; say which.\""
+        },
+        {
+          "moved_on": "2026-12-15",
+          "which": "the NBA injury report's direct-document probe on the host (553)",
+          "was": "2026-12-15",
+          "now": "2026-12-17",
+          "why": "Tuesday's operator hours go to pl-availability-v1's one read and its record, and the probe takes the same host sitting on Thursday (718 item 4(b)); the step's text and its owner are unchanged",
+          "ruling": "ARCHITECT 2026-12-15 07:12 ET, addendum 718 item 4 (MOVED LINE; two steps, two lines; neither step is marked done by it), verbatim: \"4. TWO STEPS DUE TODAY MOVE TO THU 2026-12-17, by me and for one reason: Tuesday's operator hours go to the one read and its record, and Thursday needs one host sitting that serves all of this. [...] (b) LANE availability-record, THE NBA's DIRECT-DOCUMENT PROBE on the host (553): the same host sitting on Thursday. (c) DEV 4: one roadmap PR, today, head by 17:00 ET, and nothing else in it. Each of the two steps' due goes from 2026-12-15 to 2026-12-17 with its moved line, quoting this item. Neither step is marked done by it.\""
         }
       ]
     },
@@ -1331,6 +1357,25 @@
       "earliest_live": null,
       "live_needs": "ARCHITECT 2026-12-03 08:12 ET, addendum 632 item 3(h), verbatim: \"WHAT IT GRANTS: nothing but the read. No candidate is declared, no lane step beyond it is dated, and no fetch is ordered: a source's line on the risk log and a fetch by my block come after the read, if he accepts them.\" Item 3(f), verbatim: \"THE TEST, his words: \"Any successor requires a separately declared prospective evaluation, with the market used only as a reference and no Desk calls until its certification and confirmation requirements are satisfied.\" The proposal says where a ceiling probe would stand before any pregame pipeline is built (491's form: do the realised starter and lineup move the form past its bar at all), as a step proposed and not run.\"",
       "vs_close": "not read: no candidate is declared and nothing is priced (addendum 632 item 3(h)); a successor's test uses the market only as a reference (632 item 3(f))",
+      "moved": []
+    },
+    {
+      "lane": "nfl-2027",
+      "title": "NFL: the 2027 candidate, tested on the 2027 season as it accrues",
+      "issue": 780,
+      "registry_id": null,
+      "state": "to declare",
+      "steps": [
+        {
+          "what": "my declaration of the 2027 candidate, by its own gate-class addendum, with the lane's own Issue (addendum 731 item 1(j); 465 item 3 Q1); its inputs v1's read of 02-09, the quarterback ruling of 02-16 and the capture's NFL read",
+          "owner": "architect",
+          "due": "2027-04-30",
+          "done": null
+        }
+      ],
+      "earliest_live": null,
+      "live_needs": "ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(a), verbatim: \"Q2. THE 2027 CANDIDATE's TEST SEASON IS THE 2027 SEASON AS IT ACCRUES: regular season and postseason, preseason out, every game that kicks off after the declaration's stamp. It is not 2026.\" Item 1(d), verbatim: \"THE COST, SAID PLAINLY: the NFL has no certified model before the end of the 2027 season (465 item 4(a)). It stays market-only through it; the pages, the shadows and the record go on. No date is a reason to rule otherwise (59 item 5(c)).\" Item 1(k), verbatim: \"THE FENCE OF 465 ITEM 4(a) STANDS UNTIL THAT DECLARATION: no session and not I compute a figure of any candidate on a 2026 game before it says how the warm-up is fitted.\"",
+      "vs_close": "not read: no candidate is declared and nothing is priced (addendum 731 item 1(j): the declaration is the architect's by 2027-04-30). The gate reads no close: its bar is the baseline's, and the close printed beside the run and kept in the candidate's forward record is named in the declaration (addendum 731 item 1(g); 415 item 2)",
       "moved": []
     }
   ]

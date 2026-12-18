@@ -147,4 +147,6 @@ def test_the_nfl_confirm_lane():
 def test_the_nfl_qb_lanes_steps_stand():
     """214 item 4(d): "The nfl-qb lane's steps stand.\""""
     ln = next(x for x in rm.load()["lanes"] if x["lane"] == "nfl-qb")
-    assert [s["due"] for s in ln["steps"][:3]] == ["2026-10-21", "2026-10-23", "2026-11-02"] and ln["moved"] == []
+    assert [s["due"] for s in ln["steps"][:3]] == ["2026-10-21", "2026-10-23", "2026-11-02"]
+    # The lane's one moved line is the receipt step's, 2026-12-15 to 2026-12-17 (ARCHITECT 2026-12-15, 718 item 4(a)).
+    assert [(m["was"], m["now"]) for m in ln["moved"]] == [("2026-12-15", "2026-12-17")]

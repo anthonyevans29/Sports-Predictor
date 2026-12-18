@@ -243,6 +243,12 @@ become MORE binding under an income goal, never less."
   by 0.000410 (1.060230 against the close's 1.060640 on the same 60 games;
   addendum 685); ELC is CONFIRMING on 60 more at the same bar and stays
   market-only on the Desk until its own addendum.
+  pl-availability-v1 (v22 with one rule, an injury entry counting only for
+  its own fixture; addendum 198) was read ONCE on 12-15 and REJECTED: v22
+  1.052661 and the candidate 1.051012 on the 60 games of its window, the
+  candidate below by 0.001649 where at least 0.0050 was asked (addendum 719);
+  the rule is retired, the finding #754 closes with a written no, v22 stays
+  the live model as it is, and the bar did not move.
 - **NFL**: nfl_elo_v1 LIVE from Week 3 (2026-09-22) and UNCERTIFIED
   since 2026-11-02 (addendum 214): on the corrected 2024 warm-up it
   fails the frozen phase-2 gate's calibration band (70–80%: 7.7pp vs
@@ -365,8 +371,10 @@ become MORE binding under an income goal, never less."
   (531 item 2(d)). No NBA candidate without an as-of availability term,
   and today the NBA has no source for one (531 item 2(e); 261 item 1(f)):
   the NBA stays market-only, with no candidate, no declaration and no
-  date (533 item 2(a)). A probe of one NBA injury-report document is
-  ordered, and no NBA feed (553 item 2(f)).
+  date (533 item 2(a)). The one-document probe ran once from the host on
+  2026-12-17 and got HTTP 403: the documents are closed by access as the
+  index is, for this season, and there is no third door (553 item 2(d);
+  addendum 728 item 3(b)).
 - Season strings: soccer clubs "2026/27"; WC "2026"; UNL "2026/27";
   MLB/NFL/NHL/NCAA int-style "2026". Per-comp truth is what the DB
   stores — check, don't assume.

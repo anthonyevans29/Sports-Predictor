@@ -84,6 +84,9 @@ URGENT = ("quarantine", "line_move")
 # move is a receipt; a paged one is a false alarm." Only the line_move class is held back, and only for these leagues:
 # every other class, and every competition in WINDOW_KALSHI or in neither table, pages as before. sp_run calls run()
 # in-process as the window chain's post, so stdout is the window's log (the journal).
+# The second wave's six leagues are in the same table (chains.WAVE_CODES), so their line moves are logged the same way
+# and never paged (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q3: not paged; logged in the capture-only
+# table.").
 CAPTURE_ONLY = frozenset(WINDOW_KALSHI_CAPTURE_ONLY) - frozenset(WINDOW_KALSHI)
 CAPTURE_ONLY_MOVE = "· capture-only line move (addendum 165 item 1):"
 # THE LABEL (addendum 473 item 3(c)): the registry's word as window.py wrote it into the model block, read here, never

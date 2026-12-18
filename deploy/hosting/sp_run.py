@@ -213,6 +213,7 @@ def window_plan(now) -> dict:
                     steps.append(list(st))
         # CAPTURE ONLY (ARCHITECT 2026-10-24, addendum 164 item 2(a)): the expansion leagues' series, tiered as the
         # Kalshi syncs above (near / imminent only), one series per step; capture for the record: no venue line, no export, no call.
+        # The second wave's six series ride the same table (chains.WAVE_CODES; addendum 731 item 4(a) Q3).
         for code, *_ in priced:
             for st in WINDOW_KALSHI_CAPTURE_ONLY.get(code, []):
                 if tuple(st) not in seen:

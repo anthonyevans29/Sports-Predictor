@@ -6,9 +6,9 @@ is not retired: it was never a test set, and it stays training data."
 
 Both strings are the committed entries' test_set exactly (the key is exact, 358 item 6(2): no fuzzy key). declare() and
 record_run() refuse any later candidate naming either, naming addendum 465 item 4(b); nfl-elo-v1 and nfl-elo-v2 stay the
-last candidates on their own strings. The refusal names no season to declare instead: 465 item 4(a) rules the
-candidate's test season by its own gate-class addendum. Every registry write goes to tmp_path; the committed ledger is
-only read."""
+last candidates on their own strings. What to declare instead was left to 465 item 4(a)'s gate-class addendum, which
+ruled 2027 (ARCHITECT 2026-12-18, addendum 731 item 1(a)); the refusal names it in 731's words by addendum 732 item 4
+Q2 (tests/test_731_retire_nfl_2026.py). Every registry write goes to tmp_path; the committed ledger is only read."""
 import json
 import re
 from pathlib import Path
@@ -63,10 +63,11 @@ def test_an_entry_on_either_string_already_in_a_ledger_is_refused_its_run(tmp_pa
     assert path.read_bytes() == before and not ids.exists()
 
 
-def test_the_refusal_sends_a_candidate_to_no_season_and_2024_is_not_retired(tmp_path):
-    """465 item 4(a): the candidate's test season is ruled by its own addendum, so the refusal names none (358 item
-    6(1): a refusal that sends a candidate to a retired season is wrong on its face). 2024 "was never a test set"."""
-    assert "465 item 4(a)" in reg.NFL_INSTEAD and not re.search(r"\b20\d\d\b(?!-\d)", reg.NFL_INSTEAD)  # no season
+def test_the_refusal_sends_a_candidate_to_2027_and_2024_is_not_retired(tmp_path):
+    """465 item 4(a) left the candidate's test season to its own addendum; 731 item 1(a) ruled 2027, and by 732 item 4
+    Q2 the refusal names it (358 item 6(1): a refusal that sends a candidate to a retired season is wrong on its face;
+    2025 and 2026 are both retired). 2024 "was never a test set"."""
+    assert re.findall(r"\b20\d\d\b", reg.NFL_INSTEAD) == ["2027"] and "addendum 731 item 1(a)" in reg.NFL_INSTEAD
     assert not any(k.startswith("NFL 2024") for k in reg.RETIRED_TEST_SETS)
     path = str(tmp_path / "x.json")
     reg.declare(_decl("nfl-elo-v3", "NFL 2027 regular season as it accrues (tests only)"), path=path)

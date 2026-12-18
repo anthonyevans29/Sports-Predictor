@@ -93,8 +93,15 @@ PLAN_METRICS = ("log_loss",)
 # refusal that sends a candidate to a retired season is wrong on its face. Change the tuple's text to the 2026 entry's
 # own words for 2027". (2), verbatim: "The exact `test_set` string STANDS as the key: a declaration is my ruling, so a
 # re-worded 2026 college set cannot be declared without passing me". No fuzzy key.
-NFL_INSTEAD = ("the NFL test season that the gate-class addendum of 465 item 4(a) rules (by Friday 2026-12-18; no "
-               "season is named here before it)")
+# ARCHITECT 2026-12-18 11:09 ET, addendum 732 item 4 Q2, verbatim: "YES, in this PR, for 2025 and for 2026: NFL_INSTEAD
+# takes 731 item 1(a)'s season, "the NFL 2027 season as it accrues: regular season and postseason, preseason out, every
+# game that kicks off after the declaration's stamp (addendum 731 item 1(a))"." Until then it read "the NFL test season
+# that the gate-class addendum of 465 item 4(a) rules (by Friday 2026-12-18; no season is named here before it)": 731
+# item 1 is that addendum (ARCHITECT 2026-12-18 09:09 ET, item 1(a), verbatim: "Q2. THE 2027 CANDIDATE's TEST SEASON IS
+# THE 2027 SEASON AS IT ACCRUES: regular season and postseason, preseason out, every game that kicks off after the
+# declaration's stamp. It is not 2026.").
+NFL_INSTEAD = ("the NFL 2027 season as it accrues: regular season and postseason, preseason out, every game that kicks "
+               "off after the declaration's stamp (addendum 731 item 1(a))")
 RETIRED_TEST_SETS = {
     "NHL 2025 (2025-26 regular season; nhl_backtest TEST_SEASON, train 2024)":
         ("nhl-v8", "NHL 2026-27 regular season as it accrues (>= 600 games)"),
@@ -107,13 +114,25 @@ RETIRED_TEST_SETS = {
     # ARCHITECT 2026-11-23 13:55 ET, addendum 465 item 4(b), verbatim: "NFL 2025 IS RETIRED AS A TEST SEASON: read by
     # v1's gate run and its re-runs, the four R-track variants and v2's run; 215 item 2 said it is read once. DEV 2: it
     # is keyed into registry.RETIRED_TEST_SETS under BOTH stored test_set strings, v1's and v2's, as #901 did for
-    # college 2026, with a test that a declaration naming either refuses." What to declare instead is not named here:
-    # 465 item 4(a) rules the candidate's test season (2026 or 2027 as it accrues) by its own gate-class addendum.
+    # college 2026, with a test that a declaration naming either refuses." What to declare instead: 465 item 4(a)
+    # left the candidate's test season (2026 or 2027 as it accrues) to its own gate-class addendum, which ruled 2027
+    # (731 item 1(a)); the text is NFL_INSTEAD's, by 732 item 4 Q2.
     "NFL 2025 regular season + postseason (nfl-backtest's scored window; warm-up 2024, preseason excluded)":
         ("nfl-elo-v1", NFL_INSTEAD),
     "NFL 2025 regular season + postseason (285 games on the corrected stream, #775; warm-up 2024 complete, 285; "
     "preseason excluded)":
         ("nfl-elo-v2", NFL_INSTEAD),
+    # ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(c), verbatim: "Q5. 2026 IS SPENT AS A TEST SEASON, for every
+    # candidate. It stays what v1's forward window reads once on 2027-02-09 (215 item 1), and it is data when the season
+    # is complete." Item 1(l), verbatim: "DEV 2: one small gate-class PR: NFL 2026 keyed into RETIRED_TEST_SETS as 465
+    # item 4(b) did for 2025, with a test that a declaration naming it refuses, and with v1's forward window and its one
+    # read untouched." No entry stores a test_set for NFL 2026, so the key is the string the architect ruled, ARCHITECT
+    # 2026-12-18 11:09 ET, addendum 732 item 4 Q1, verbatim: "YOUR STRING, EXACTLY AS YOU WROTE IT, is the key, and
+    # nfl-elo-v1 is its last candidate. No entry stores a string for 2026, so no stored string exists to key; v1's
+    # forward window and its one read of 2027-02-09 are untouched. A 2026 NFL test set in other words still cannot be
+    # declared: a declaration is my ruling (358 item 6(2))."
+    "NFL 2026 regular season + postseason (spent as a test season for every candidate, addendum 731 item 1(c))":
+        ("nfl-elo-v1", NFL_INSTEAD),
     # ARCHITECT 2026-11-24 10:06 ET, addendum 499 Q4, verbatim: "MLB 2026 IS RETIRED AS A TEST SEASON, WHOLE: no 2026
     # game is a test for any MLB candidate. DEV 2: key mlb-pitchers-v1's stored test_set string into
     # registry.RETIRED_TEST_SETS, exactly, as #1095 did for the NFL, with a test that a declaration naming it refuses;
@@ -133,6 +152,8 @@ RETIRED_BY = {
     "NFL 2025 regular season + postseason (285 games on the corrected stream, #775; warm-up 2024 complete, 285; "
     "preseason excluded)":
         "ARCHITECT 2026-11-23, addendum 465 item 4(b)",
+    "NFL 2026 regular season + postseason (spent as a test season for every candidate, addendum 731 item 1(c))":
+        "ARCHITECT 2026-12-18, addendum 731 item 1(c)",
     "MLB 2026 regular season: the games with both sides reconstructed on a live path, 1553 on the 10-31 console, "
     "frozen by id before the run (ids/mlb-pitchers-v1.cohort.txt); 2025 excluded (190 item 6)":
         "ARCHITECT 2026-11-24, addendum 499 Q4",

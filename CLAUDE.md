@@ -257,8 +257,11 @@ become MORE binding under an income goal, never less."
   33.0, fitted on 2024 only) ran ONCE through the UNCHANGED gate on 11-06
   and FAILED on the 70-80% band (9.1pp vs 7.0; log-loss 0.6349 passed) —
   addendum 265; NFL is MARKET-ONLY for 2026; the rehearsal arm is
-  dormant; the 2027 candidate declares in the off-season. The bar did
-  not move.
+  dormant; the 2027 candidate declares in the off-season. The 2027
+  candidate's test season is the 2027 season as it accrues and 2026 is
+  spent as a test season (addendum 731 item 1): the NFL has no certified
+  model before the end of the 2027 season; the declaration is the
+  architect's by 2027-04-30. The bar did not move.
 - **NHL**: data certified (4,410 games, FT/AOT/AP mapped, true-zero
   nulls); Kalshi KXNHLGAME live. NO MODEL YET — the frozen gate stands
   (`nhl-backtest`). **PHASE 2 CLOSED 2026-09-25:** v1-v4 all FAILED

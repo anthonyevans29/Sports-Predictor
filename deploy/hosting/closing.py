@@ -177,6 +177,7 @@ MAX_ATTEMPTS = 3             # C2 / A6: at most three attempts for one start tim
 MANUAL_WINDOW_MIN = 90       # #370, accepted as built: a manual run targets the next unstarted start within 90 min
 PAGE_MAX_CHARS = 100         # C5: no line over 100 characters
 MIRROR_TIMEOUT_S = 90
+PUBLISH_DRAIN_S = 10         # exports_mirror.PUBLISH_DRAIN_S: run_publisher's wait after the kill (a test pins the two)
 # install-push's bound (736 item 3): `exports_mirror.py push` waits at most exports_mirror.SNAPSHOT_LOCK_WAIT_S (600)
 # for the DB lock, then pushes within MIRROR_TIMEOUT_S; 15 s of drain (a test pins the sum; never imported here: the
 # setup script's sandbox replaces that file)
@@ -753,7 +754,7 @@ def publish_guard_s() -> int:
     """How far ahead a tick's publication looks for another closing: the publisher's bound, its drain and one watch
     tick, so the push never holds the watch into the tick in which another closing's attempt would start (736 item
     3(b)3: "a closing due in the window starts on time"); run_tick_captures' guard is the precedent."""
-    return MIRROR_TIMEOUT_S + 5 + WATCH_CADENCE_S
+    return MIRROR_TIMEOUT_S + PUBLISH_DRAIN_S + WATCH_CADENCE_S
 
 
 def _mark_path() -> Path:
@@ -811,20 +812,24 @@ def queue_publication(after: dict | None, rec: dict, fam: str, run_id: str) -> N
                   "is pending and the next push carries it", flush=True)
 
 
-def publish_tick(tick: dict, fams: tuple[str, ...] = (), now=None) -> None:
+def publish_tick(tick: dict, fams: tuple[str, ...] = (), now=None, feed_probe: dict | None = None) -> None:
     """The publication of a tick (or of a run by hand: `fams` empty, no guard), OUTSIDE every lock: the jobs this tick
     queued and any a tick before deferred. A watch tick with another closing's T-35 inside publish_guard_s() of the
     clock read again defers: the entries stay pending (nothing is lost; the next publication carries them), and the
     deferral is written down so a later tick publishes them even if no closing queues again. The result is left on
     the tick for its captures (tick["mirror_result"]). It never changes an exit (the design read by 739 item 1, (f):
     "A chain's exit and a closing's exit 0 do not change"): a failed push is the mirror line's, which counts as
-    failing wherever receipts are counted (sp_receipts.failed), and its notice. Never raises."""
+    failing wherever receipts are counted (sp_receipts.failed), and its notice. `feed_probe`: the tick's MLB feed
+    answer, when it made one; while the feed does not answer, a feed family's closing cannot start (a miss on every
+    tick, A6), so it defers nothing (slate_ahead's rule; no probe is made here). Never raises."""
     jobs = tick.pop("mirror", None) or []
     try:
         jobs = list({j["entry"]: j for j in _mark_jobs() + jobs}.values())      # written down first, oldest first
         if not jobs:
             return
         at = now() if now is not None else clock()
+        if (feed_probe or {}).get("ok") is False:
+            fams = tuple(f for f in fams if not FAMILIES[f]["feed"])
         ahead = closing_ahead(fams, at) if fams else None
         if ahead is not None and ahead["run_at"] <= at + timedelta(seconds=publish_guard_s()):
             why = f"{ahead['family']} {iso_z(ahead['start'])} is open"
@@ -1094,6 +1099,17 @@ def capture_guard_s() -> int:
     return CAPTURE_LOCK_WAIT_S + CAPTURE_TIMEOUT_S + 5 + WATCH_CADENCE_S
 
 
+def _publication_state(pub: dict, entry: str | None) -> str | None:
+    """A closing's own publication after its tick's publisher (publish_tick's tick["mirror_result"]): "published",
+    "failed" or "pending" (exports_mirror.entry_states); None when the closing queued nothing."""
+    if not entry:
+        return None
+    rec = pub.get("rec")
+    if not isinstance(rec, dict):
+        return "pending"                    # deferred, an error before the publisher, or the mirror off
+    return (rec.get("states") or {}).get(entry) or "pending"
+
+
 def run_tick_captures(tick: dict, fams: tuple[str, ...] = (), now=None) -> None:
     """Q14 as built, BOTH clauses (654: "either it runs after the tick's last due closing, or it is skipped, counted and
     coded when another family is due in that tick"): the tick's queued captures run after its last due closing, in the
@@ -1110,13 +1126,16 @@ def run_tick_captures(tick: dict, fams: tuple[str, ...] = (), now=None) -> None:
             # ARCHITECT 2026-12-20, addendum 739 item 2 Q3, ADDED to 654's Q1: "654's Q1 skips a capture for a push
             # KNOWN TO HAVE FAILED when the capture is asked. A publication still pending then (your (e): a later tick
             # carries it) is not a failure. The capture runs at its time, because a capture is worth its closeness to
-            # the closing, and its line says the publication was pending." Known to have failed: the publisher ran
-            # after the lock (publish_tick) and did not exit 0. Pending: it was deferred, or could not be asked.
-            if entry and isinstance(pub.get("rec"), dict) and pub["rec"].get("exit") != 0:
+            # the closing, and its line says the publication was pending." By the closing's OWN entry's state in the
+            # tick's publication (exports_mirror.entry_states), never the pass's exit, which counts other runs'
+            # entries too: known to have failed, the push that carried it failed or it was set aside; pending, it
+            # was not reached (deferred, the mirror's lock held, the bound, a timeout with no result, not asked).
+            st = _publication_state(pub, entry)
+            if st == "failed":
                 _capture_line_for(job, "PUSH_FAILED", "the closing's publication was not pushed: "
                                   + ((pub["rec"].get("outcomes") or {}).get("mirrored") or "failed"))
                 continue
-            if entry and (pub.get("deferred") or pub.get("error") or "rec" not in pub):
+            if st == "pending":
                 job["publication"] = "pending"
             at = now() if now is not None else clock()
             ahead = closing_ahead(fams, at) if fams else None
@@ -3154,7 +3173,7 @@ def watch(dry_run: bool = False, now: datetime | None = None, families: tuple[st
     tick_clock = (lambda: clock()) if fixed_now is None else (lambda: utc(fixed_now))
     # 736 item 3(b)2: the tick's publications, once, after its last due closing and outside every lock (each closing
     # released the chain lock before this), deferred while another closing's T-35 is inside publish_guard_s()
-    publish_tick(tick_q, fams, tick_clock)
+    publish_tick(tick_q, fams, tick_clock, feed_probe)
     # 645 / Q14 (654): the queued captures, after the tick's last due closing, each skipped while another is due
     run_tick_captures(tick_q, fams, tick_clock)
     # THE SLATE RUN (ARCHITECT 2026-10-18, addendum 126 item 2(a)): after the tick's closings, which keep their T-35
@@ -4211,9 +4230,10 @@ def _slate_finish(rec: dict, fam: str, day: date, t0: float, notice: dict | None
 
 def _slate_after_lock(after: SlateAfter, fam: str, day: date) -> int:
     """739 item 2 Q2, once the chain lock is released: the publisher pushes every pending entry, the slate's with them
-    (a later snapshot that superseded it carries its bytes); pushed (the publisher's exit 0), the page goes; not
-    pushed, the attempt fails "push" and its notice is the RUN BY HAND line, sent once (the publisher's own notice for
-    this publication IS that line). Then the one receipt line. Generated, mirrored and notified are its three
+    (a later snapshot that superseded it carries its bytes); the slate's OWN entry published (its state, never the
+    pass's exit, which counts other runs' entries too), the page goes; not published, the attempt fails "push" and its
+    notice is the RUN BY HAND line, sent once (the publisher's own notice for this publication IS that line, and it is
+    sent only for the slate's own entry). Then the one receipt line. Generated, mirrored and notified are its three
     outcomes (736 item 3(b)4). Never raises past its receipt."""
     rec, (title, body), t0, held = after.rec, after.page, after.t0, after.held
     said: dict = {}
@@ -4224,14 +4244,17 @@ def _slate_after_lock(after: SlateAfter, fam: str, day: date) -> int:
             said["n"] = notify_failure(slate_failure_text(fam, day, f"mirror push ({what or 'failed'})",
                                                           rec["attempt"]), fam, title=f"{fam} slate")
             return {"took": said["n"].get("channel")}
-        m = mirror_publish([{"family": fam, "run_id": rec["run_id"], "entry": rec["push"]["queued"],
+        entry = rec["push"]["queued"]
+        m = mirror_publish([{"family": fam, "run_id": rec["run_id"], "entry": entry,
                              "label": f"SLATE {fam} {day.isoformat()}"}], unit="slate", say=say)
         if m is None:                 # the mirror off since the snapshot: nothing pushed
             m = {"exit": None, "outcomes": {"mirrored": "not run (the mirror is off)"}}
-        rec["push"].update(exit=m.get("exit"), mirrored=(m.get("outcomes") or {}).get("mirrored"))
-        if m.get("exit") != 0:
-            rec["push"]["what"] = em.failure_what(m) if m.get("exit") is not None or m.get("timed_out") else \
-                rec["push"]["mirrored"]
+        st = (m.get("states") or {}).get(entry) or "pending"
+        rec["push"].update(exit=m.get("exit"), mirrored=(m.get("outcomes") or {}).get("mirrored"), state=st)
+        if st != "published":
+            rec["push"]["what"] = (f"its entry {st}" if m.get("exit") == 0 else
+                                   em.failure_what(m) if m.get("exit") is not None or m.get("timed_out") else
+                                   rec["push"]["mirrored"])
             rec["failed"] = "push"
         else:
             _slate_page(rec, title, body, held, t0)

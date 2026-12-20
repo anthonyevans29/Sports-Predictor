@@ -1067,3 +1067,22 @@ def test_a_torn_game_line_after_a_good_answer_never_blocks_the_next_capture(cap)
     with open(cap.file, "ab") as f:
         f.write(b'{"type": "game", "run_id": "r", "books": [')
     assert cap.run()["code"] == "OK"
+
+
+def test_739_q3_a_capture_asked_with_its_publication_pending_says_so_on_its_line_and_nothing_else_changes(
+        cap, monkeypatch, capsys):
+    """ARCHITECT 2026-12-20, addendum 739 item 2 Q3: "pending -> the capture runs and says pending". The watch passes
+    --publication pending (test_736_closing_mirror); the capture's own argument puts it on its receipt line and its
+    console line, and nothing else of the capture changes (the same ask, the same pairing, exit 0)."""
+    monkeypatch.setattr(oc.c, "utc_now", lambda: T0)
+    assert oc.main(["--family", "SOCCER", "--run-id", RUN_ID, "--closing-file", cap.rel,
+                    "--publication", "pending"]) == 0
+    (rec,) = [r for r in cap.receipts() if r.get("kind") == oc.KIND]
+    assert rec["publication"] == "pending" and rec["code"] == "OK" and rec["asked"] is True and rec["exit"] == 0
+    assert (rec["games"], rec["paired"], rec["unpaired"]) == (3, 3, 0) and len(cap.asked) == 1
+    assert [x["type"] for x in cap.lines()] == ["ask", "answer", "game", "game", "game", "pairing"]
+    assert "the closing's publication pending" in capsys.readouterr().out
+    with pytest.raises(SystemExit):                                   # pending is the one value it takes
+        oc.main(["--family", "SOCCER", "--run-id", RUN_ID, "--closing-file", cap.rel, "--publication", "failed"])
+    plain = oc.capture("SOCCER", "r-plain", cap.closing("SOCCER", "r-plain", [501], name="closing_b.json"), now=T0)
+    assert "publication" not in plain and "publication" not in oc.summary(plain)

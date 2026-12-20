@@ -586,6 +586,8 @@ def summary(rec: dict) -> str:
         bits.append(f"{rec['paired']} paired, {rec.get('unpaired')} unpaired")
     if rec.get("detail"):
         bits.append(str(rec["detail"]))
+    if rec.get("publication"):
+        bits.append(f"the closing's publication {rec['publication']}")
     return " · ".join(bits)
 
 

@@ -93,6 +93,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
     monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", _bare(tmp_path))
     monkeypatch.setattr(sp_run, "_QUEUED", [])
+    monkeypatch.setattr(sp_run, "_SNAP_FAILED", [])
     return tmp_path
 
 
@@ -102,11 +103,12 @@ def _receipts(tmp: Path) -> list[dict]:
 
 
 def _hang_remote(tmp: Path, monkeypatch) -> str:
-    """A remote that never answers: git starts the helper `git-remote-hang`, which sleeps (and writes its pid)."""
+    """A remote that never answers: git starts the helper `git-remote-hang` (it writes its pid), which reads what git
+    sends and never replies, ending only when git does (its input closed), as a real transport does."""
     bin_ = tmp / "bin"
     bin_.mkdir(exist_ok=True)
     h = bin_ / "git-remote-hang"
-    h.write_text(f"#!/bin/sh\necho $$ >> {tmp / 'hang.pids'}\nexec sleep 600\n")
+    h.write_text(f"#!/bin/sh\necho $$ >> {tmp / 'hang.pids'}\nexec cat > /dev/null\n")
     h.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_}{os.pathsep}{os.environ['PATH']}")
     return "hang://nowhere"                     # a URL whose scheme names no ssh: no deploy key asked for
@@ -515,7 +517,7 @@ def test_b3_outage_the_remote_failing_fast_notified_once_per_publication(box, mo
     assert r1["exit"] == 1 and sp_receipts.failed(r1) and r1["pending"] == [a["id"]] and len(sent) == 1
     assert sent[0][1] == "exit 1" and r1["outcomes"] == {"generated": "1 queued", "mirrored": "failed (exit 1)",
                                                          "notified": "taken (card)"}
-    r2 = em.publish_after_lock("u", "r2", "again", [], notify=note, timeout_s=60)
+    r2 = em.publish_after_lock("u", "r2", "again", [a["id"]], notify=note, timeout_s=60)
     assert r2["exit"] == 1 and len(sent) == 1 and r2["notified"]["already"]          # once per publication
     assert r2["outcomes"]["notified"] == "notified before"
     _write(ex, "window_24h.json", '{"w": 1}')
@@ -681,12 +683,19 @@ def test_b4_a_snapshot_that_cannot_be_taken_is_receipted_failing_and_the_chain_g
     def boom(*a, **k):
         raise OSError("disk full")
     monkeypatch.setattr(em, "snapshot_here", boom)
-    name = _chain(monkeypatch, [["write", "fixtures_PL_t.json", "x"]])
+    sent: list[str] = []
+    monkeypatch.setattr(sp_run, "_mirror_notice", lambda text, what=None: sent.append(text) or {"took": "ntfy"})
+    name = _chain(monkeypatch, [["write", "fixtures_PL_t.json", "x"], ["write", "window_24h.json", "w"]])
     assert sp_run.main([name]) == 0
     m = [r for r in _receipts(box) if r["kind"] == "mirror"]
-    assert len(m) == 1 and m[0]["snapshot_failed"].startswith("OSError") and sp_receipts.failed(m[0])
+    assert len(m) == 2 and all(x["snapshot_failed"].startswith("OSError") and sp_receipts.failed(x) for x in m)
+    assert m[0]["outcomes"]["generated"] == "snapshot NOT taken"
+    # the item 3 PR's review: a snapshot not taken is a publication that never reaches the mirror, so it is NOTIFIED,
+    # once for the run, after its lock (736 item 3(c)); nothing was queued, so no publisher runs
+    assert len(sent) == 1 and "2 snapshot(s) of exports/ NOT taken (step 1: OSError" in sent[0]
     chain = [r for r in _receipts(box) if r["kind"] == "chain"][-1]
-    assert "mirror" not in chain                                        # nothing queued: no push
+    assert chain["mirror"] == {"exit": 1, "queued": 0, "published": 0, "pending": 0, "snapshot_failed": 2,
+                               "snapshot_notified": {"took": "ntfy"}}
 
 
 def test_mirror_off_queues_nothing(box, monkeypatch):
@@ -749,3 +758,261 @@ def test_739_1c_a_fetch_that_fails_does_not_block_a_push_that_goes_through(box, 
     with em.mirror_lock(em.clone_dir(), 5):
         out = em.publish("host", os.environ["SP_EXPORTS_MIRROR_REMOTE"], em.clone_dir())
     assert out["ok"] and out["published"] == [sn["id"]] and out["pushes"][-1]["pushed"]
+
+
+# ------------------------------------------------------------- the item 3 PR's review, each finding as a test --
+
+def test_review_a_stop_inside_the_retire_never_leaves_an_older_entry_to_push_over_the_newer(box, monkeypatch):
+    """Two reviewers' finding: _retire made the pushed entry the base BEFORE dropping the older entries it carried,
+    so a stop between (the parent's kill at its bound, a unit stop) left an older entry alone in the queue, and the
+    next pass pushed it over the newer bytes already on the mirror (against 736 item 3(b)3). Now the older ones go
+    first: a stop at the base's swap leaves only the newest queued, and the mirror never gets the older bytes."""
+    ex = c.REPO / "exports"
+    y = TODAY - timedelta(days=1)
+    good = os.environ["SP_EXPORTS_MIRROR_REMOTE"]
+    _write(ex, "window_24h.json", "a", d=y, h=10)
+    with em.mirror_lock(em.clone_dir(), 5):                 # a publisher holds the mirror's lock: nothing is pruned
+        a = em.snapshot_here("a", "host")
+        _write(ex, "window_24h.json", "b", d=y, h=11, in_place=True)
+        b = em.snapshot_here("b", "host")
+    assert em.pending_ids() == [a["id"], b["id"]]          # b writes every path a writes: one push carries both
+    real = os.rename
+
+    def stop_at_the_swap(src, dst):
+        if Path(dst).name == em.PENDING_BASE:
+            raise SystemExit("stopped at the base's swap")
+        return real(src, dst)
+    monkeypatch.setattr(os, "rename", stop_at_the_swap)
+    with pytest.raises(SystemExit):
+        with em.mirror_lock(em.clone_dir(), 5):
+            em.publish("host", good, em.clone_dir())
+    monkeypatch.setattr(os, "rename", real)
+    assert em.pending_ids() == [b["id"]]                   # never a alone: b, already on the mirror, stays queued
+    assert _tree(good, box)[f"host/{y.isoformat()}/window_24h.json"] == b"b"
+    _write(ex, "window_24h.json", "c", h=9, in_place=True)  # rewritten on a new day: today's entry no longer writes
+    s = em.snapshot_here("s", "host")                       # yesterday's dated path, so b is kept, not superseded
+    assert em.pending_ids() == [b["id"], s["id"]]
+    r = em.publish_after_lock("u", "r", "s", [s["id"]], timeout_s=60)
+    assert r["exit"] == 0 and r["pending"] == [] and r["states"] == {s["id"]: "published"}
+    tree = _tree(good, box)
+    assert tree[f"host/{y.isoformat()}/window_24h.json"] == b"b"     # never the older "a" again
+    assert tree[f"host/{TODAY.isoformat()}/window_24h.json"] == b"c" and tree["host/latest/window_24h.json"] == b"c"
+
+
+def test_review_each_run_reads_its_own_entry_s_state_never_the_pass_s_exit(box, monkeypatch):
+    """The review's finding on the capture and the slate: a pass's exit counts every entry it listed, other runs'
+    with them. entry_states gives a run its OWN entry's outcome: published (in this pass, or retired at or below the
+    last published entry), failed (known: at or below the entry whose push failed, or set aside), else pending (the
+    mirror's lock held, the bound, a refusal, an earlier entry's push failing first, or carried by a later entry not
+    yet pushed). The notice is the queuing run's alone."""
+    root = em.pending_root()
+    (root / em.PENDING_BASE).mkdir(parents=True)
+    (root / em.PENDING_BASE / em.MANIFEST).write_text(json.dumps({"seq": 50, "top": {}, "bulletins": {}}))
+    (root / em.PENDING_ASIDE / f"{70:020d}-1").mkdir(parents=True)
+    e = {n: f"{n:020d}-1" for n in (40, 60, 70, 80, 90, 95)}
+    st = em.entry_states(root, list(e.values()), published=[e[60]], pending=[e[80], e[90], e[95]],
+                         failed_entry=e[90])
+    assert st == {e[40]: "published", e[60]: "published", e[70]: "failed", e[80]: "failed", e[90]: "failed",
+                  e[95]: "pending"}
+    st = em.entry_states(root, [e[40], e[80]], published=[], pending=[e[80]], failed_entry=None)
+    assert st == {e[40]: "published", e[80]: "pending"}                  # the lock held, the bound: not reached
+    gone = f"{55:020d}-1"                                                 # out of the queue above base: carried
+    assert em.entry_states(root, [gone], [], [], None) == {gone: "pending"}
+    # publish_after_lock: this run's entry published, another run's entry failing in the same pass. The line counts
+    # as failing (the pass failed), the run's own state is published, and this run sends NO notice.
+    sent: list[str] = []
+    mine, theirs = f"{60:020d}-7", f"{61:020d}-8"
+    monkeypatch.setattr(em, "run_publisher", lambda label, timeout_s=90: {
+        "exit": 1, "tail": ["push rejected"], "seconds": 1.0,
+        "result": {"published": [mine], "pending": [theirs], "failed_entry": theirs, "ok": False}})
+    r = em.publish_after_lock("closing", "c1", "x", [mine], notify=lambda t, w=None: sent.append(t) or {"took": "x"})
+    assert r["exit"] == 1 and sp_receipts.failed(r) and r["states"] == {mine: "published"} and sent == []
+    assert r["notified"] == {"took": None, "own_pushed": True}
+    assert r["outcomes"]["notified"] == "none needed (this run's publications were pushed)"
+    r = em.publish_after_lock("chain", "w1", "y", [theirs], notify=lambda t, w=None: sent.append(t) or {"took": "x"})
+    assert r["states"] == {theirs: "failed"} and len(sent) == 1           # the owner of the failed entry: once
+
+
+def test_review_a_call_to_the_remote_that_never_ends_is_killed_at_its_bound(box, monkeypatch):
+    """The review's finding: the squash and a push by hand hold the mirror's lock across git calls to the remote,
+    which had no bound, so one stalled connection starved every bounded publisher behind it. Each call to the remote
+    is now bounded (GIT_NET_TIMEOUT_S), git and its transport killed together, read as a failed call (exit 124), and
+    the mirror's lock is released."""
+    monkeypatch.setattr(em, "GIT_NET_TIMEOUT_S", 2)
+    remote = _hang_remote(box, monkeypatch)
+    clone = em.clone_dir()
+    em._ensure_clone(clone, remote)
+    t0 = time.monotonic()
+    why = em._sync_to_remote(clone)
+    assert time.monotonic() - t0 < 15
+    assert why.startswith("fetch failed (exit 124): fatal: git fetch timed out after 2s")
+    _write(c.REPO / "exports", "fixtures_PL_x.json", "1")
+    em.snapshot_here("one", "host")
+    t0 = time.monotonic()
+    with em.mirror_lock(clone, 5):
+        out = em.publish("host", remote, clone, attempts=2)
+    assert time.monotonic() - t0 < 30 and not out["ok"] and len(em.pending_ids()) == 1
+    with em.mirror_lock(clone, 0):                                       # free again at once
+        pass
+    time.sleep(0.5)
+    pids = [int(x) for x in (box / "hang.pids").read_text().split()]
+    assert pids and not any(_alive(p) for p in pids)                    # the transport ended with git
+    assert "ConnectTimeout=" in em.SSH_BOUNDS and "ServerAliveInterval=" in em.SSH_BOUNDS
+
+
+def test_review_an_interrupted_parent_never_leaves_its_publisher_running(box, monkeypatch):
+    """The review's finding: run_publisher killed its child's process group only at the bound; an interrupt or a stop
+    of the parent left the publisher (in a session of its own, so no signal reaches it) running and holding the
+    mirror's lock. Any exception now kills the group, as run_capture does."""
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", _hang_remote(box, monkeypatch))
+    _write(c.REPO / "exports", "fixtures_PL_x.json", "1")
+    em.snapshot_here("one", "host")
+    real_popen = subprocess.Popen
+    started: list = []
+
+    class Interrupted(real_popen):
+        def communicate(self, *a, **k):
+            if started and self is started[0] and k.get("timeout") == 60:
+                deadline = time.monotonic() + 30
+                while not (box / "hang.pids").exists() and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                raise KeyboardInterrupt
+            return super().communicate(*a, **k)
+
+        def __init__(self, args, *a, **k):
+            super().__init__(args, *a, **k)
+            if any(str(x).endswith("exports_mirror.py") for x in args):
+                started.append(self)
+    monkeypatch.setattr(subprocess, "Popen", Interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        em.run_publisher("x", timeout_s=60)
+    started[0].wait(timeout=10)                                          # the publisher is gone
+    time.sleep(0.5)
+    pids = [int(x) for x in (box / "hang.pids").read_text().split()]
+    assert pids and not any(_alive(p) for p in pids)
+    with em.mirror_lock(em.clone_dir(), 0):                              # and its lock with it
+        pass
+
+
+def test_review_739_1a_the_bound_across_utc_days_one_entry_per_rewritten_name_per_day(box, monkeypatch):
+    """The review's finding: the stated bound ("one surviving entry per UTC day") was false across days. An entry
+    survives while it holds a dated path no later entry writes: the last one taken before a file kept under a FIXED
+    name is first rewritten on a later UTC day (or leaves exports/). The bound as stated in the PR body: at most one
+    entry per such file per UTC day of the outage, plus the newest, each a copy only of what changed since the entry
+    before it. Two fixed names (the window card hourly, the results tally daily) away three days, four steps a day:
+    six entries, not twelve; a file named by its date adds none. When the remote is back, each day's last dated copy
+    reaches the mirror, as it would have with no outage."""
+    good = os.environ["SP_EXPORTS_MIRROR_REMOTE"]
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", str(box / "nowhere.git"))
+    ex = c.REPO / "exports"
+    days = [TODAY - timedelta(days=k) for k in (2, 1, 0)]
+    _write(ex, "window_24h.json", "w-start", d=TODAY - timedelta(days=3))
+    _write(ex, "results_tally.json", "r-start", d=TODAY - timedelta(days=3))
+    for d in days:
+        _write(ex, f"fixtures_PL_{d.isoformat()}.json", f"f-{d}", d=d, h=1)    # named by its date: adds none
+        for h in (2, 8, 14, 20):
+            _write(ex, "window_24h.json", f"w-{d}-{h}", d=d, h=h, in_place=True)
+            if h == 14:
+                _write(ex, "results_tally.json", f"r-{d}", d=d, h=h, in_place=True)
+            em.snapshot_here(f"{d} {h}", "host")
+    assert len(em.pending_ids()) == 6                                    # 2 fixed names x 3 days, not 12 steps
+    files, _ = _disk(em.pending_root())
+    assert files <= 6 * 3 + 6                                            # 3 files an entry at most, 6 manifests
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", good)
+    assert em.publish_after_lock("u", "r", "back", [], timeout_s=60)["exit"] == 0
+    tree = _tree(good, box)
+    for d in days:
+        assert tree[f"host/{d.isoformat()}/window_24h.json"] == f"w-{d}-20".encode()
+        assert tree[f"host/{d.isoformat()}/results_tally.json"] == f"r-{d}".encode()
+        assert tree[f"host/{d.isoformat()}/fixtures_PL_{d.isoformat()}.json"] == f"f-{d}".encode()
+
+
+def test_review_the_squash_takes_the_mirror_s_lock_and_waits_no_longer_than_its_bound(box, monkeypatch):
+    """test_b2's last clause, run: the weekly squash is the clone's other writer, so it takes the mirror's own lock
+    (never the DB lock). Held by a publisher, the squash does not run and says so (exit 1) once its wait ends;
+    released, it runs once. Its git calls are bounded (GIT_NET_TIMEOUT_S, test_review_a_call_to_the_remote...)."""
+    ran: list[bool] = []
+
+    def squash(remote, clone):
+        ran.append(_db_lock_free())
+        return {"squashed": True}
+    monkeypatch.setattr(em, "squash", squash)
+    monkeypatch.setattr(em, "SQUASH_LOCK_WAIT_S", 1)
+    em.clone_dir().parent.mkdir(parents=True, exist_ok=True)
+    with open(em.mirror_lock_path(), "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        assert em.main(["squash"]) == 1 and ran == []
+    assert em.main(["squash"]) == 0 and ran == [True]
+
+
+def test_review_the_guard_s_other_two_teeth(box, net_guard, monkeypatch):
+    """The guard's socket clause and its other way round, each shown to fire: a connect made while the DB lock is
+    held, and the DB lock taken while a network child still runs (a git call to a remote that never answers). Each
+    violation is taken out of the list here so the teardown passes; a chain or a closing that did either would fail."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    try:
+        with c.db_lock(timeout_s=5):
+            with socket.create_connection(srv.getsockname(), timeout=5):
+                pass
+    finally:
+        srv.close()
+    caught = list(net_guard)
+    net_guard.clear()
+    assert caught and all("under the DB lock" in x for x in caught) and any("create_connection" in x for x in caught)
+    p = subprocess.Popen(["git", "ls-remote", _hang_remote(box, monkeypatch)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        assert net_guard == []                                   # started with the lock free: no violation yet
+        with c.db_lock(timeout_s=5):
+            pass
+    finally:
+        p.kill()
+        p.wait(timeout=10)
+    caught = list(net_guard)
+    net_guard.clear()
+    assert len(caught) == 1 and caught[0].startswith("the DB lock taken while a network child runs: git ls-remote")
+
+
+def test_review_a_chain_s_every_snapshot_is_taken_under_its_lock(box, net_guard, monkeypatch):
+    """736 item 3(b)2 and 739 item 1(b) ("snapshot per step"): each step's snapshot is taken while the chain holds the
+    DB lock (this process's marker set and a fresh fd's flock refused), a failed step's too, never after the release;
+    the push is after it (test_b1)."""
+    took: list[tuple[bool, bool]] = []
+    real = em.snapshot_here
+
+    def spy(*a, **k):
+        took.append((c.lock_held_by_caller(), _db_lock_free()))
+        return real(*a, **k)
+    monkeypatch.setattr(em, "snapshot_here", spy)
+    name = _chain(monkeypatch, [["write", "fixtures_PL_t.json", "s1"], ["write", "window_24h.json", "w1"],
+                                ["boom", "fail"], ["never"]])
+    assert sp_run.main([name]) == 3
+    assert took == [(True, False)] * 3
+    m = [r for r in _receipts(box) if r["kind"] == "mirror"]
+    assert len(m) == 1 and len(m[0]["queued"]) == 3
+
+
+def test_review_a_chain_s_failed_publication_is_notified_once_through_its_own_notice(box, monkeypatch):
+    """736 item 3(c) in a chain: a push that fails is receipted on the mirror line, counts as failing, and is NOTIFIED
+    once (sp_run's own notice, the operator's topic); the chain's exit stays its steps'. The next run that publishes
+    the same pending entry, and fails again, sends nothing and says it was notified before."""
+    import sp_notify
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(sp_notify, "deliver", lambda kind=None, title="", body="", **k:
+                        sent.append((title, body)) or True)
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", str(box / "nowhere.git"))
+    name = _chain(monkeypatch, [["write", "fixtures_PL_t.json", "s1"]])
+    assert sp_run.main([name]) == 0
+    m = [r for r in _receipts(box) if r["kind"] == "mirror"]
+    assert len(m) == 1 and m[0]["exit"] == 1 and sp_receipts.failed(m[0]) and m[0]["pending"] == m[0]["queued"]
+    mine = [s for s in sent if "exports mirror" in s[0]]
+    assert len(mine) == 1 and mine[0][0].endswith("exports mirror push FAILED")
+    assert m[0]["outcomes"]["notified"] == "taken (ntfy)"
+    chain = [r for r in _receipts(box) if r["kind"] == "chain"][-1]
+    assert chain["exit"] == 0 and chain["mirror"]["exit"] == 1 and chain["mirror"]["pending"] == 1
+    sp_run._QUEUED[:] = m[0]["queued"]                         # the same publication, the next run's to carry
+    r2 = sp_run.mirror_publish(name, "r2")
+    assert r2["exit"] == 1 and r2["outcomes"]["notified"] == "notified before"
+    assert len([s for s in sent if "exports mirror" in s[0]]) == 1

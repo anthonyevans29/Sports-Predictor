@@ -715,6 +715,7 @@ def run_steps(steps, label: str, unit: str, run_id: str, today: date, quota: dic
 # chain holds the DB lock while it waits on the remote. "after EVERY chain step" (F2.5) is now: a snapshot after every
 # step, the push when the lock is released, every snapshot pushed oldest first.
 _QUEUED: list[str] = []    # this run's queued entries, named on its mirror line
+_SNAP_FAILED: list[str] = []    # this run's snapshots that could not be taken (why), notified once at its end
 
 
 def mirror_after_step(unit: str, i: int, cmd: str, run_id: str) -> None:
@@ -732,28 +733,50 @@ def mirror_after_step(unit: str, i: int, cmd: str, run_id: str) -> None:
         print(f"· exports mirror: queued {sn['id']} ({sn['files']} file(s), {sn['bulletins']} bulletin(s)); pushed "
               "once the chain's lock is released", flush=True)
     except Exception as e:  # noqa: BLE001 - never fails the chain
+        why = c.redact(f"{type(e).__name__}: {e}")[:300]
+        _SNAP_FAILED.append(f"step {i}: {why}")
         c.append_receipt({"kind": "mirror", "unit": unit, "run_id": run_id, "step": i, "exit": 1, "queued": [],
-                          "snapshot_failed": c.redact(f"{type(e).__name__}: {e}")[:300]})
+                          "snapshot_failed": why,
+                          "outcomes": {"generated": "snapshot NOT taken", "mirrored": "not run (nothing queued)",
+                                       "notified": "once, after the run's lock (its chain line)"}})
         print(f"· exports mirror: snapshot NOT taken ({type(e).__name__}; receipted; chain continues)", flush=True)
 
 
 def _mirror_notice(text: str, what: str | None = None) -> dict:
-    """A failed push's notice, once per publication (736 item 3(c)): the operator topic, as a chain's page goes."""
+    """A failed push's notice, once per publication (736 item 3(c)): the operator topic, as a chain's page goes. A
+    snapshot that could not be taken says so in its title (no push was asked for it)."""
     import sp_notify
-    took = sp_notify.deliver(kind="page", title="sports-predictor: exports mirror push FAILED", body=text)
+    title = ("sports-predictor: exports mirror snapshot NOT taken" if what == "snapshot not taken" else
+             "sports-predictor: exports mirror push FAILED")
+    took = sp_notify.deliver(kind="page", title=title, body=text)
     return {"took": "ntfy" if took else None}
 
 
 def mirror_publish(unit: str, run_id: str) -> dict | None:
     """The push, after the chain's lock is released (736 item 3(b)2): only when this run queued an entry. Its one
-    receipt line (kind mirror) is the run's MIRRORED outcome; it never changes the chain's exit (3(c))."""
-    if not _QUEUED:
-        return None
-    import exports_mirror as em
+    receipt line (kind mirror) is the run's MIRRORED outcome; it never changes the chain's exit (3(c)). A snapshot
+    that could not be taken is receipted at its step (failing) and NOTIFIED once for the run here, after the lock
+    (736 item 3(c): a publication that did not reach the mirror is notified), whether or not anything was queued:
+    {"snapshot_failed": n, "snapshot_notified": {...}} on the result (None and nothing queued: that dict alone)."""
+    failed = _SNAP_FAILED[:]
+    del _SNAP_FAILED[:]
     queued = _QUEUED[:]
     del _QUEUED[:]
-    return em.publish_after_lock(unit, run_id, f"{unit} ({run_id})", queued, notify=_mirror_notice,
-                                 timeout_s=MIRROR_TIMEOUT_S)
+    out = None
+    if queued:
+        import exports_mirror as em
+        out = em.publish_after_lock(unit, run_id, f"{unit} ({run_id})", queued, notify=_mirror_notice,
+                                    timeout_s=MIRROR_TIMEOUT_S)
+    if failed:
+        text = (f"exports mirror: {len(failed)} snapshot(s) of exports/ NOT taken ({failed[0]}); what those steps "
+                f"wrote is carried only by a later snapshot · {unit} {run_id}")
+        try:
+            n = _mirror_notice(text, "snapshot not taken") or {}
+        except Exception as e:  # noqa: BLE001 - receipted as not taken
+            n = {"took": None, "error": type(e).__name__}
+        out = dict(out or {})
+        out.update(snapshot_failed=len(failed), snapshot_notified={k: n.get(k) for k in ("took", "error") if k in n})
+    return out
 
 
 def run_vars(name: str, run_id: str, today: date) -> dict:
@@ -987,11 +1010,14 @@ def main(argv=None) -> int:
            "duration_s": round(time.monotonic() - t0, 1),
            "counts": c.table_counts(c.db_path(), c.CHAIN_COUNT_TABLES), "exports": exports}
     if mirror_rec is not None:
-        rec["mirror"] = {"exit": mirror_rec.get("exit"), "queued": len(mirror_rec.get("queued") or []),
+        rec["mirror"] = {"exit": mirror_rec.get("exit", 1), "queued": len(mirror_rec.get("queued") or []),
                          "published": len(mirror_rec.get("published") or []),
                          "pending": len(mirror_rec.get("pending") or []),
                          **({"left_queue": len(mirror_rec["left_queue"])} if mirror_rec.get("left_queue") else {}),
-                         **({"timed_out": True} if mirror_rec.get("timed_out") else {})}
+                         **({"timed_out": True} if mirror_rec.get("timed_out") else {}),
+                         **({"snapshot_failed": mirror_rec["snapshot_failed"],
+                             "snapshot_notified": mirror_rec.get("snapshot_notified")}
+                            if mirror_rec.get("snapshot_failed") else {})}
     if gate:
         rec["active_from"] = gate
     wrote = freshen_wrote(overrides)

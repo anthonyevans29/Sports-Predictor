@@ -338,7 +338,8 @@ def make_box(tmp_path, monkeypatch):
         if not ok and say is not None:    # the real publisher notifies a fresh failure through the caller's `say`
             n = say(f"exports mirror push FAILED (exit {b.publish_rc})", f"exit {b.publish_rc}")
         return {"kind": "mirror", "exit": b.publish_rc, "queued": ids, "published": ids if ok else [],
-                "pending": [] if ok else ids, "outcomes": {"mirrored": "pushed" if ok else
+                "pending": [] if ok else ids, "states": {i: "published" if ok else "failed" for i in ids},
+                "outcomes": {"mirrored": "pushed" if ok else
                                                           f"failed (exit {b.publish_rc})"},
                 **({} if ok else {"notified": {"took": (n or {}).get("took") or "card"}})}
     monkeypatch.setattr(mc, "mirror_queue", fake_queue)

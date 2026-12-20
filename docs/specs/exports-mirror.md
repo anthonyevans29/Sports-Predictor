@@ -292,8 +292,12 @@ As built:
   publisher holding it is pushing them anyway). So the queue holds `base` (at most one copy of the planned files), the
   newest pending entry (only the files that changed since the entry before it are new bytes; the rest are links), and
   an older entry only while it holds a path no later entry writes: a file whose dated copy is of an earlier UTC day
-  than its rewrite, or a file that has since left exports/. However long the remote is away, that is at most one
-  surviving entry per UTC day of the outage, each holding only what changed. An entry the publisher cannot read is set
+  than its rewrite, or a file that has since left exports/. A file named by its date adds no surviving entry; a file
+  kept under a FIXED name (no date in it, as `window_24h.json`) keeps the last entry taken before its first rewrite on
+  a later UTC day. However long the remote is away, the queue holds AT MOST, for each UTC day of the outage, one entry
+  per fixed-name file rewritten that day (and one per file that left exports/), plus the newest entry; each holds new
+  bytes only for the files that changed since the entry before it, every other file a hard link (two fixed names away
+  three days, four snapshots a day: six entries, not twelve; a test pins it). An entry the publisher cannot read is set
   aside under `aside/` (kept, never pushed, never deleted) and receipted on every line that meets it; a killed
   snapshot's half-written folder is removed after an hour.
 - **The publisher** (`exports_mirror.py publish`): under THE MIRROR's OWN LOCK (`<clone>.lock`, a flock; never the DB
@@ -305,21 +309,33 @@ As built:
   (`fetch failed Nx, so "nothing changed" was not read from the remote ...`) and the entry stays pending; with
   something to commit the push is still tried and the remote's answer decides. A failed push stops the pass: it and
   every later entry stay pending, and the next successful push carries them, oldest first, so a stale entry is never
-  pushed after a newer one (a failed attempt's local commit reaches the remote before the newer one, never after). It
-  refuses to start while the DB lock is held by its caller or an ancestor. A parent (a chain, a closing, the slate)
-  runs it bounded at 90 s (`MIRROR_TIMEOUT_S`), its whole process group killed at the bound, and a git lock file a
-  killed writer left in the clone is removed under the mirror's lock and named.
+  pushed after a newer one (a failed attempt's local commit reaches the remote before the newer one, never after).
+  Once a push is taken, the entries it superseded leave the queue BEFORE the pushed entry becomes `base`, so a stop
+  between the two never leaves an older entry alone to be pushed over the newer. It refuses to start while the DB lock
+  is held by its caller or an ancestor. A parent (a chain, a closing, the slate) runs it bounded at 90 s
+  (`MIRROR_TIMEOUT_S`), its whole process group killed at the bound or when the parent is interrupted or stopped, then
+  10 s of drain (`PUBLISH_DRAIN_S`); a git lock file a killed writer left in the clone is removed under the mirror's
+  lock and named. Every call to the remote made under the mirror's lock is bounded on its own: each fetch and push
+  (the squash's too) at 60 s (`GIT_NET_TIMEOUT_S`, a timeout is a failure, exit 124), and ssh with `ConnectTimeout=20`
+  and `ServerAliveInterval=15`, `ServerAliveCountMax=3`, so no stalled connection holds the mirror's lock.
 - **The mirror line** (kind `mirror`, one per publication): the entries the run queued, the publisher's exit (null and
   `timed_out` with `bound_s` at the bound; `refused` under the lock), the entries `published` and still `pending`,
   `left_queue` (this run's entries that left the queue before the pass: a later entry holds their bytes, or another
   publication pushed them), `aside`, and the three outcomes: `generated` (N queued), `mirrored` (pushed, failed (exit
-  N), timed out after Ns, refused) and `notified` (none needed, taken (channel), NOT taken, notified before). A line
-  whose exit is not 0 counts as failing in the receipts table (`sp_receipts.failed`). A failure is notified ONCE PER
-  PUBLICATION: only when an entry still pending was never notified, and an entry is marked only when a channel took it.
-  A chain's exit and a closing's exit are unchanged by it.
+  N), timed out after Ns, refused) and `notified` (none needed, taken (channel), NOT taken, notified before). Each
+  entry the run queued has its own `states` value: `published`, `pending` or `failed` (still pending at or before the
+  entry whose push failed in this pass, `failed_entry`, or set aside); a caller decides by ITS OWN entry's state, never
+  by the pass's exit, which counts other runs' entries too. A line whose exit is not 0 counts as failing in the
+  receipts table (`sp_receipts.failed`). A failure is notified ONCE PER PUBLICATION, and only through the run that
+  queued it: a run's notice covers its own entries still held and never notified, an entry is marked only when a
+  channel took it, and a run whose entries were pushed, or carried by a later entry, sends none for another run's
+  failure. A chain's exit and a closing's exit are unchanged by it.
 - **A chain** (`sp_run`): after every step, under the lock the step ran under (the chain's, each freshen's, the
-  re-card's), a snapshot; once every lock of the run is released, ONE publication. The chain line carries
-  `mirror: {exit, queued, published, pending[, left_queue][, timed_out]}`. So a chain's files reach the mirror when
+  re-card's), a snapshot; once every lock of the run is released, ONE publication. A snapshot that cannot be taken is
+  a failing mirror line at its step (`snapshot_failed`, outcomes `generated: snapshot NOT taken`) and is NOTIFIED once
+  for the run after its lock (`exports mirror snapshot NOT taken`), whether or not another step queued. The chain line
+  carries `mirror: {exit, queued, published, pending[, left_queue][, timed_out][, snapshot_failed,
+  snapshot_notified]}`. So a chain's files reach the mirror when
   the chain ends, not step by step (739 item 1(b)), as a rule in one commit named for the newest entry (with
   `(+N earlier pending)` when it carries older entries still queued that it supersedes).
 - **A closing run**: the page, the closing file and the bulletin hook as before, then the snapshot under the lock (the
@@ -328,16 +344,20 @@ As built:
   beside its entry (`closing-publications.json` in the pending root) and struck off once a publication ran for it, so a
   watch that stops between the lock's release and the push leaves it to the next tick. A watch tick publishes once,
   after its last due closing and outside every lock, unless another closing's T-35 is inside `publish_guard_s()` (the
-  bound, its drain and one tick: 90 + 5 + 60 s) of the clock: then it defers (the entry pending, the mark kept) and a
-  later tick publishes it. A closing run by hand publishes once it has released the lock.
+  bound, its drain and one tick: 90 + 10 + 60 s) of the clock: then it defers (the entry pending, the mark kept) and a
+  later tick publishes it. An MLB closing that cannot start while the tick's feed probe says the feed does not answer
+  defers nothing (the slates' rule). A closing run by hand publishes once it has released the lock.
 - **The capture** (739 item 2 Q3): after the tick's publication; a closing run by hand takes its capture after its
   publisher, taking the lock again as the watch's captures do. A capture is skipped, coded `PUSH_FAILED`, only for a
-  publication KNOWN to have failed (the publisher ran and did not exit 0); a publication still pending (deferred, or
-  not asked) is not a failure: the capture runs at its time and its line says `publication: pending`.
+  publication KNOWN to have failed (its own entry's state is `failed`); a publication pushed runs as before, whatever
+  another entry of the pass did; one still pending (deferred, not asked, or behind a mirror lock held by another
+  writer) is not a failure: the capture runs at its time and its line (and its console line) says
+  `publication: pending`.
 - **The slate** (739 item 2 Q2): the link, the bulletin hook and the snapshot under the lock; the lock released; the
-  publisher; the page only once the slate's entry is pushed. A failed push fails the attempt (`failed: push`, `mirror
-  push (exit N)` or `(timed out after Ns)`) and its notice is the attempt's RUN BY HAND line, sent once; the slate's
-  page and its receipt line come after the lock's release.
+  publisher; the page only once the slate's OWN entry is published (its state, never the pass's exit). Its entry not
+  published fails the attempt (`failed: push`, `mirror push (exit N)`, `(timed out after Ns)` or `its entry pending`)
+  and its notice is the attempt's RUN BY HAND line, sent once; the slate's page and its receipt line come after the
+  lock's release.
 - **A push by hand and the install's push** (`exports_mirror.py push`): the DB lock taken for the snapshot alone
   (waiting at most 600 s), released, then the publisher under the mirror's lock. Refused, nothing queued, under an
   ancestor's DB lock. **The weekly squash** runs under the mirror's lock (waiting at most 600 s); its contents are as

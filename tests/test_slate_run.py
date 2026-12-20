@@ -561,7 +561,7 @@ def test_a_passing_attempt_links_the_kept_export_into_exports_then_pushes_then_p
     # link → push → page (739 item 2 Q2): the snapshot under the lock, the push and the page once it is released
     assert events == [("queue", "slate", True, False), ("push", "slate", True, True),
                       ("page", "NFL slate 2026-10-18", True, True)]
-    assert s["push"] == {"queued": f"{1:020d}-slate", "exit": 0, "mirrored": "pushed"}
+    assert s["push"] == {"queued": f"{1:020d}-slate", "exit": 0, "mirrored": "pushed", "state": "published"}
     assert s["exit"] == 0 and os.path.samefile(f, k) and f.read_bytes() != EARLIER          # one file, two names
     assert s["export_written"] == {"file": NFL_KEPT.format(s["run_id"]), "sha256": sha(k)}
     assert s["slate_file"] == {"file": NFL_FILE, "sha256": sha(f)} and sha(f) == sha(k)

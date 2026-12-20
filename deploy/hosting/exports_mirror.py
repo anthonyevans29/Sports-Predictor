@@ -400,19 +400,40 @@ def expired(role_dir: Path, today: date) -> list[Path]:
     return out
 
 
-def _git(clone: Path, *args, check=True, capture=True, text=True, input=None):
+# 736 item 3: every writer of the clone holds the mirror's own lock, so a git call to the remote that never ends would
+# hold it, and every bounded publisher behind it would give up. Each call to the remote (fetch, push) is bounded here,
+# and an SSH connection that stops answering is dropped by ssh itself.
+GIT_NET_TIMEOUT_S = 60
+SSH_BOUNDS = "-o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+
+
+def _git(clone: Path, *args, check=True, capture=True, text=True, input=None, timeout: float | None = None):
+    """`git -C <clone> ...`. With `timeout` (a call to the remote), a call still running at it is killed and returns
+    exit 124 with a `fatal:` line saying so (raised as CalledProcessError under `check`), never an exception of its
+    own, so every caller reads it as the failed call it is."""
     env = dict(os.environ)
     env["GIT_LITERAL_PATHSPECS"] = "1"          # addendum 277 item 1: a planned path is a path, never a glob
     key = str(key_path())
     if os.path.isfile(key):
-        env["GIT_SSH_COMMAND"] = f"ssh -i {key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+        env["GIT_SSH_COMMAND"] = f"ssh -i {key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new {SSH_BOUNDS}"
     else:
         # Codex on #335: a url.<base>.insteadOf / pushInsteadOf rewrite can turn an HTTPS remote into SSH at push
         # time, past ssh_remote(). With no key file, any SSH transport git starts is REFUSED here, so a push can
         # never run on an agent or default identity; HTTPS is unaffected.
         env["GIT_SSH_COMMAND"] = REFUSE_SSH
-    return subprocess.run(["git", "-C", str(clone), *args], check=check, env=env, text=text,
-                          capture_output=capture, input=input)
+    argv = ["git", "-C", str(clone), *args]
+    # git stays in its caller's process group, so a publisher killed at its bound takes git and its transport with it
+    # (run_publisher's killpg). At `timeout` git itself is killed; its transport (ssh, a remote helper) reads from git
+    # and ends with it, and holds nothing of the mirror's lock (the lock's descriptor is never inherited).
+    try:
+        return subprocess.run(argv, check=check, env=env, text=text, capture_output=capture, input=input,
+                              timeout=timeout)
+    except subprocess.TimeoutExpired:
+        said = f"fatal: git {args[0] if args else ''} timed out after {timeout:.0f}s (killed)"
+        r = subprocess.CompletedProcess(argv, 124, "" if text else b"", said if text else said.encode())
+        if check:
+            raise subprocess.CalledProcessError(124, argv, r.stdout, r.stderr) from None
+        return r
 
 
 def _ensure_clone(clone: Path, remote: str) -> None:
@@ -432,7 +453,7 @@ def _sync_to_remote(clone: Path) -> str | None:
     counts only when the fetch reached the remote; a fetch that fails is a failed publish and the entry stays
     pending." A failed fetch still leaves the clone at the last tip it fetched (as before), so a push that does go
     through is judged against that tip and the remote refuses it if it moved."""
-    f = _git(clone, "fetch", "-q", "origin", check=False)
+    f = _git(clone, "fetch", "-q", "origin", check=False, timeout=GIT_NET_TIMEOUT_S)
     if _git(clone, "rev-parse", "--verify", "-q", f"origin/{BRANCH}", check=False).returncode == 0:
         _git(clone, "checkout", "-q", "-B", BRANCH, f"origin/{BRANCH}")
         _git(clone, "reset", "-q", "--hard", f"origin/{BRANCH}")
@@ -752,7 +773,7 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
             return {"role": role, "pushed": False, "copied": 0, "pruned": pruned, "why": "nothing changed", **_extra()}
         if staged:
             _git(clone, "commit", "-q", "-m", f"{role}: {label} · {copied} file(s) · pruned {len(pruned)}")
-        r = _git(clone, "push", "-q", "origin", f"HEAD:{BRANCH}", check=False)
+        r = _git(clone, "push", "-q", "origin", f"HEAD:{BRANCH}", check=False, timeout=GIT_NET_TIMEOUT_S)
         if r.returncode == 0:
             sha = _git(clone, "rev-parse", "HEAD").stdout.strip()
             return {"role": role, "pushed": True, "copied": copied, "pruned": pruned, "sha": sha,
@@ -776,7 +797,8 @@ def squash(remote: str, clone: Path) -> dict:
     _git(clone, "checkout", "-q", "--orphan", "squash-tmp")
     _git(clone, "commit", "-q", "-m", f"weekly squash {stamp} (history before this date dropped; files kept)")
     _git(clone, "branch", "-q", "-M", BRANCH)
-    r = _git(clone, "push", "-q", "--force", "origin", f"{BRANCH}:{BRANCH}", check=False)
+    r = _git(clone, "push", "-q", "--force", "origin", f"{BRANCH}:{BRANCH}", check=False,
+             timeout=GIT_NET_TIMEOUT_S)
     return {"squashed": r.returncode == 0, "why": (r.stderr or "").strip()[-200:] if r.returncode else None,
             **({"untracked_skipped": untracked} if untracked else {})}
 
@@ -814,6 +836,7 @@ PENDING_NOTIFIED = "notified"       # one empty file per entry whose failure was
 ENTRY_FILES = "exports"             # an entry's copy of exports/ (push() reads it as its exports/)
 MANIFEST = "manifest.json"          # an entry's record, written last: an entry without it is not an entry
 PUBLISH_TIMEOUT_S = 90              # the publisher's bound (F2.5's 90 s per push), its whole process group killed at it
+PUBLISH_DRAIN_S = 10                # after the kill at the bound, the wait for the child's last output
 MIRROR_LOCK_WAIT_S = 60             # the publisher's wait for the mirror's lock, inside its bound
 SQUASH_LOCK_WAIT_S = 600            # the weekly squash's wait for the mirror's lock
 SNAPSHOT_LOCK_WAIT_S = 600          # `push` by hand: its wait for the DB lock its snapshot is taken under
@@ -1045,10 +1068,16 @@ def _drop(root: Path, e: Path) -> None:
 
 
 def _retire(root: Path, done: list[Path]) -> None:
-    """Published: the newest becomes the base of the next snapshot's links, the rest (and the old base) go."""
+    """Published: the older entries go FIRST, then the newest becomes the base of the next snapshot's links (the old
+    base removed). In that order a stop anywhere leaves no entry in the queue older than one already on the remote:
+    cut short before the swap, the newest is still queued and its next push changes nothing; never an older entry
+    alone, which the next pass would push over the newer bytes (736 item 3(b)3)."""
     if not done:
         return
     newest = done[-1]
+    for e in done[:-1]:
+        _drop(root, e)
+    _fsync_dir(root / PENDING_Q)
     old = root / f".old-base-{newest.name}"
     b = root / PENDING_BASE
     if b.exists():
@@ -1057,8 +1086,6 @@ def _retire(root: Path, done: list[Path]) -> None:
     _fsync_dir(root)
     _fsync_dir(root / PENDING_Q)
     shutil.rmtree(old, ignore_errors=True)
-    for e in done[:-1]:
-        _drop(root, e)
     try:
         (root / PENDING_NOTIFIED / newest.name).unlink()
     except OSError:
@@ -1129,7 +1156,8 @@ def publish(role: str, remote: str, clone: Path, root: Path | None = None, today
     entries oldest first (coalesce), each by push(); an entry leaves the queue once a push of it or of a later entry
     was taken or changed nothing; a push that fails stops the pass, and it and every later entry stay pending. New
     entries queued meanwhile are taken in the same pass while `deadline` (time.monotonic()) allows. Returns
-    {"role", "published": [ids], "pending": [ids], "pushes": [push results], "aside": [[id, why]], "ok": bool}."""
+    {"role", "published": [ids], "pending": [ids], "pushes": [push results], "aside": [[id, why]], "ok": bool} and,
+    when a push failed, "failed_entry": the entry it pushed (every pending entry up to it rode on that push)."""
     root = root or pending_root(clone)
     today = today or _today()
     out: dict = {"role": role, "published": [], "pending": [], "pushes": [], "aside": [], "ok": True}
@@ -1169,8 +1197,8 @@ def publish(role: str, remote: str, clone: Path, root: Path | None = None, today
                 done = [x for x, _ in good if x.name <= e.name and x.exists()]
                 _retire(root, done)
                 out["published"] += [x.name for x in done]
-            else:
-                out.update(ok=False, why=r.get("why"))
+            else:               # every entry up to this one stays pending: its push carried their bytes and failed
+                out.update(ok=False, why=r.get("why"), failed_entry=e.name)
                 failed = True
                 break
         if failed:
@@ -1206,10 +1234,16 @@ def run_publisher(label: str, timeout_s: float = PUBLISH_TIMEOUT_S) -> dict:
         except OSError:
             pass
         try:
-            out, _ = p.communicate(timeout=10)
+            out, _ = p.communicate(timeout=PUBLISH_DRAIN_S)
         except subprocess.TimeoutExpired:
             out = ""
         rc, timed_out = None, True
+    except BaseException:               # an interrupt, a stop: the child is in a session of its own, so no signal
+        try:                            # reaches it but this; no publisher outlives its parent holding the lock
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        raise
     lines = (out or "").strip().splitlines()
     result = None
     for ln in reversed(lines):
@@ -1244,8 +1278,35 @@ def outcomes(rec: dict) -> dict:
     notified = ("none needed" if rec.get("exit") == 0 else
                 "taken (%s)" % n["took"] if n.get("took") else
                 "notified before" if n.get("already") else
+                "none needed (this run's publications were pushed)" if n.get("own_pushed") else
+                "none (this run queued nothing)" if n.get("none_queued") else
+                "by the run whose later entry carries this run's" if n.get("carried") else
                 "NOT taken" if "took" in n else "not sent")
     return {"generated": "%d queued" % len(rec.get("queued") or []), "mirrored": mirrored, "notified": notified}
+
+
+def entry_states(root: Path, queued: list[str], published: list[str], pending: list[str],
+                 failed_entry: str | None) -> dict:
+    """Each publication a run queued, after a publisher's pass (local reads only): "published", its entry retired by
+    a push the remote took or that changed nothing as read from it, in this pass or in another (out of the queue at or
+    below the last published entry, `base`); "failed", KNOWN TO HAVE FAILED (739 item 2 Q3): still pending and at or
+    below the entry whose push failed in this pass (pushed oldest first, every pending entry up to it rode on that
+    push), or set aside (never pushed); else "pending": still queued and not reached (the mirror's lock held, the
+    bound, a refusal, a timeout with no result line, an earlier entry's push failing first), or out of the queue above
+    the last published entry (a later entry holds its bytes and is not yet pushed). A caller decides by its OWN
+    entry's state, never by the pass's exit (which counts every entry the pass listed, other runs' with them)."""
+    base_seq = int((_read_manifest(root / PENDING_BASE) or {}).get("seq") or 0)
+    out = {}
+    for e in queued:
+        if e in published:
+            out[e] = "published"
+        elif e in pending:
+            out[e] = "failed" if failed_entry and e <= failed_entry else "pending"
+        elif (root / PENDING_ASIDE / e).exists():
+            out[e] = "failed"
+        else:
+            out[e] = "published" if _seq_of(e) <= base_seq else "pending"
+    return out
 
 
 def publication_failed(rec: dict | None) -> bool:
@@ -1261,10 +1322,11 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
     exit (null and `timed_out` at the bound), the entries published and still pending, and `left_queue`: those of
     this run's entries that left the queue before the pass (a later entry holds their bytes, 739 item 1(a), or another
     publication pushed them). A line whose exit is not 0 counts as failing (sp_receipts). A failure is notified ONCE
-    PER PUBLICATION: `notify(text, what)` (the caller's own channel, returning a dict with `took`; `what` the failure's
-    short form, "exit 1", "timed out after 90s") is called only when an entry still pending has never been notified,
-    and an entry is marked only when a channel took it. Mirror off (no SP_EXPORTS_MIRROR_REMOTE): nothing, None.
-    Never raises; never changes its caller's exit."""
+    PER PUBLICATION, by the run that queued it: `notify(text, what)` (the caller's own channel, returning a dict with
+    `took`; `what` the failure's short form, "exit 1", "timed out after 90s") is called only when an entry of THIS
+    run's that did not go out (entry_states, on the line as `states`) has never been notified, and an entry is marked
+    only when a channel took it; another run's entry that failed in the same pass is that run's to notify. Mirror off
+    (no SP_EXPORTS_MIRROR_REMOTE): nothing, None. Never raises; never changes its caller's exit."""
     try:
         if not c.setting("SP_EXPORTS_MIRROR_REMOTE"):
             return None
@@ -1285,9 +1347,22 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
                 rec[k] = r[k]
         if res.get("aside"):
             rec["aside"] = res["aside"]
+        if res.get("failed_entry"):
+            rec["failed_entry"] = res["failed_entry"]
+        rec["states"] = entry_states(root, rec["queued"], rec["published"], pend, res.get("failed_entry"))
         if publication_failed(rec):
-            fresh = [e for e in pend if not (root / PENDING_NOTIFIED / e).exists()]
+            # Notified once per publication, by the run that queued it: this run's own entries that did not go out
+            # (another run's entry that failed in this pass is that run's to notify, by its own publisher).
+            mine = [e for e in rec["queued"] if rec["states"][e] != "published"]
+            held = [e for e in mine if e in pend or (root / PENDING_ASIDE / e).exists()]    # still here to mark
+            fresh = [e for e in held if not (root / PENDING_NOTIFIED / e).exists()]
             what = failure_what(rec)
+            if not rec["queued"]:
+                rec["notified"] = {"took": None, "none_queued": True}
+            elif not mine:
+                rec["notified"] = {"took": None, "own_pushed": True}
+            elif not held:          # pruned: a later entry holds their bytes, and its run notifies its own
+                rec["notified"] = {"took": None, "carried": True}
             if fresh and notify is not None:
                 text = (f"exports mirror push FAILED ({what}) · {len(pend)} publication(s) pending, the oldest "
                         f"{_taken_at(root, pend[0]) if pend else '?'} · the next push from this machine carries them "
@@ -1301,8 +1376,8 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
                     (root / PENDING_NOTIFIED).mkdir(parents=True, exist_ok=True)
                     for e in fresh:
                         (root / PENDING_NOTIFIED / e).touch()
-            elif not fresh and pend:
-                rec["notified"] = {"took": None, "already": "every pending publication was notified before"}
+            elif not fresh and held:
+                rec["notified"] = {"took": None, "already": "this run's pending publications were notified before"}
         rec["outcomes"] = outcomes(rec)
         c.append_receipt(rec)
         print(f"· exports mirror: " + ("pushed" if rec["exit"] == 0 else "NOT pushed")
@@ -1407,7 +1482,7 @@ def _publish_cli(role: str, remote: str, clone: Path, within_s: float) -> int:
         print(f"· removed {len(out['stale_git_locks'])} stale git lock file(s) a killed writer left: "
               + ", ".join(out["stale_git_locks"][:5]))
     print(RESULT_PREFIX + json.dumps({k: out[k] for k in ("role", "published", "pending", "aside", "ok")}
-                                     | {k: out[k] for k in ("why", "stale_git_locks") if out.get(k)}))
+                                     | {k: out[k] for k in ("why", "failed_entry", "stale_git_locks") if out.get(k)}))
     print(f"· publications: {len(out['published'])} published, {len(out['pending'])} pending"
           + (f", {len(out['aside'])} set aside" if out.get("aside") else ""))
     print(_push_line(role, last, out))              # the push's own console line stays the last line, as before

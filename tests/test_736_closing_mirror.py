@@ -215,7 +215,7 @@ def test_b3_a_restart_between_the_lock_s_release_and_the_push_leaves_it_to_the_n
     of its own queues anything; the remote gets the file; the mark is struck off."""
     remote = real_mirror(box, monkeypatch)
 
-    def killed(tick, fams=(), now=None):
+    def killed(tick, fams=(), now=None, feed_probe=None):
         raise SystemExit("the watch stopped here")
     monkeypatch.setattr(mc, "publish_tick", killed)
     with pytest.raises(SystemExit):
@@ -245,7 +245,7 @@ def test_b3_a_deferred_publication_waits_for_the_guard_and_a_later_tick_carries_
     first = runs()[-1]
     assert mirror_lines() == [] and em.pending_ids() == [first["mirror"]["queued"]]
     assert [j["entry"] for j in mc._mark_jobs()] == [first["mirror"]["queued"]]
-    monkeypatch.setattr(mc, "publish_guard_s", lambda: 155)
+    monkeypatch.setattr(mc, "publish_guard_s", lambda: 160)
     assert mc.watch(now=NOW + timedelta(minutes=15), families=("NFL",)) == 0
     second = runs()[-1]
     assert second["run_start"] == (NOW + timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -354,3 +354,116 @@ def test_1251_a_raise_after_the_page_never_crashes_the_print_and_the_tick_goes_o
     assert "✓ closing-run NFL" not in out and "✓ closing-run SOCCER" in out
     assert mc.watch(now=NOW + timedelta(minutes=1), families=("NFL",)) == 0                 # not run again
     assert len(runs("NFL")) == 1
+
+
+# ============================================================ the item 3 PR's review, at the closing's level ==
+
+def _another_entry_fails(monkeypatch) -> str:
+    """The real publisher, then ANOTHER run's later entry failing in the same pass (a chain step queued while the
+    publication ran): the pass exits 1 and counts as failing, the closing's or the slate's own entry published."""
+    real = em.run_publisher
+    other = "9" * 20 + "-1"                                   # after every real entry id
+
+    def run(label, timeout_s=em.PUBLISH_TIMEOUT_S):
+        r = real(label, timeout_s)
+        res = dict(r.get("result") or {})
+        res.update(pending=list(res.get("pending") or []) + [other], failed_entry=other, ok=False)
+        return {**r, "exit": 1, "result": res, "tail": ["push rejected (synthetic: another run's entry)"]}
+    monkeypatch.setattr(em, "run_publisher", run)
+    return other
+
+
+def test_review_a_capture_whose_own_publication_was_pushed_runs_though_another_entry_failed(box, monkeypatch):
+    """The review's finding: PUSH_FAILED was read from the pass's exit, which counts other runs' entries too. 739
+    item 2 Q3 skips a capture only for a push KNOWN TO HAVE FAILED: the closing's own entry was published, so its
+    capture runs as any other, and the closing sends no notice for another run's failure (that run's to send)."""
+    _host(monkeypatch)
+    real_mirror(box, monkeypatch)
+    _another_entry_fails(monkeypatch)
+    assert mc.watch(now=NOW, families=("NFL",)) == 0
+    (m,) = mirror_lines()
+    r = runs()[-1]
+    assert m["exit"] == 1 and sp_receipts.failed(m) and m["states"] == {r["mirror"]["queued"]: "published"}
+    assert m["notified"] == {"took": None, "own_pushed": True}
+    assert len(box.captures) == 1 and "--publication" not in box.captures[0]
+    assert not [x for x in receipts() if x.get("kind") == "odds_capture" and x.get("code") == "PUSH_FAILED"]
+    assert not [n for n in box.notes if "exports mirror push FAILED" in n]
+
+
+def test_review_a_capture_whose_publication_waited_on_the_mirror_s_lock_is_pending_not_failed(box, monkeypatch):
+    """The publisher gave up on the mirror's lock (another writer held it past its wait) and tried nothing: the
+    closing's publication is PENDING, not known to have failed, so the capture runs at its time and says so."""
+    _host(monkeypatch)
+    real_mirror(box, monkeypatch)
+    monkeypatch.setattr(em, "run_publisher", lambda label, timeout_s=90: {
+        "exit": 1, "tail": ["EXPORTS-MIRROR host: not pushed — mirror lock held"], "seconds": 60.0,
+        "result": {"published": [], "pending": em.pending_ids(), "why": "mirror lock held"}})
+    assert mc.watch(now=NOW, families=("NFL",)) == 0
+    (m,) = mirror_lines()
+    assert m["exit"] == 1 and list(m["states"].values()) == ["pending"]
+    assert len(box.captures) == 1 and box.captures[0][-2:] == ["--publication", "pending"]
+
+
+def test_review_a_slate_whose_own_entry_was_pushed_pages_though_another_entry_failed(box, monkeypatch):
+    """739 item 2 Q2's order stands (link, push, page); the page waits on the slate's OWN entry, never on the
+    pass's exit: published, the page goes, and no RUN BY HAND line is sent for another run's failure."""
+    the_day(box, monkeypatch)
+    real_mirror(box, monkeypatch)
+    _another_entry_fails(monkeypatch)
+    assert tick(et(7, 0)) == 0
+    (s,) = slates()
+    assert s["exit"] == 0 and s["push"]["state"] == "published" and "failed" not in s
+    assert len(slate_pages(box)) == 1 and not [n for n in box.notes if "FAILED" in n or "RUN BY HAND" in n]
+    (m,) = mirror_lines()
+    assert m["exit"] == 1 and m["notified"] == {"took": None, "own_pushed": True}
+
+
+def test_review_a_closing_that_cannot_start_while_the_feed_is_down_defers_no_publication(box, monkeypatch):
+    """The review's note: a tick's publication deferred for an MLB closing that cannot start (the feed does not
+    answer: a miss on every tick) protected nothing and could wait for as long as starts overlapped. With the tick's
+    own answer that the feed is down, a feed family's closing defers nothing (slate_ahead's rule; no probe here)."""
+    real_mirror(box, monkeypatch)
+    done: list = []
+    monkeypatch.setattr(mc, "mirror_publish", lambda jobs, unit="closing", say=None: done.append(jobs) or
+                        {"exit": 0, "states": {j["entry"]: "published" for j in jobs}})
+    monkeypatch.setattr(mc, "closing_ahead", lambda fams, at, skip=frozenset():
+                        {"family": "MLB", "start": NOW + timedelta(minutes=36), "run_at": NOW + timedelta(minutes=1)}
+                        if "MLB" in fams else None)
+    job = {"family": "NFL", "run_id": "r1", "entry": "0" * 19 + "1-1", "label": "Closing NFL"}
+    t1 = {"mirror": [dict(job)]}
+    mc.publish_tick(t1, ("NFL", "MLB"), lambda: NOW, {"ok": True, "detail": "answered"})
+    assert t1["mirror_result"]["deferred"].startswith("MLB ") and done == []
+    t2 = {"mirror": [dict(job)]}
+    mc.publish_tick(t2, ("NFL", "MLB"), lambda: NOW, {"ok": False, "detail": "no answer"})
+    assert "rec" in t2["mirror_result"] and [j["entry"] for j in done[0]] == [job["entry"]]
+    mc.publish_tick({}, ("NFL", "MLB"), lambda: NOW)                    # struck off: nothing written down remains
+    assert len(done) == 1
+
+
+def test_review_the_publish_guard_covers_the_publisher_s_bound_its_drain_and_one_watch_tick(box, monkeypatch):
+    """The guard is no number of its own: the bound the closing's publisher really runs with, the drain run_publisher
+    waits after its kill there, and one watch tick, so a push never holds the watch into another closing's tick
+    (736 item 3(b)3). The real guard, to the second: a T-35 at the guard defers the publication; one second beyond it,
+    the tick publishes (the deferred entry with its own)."""
+    real_mirror(box, monkeypatch)
+    bounds: list = []
+    real = em.run_publisher
+    monkeypatch.setattr(em, "run_publisher", lambda label, timeout_s=em.PUBLISH_TIMEOUT_S:
+                        bounds.append(timeout_s) or real(label, timeout_s))
+    assert mc.PUBLISH_DRAIN_S == em.PUBLISH_DRAIN_S
+    g = mc.publish_guard_s()
+    queued = []
+    for gap, publishes in ((g, False), (g + 1, True)):
+        (c.REPO / "exports" / "fixtures_PL_x.json").write_text(f'{{"gap": {gap}}}')
+        with c.db_lock(timeout_s=5):
+            q = mc.mirror_queue("t")
+        queued.append(q["queued"])
+        monkeypatch.setattr(mc, "closing_ahead", lambda fams, at, skip=frozenset(), gap=gap: {
+            "family": "NFL", "start": at + timedelta(seconds=gap, minutes=35), "run_at": at + timedelta(seconds=gap)})
+        tick = {"mirror": [{"family": "NFL", "run_id": f"r{gap}", "entry": q["queued"], "label": "t"}]}
+        REAL_PUBLISH_TICK(tick, ("NFL",), now=lambda: NOW)
+        assert ("rec" in tick["mirror_result"]) is publishes and ("deferred" in tick["mirror_result"]) is not publishes
+    assert bounds == [mc.MIRROR_TIMEOUT_S]                     # the one publisher ran with the closing's bound
+    assert g >= bounds[0] + em.PUBLISH_DRAIN_S + mc.WATCH_CADENCE_S
+    (m,) = mirror_lines()
+    assert m["exit"] == 0 and m["queued"] == queued and em.pending_ids() == [] and mc._mark_jobs() == []

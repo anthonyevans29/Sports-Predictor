@@ -142,6 +142,7 @@ def test_sp_run_hook_is_non_fatal_and_off_by_default(monkeypatch, tmp_path):
     (tmp_path / "repo" / "exports").mkdir(parents=True)
     monkeypatch.setenv("SP_EXPORTS_MIRROR_DIR", str(tmp_path / "clone"))
     monkeypatch.setattr(sp_run, "_QUEUED", [])
+    monkeypatch.setattr(sp_run, "_SNAP_FAILED", [])
     monkeypatch.delenv("SP_EXPORTS_MIRROR_REMOTE", raising=False)
     sp_run.mirror_after_step("nhl-daily", 1, "sync-matches", "r1")
     assert seen == [] and sp_run._QUEUED == []                         # off until configured
@@ -166,7 +167,13 @@ def test_sp_run_hook_is_non_fatal_and_off_by_default(monkeypatch, tmp_path):
         "seconds": timeout_s, "result": None})
     rec = sp_run.mirror_publish("nhl-daily", "r1")
     assert rec["exit"] is None and rec["timed_out"] and rec["bound_s"] == sp_run.MIRROR_TIMEOUT_S
-    assert seen[-1] is rec and rec["pending"] == rec["queued"] and sp_run._QUEUED == []
+    line = [r for r in seen if r.get("kind") == "mirror"][-1]          # the receipt line; the result adds the notice
+    assert line == {k: v for k, v in rec.items() if not k.startswith("snapshot_")}
+    assert rec["pending"] == rec["queued"] and sp_run._QUEUED == [] and sp_run._SNAP_FAILED == []
+    assert rec["snapshot_failed"] == 1                     # step 3's snapshot, notified once after the lock
+    push, snap = [r for r in seen if r.get("kind") == "page"]          # the push's notice, then the snapshot's
+    assert push["title"].endswith("exports mirror push FAILED")
+    assert snap["title"].endswith("exports mirror snapshot NOT taken") and "step 3: OSError: disk full" in snap["body"]
 
 
 def _action_step(clone: Path) -> str:

@@ -38,6 +38,8 @@ DAY = "2026-10-11"
 REAL_NOTIFY = mc.notify                                            # before any fixture replaces it
 REAL_PAGE = mc.page_phone
 REAL_PUSH = mc.push_mirror
+REAL_QUEUE = mc.mirror_queue
+REAL_PUBLISH = mc.mirror_publish
 HOLD = "paste to the architect before placing"
 TOPIC = "sp-card-topic-scratch-7f3k"                               # a scratch value: never printed, never paged
 COMPS = {"MLB": 1, "NFL": 2, "PL": 3}
@@ -207,6 +209,10 @@ class Box:
         self.stale_sides = set()       # (match_id, side) sync-pitchers does not refresh (380.1)
         self.page_ok = True
         self.receipt_locks = []
+        # 736 item 3: the closing QUEUES its publication under the lock (mirror_queue: pushes holds its label) and the
+        # publisher runs once the lock is released (mirror_publish: publishes holds each call's jobs and whether the
+        # chain lock was free); publish_rc is the faked publisher's exit
+        self.queue_locks, self.publishes, self.publish_rc = [], [], 0
         # 503's PR 2 (addendum 563 item 6): each export step stamps every MLB and SOCCER row's
         # prediction.computed_at with that step's time, re-stamped at every step (never NFL's, which carry none); a
         # test plants its own value here, by match id: a string or None as the stamp, or DROP_STAMP for no key
@@ -319,7 +325,25 @@ def make_box(tmp_path, monkeypatch):
     monkeypatch.setattr(mc, "page_phone", fake_page)
     b.sleeps = []
     monkeypatch.setattr(mc, "page_sleep", lambda sec: b.sleeps.append(sec))           # B2: no real wait
-    monkeypatch.setattr(mc, "push_mirror", lambda label="closing": b.pushes.append(label) or {"exit": 0,
+    def fake_queue(label="closing"):
+        b.pushes.append(label)
+        b.queue_locks.append(lock_free())
+        return {"queued": f"{len(b.pushes):020d}-{label}", "files": 1, "bulletins": 0, "skipped": 0}
+
+    def fake_publish(jobs, unit="closing", say=None):
+        b.publishes.append({"jobs": [dict(j) for j in jobs], "lock_free": lock_free(), "unit": unit})
+        ids = [j["entry"] for j in jobs]
+        ok = b.publish_rc == 0
+        n = None
+        if not ok and say is not None:    # the real publisher notifies a fresh failure through the caller's `say`
+            n = say(f"exports mirror push FAILED (exit {b.publish_rc})", f"exit {b.publish_rc}")
+        return {"kind": "mirror", "exit": b.publish_rc, "queued": ids, "published": ids if ok else [],
+                "pending": [] if ok else ids, "outcomes": {"mirrored": "pushed" if ok else
+                                                          f"failed (exit {b.publish_rc})"},
+                **({} if ok else {"notified": {"took": (n or {}).get("took") or "card"}})}
+    monkeypatch.setattr(mc, "mirror_queue", fake_queue)
+    monkeypatch.setattr(mc, "mirror_publish", fake_publish)
+    monkeypatch.setattr(mc, "push_mirror", lambda label="install": b.pushes.append(label) or {"exit": 0,
                                                                                         "tail": ["pushed"]})
     # THE SLATE STAGE (addendum 126 item 2(a), #590) is off in these closing tests, whose ticks fall on days the slate
     # is already due: tests/test_slate_run.py turns it on (b.slate_on()) and pins the closings unchanged beside it.
@@ -1235,7 +1259,13 @@ def test_a2_receipt_on_success_and_steps_under_the_lock(box):
     assert box.lock_seen == [False] * 10
     r = runs()[-1]
     assert r["exit"] == 0 and r["date_ny"] == DAY and r["export"] == f"logs/{r['run_id']}.mlb_MLB_{DAY}.json"
-    assert [s["exit"] for s in r["steps"]] == [0] * 10 and r["push"]["exit"] == 0
+    assert [s["exit"] for s in r["steps"]] == [0] * 10 and r["push"] is None
+    # 736 item 3(b)2: queued under the lock (the line says pending), pushed once the lock was released
+    assert r["mirror"]["queued"] == f"{1:020d}-closing" and box.queue_locks == [False]
+    assert r["outcomes"] == {"generated": "closing file written", "notified": "paged (phone; screen posted)",
+                             "mirrored": "pending"}
+    assert [p["lock_free"] for p in box.publishes] == [True]
+    assert [j["entry"] for j in box.publishes[0]["jobs"]] == [r["mirror"]["queued"]]
     assert box.steps[-1] == ["export-predictions", "--sport", "mlb", "--competition", "MLB", "--date", DAY, "--desk",
                              "--out", r["export"]]
 
@@ -1776,26 +1806,66 @@ def test_a5_the_legs_named_are_the_desks_own_selection():
 def test_b1_the_page_goes_first_and_a_failed_push_is_receipted_notified_and_not_rerun(box, monkeypatch):
     """B1 (addendum 23): "The page goes out as soon as the run's own checks have passed. The mirror push follows. A
     closing whose page went out is not run again for a failed push: the failure is receipted and notified, and the
-    next push from this machine carries the file." Fails on 488db59 (push first; a failed push = a failed run)."""
+    next push from this machine carries the file." Fails on 488db59 (push first; a failed push = a failed run).
+    As built since 736 item 3: the page, then the publication QUEUED under the lock (the closing's line: pending),
+    then the push once the lock is released (the real mirror_publish; the publisher child faked failing). The failed
+    push is the mirror line's (exit 1, counted failing: item 3(b)4), notified once through the closing's channels; the
+    tick's exit is the closing's (the design read by 739 item 1, (f): "A chain's exit and a closing's exit 0 do not
+    change"); the closing is not run again and its entry stays pending."""
+    import exports_mirror as em
+    import sp_receipts
     order = []
     inner_page = mc.page_phone
     monkeypatch.setattr(mc, "page_phone", lambda t, b, p="default": order.append("page") or inner_page(t, b, p))
-    monkeypatch.setattr(mc, "push_mirror", lambda label="closing": order.append("push") or {"exit": 1,
-                                                                                         "tail": ["rejected"]})
+    inner_queue = mc.mirror_queue
+    monkeypatch.setattr(mc, "mirror_queue", lambda label="closing": order.append("queue") or inner_queue(label))
+    monkeypatch.setattr(mc, "mirror_publish", REAL_PUBLISH)
+    entry = f"{1:020d}-closing"
+    monkeypatch.setattr(em, "run_publisher", lambda label, timeout_s=90: order.append(("publish", lock_free())) or {
+        "exit": 1, "tail": ["rejected"], "seconds": 0.1, "result": {"published": [], "pending": [entry]}})
     assert mc.watch(now=NOW, families=("NFL",)) == 0
     r = runs()[-1]
-    assert order == ["page", "push", "page"]                             # the last: the push-failure notice's phone copy
-    assert r["exit"] == 0 and r["push_failed"] is True and "failed" not in r
+    assert order == ["page", "queue", ("publish", True), "page"]       # the last: the push-failure notice's phone copy
+    assert r["exit"] == 0 and "push_failed" not in r and "failed" not in r and r["mirror"]["queued"] == entry
+    assert r["outcomes"]["mirrored"] == "pending" and not sp_receipts.failed(r)
     assert (box.repo / r["export"]).is_file()                                        # in place: the next push takes it
-    assert r["push_failure_notification"]["text"].startswith("Closing NFL 2026-10-11 13:00 ET: PAGED; mirror push "
-                                                             "FAILED (exit 1)")
+    m = [x for x in receipts() if x["kind"] == "mirror"]
+    assert len(m) == 1 and m[0]["unit"] == "closing" and m[0]["run_id"] == r["run_id"] and m[0]["exit"] == 1
+    assert m[0]["queued"] == [entry] and m[0]["pending"] == [entry] and m[0]["published"] == []
+    assert m[0]["notified"] == {"took": "card+screen"} and sp_receipts.failed(m[0])
+    assert m[0]["outcomes"] == {"generated": "1 queued", "mirrored": "failed (exit 1)",
+                                "notified": "taken (card+screen)"}
+    notice = [p["body"] for p in box.pages if p["body"].startswith("Closing ")]
+    assert len(notice) == 1 and notice[0].startswith("Closing NFL 2026-10-11 13:00 ET: PAGED; exports mirror push "
+                                                     "FAILED (exit 1) · 1 publication(s) pending")
+    assert "· not run again" in notice[0]
     assert len(call_pages(box)) == 1
-    assert mc.watch(now=NOW + timedelta(minutes=1), families=("NFL",)) == 0         # not run again
+    assert mc.watch(now=NOW + timedelta(minutes=1), families=("NFL",)) == 0         # not run again, nothing queued
     assert len(runs("NFL")) == 1 and len(call_pages(box)) == 1
+    assert len([x for x in receipts() if x["kind"] == "mirror"]) == 1                   # and no second publication
     # M1 still refuses the run (and the install: preflight)
     monkeypatch.delenv("SP_EXPORTS_MIRROR_REMOTE")
     assert mc.run("NFL", start=at(35), now=NOW) == 2 and "SP_EXPORTS_MIRROR_REMOTE" in runs()[-1]["refused"]
     assert any("SP_EXPORTS_MIRROR_REMOTE" in x for x in mc.preflight())
+
+
+def test_b1_a_snapshot_that_cannot_be_taken_is_the_old_failed_push_receipted_notified_and_not_rerun(box, monkeypatch):
+    """736 item 3: the one failure left under the lock is the snapshot's (local: the queue unwritable). It is B1's
+    failed push: receipted (push_failed, counted failing), notified, the page already out, never run again; nothing is
+    published for it."""
+    import sp_receipts
+    monkeypatch.setattr(mc, "mirror_queue", lambda label="closing": box.pushes.append(label) or {
+        "queued": None, "failed": "snapshot", "tail": ["OSError: no space left on device"]})
+    assert mc.watch(now=NOW, families=("NFL",)) == 0
+    r = runs()[-1]
+    assert r["exit"] == 0 and r["push_failed"] is True and sp_receipts.failed(r) and box.publishes == []
+    assert r["outcomes"]["mirrored"] == "not queued (snapshot)"
+    assert r["push_failure_notification"]["text"].startswith(
+        "Closing NFL 2026-10-11 13:00 ET: PAGED; mirror snapshot FAILED (OSError: no space left on device) · not run "
+        "again")
+    assert sp_receipts.key_line(r).endswith("mirror NOT queued (snapshot) FAILED")
+    assert mc.watch(now=NOW + timedelta(minutes=1), families=("NFL",)) == 0
+    assert len(runs("NFL")) == 1 and len(call_pages(box)) == 1
 
 
 def test_b2_the_phone_page_is_tried_three_times_before_the_run_fails(box):
@@ -2413,7 +2483,11 @@ def test_408_the_receipts_table_shows_a_closing_lines_duration_and_key_line(box)
     r = runs()[-1]
     assert "seconds" in r and "duration_s" not in r
     row = [x for x in sp_receipts.table([r]).splitlines() if "closing:NFL" in x][0].split(" | ")
-    assert row[4] == str(r["seconds"]) and row[5] == f"NFL {at(35)} attempt 1 paged {len(r['covers'])} game(s); push exit 0"
+    assert row[4] == str(r["seconds"]) and row[5] == (f"NFL {at(35)} attempt 1 paged {len(r['covers'])} game(s); "
+                                                      f"mirror queued {r['mirror']['queued']}")
+    # a line written before 736 (the push under the lock) keeps its key line
+    old = {k: v for k, v in r.items() if k not in ("mirror", "outcomes")} | {"push": {"exit": 0}}
+    assert sp_receipts.key_line(old) == f"NFL {at(35)} attempt 1 paged {len(r['covers'])} game(s); push exit 0"
     assert sp_receipts.key_line({"kind": "closing_miss", "family": "SOCCER", "start": "S", "reason": "x"}) == \
         "SOCCER S MISSED: x"
     assert sp_receipts.duration({"duration_s": 4.2, "seconds": 9}) == 4.2

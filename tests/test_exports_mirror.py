@@ -132,19 +132,41 @@ def test_disabled_without_a_remote(monkeypatch, capsys):
 
 
 def test_sp_run_hook_is_non_fatal_and_off_by_default(monkeypatch, tmp_path):
+    """The chains' hook (736 item 3): off until configured; on, it QUEUES a snapshot under the chain's lock and starts
+    no process at all (the push runs after the lock, test_736_mirror_off_lock); a snapshot that cannot be taken is a
+    failing mirror line, never a raise. The publisher's timeout is a failing line too (exit null, timed_out)."""
     import sp_run
     seen = []
     monkeypatch.setattr(sp_run.c, "append_receipt", lambda r: seen.append(r))
+    monkeypatch.setattr(sp_run.c, "REPO", tmp_path / "repo")
+    (tmp_path / "repo" / "exports").mkdir(parents=True)
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_DIR", str(tmp_path / "clone"))
+    monkeypatch.setattr(sp_run, "_QUEUED", [])
     monkeypatch.delenv("SP_EXPORTS_MIRROR_REMOTE", raising=False)
     sp_run.mirror_after_step("nhl-daily", 1, "sync-matches", "r1")
-    assert seen == []                                                   # off until configured
+    assert seen == [] and sp_run._QUEUED == []                         # off until configured
     monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", str(tmp_path / "nowhere.git"))
 
+    def no_process(*a, **k):
+        raise AssertionError("a process under the chain's lock")
+    monkeypatch.setattr(sp_run.subprocess, "run", no_process)
+    monkeypatch.setattr(sp_run.subprocess, "Popen", no_process)
+    sp_run.mirror_after_step("nhl-daily", 2, "export-fixtures", "r1")
+    assert seen == [] and len(sp_run._QUEUED) == 1
+    assert em.pending_ids(em.pending_root(tmp_path / "clone")) == sp_run._QUEUED
+
     def boom(*a, **k):
-        raise subprocess.TimeoutExpired(a[0], 90)
-    monkeypatch.setattr(sp_run.subprocess, "run", boom)
-    sp_run.mirror_after_step("nhl-daily", 2, "export-fixtures", "r1")   # never raises
-    assert seen and seen[-1]["kind"] == "mirror" and seen[-1]["exit"] is None and "timed out" in seen[-1]["tail"][0]
+        raise OSError("disk full")
+    monkeypatch.setattr(em, "snapshot_here", boom)
+    sp_run.mirror_after_step("nhl-daily", 3, "export-fixtures", "r1")   # never raises
+    assert seen[-1]["kind"] == "mirror" and seen[-1]["exit"] == 1
+    assert seen[-1]["snapshot_failed"] == "OSError: disk full"
+    monkeypatch.setattr(em, "run_publisher", lambda label, timeout_s: {
+        "exit": None, "timed_out": True, "bound_s": timeout_s, "tail": [f"timed out after {timeout_s}s: killed"],
+        "seconds": timeout_s, "result": None})
+    rec = sp_run.mirror_publish("nhl-daily", "r1")
+    assert rec["exit"] is None and rec["timed_out"] and rec["bound_s"] == sp_run.MIRROR_TIMEOUT_S
+    assert seen[-1] is rec and rec["pending"] == rec["queued"] and sp_run._QUEUED == []
 
 
 def _action_step(clone: Path) -> str:
@@ -1240,8 +1262,7 @@ def _console(monkeypatch, capsys, remote: str, clone: Path, ex: Path) -> str:
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", remote)
     monkeypatch.setenv("SP_EXPORTS_MIRROR_DIR", str(clone))
-    real_push = em.push
-    monkeypatch.setattr(em, "push", lambda *a, **k: real_push(*a, today=TODAY, **k))   # main's own clock: TODAY
+    monkeypatch.setattr(em, "_today", lambda: TODAY)                 # main's own clock (snapshot and push): TODAY
     capsys.readouterr()
     assert em.main(["push", "--exports", str(ex), "--label", "t"]) == 0
     return capsys.readouterr().out.strip().splitlines()[-1]

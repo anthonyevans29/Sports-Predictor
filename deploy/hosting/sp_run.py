@@ -575,7 +575,7 @@ def new_quota() -> dict:
 # exception line (the traceback's last line) when there is one, so an earlier
 # log mention of a connection never masks a KeyError.
 RETRY_BACKOFF_S = (15, 45)
-MIRROR_TIMEOUT_S = 90      # F2.5: the exports-mirror push after each step never holds a chain longer
+MIRROR_TIMEOUT_S = 90      # F2.5: the exports-mirror publisher's bound (736 item 3: after the lock, never under it)
 _sleep = time.sleep
 _EXC_LINE = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception|Timeout|Warning)\b)(?::|$)")
 _TRANSIENT = re.compile(
@@ -709,28 +709,51 @@ def run_steps(steps, label: str, unit: str, run_id: str, today: date, quota: dic
     return first_rc, ok
 
 
+# THE MIRROR LEAVES THE DATABASE LOCK (ARCHITECT 2026-12-20, addendum 736 item 3): after every step, under the lock the
+# step ran under, a SNAPSHOT of what the push plans is queued (exports_mirror.snapshot: local, no network); the PUSH
+# runs once the chain's lock is released (mirror_publish: the publisher, under the mirror's own lock, bounded), so no
+# chain holds the DB lock while it waits on the remote. "after EVERY chain step" (F2.5) is now: a snapshot after every
+# step, the push when the lock is released, every snapshot pushed oldest first.
+_QUEUED: list[str] = []    # this run's queued entries, named on its mirror line
+
+
 def mirror_after_step(unit: str, i: int, cmd: str, run_id: str) -> None:
-    """EXPORTS MIRROR (F2.5, ARCHITECT 2026-10-03): push exports/ to the
-    private exports repo after every chain step. NON-FATAL and time-bounded
-    (MIRROR_TIMEOUT_S): a mirror failure is receipted, never fails or hangs the
-    chain. Off until SP_EXPORTS_MIRROR_REMOTE is set."""
+    """EXPORTS MIRROR (F2.5; 736 item 3): queue a snapshot of exports/ after every chain step, under the chain's lock,
+    with no network. NON-FATAL: a snapshot that cannot be taken is receipted (kind mirror, exit 1: failing) and the
+    chain goes on. Off until SP_EXPORTS_MIRROR_REMOTE is set."""
     if not c.setting("SP_EXPORTS_MIRROR_REMOTE"):
         return
-    argv = [sys.executable, str(Path(__file__).resolve().parent / "exports_mirror.py"), "push",
-            "--role", c.setting("SP_EXPORTS_MIRROR_ROLE") or "host",
-            "--label", f"{unit} step {i} {cmd} ({run_id})"]
-    rec = {"kind": "mirror", "unit": unit, "run_id": run_id, "step": i}
+    import exports_mirror as em
+    label = f"{unit} step {i} {cmd} ({run_id})"
     try:
-        r = subprocess.run(argv, cwd=c.REPO, capture_output=True, text=True, timeout=MIRROR_TIMEOUT_S)
-        rec.update(exit=r.returncode,
-                   tail=[c.redact(x) for x in ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-3:]])
-    except subprocess.TimeoutExpired:
-        rec.update(exit=None, tail=[f"timed out after {MIRROR_TIMEOUT_S}s"])
-    except OSError as e:
-        rec.update(exit=None, tail=[f"{e.__class__.__name__}: {e}"])
-    c.append_receipt(rec)
-    print(f"· exports mirror: {'ok' if rec.get('exit') == 0 else 'NOT pushed (receipted; chain continues)'}",
-          flush=True)
+        sn = em.snapshot_here(label, c.setting("SP_EXPORTS_MIRROR_ROLE") or "host",
+                              meta={"unit": unit, "run_id": run_id, "step": i})
+        _QUEUED.append(sn["id"])
+        print(f"· exports mirror: queued {sn['id']} ({sn['files']} file(s), {sn['bulletins']} bulletin(s)); pushed "
+              "once the chain's lock is released", flush=True)
+    except Exception as e:  # noqa: BLE001 - never fails the chain
+        c.append_receipt({"kind": "mirror", "unit": unit, "run_id": run_id, "step": i, "exit": 1, "queued": [],
+                          "snapshot_failed": c.redact(f"{type(e).__name__}: {e}")[:300]})
+        print(f"· exports mirror: snapshot NOT taken ({type(e).__name__}; receipted; chain continues)", flush=True)
+
+
+def _mirror_notice(text: str, what: str | None = None) -> dict:
+    """A failed push's notice, once per publication (736 item 3(c)): the operator topic, as a chain's page goes."""
+    import sp_notify
+    took = sp_notify.deliver(kind="page", title="sports-predictor: exports mirror push FAILED", body=text)
+    return {"took": "ntfy" if took else None}
+
+
+def mirror_publish(unit: str, run_id: str) -> dict | None:
+    """The push, after the chain's lock is released (736 item 3(b)2): only when this run queued an entry. Its one
+    receipt line (kind mirror) is the run's MIRRORED outcome; it never changes the chain's exit (3(c))."""
+    if not _QUEUED:
+        return None
+    import exports_mirror as em
+    queued = _QUEUED[:]
+    del _QUEUED[:]
+    return em.publish_after_lock(unit, run_id, f"{unit} ({run_id})", queued, notify=_mirror_notice,
+                                 timeout_s=MIRROR_TIMEOUT_S)
 
 
 def run_vars(name: str, run_id: str, today: date) -> dict:
@@ -956,10 +979,19 @@ def main(argv=None) -> int:
                 with c.db_lock():  # the card picks up the freshened predictions now
                     run_steps([["window-card", "--hours", str(WINDOW_HOURS)]], a.chain, unit,
                               run_id + "-recard", today, quota)
+    # 736 item 3: every lock of this run is released (the chain's, each freshen's, the re-card's): the push of what its
+    # steps queued, under the mirror's own lock, bounded; its line is the run's mirrored outcome, never its exit
+    mirror_rec = mirror_publish(unit, run_id)
     rec = {"kind": "chain", "unit": unit, "run_id": run_id, "exit": chain_exit,
            "steps_ok": ok, "steps_total": len(steps), "quota": quota,
            "duration_s": round(time.monotonic() - t0, 1),
            "counts": c.table_counts(c.db_path(), c.CHAIN_COUNT_TABLES), "exports": exports}
+    if mirror_rec is not None:
+        rec["mirror"] = {"exit": mirror_rec.get("exit"), "queued": len(mirror_rec.get("queued") or []),
+                         "published": len(mirror_rec.get("published") or []),
+                         "pending": len(mirror_rec.get("pending") or []),
+                         **({"left_queue": len(mirror_rec["left_queue"])} if mirror_rec.get("left_queue") else {}),
+                         **({"timed_out": True} if mirror_rec.get("timed_out") else {})}
     if gate:
         rec["active_from"] = gate
     wrote = freshen_wrote(overrides)

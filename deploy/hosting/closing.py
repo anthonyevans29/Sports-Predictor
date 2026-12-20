@@ -177,6 +177,10 @@ MAX_ATTEMPTS = 3             # C2 / A6: at most three attempts for one start tim
 MANUAL_WINDOW_MIN = 90       # #370, accepted as built: a manual run targets the next unstarted start within 90 min
 PAGE_MAX_CHARS = 100         # C5: no line over 100 characters
 MIRROR_TIMEOUT_S = 90
+# install-push's bound (736 item 3): `exports_mirror.py push` waits at most exports_mirror.SNAPSHOT_LOCK_WAIT_S (600)
+# for the DB lock, then pushes within MIRROR_TIMEOUT_S; 15 s of drain (a test pins the sum; never imported here: the
+# setup script's sandbox replaces that file)
+INSTALL_PUSH_TIMEOUT_S = 600 + MIRROR_TIMEOUT_S + 15
 # THE BULLETIN HOOKS (ARCHITECT 2026-11-04, addendum 250 item 3; ARCHITECT 2026-11-10, addendum 321 item 2): the
 # render's bound (a render still running then is killed and is a failure: bulletin_failed), where the pairs go (the
 # mirror's kept subtree, bulletin.OUT_DIR: a test pins the two; this module never imports the renderer, which imports
@@ -666,23 +670,175 @@ def machine_line() -> str:
     return f"machine: {role}" if role else f"machine: role unknown ({ROLE_SETTING} unset or invalid)"
 
 
-def push_mirror(label: str = "closing") -> dict:
-    """M1: the exports mirror pushed with this machine's role (P1, SP_EXPORTS_MIRROR_ROLE), label closing
-    (docs/specs/exports-mirror.md). D1 (addendum 23): the setup script's one push at install uses label install.
-    No role: nothing is pushed (the run refused before any step; install-push refuses)."""
+def push_mirror(label: str = "install") -> dict:
+    """D1 (addendum 23): the setup script's one push at install, label install, with this machine's role (P1,
+    SP_EXPORTS_MIRROR_ROLE): `exports_mirror.py push`, which since 736 item 3 takes the DB lock itself for its snapshot
+    (waiting at most exports_mirror.SNAPSHOT_LOCK_WAIT_S), releases it, and pushes under the mirror's own lock. So the
+    bound here is that wait and the push's own. A closing and a slate never call this: they queue (mirror_queue) under
+    the chain lock and publish (mirror_publish) once it is released. No role: nothing is pushed."""
     role = mirror_role()
     if not role:
         return {"exit": None, "tail": [_role_refusal() or "no role"]}
     argv = [sys.executable, str(Path(__file__).resolve().parent / "exports_mirror.py"), "push",
             "--role", role, "--label", label]
+    bound = INSTALL_PUSH_TIMEOUT_S
     try:
-        r = subprocess.run(argv, cwd=c.REPO, capture_output=True, text=True, timeout=MIRROR_TIMEOUT_S)
+        r = subprocess.run(argv, cwd=c.REPO, capture_output=True, text=True, timeout=bound)
         tail = [c.redact(x) for x in ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-2:]]
         return {"exit": r.returncode, "tail": tail}
     except subprocess.TimeoutExpired:
-        return {"exit": None, "tail": [f"timed out after {MIRROR_TIMEOUT_S}s"]}
+        return {"exit": None, "tail": [f"timed out after {bound}s"]}
     except OSError as e:
         return {"exit": None, "tail": [f"{type(e).__name__}: {e}"]}
+
+
+# ------------------------------------------------------------------------------ the mirror, off the chain lock --
+# ARCHITECT 2026-12-20, addendum 736 item 3(b), verbatim: "(1) ZERO NETWORK WAITS UNDER THE DATABASE LOCK, in a chain
+# and in a closing run, proved by a test that fails if a network call is made while the lock is held; (2) what is to
+# be published is snapshotted consistently under the lock, the publication is persisted as pending, and the push runs
+# after the lock is released, under a lock of its own". Item 3(c): "The page goes out as now. The bulletin hook stays
+# between the closing file's write and its publication (250 item 3; 321 item 2(i)). A failed push is receipted and
+# notified once, never fails a chain and never runs a closing again. The mirror's contents, retention and squash are
+# as they are."
+# As built: under the chain lock, after the page, the closing file and the bulletin hook, mirror_queue snapshots
+# exports/ into this machine's pending queue (exports_mirror.snapshot: local copies, no network); the closing's
+# receipt line says the publication is pending, by its entry id. Once the lock is released, mirror_publish runs the
+# publisher (exports_mirror.py publish, a child under the mirror's own lock, bounded, its process group killed at the
+# bound), which pushes every pending entry, oldest first, and writes the one mirror receipt line (generated, mirrored
+# and notified, kind "mirror"); a failure is notified once per publication. A watch tick publishes once, after its
+# last due closing and before its captures, unless another closing's T-35 is inside publish_guard_s() of the clock
+# (then the queue keeps the entry and the tick after the guard publishes it); a run by hand publishes once it has
+# released the lock. Each publication a closing queues is written down under the lock beside its entry (PUBLISH_MARK)
+# and struck off once a publication has run for it, so a watch that stops between the lock's release and the push
+# (a restart, a kill, a raise) leaves it to the next tick, which publishes it even if no closing queues again.
+PUBLISH_MARK = "closing-publications.json"   # in the pending root: the closings' publications not yet published
+
+
+def mirror_queue(label: str) -> dict:
+    """736 item 3(b)2, called UNDER the chain lock: what is to be published is snapshotted (exports_mirror.snapshot,
+    no network) and persisted as pending. {"queued": <entry id>, "files", "bulletins", "skipped"} or, when nothing
+    could be queued, {"queued": None, "failed": "snapshot"|"no role"|"mirror off", "tail": [why]}. Never raises."""
+    role = mirror_role()
+    if not role:
+        return {"queued": None, "failed": "no role", "tail": [_role_refusal() or "no role"]}
+    if not c.setting("SP_EXPORTS_MIRROR_REMOTE"):
+        return {"queued": None, "failed": "mirror off", "tail": ["SP_EXPORTS_MIRROR_REMOTE is not set"]}
+    try:
+        import exports_mirror as em
+        sn = em.snapshot_here(label, role, meta={"unit": "closing", "label": label})
+    except Exception as e:  # noqa: BLE001 - receipted and notified by the caller; never a retry of the closing
+        return {"queued": None, "failed": "snapshot", "tail": [c.redact(f"{type(e).__name__}: {e}")[:200]]}
+    return {"queued": sn["id"], "files": sn["files"], "bulletins": sn["bulletins"], "skipped": sn["skipped"]}
+
+
+def mirror_publish(jobs: list[dict], unit: str = "closing", say=None) -> dict | None:
+    """736 item 3(b)2, AFTER the chain lock is released: the publisher, once, for every entry pending (`jobs`, the
+    publications this tick or run queued, name the line). Its receipt line is exports_mirror.publish_after_lock's (kind
+    mirror, `unit` closing or slate). A failure is notified once per publication: a closing's through the closing's
+    own channels (notify_failure), a slate's by `say(text, what)`, its RUN BY HAND line (739 item 2 Q2). Never raises;
+    None when the mirror is off."""
+    import exports_mirror as em
+    fam = jobs[0]["family"] if jobs else ""
+    heads = ", ".join(dict.fromkeys(j.get("label") or j["family"] for j in jobs))
+
+    def closing_say(text: str, what: str | None = None) -> dict:
+        n = notify_failure(f"{heads}: PAGED; {text} · not run again", fam)
+        return {"took": n.get("channel"), **({"error": n["error"]} if n.get("error") else {})}
+    run_id = ",".join(dict.fromkeys(j["run_id"] for j in jobs))
+    return em.publish_after_lock(unit, run_id, f"{unit} ({run_id})", [j["entry"] for j in jobs],
+                                 notify=say or closing_say, timeout_s=MIRROR_TIMEOUT_S)
+
+
+def publish_guard_s() -> int:
+    """How far ahead a tick's publication looks for another closing: the publisher's bound, its drain and one watch
+    tick, so the push never holds the watch into the tick in which another closing's attempt would start (736 item
+    3(b)3: "a closing due in the window starts on time"); run_tick_captures' guard is the precedent."""
+    return MIRROR_TIMEOUT_S + 5 + WATCH_CADENCE_S
+
+
+def _mark_path() -> Path:
+    import exports_mirror as em
+    return em.pending_root() / PUBLISH_MARK
+
+
+def _mark_jobs() -> list[dict]:
+    try:
+        jobs = json.loads(_mark_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [j for j in jobs if isinstance(j, dict) and j.get("entry")] if isinstance(jobs, list) else []
+
+
+def _mark_edit(add: list[dict] = (), drop: set[str] = frozenset()) -> None:
+    """The publications written down (PUBLISH_MARK): `add` appended (an entry already there is not written twice),
+    `drop` struck off; replaced whole, under a flock of its own held only for the read and the write (no network, no
+    wait on anything else), so the watch and a run by hand never lose each other's lines."""
+    import fcntl
+    mark = _mark_path()
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    with open(mark.with_name(mark.name + ".lock"), "a+") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        try:
+            jobs = _mark_jobs()
+            seen = {j["entry"] for j in jobs}
+            jobs = [j for j in jobs if j["entry"] not in drop] + [dict(j) for j in add if j.get("entry") not in seen]
+            if jobs:
+                tmp = mark.with_name(mark.name + ".tmp")
+                tmp.write_text(json.dumps(jobs), encoding="utf-8")
+                os.replace(tmp, mark)
+            else:
+                try:
+                    mark.unlink()
+                except FileNotFoundError:
+                    pass
+        finally:
+            fcntl.flock(lf, fcntl.LOCK_UN)
+
+
+def queue_publication(after: dict | None, rec: dict, fam: str, run_id: str) -> None:
+    """A closing whose snapshot was taken hands its publication to the code that runs once the lock is released, and
+    writes it down beside its entry (PUBLISH_MARK; local, under the lock) so a stop before that code runs loses
+    nothing: the next tick publishes it."""
+    entry = (rec.get("mirror") or {}).get("queued")
+    if after is not None and entry:
+        job = {"family": fam, "run_id": run_id, "entry": entry,
+               "label": f"Closing {_start_label(fam, rec.get('start'))}"}
+        after.setdefault("mirror", []).append(job)
+        try:
+            _mark_edit(add=[job])
+        except OSError as e:            # the entry is queued all the same: the next publication carries it
+            print(f"· exports mirror: the publication of {entry} not written down ({type(e).__name__}); its entry "
+                  "is pending and the next push carries it", flush=True)
+
+
+def publish_tick(tick: dict, fams: tuple[str, ...] = (), now=None) -> None:
+    """The publication of a tick (or of a run by hand: `fams` empty, no guard), OUTSIDE every lock: the jobs this tick
+    queued and any a tick before deferred. A watch tick with another closing's T-35 inside publish_guard_s() of the
+    clock read again defers: the entries stay pending (nothing is lost; the next publication carries them), and the
+    deferral is written down so a later tick publishes them even if no closing queues again. The result is left on
+    the tick for its captures (tick["mirror_result"]). It never changes an exit (the design read by 739 item 1, (f):
+    "A chain's exit and a closing's exit 0 do not change"): a failed push is the mirror line's, which counts as
+    failing wherever receipts are counted (sp_receipts.failed), and its notice. Never raises."""
+    jobs = tick.pop("mirror", None) or []
+    try:
+        jobs = list({j["entry"]: j for j in _mark_jobs() + jobs}.values())      # written down first, oldest first
+        if not jobs:
+            return
+        at = now() if now is not None else clock()
+        ahead = closing_ahead(fams, at) if fams else None
+        if ahead is not None and ahead["run_at"] <= at + timedelta(seconds=publish_guard_s()):
+            why = f"{ahead['family']} {iso_z(ahead['start'])} is open"
+            _mark_edit(add=jobs)                    # already written down when queued; again, should that have failed
+            tick["mirror_result"] = {"deferred": why}
+            print(f"· exports mirror: {len(jobs)} publication(s) DEFERRED ({why}, inside {publish_guard_s()}s); "
+                  "pending, carried by the next push")
+            return
+        rec = mirror_publish(jobs)
+        _mark_edit(drop={j["entry"] for j in jobs})    # a publication ran for them: its line says how it ended
+        tick["mirror_result"] = {"rec": rec}
+    except BaseException as e:  # noqa: BLE001 - the tick's closings are done; nothing of them is cost
+        print(f"· exports mirror: NOT published ({type(e).__name__})")
+        tick["mirror_result"] = {"error": type(e).__name__}
 
 
 # ------------------------------------------------------------------------------------------ the bulletin hooks --
@@ -872,9 +1028,11 @@ def capture_hook(fam: str, rec: dict, run_id: str, tick: dict | None) -> None:
             c.append_receipt({"kind": CAPTURE_KIND, **job, "code": why, "asked": False, "exit": 0})
             print(f"· odds capture {fam}: {why} — not asked")
             return
-        if tick is not None:
-            tick.setdefault("captures", []).append(job)
-            print(f"· odds capture {fam}: queued for after the tick's closings")
+        if tick is not None:          # 736 item 3: the push runs after the lock; the capture reads what it did
+            entry = (rec.get("mirror") or {}).get("queued")
+            tick.setdefault("captures", []).append({**job, **({"mirror_entry": entry} if entry else {})})
+            print(f"· odds capture {fam}: queued for after the "
+                  + ("tick's closings" if rec.get("trigger") == "watch" else "closing's publication"))
             return
         _capture(job)
     except BaseException as e:  # noqa: BLE001 - the hook never fails the closing it rides
@@ -896,6 +1054,8 @@ def _capture(job: dict) -> None:
     fam, run_id = job["family"], job["run_id"]
     t0 = time.time()
     argv = ["--family", fam, "--run-id", run_id, "--closing-file", job["closing_file"]]
+    if job.get("publication") == "pending":          # 739 item 2 Q3: its line says the publication was pending
+        argv += ["--publication", "pending"]
     try:
         rc = run_capture(argv)
         err = None
@@ -905,7 +1065,7 @@ def _capture(job: dict) -> None:
         rc, err = None, f"CHILD_ERROR {type(e).__name__}"
     secs = round(time.time() - t0, 1)
     got = _capture_line(run_id)
-    if got is None:
+    if got is None:                   # `job` carries `publication` when it was pending (739 item 2 Q3)
         got = {"kind": CAPTURE_KIND, **job, "code": "TIMEOUT" if err == "TIMEOUT" else "CHILD_ERROR",
                "asked": None, "exit": 0, "child_exit": rc, "seconds": secs}
         if err == "TIMEOUT":
@@ -943,8 +1103,21 @@ def run_tick_captures(tick: dict, fams: tuple[str, ...] = (), now=None) -> None:
     which another closing's attempt would start (the slate stage's guard, closing_ahead, is the precedent). Each
     capture that runs takes the chain lock again, waiting at most CAPTURE_LOCK_WAIT_S (else one NO_LOCK line, nothing
     asked). Never raises; the tick's exit is never changed."""
+    pub = tick.get("mirror_result") or {}
     for job in tick.pop("captures", None) or []:
         try:
+            entry = job.pop("mirror_entry", None)
+            # ARCHITECT 2026-12-20, addendum 739 item 2 Q3, ADDED to 654's Q1: "654's Q1 skips a capture for a push
+            # KNOWN TO HAVE FAILED when the capture is asked. A publication still pending then (your (e): a later tick
+            # carries it) is not a failure. The capture runs at its time, because a capture is worth its closeness to
+            # the closing, and its line says the publication was pending." Known to have failed: the publisher ran
+            # after the lock (publish_tick) and did not exit 0. Pending: it was deferred, or could not be asked.
+            if entry and isinstance(pub.get("rec"), dict) and pub["rec"].get("exit") != 0:
+                _capture_line_for(job, "PUSH_FAILED", "the closing's publication was not pushed: "
+                                  + ((pub["rec"].get("outcomes") or {}).get("mirrored") or "failed"))
+                continue
+            if entry and (pub.get("deferred") or pub.get("error") or "rec" not in pub):
+                job["publication"] = "pending"
             at = now() if now is not None else clock()
             ahead = closing_ahead(fams, at) if fams else None
             if ahead is not None and ahead["run_at"] <= at + timedelta(seconds=capture_guard_s()):
@@ -2650,18 +2823,30 @@ def _closing(rec: dict, fam: str, s: datetime, covers: list[dict], folder: Path,
             print(f"· a second page for this start time: it replaced {r['file']} of run {r['run_id']} (sha256 "
                   f"{r['sha256'][:12]}), kept as {r['kept_as']}")
         # THE BULLETIN HOOK (addendum 250 item 3; addendum 321 item 2 (i)): "in the closing run, between
-        # write_closing_file's success and push_mirror()"; rec["exit"] stays 0, the push below proceeds either way
+        # write_closing_file's success and push_mirror()"; rec["exit"] stays 0, the publication below proceeds either
+        # way. 736 item 3(c): "The bulletin hook stays between the closing file's write and its publication."
         bulletin_hook("closing", cf["file"], fam, rec, f"Closing {_start_label(fam, rec.get('start'))}: PAGED")
-    rec["push"] = push_mirror()
-    print(f"· exports mirror ({mirror_role()}, closing): exit {rec['push']['exit']} "
-          f"{' | '.join(rec['push']['tail'])}")
-    if rec["push"].get("exit") != 0:  # B1: receipted and notified; never a retry (the page went out)
+    # 736 item 3(b)2: the publication, snapshotted under the lock and persisted as pending; the push runs once the lock
+    # is released (publish_tick). Its receipt line here says pending; the mirror line says what the push did.
+    rec["mirror"] = mirror_queue("closing")
+    if rec["mirror"].get("queued"):
+        print(f"· exports mirror ({mirror_role()}, closing): queued {rec['mirror']['queued']} "
+              f"({rec['mirror']['files']} file(s), {rec['mirror']['bulletins']} bulletin(s)); pushed once the lock "
+              "is released")
+    else:                             # B1: receipted and notified; never a retry (the page went out)
         rec["push_failed"] = True
         rec["push_failure_notification"] = notify_failure(
-            f"Closing {_start_label(fam, rec.get('start'))}: PAGED; mirror push FAILED (exit {rec['push']['exit']}) "
-            "· not run again · the next push from this machine carries the file", fam)
-        print("✗ mirror push failed after the page went out: receipted and notified; the closing is not run again "
-              "(the next push from this machine carries the file)")
+            f"Closing {_start_label(fam, rec.get('start'))}: PAGED; mirror snapshot FAILED "
+            f"({' | '.join(rec['mirror']['tail'])}) · not run again · the next push from this machine carries the "
+            "file", fam)
+        print(f"✗ mirror snapshot NOT taken after the page went out ({' | '.join(rec['mirror']['tail'])}): receipted "
+              "and notified; the closing is not run again (the next push from this machine carries the file)")
+    # 736 item 3(b)4: "generated, notified and mirrored are receipted as three outcomes"
+    rec["outcomes"] = {"generated": "closing file NOT written" if rec.get("closing_file_failed") else
+                       "closing file written",
+                       "notified": f"paged (phone; screen {'posted' if scr.get('posted') else 'not posted'})",
+                       "mirrored": "pending" if rec["mirror"].get("queued") else
+                       f"not queued ({rec['mirror'].get('failed')})"}
 
 
 def _finish(rec: dict, fam: str, trigger: str, run_id: str, t0: float) -> None:
@@ -2686,7 +2871,7 @@ def _failed_exit(trigger: str, rec: dict | None = None) -> int:
 
 
 def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, trigger: str, run_id: str,
-                tick: dict | None = None) -> int:
+                tick: dict | None = None, after: dict | None = None) -> int:
     """380.4 (ARCHITECT): "A run decides under the lock. Once it holds the chain lock it reads the clock and its
     receipts again. A watch-started run whose start time by then has a successful closing, or three attempts, ends
     there: no step, no push, no page. It is receipted as superseded, which is neither an attempt nor a refusal, and
@@ -2743,6 +2928,7 @@ def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, tri
         rec["error"] = c.redact(f"{type(e).__name__}: {e}")[:300]
     note_export(rec, fam, s, held, wall0)
     _finish(rec, fam, trigger, run_id, t0)
+    queue_publication(after, rec, fam, run_id)     # 736 item 3: pushed once the lock is released, whatever follows
     if rec["exit"] != 0:
         print(f"✗ closing-run {fam} FAILED ({rec.get('failed')}{': ' + rec['error'] if rec.get('error') else ''}) — "
               + {"page": f"ntfy did not accept the page in {PAGE_TRIES} tries; nothing pushed, the export stays "
@@ -2752,13 +2938,20 @@ def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, tri
                  "start moved": "no further step ran after the schedule read; nothing exported, pushed or paged"}.get(
                   rec.get("failed"), "nothing exported, pushed or paged after the failure"))
         return _failed_exit(trigger, rec)
-    print(f"✓ closing-run {fam}: {len(rec['steps'])}/{rec.get('planned_steps')} steps · {rec['export']} · "
-          f"{len(rec['desk_rows'])} Desk row(s) · page accepted · closing file "
-          + ("NOT written (receipted and notified)" if rec.get("closing_file_failed") else
-             (rec.get("closing_file") or {}).get("file", "?"))
-          + f" · push exit {rec['push']['exit']}"
-          + (" (FAILED: receipted and notified)" if rec.get("push_failed") else ""))
-    capture_hook(fam, rec, run_id, tick)   # 645 item 3: after the closing's own line, under the lock; never costs it
+    queued = (rec.get("mirror") or {}).get("queued")
+    if rec.get("failed"):       # #1251: paged, then a raise: receipted `failed: error` (exit 0), never a success
+        print(f"✗ closing-run {fam}: page accepted, then FAILED ({rec['failed']}"
+              f"{': ' + rec['error'] if rec.get('error') else ''}) — receipted; not run again (the page went out) · "
+              + (f"mirror queued {queued}" if queued else "mirror NOT queued"))
+    else:
+        print(f"✓ closing-run {fam}: {len(rec['steps'])}/{rec.get('planned_steps')} steps · {rec['export']} · "
+              f"{len(rec['desk_rows'])} Desk row(s) · page accepted · closing file "
+              + ("NOT written (receipted and notified)" if rec.get("closing_file_failed") else
+                 (rec.get("closing_file") or {}).get("file", "?"))
+              + (f" · mirror queued {queued}" if queued else " · mirror NOT queued (receipted and notified)"))
+    # 645 item 3: after the closing's own line; never costs it. 736 item 3: queued for after the lock is released (a
+    # watch's tick, a run by hand's own `after`), so a capture follows its closing's publication.
+    capture_hook(fam, rec, run_id, tick if tick is not None else after)
     return 0
 
 
@@ -2810,8 +3003,8 @@ def run(family: str = "MLB", start: str | None = None, dry_run: bool = False, tr
               + ((", predictions (503 PR 2" + ("" if STALE_PREDICTION_RULE["on"] else ": rule off, counted only")
                   + ")") if FAMILIES[fam]["computed"] else "")
               + (", starters (380.1)" if FAMILIES[fam]["starters"] else "")
-              + " · page: ntfy card topic (3 tries) + screen · then push: exports_mirror.py push --role "
-                f"{mirror_role()} --label closing")
+              + " · page: ntfy card topic (3 tries) + screen · then queued for the mirror under the lock "
+                f"(role {mirror_role()}, label closing) and pushed once it is released (exports_mirror.py publish)")
         return 0
     if p.get("refused"):
         return _refuse(p["refused"], fam, start, base, trigger, dry_run=False, tick=tick)
@@ -2819,11 +3012,16 @@ def run(family: str = "MLB", start: str | None = None, dry_run: bool = False, tr
     if trigger == "watch":            # C2: waits while the lock is held, until T-5 at the latest (380.4)
         timeout = max(0.0, (parse_utc(p["start"]) - timedelta(minutes=NO_ATTEMPT_INSIDE_MIN) - now).total_seconds())
     entered = False
+    own: dict = {}                    # 736 item 3: a run by hand's publication and capture, once the lock is released
     try:
         with acquire_lock(timeout):
             entered = True
             held = now + timedelta(seconds=time.time() - t_entry)
-            return _under_lock(fam, p, base, folder, held, trigger, run_id, tick)
+            rc = _under_lock(fam, p, base, folder, held, trigger, run_id, tick, after=tick if tick is not None else own)
+        if tick is None:              # a watch's tick publishes after its last due closing (watch: publish_tick)
+            publish_tick(own, ())
+            run_tick_captures(own, ())
+        return rc
     except TimeoutError:
         if entered:
             raise
@@ -2947,9 +3145,18 @@ def watch(dry_run: bool = False, now: datetime | None = None, families: tuple[st
             rc = worse(rc, r)
     except BaseException as e:        # 645: a queued capture is never lost unrecorded; the raise goes on as before
         drop_tick_captures(tick_q, f"the tick raised {type(e).__name__} after its closing")
+        try:                          # 736 item 3: a queued publication is never lost: a later tick publishes it
+            if tick_q.get("mirror"):
+                _mark_edit(add=tick_q.pop("mirror"))      # written down when queued; again, should that have failed
+        except BaseException:  # noqa: BLE001 - the entries stay in the queue; the next push carries them
+            pass
         raise
+    tick_clock = (lambda: clock()) if fixed_now is None else (lambda: utc(fixed_now))
+    # 736 item 3(b)2: the tick's publications, once, after its last due closing and outside every lock (each closing
+    # released the chain lock before this), deferred while another closing's T-35 is inside publish_guard_s()
+    publish_tick(tick_q, fams, tick_clock)
     # 645 / Q14 (654): the queued captures, after the tick's last due closing, each skipped while another is due
-    run_tick_captures(tick_q, fams, (lambda: clock()) if fixed_now is None else (lambda: utc(fixed_now)))
+    run_tick_captures(tick_q, fams, tick_clock)
     # THE SLATE RUN (ARCHITECT 2026-10-18, addendum 126 item 2(a)): after the tick's closings, which keep their T-35
     # (a closing is the row that counts; the slate is the morning file). `now` is the tick's time (the ET day, the due
     # test, the first tick and queued_at); a run is late by its own start (ran_at, _slate_late). Each slate run reads
@@ -3747,7 +3954,8 @@ def _slate_what(rec: dict) -> str:
                                        + ")",
             "slate file": f"{rec.get('file')} not linked ("
                           + str((rec.get("slate_file") or {}).get("error") or "?").split(":")[0] + ")",
-            "push": f"mirror push (exit {(rec.get('push') or {}).get('exit')})",
+            "push": "mirror push (" + str((rec.get("push") or {}).get("what")
+                                          or f"exit {(rec.get('push') or {}).get('exit')}") + ")",
             "page": f"page (ntfy did not accept it in {PAGE_TRIES} tries)"}.get(
         f, f"{f}" + (f" ({rec['error']})" if rec.get("error") else ""))
 
@@ -3782,8 +3990,12 @@ def read_day_unit(run_id: str) -> dict:
 
 
 def _slate(rec: dict, fam: str, day: date, covers: list[dict], folder: Path, held: datetime, t0: float,
-           wall0: float, late: dict | None) -> None:
-    """The slate run's body. The caller holds the chain lock and writes the receipt line afterwards, still under it."""
+           wall0: float, late: dict | None) -> tuple[str, str] | None:
+    """The slate run's body UNDER the chain lock: the backup, the steps, the checks, the link, the bulletin hook and the
+    publication's snapshot (736 item 3; 739 item 2 Q2). Returns the page (title, body), composed here, once the
+    snapshot is queued: the caller releases the lock, the publisher runs, and the page goes only once the slate's
+    entry is pushed (_slate_after_lock). None: the run failed under the lock (rec["failed"]); the caller writes its
+    receipt line there, as before."""
     today_ny = ny_date(held)
     have = todays_backup(folder, today_ny)
     if have:
@@ -3880,14 +4092,27 @@ def _slate(rec: dict, fam: str, day: date, covers: list[dict], folder: Path, hel
     # success and push_mirror("slate")"; the slate's own outcome (rec["exit"], rec["failed"]) is never touched by it
     bulletin_hook("slate", rec["slate_file"]["file"], fam, rec, f"SLATE {fam} {day.isoformat()}: LINKED",
                   title=f"{fam} slate")
-    rec["push"] = push_mirror("slate")
-    print(f"· exports mirror ({mirror_role()}, slate): exit {rec['push']['exit']} {' | '.join(rec['push']['tail'])}")
-    if rec["push"].get("exit") != 0:
+    # ARCHITECT 2026-12-20, addendum 739 item 2 Q2: "The ruled order stands (133 item 3(a); 134 item 1(i)): the link,
+    # then the push, then the page, and any of them failing is a failed attempt. [...] So the link, the hook and the
+    # snapshot are under the lock; the lock is released; the publisher runs; the page goes only once the slate's entry
+    # is pushed; a failed push still fails the attempt and pages its RUN BY HAND line. The slate's page and its
+    # receipt line come after the lock's release."
+    q = mirror_queue("slate")
+    rec["push"] = {"queued": q.get("queued"), "exit": None}
+    if not q.get("queued"):
+        rec["push"].update(mirrored=f"not queued ({q.get('failed')}: {' | '.join(q.get('tail') or [])})"[:200])
         rec["failed"] = "push"
-        return
-    title, body = slate_page_text(fam, day, rec["rows"], rec["calls"], rec["file"], late, rec["beyond_day"],
-                                  unit_unread=export_unit_unread(doc, rec.get("unit")),
-                                  schedule_note=(rec.get("schedule_note") or {}).get("text"))
+        print(f"✗ slate publication NOT queued: {' | '.join(q.get('tail') or [])} — nothing pushed or paged")
+        return None
+    print(f"· exports mirror ({mirror_role()}, slate): queued {q['queued']} ({q['files']} file(s), {q['bulletins']} "
+          "bulletin(s)); pushed once the lock is released, then the page")
+    return slate_page_text(fam, day, rec["rows"], rec["calls"], rec["file"], late, rec["beyond_day"],
+                           unit_unread=export_unit_unread(doc, rec.get("unit")),
+                           schedule_note=(rec.get("schedule_note") or {}).get("text"))
+
+
+def _slate_page(rec: dict, title: str, body: str, held: datetime, t0: float) -> None:
+    """The slate's page, after its entry was pushed (739 item 2 Q2): three tries on the phone, then the screen."""
     print(f"\n--- page ---\n{body}\n---")
     tries = []
     for n in range(1, PAGE_TRIES + 1):
@@ -3917,7 +4142,7 @@ def _slate(rec: dict, fam: str, day: date, covers: list[dict], folder: Path, hel
 
 
 def _slate_under_lock(fam: str, day: date, base: dict, folder: Path, held: datetime, tick_at: datetime,
-                      due_at: datetime, tick: dict | None = None) -> int:
+                      due_at: datetime, tick: dict | None = None) -> "int | SlateAfter":
     """380.4 for the slate: under the lock the receipts are read again (a success or three attempts by then: superseded,
     neither an attempt nor a refusal, nothing run or posted), the day's games re-read, and the attempt numbered. An
     attempt here is the tick's one slate run (`tick`, watch()'s: addendum 134 item 1(ii)); a supersession, the every-
@@ -3951,13 +4176,28 @@ def _slate_under_lock(fam: str, day: date, base: dict, folder: Path, held: datet
           + (f" · LATE {late['minutes']} min" if late else ""), flush=True)
     t0 = time.time()
     wall0 = _WALL() - 1.0             # the file must be written by this run's own step (1s: coarse mtimes)
+    page = None
     try:
-        _slate(rec, fam, day, covers, folder, held, t0, wall0, late)
+        page = _slate(rec, fam, day, covers, folder, held, t0, wall0, late)
     except Exception as e:  # noqa: BLE001 - the receipt line is written either way
         rec["failed"] = rec.get("failed") or "error"
         rec["error"] = c.redact(f"{type(e).__name__}: {e}")[:300]
+    if page is not None and not rec.get("failed"):
+        # 739 item 2 Q2: the publication is queued; the publisher, the page and the receipt line come after the lock's
+        # release (slate_watch: _slate_after_lock)
+        return SlateAfter(rec=rec, page=page, t0=t0, held=held)
+    return _slate_finish(rec, fam, day, t0)
+
+
+class SlateAfter(SimpleNamespace):
+    """What a slate leaves for after the chain lock's release (739 item 2 Q2): its record, its page, its clocks."""
+
+
+def _slate_finish(rec: dict, fam: str, day: date, t0: float, notice: dict | None = None) -> int:
+    """The slate's failure notice (unless `notice`, already sent), its console line and its ONE receipt line."""
+    day_s = day.isoformat()
     if rec["exit"] != 0:
-        rec["failure_notification"] = notify_failure(
+        rec["failure_notification"] = notice if notice is not None else notify_failure(
             slate_failure_text(fam, day, _slate_what(rec), rec["attempt"]), fam, title=f"{fam} slate")
         mark_notice(rec, rec["failure_notification"])      # 503 item 1 Q5: "a failed run"
         print(f"✗ slate {fam} {day_s} FAILED ({rec.get('failed')}) — attempt {rec['attempt']}/{MAX_ATTEMPTS}")
@@ -3967,6 +4207,42 @@ def _slate_under_lock(fam: str, day: date, base: dict, folder: Path, held: datet
     rec["seconds"] = round(time.time() - t0, 1)
     c.append_receipt(rec)
     return 0 if rec["exit"] == 0 else notice_exit(rec)
+
+
+def _slate_after_lock(after: SlateAfter, fam: str, day: date) -> int:
+    """739 item 2 Q2, once the chain lock is released: the publisher pushes every pending entry, the slate's with them
+    (a later snapshot that superseded it carries its bytes); pushed (the publisher's exit 0), the page goes; not
+    pushed, the attempt fails "push" and its notice is the RUN BY HAND line, sent once (the publisher's own notice for
+    this publication IS that line). Then the one receipt line. Generated, mirrored and notified are its three
+    outcomes (736 item 3(b)4). Never raises past its receipt."""
+    rec, (title, body), t0, held = after.rec, after.page, after.t0, after.held
+    said: dict = {}
+    try:
+        import exports_mirror as em
+
+        def say(text: str, what: str | None = None) -> dict:
+            said["n"] = notify_failure(slate_failure_text(fam, day, f"mirror push ({what or 'failed'})",
+                                                          rec["attempt"]), fam, title=f"{fam} slate")
+            return {"took": said["n"].get("channel")}
+        m = mirror_publish([{"family": fam, "run_id": rec["run_id"], "entry": rec["push"]["queued"],
+                             "label": f"SLATE {fam} {day.isoformat()}"}], unit="slate", say=say)
+        if m is None:                 # the mirror off since the snapshot: nothing pushed
+            m = {"exit": None, "outcomes": {"mirrored": "not run (the mirror is off)"}}
+        rec["push"].update(exit=m.get("exit"), mirrored=(m.get("outcomes") or {}).get("mirrored"))
+        if m.get("exit") != 0:
+            rec["push"]["what"] = em.failure_what(m) if m.get("exit") is not None or m.get("timed_out") else \
+                rec["push"]["mirrored"]
+            rec["failed"] = "push"
+        else:
+            _slate_page(rec, title, body, held, t0)
+    except Exception as e:  # noqa: BLE001 - the receipt line is written either way
+        rec["failed"] = rec.get("failed") or "error"
+        rec["error"] = c.redact(f"{type(e).__name__}: {e}")[:300]
+    rec["outcomes"] = {"generated": "slate file linked",
+                       "mirrored": rec["push"].get("mirrored") or "not run",
+                       "notified": ("paged" if rec.get("exit") == 0 else
+                                    "page NOT accepted" if rec.get("failed") == "page" else "not paged")}
+    return _slate_finish(rec, fam, day, t0, notice=said.get("n"))
 
 
 def slate_watch(fam: str, tick_at: datetime, now: datetime | None = None, dry_run: bool = False,
@@ -4138,7 +4414,10 @@ def slate_watch(fam: str, tick_at: datetime, now: datetime | None = None, dry_ru
         with acquire_lock(wait):
             entered = True
             held = now + timedelta(seconds=time.time() - t_entry)
-            return _slate_under_lock(fam, day, base, folder, held, tick_at, due_at, tick)
+            done = _slate_under_lock(fam, day, base, folder, held, tick_at, due_at, tick)
+        if isinstance(done, SlateAfter):   # 739 item 2 Q2: the publisher, the page and the receipt line, lock released
+            return _slate_after_lock(done, fam, day)
+        return done
     except TimeoutError:
         if entered:
             raise

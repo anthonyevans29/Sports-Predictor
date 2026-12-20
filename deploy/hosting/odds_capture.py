@@ -478,13 +478,15 @@ def game_line(g: dict, ev: dict, orientation: str, draw: bool, asked_at: str, ru
 
 
 # -------------------------------------------------------------------------------------------------------- the run --
-def capture(family: str, run_id: str, rel: str, now: datetime | None = None) -> dict:
+def capture(family: str, run_id: str, rel: str, now: datetime | None = None, publication: str | None = None) -> dict:
     """One capture run: the refusals in order, then the ask. Returns the receipt (our own states only, Q13); never
-    raises a Refusal (it becomes the code)."""
+    raises a Refusal (it becomes the code). `publication` "pending": the closing's mirror publication had not been
+    pushed when the capture was asked (ARCHITECT 2026-12-20, addendum 739 item 2 Q3: "its line says the publication
+    was pending"); it changes nothing else."""
     t0 = time.time()
     now = now or c.utc_now()
     rec = {"kind": KIND, "family": family, "run_id": run_id, "closing_file": rel, "code": None, "asked": False,
-           "exit": 0}
+           "exit": 0, **({"publication": publication} if publication else {})}
     mask = Mask()
     path: Path | None = None
     try:
@@ -592,8 +594,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--family", required=True, choices=sorted(FAMILY))
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--closing-file", required=True)
+    ap.add_argument("--publication", choices=["pending"], default=None,
+                    help="the closing's mirror publication was still pending when this was asked (739 item 2 Q3)")
     a = ap.parse_args(argv)
-    rec = capture(a.family, a.run_id, a.closing_file)
+    rec = capture(a.family, a.run_id, a.closing_file, publication=a.publication)
     print(summary(rec))
     return 0                                   # Q2 (i): exit 0 always
 

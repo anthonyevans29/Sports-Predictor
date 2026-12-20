@@ -87,9 +87,14 @@ def _key_line(r: dict) -> str:
             return f"{head} superseded ({r.get('why')})"
         if r.get("failed"):
             return f"{head} attempt {r.get('attempt')} FAILED: {r['failed']}"
-        push = r.get("push") or {}
-        return (f"{head} attempt {r.get('attempt')} paged {len(r.get('covers') or [])} game(s); push exit "
-                f"{push.get('exit')}" + (" FAILED" if r.get("push_failed") else "")
+        if "mirror" in r:             # 736 item 3: queued under the lock; its mirror line says what the push did
+            m = r.get("mirror") or {}
+            what = (f"mirror queued {m['queued']}" if m.get("queued") else
+                    f"mirror NOT queued ({m.get('failed')}) FAILED")
+        else:                         # a line written before 736: the push ran under the lock
+            push = r.get("push") or {}
+            what = f"push exit {push.get('exit')}" + (" FAILED" if r.get("push_failed") else "")
+        return (f"{head} attempt {r.get('attempt')} paged {len(r.get('covers') or [])} game(s); {what}"
                 + ("; closing file NOT WRITTEN" if r.get("closing_file_failed") else ""))
     if k == "closing_miss":
         return f"{r.get('family')} {r.get('start')} MISSED: {r.get('reason')}"
@@ -112,6 +117,18 @@ def _key_line(r: dict) -> str:
                 + (f"; LATE {r.get('late_minutes')} min" if r.get("late") else ""))
     if k == "slate_miss":
         return f"{r.get('family')} {r.get('date')} slate MISSED: {r.get('reason')}"
+    if k == "mirror":                 # 736 item 3(b)4: the MIRRORED outcome, a timeout and a refusal said as such
+        if r.get("snapshot_failed"):
+            return f"snapshot NOT taken: {r['snapshot_failed']}"[:120]
+        if r.get("queued") is None and r.get("exit") is not None:     # a push line written before 736 (per step)
+            return (r.get("tail") or [""])[-1][:90]
+        what = ("timed out after %ss" % r.get("bound_s") if r.get("timed_out") else
+                f"refused: {r['refused']}" if r.get("refused") else
+                "pushed" if r.get("exit") == 0 else
+                (r.get("tail") or [""])[-1][:60] if r.get("exit") is not None else "not pushed")
+        return (f"{what}; queued {len(r.get('queued') or [])}, published {len(r.get('published') or [])}, pending "
+                f"{len(r.get('pending') or [])}" + (f"; set aside {len(r['aside'])}" if r.get("aside") else "")
+                + (f"; notified: {(r.get('notified') or {}).get('took')}" if r.get("notified") else ""))
     if k == cl.CAPTURE_KIND:          # 645 item 3 (#1244, Q13): the capture's line holds our own states only
         return (f"{r.get('family')} odds capture {r.get('code')}" + (" asked" if r.get("asked") else " not asked" if r.get("asked") is False else " asked unknown")
                 + (f"; {r['paired']} of {r.get('games')} paired" if r.get("paired") is not None else "")
@@ -125,13 +142,17 @@ def _key_line(r: dict) -> str:
 def failed(r: dict) -> bool:
     """ARCHITECT 2026-10-12, addendum 47 item 6 (#453): "Both count as failing in the receipts table: a closing
     miss, and a closing whose push failed after its page. The page went out, but the mirror is what the compare and
-    the Cockpit read, and it is short of that file until the next push." Addendum 48 item 5 (#459): "A closing
-    whose file was not written counts as failing in the receipts table, and its key line says so. It is the failed
-    push's case and worse: no later push carries a file that was never written." A slate miss (addendum 126, #590)
+    the Cockpit read, and it is short of that file until the next push." Addendum 48 item 5 (#459): "A closing whose
+    file was not written counts as failing in the receipts table, and its key line says so. It is the failed push's case
+    and worse: no later push carries a file that was never written." A mirror line whose exit is not 0, null included (a
+    push that timed out or was refused), counts as failing (addendum 736 item 3(b)4). A slate miss (addendum 126, #590)
     counts as failing, as a closing miss does; a slate run's failure has exit 1 and a refusal exit 2. A line whose
-    notice no channel took counts as failing (addendum 502 item 2 Q5: "it exits as a failure and its receipt says
-    so"), a HELD page's included."""
+    notice no channel took counts as failing (addendum 502 item 2 Q5: "it exits as a failure and its receipt says so"),
+    a HELD page's included."""
     return (r.get("kind") in ("failure", "closing_miss", "slate_miss") or (r.get("exit") not in (0, None))
+            # 736 item 3(b)4: "a timeout or a failed push is counted as a failure wherever exits are counted, never as
+            # a clean exit": a mirror line whose exit is null (timed out, refused, the child not started) fails
+            or (r.get("kind") == "mirror" and r.get("exit") != 0)
             or bool(r.get(cl.NOTICE_NOT_TAKEN))
             or (r.get("kind") == "closing" and bool(r.get("push_failed") or r.get("closing_file_failed"))))
 

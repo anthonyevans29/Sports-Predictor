@@ -548,12 +548,13 @@ def test_the_laptop_and_mlb_never_capture_and_write_no_line(box, monkeypatch):
 def test_q1_a_closing_whose_push_or_file_failed_or_that_failed_after_its_page_is_not_captured(box, monkeypatch, how,
                                                                                                code):
     _host(monkeypatch)
-    if how == "push":
-        monkeypatch.setattr(mc, "push_mirror", lambda label="closing": {"exit": 1, "tail": ["no"]})
+    if how == "push":           # 736 item 3: the push runs after the lock; the capture reads that it failed
+        box.publish_rc = 1
     elif how == "file":
         monkeypatch.setattr(mc, "write_closing_file", lambda *a, **k: (_ for _ in ()).throw(OSError("disk")))
-    else:                       # a raise after the page (exit 0 with failed: error): the push's notice raises
-        monkeypatch.setattr(mc, "push_mirror", lambda label="closing": {"exit": 1, "tail": ["no"]})
+    else:                       # a raise after the page (exit 0 with failed: error): the snapshot's notice raises
+        monkeypatch.setattr(mc, "mirror_queue", lambda label="closing": {"queued": None, "failed": "snapshot",
+                                                                         "tail": ["no"]})
 
         def boom(*a, **k):
             raise RuntimeError("after the page")
@@ -561,6 +562,8 @@ def test_q1_a_closing_whose_push_or_file_failed_or_that_failed_after_its_page_is
     mc.run("NFL", start=at(35), now=NOW)
     assert box.captures == []
     assert [(r["family"], r["code"], r["asked"]) for r in caps()] == [("NFL", code, False)]
+    if how == "push":
+        assert [len(p["jobs"]) for p in box.publishes] == [1] and box.publishes[0]["lock_free"] is True
 
 
 @pytest.mark.parametrize("child", ["raise", "timeout", "nonzero", "interrupt"])

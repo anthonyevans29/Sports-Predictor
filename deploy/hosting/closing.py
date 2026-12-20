@@ -736,25 +736,29 @@ def mirror_publish(jobs: list[dict], unit: str = "closing", say=None) -> dict | 
     """736 item 3(b)2, AFTER the chain lock is released: the publisher, once, for every entry pending (`jobs`, the
     publications this tick or run queued, name the line). Its receipt line is exports_mirror.publish_after_lock's (kind
     mirror, `unit` closing or slate). A failure is notified once per publication: a closing's through the closing's
-    own channels (notify_failure), a slate's by `say(text, what)`, its RUN BY HAND line (739 item 2 Q2). Never raises;
-    None when the mirror is off."""
+    own channels (notify_failure, cut at NOTIFY_MAX_S by _bounded_notify, the bound publish_guard_s() reserves for it;
+    a send cut there is not taken and the next failing publication sends it again, 504 item 4(b)), a slate's by
+    `say(text, what)`, its RUN BY HAND line (739 item 2 Q2). Never raises; None when the mirror is off."""
     import exports_mirror as em
     fam = jobs[0]["family"] if jobs else ""
     heads = ", ".join(dict.fromkeys(j.get("label") or j["family"] for j in jobs))
 
     def closing_say(text: str, what: str | None = None) -> dict:
-        n = notify_failure(f"{heads}: PAGED; {text} · not run again", fam)
-        return {"took": n.get("channel"), **({"error": n["error"]} if n.get("error") else {})}
+        n = _bounded_notify(f"{heads}: PAGED; {text} · not run again", fam, title=f"{fam} closing".strip())
+        return {"took": n.get("channel"), **({"error": n["error"]} if n.get("error") else {}),
+                **({"cut_at_bound_s": n["cut_at_bound_s"]} if "cut_at_bound_s" in n else {})}
     run_id = ",".join(dict.fromkeys(j["run_id"] for j in jobs))
     return em.publish_after_lock(unit, run_id, f"{unit} ({run_id})", [j["entry"] for j in jobs],
                                  notify=say or closing_say, timeout_s=MIRROR_TIMEOUT_S)
 
 
 def publish_guard_s() -> int:
-    """How far ahead a tick's publication looks for another closing: the publisher's bound, its drain and one watch
-    tick, so the push never holds the watch into the tick in which another closing's attempt would start (736 item
-    3(b)3: "a closing due in the window starts on time"); run_tick_captures' guard is the precedent."""
-    return MIRROR_TIMEOUT_S + PUBLISH_DRAIN_S + WATCH_CADENCE_S
+    """How far ahead a tick's publication looks for another closing: the publisher's bound, its drain, the bound on
+    its failure notice (closing_say: _bounded_notify, NOTIFY_MAX_S; the channels' own timeouts are per socket
+    operation, #613 P1-2) and one watch tick, so neither the push nor its notice holds the watch into the tick in which
+    another closing's attempt would start (736 item 3(b)3: "a closing due in the window starts on time");
+    run_tick_captures' guard is the precedent."""
+    return MIRROR_TIMEOUT_S + PUBLISH_DRAIN_S + NOTIFY_MAX_S + WATCH_CADENCE_S
 
 
 def _mark_path() -> Path:
@@ -1080,7 +1084,14 @@ def _capture(job: dict) -> None:
         c.append_receipt(got)
     _capture_said(fam, f"{got.get('code')}"
                   + (f" · {got['paired']} of {got.get('games')} paired" if got.get("paired") is not None else "")
-                  + f" · {secs}s")
+                  + _publication_said(job) + f" · {secs}s")
+
+
+def _publication_said(job: dict) -> str:
+    """739 item 2 Q3: "its line says the publication was pending". The child's console is discarded (run_capture,
+    #1244 (b)), so the parent's console line says it, in the child's words (odds_capture.summary); nothing when the
+    publication was not pending."""
+    return f" · the closing's publication {job['publication']}" if job.get("publication") else ""
 
 
 def _capture_line_for(job: dict, code: str, detail: str) -> None:
@@ -1089,7 +1100,7 @@ def _capture_line_for(job: dict, code: str, detail: str) -> None:
         c.append_receipt({"kind": CAPTURE_KIND, **job, "code": code, "asked": False, "exit": 0, "detail": detail})
     except BaseException:  # noqa: BLE001
         pass
-    _capture_said(job.get("family"), f"{code} — not asked")
+    _capture_said(job.get("family"), f"{code} — not asked" + _publication_said(job))
 
 
 def capture_guard_s() -> int:
@@ -4162,17 +4173,52 @@ def _slate_page(rec: dict, title: str, body: str, held: datetime, t0: float) -> 
 
 def _slate_under_lock(fam: str, day: date, base: dict, folder: Path, held: datetime, tick_at: datetime,
                       due_at: datetime, tick: dict | None = None) -> "int | SlateAfter":
-    """380.4 for the slate: under the lock the receipts are read again (a success or three attempts by then: superseded,
-    neither an attempt nor a refusal, nothing run or posted), the day's games re-read, and the attempt numbered. An
-    attempt here is the tick's one slate run (`tick`, watch()'s: addendum 134 item 1(ii)); a supersession, the every-
-    game-started miss and the #442 refusal are none. A lock that cannot be taken (slate_watch's lock failure) is a
-    failed attempt but not the tick's run: no chain ran, so the bound is not touched."""
+    """380.4 for the slate: under the lock the receipts are read again (a success or three attempts by then, or another
+    process's slate in flight, _slate_flight: superseded, neither an attempt nor a refusal, nothing run or posted), the
+    day's games re-read, and the attempt numbered. An attempt here is the tick's one slate run (`tick`, watch()'s:
+    addendum 134 item 1(ii)); a supersession, the every-game-started miss and the #442 refusal are none. A lock that
+    cannot be taken (slate_watch's lock failure) is a failed attempt but not the tick's run: no chain ran, so the bound
+    is not touched."""
     day_s = day.isoformat()
+    flight = _slate_flight(fam)       # held from here to the attempt's one receipt line, past the lock's release
+    done = None
+    try:
+        done = _slate_attempt(fam, day, day_s, base, folder, held, tick_at, due_at, tick, flight)
+        return done
+    finally:
+        if flight is not None and not isinstance(done, SlateAfter):
+            flight.close()            # a SlateAfter carries it to _slate_after_lock
+
+
+def _slate_flight(fam: str):
+    """THE SLATE IN FLIGHT (#1327 review): 739 item 2 Q2 writes the slate's receipt line after the chain lock's
+    release, so the receipts read under the lock (380.4) no longer hold an attempt still publishing or paging. A
+    flock of the family's own beside the chain lock, taken WITHOUT WAITING under the chain lock and held to the
+    attempt's one receipt line: a second watch process that takes the chain lock meanwhile finds it held and is
+    superseded, as a receipt would supersede it. Never waited on (no wait under the chain lock); the OS drops it with
+    its process (no stale reservation). The open file, or None when another process holds it."""
+    import fcntl
+    p = c.lock_path()
+    p = p.with_name(f"{p.name}.slate-{fam.lower()}")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    f = open(p, "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
+
+
+def _slate_attempt(fam: str, day: date, day_s: str, base: dict, folder: Path, held: datetime, tick_at: datetime,
+                   due_at: datetime, tick: dict | None, flight) -> "int | SlateAfter":
+    """_slate_under_lock's body, `flight` its slate in flight (None: another process's attempt is in flight)."""
     st = slate_state(fam, day_s)
-    if st["success"] or st["attempts"] >= MAX_ATTEMPTS:
+    if flight is None or st["success"] or st["attempts"] >= MAX_ATTEMPTS:
         c.append_receipt({**base, "superseded": True, "file": None, "rows": None, "calls": None, "exit": 0,
                           "lock_at": iso_z(held),
-                          "why": "a successful slate" if st["success"] else f"{st['attempts']} attempts"})
+                          "why": "a successful slate" if st["success"] else f"{st['attempts']} attempts"
+                          if st["attempts"] >= MAX_ATTEMPTS else "a slate in flight in another process"})
         return 0
     covers = [g for g in day_games(fam, day) if not started(g, held)]
     if not covers:
@@ -4204,7 +4250,7 @@ def _slate_under_lock(fam: str, day: date, base: dict, folder: Path, held: datet
     if page is not None and not rec.get("failed"):
         # 739 item 2 Q2: the publication is queued; the publisher, the page and the receipt line come after the lock's
         # release (slate_watch: _slate_after_lock)
-        return SlateAfter(rec=rec, page=page, t0=t0, held=held)
+        return SlateAfter(rec=rec, page=page, t0=t0, held=held, flight=flight)
     return _slate_finish(rec, fam, day, t0)
 
 
@@ -4265,7 +4311,11 @@ def _slate_after_lock(after: SlateAfter, fam: str, day: date) -> int:
                        "mirrored": rec["push"].get("mirrored") or "not run",
                        "notified": ("paged" if rec.get("exit") == 0 else
                                     "page NOT accepted" if rec.get("failed") == "page" else "not paged")}
-    return _slate_finish(rec, fam, day, t0, notice=said.get("n"))
+    try:
+        return _slate_finish(rec, fam, day, t0, notice=said.get("n"))
+    finally:
+        if getattr(after, "flight", None) is not None:
+            after.flight.close()      # the slate in flight ends with its receipt line
 
 
 def slate_watch(fam: str, tick_at: datetime, now: datetime | None = None, dry_run: bool = False,

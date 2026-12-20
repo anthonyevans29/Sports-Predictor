@@ -820,8 +820,8 @@ def squash(remote: str, clone: Path) -> dict:
 # one) is a hard link to that entry's copy: an entry is never written after it is queued, so a link is the same bytes.
 # THE PUBLISHER (publish(); `exports_mirror.py publish`) holds THE MIRROR's OWN LOCK (mirror_lock: a flock on
 # <clone>.lock, never db_lock, which every writer of the clone takes: push, publish, install's push, the squash) and
-# pushes the pending entries OLDEST FIRST, each by push(), with the entry as its exports/. An entry whose
-# every dated and bulletin path a later entry also writes is not pushed on its own (coalesce: pushing the later entry
+# pushes the pending entries OLDEST FIRST, each by push(), with the entry as its exports/. An entry whose every dated
+# and bulletin path the NEXT entry kept after it also writes is not pushed on its own (coalesce: pushing that entry
 # leaves the mirror's tree exactly as pushing both in order would; latest/ is always the last push's). An entry leaves
 # the queue only once a push of it, or of a later entry, was taken by the remote or changed nothing as read from the
 # remote (a fetch that failed reads nothing: 739 item 1(c), _sync_to_remote); a snapshot drops at once every older
@@ -1046,10 +1046,19 @@ def _paths(man: dict, role: str, today: date) -> set[str]:
 
 
 def coalesce(entries: list[tuple[Path, dict]], role: str, today: date) -> list[tuple[Path, dict]]:
-    """The entries to push, oldest first: an entry is left out when a LATER entry writes every one of its paths
-    (_paths). Pushing the rest in order leaves the mirror's tree exactly as pushing every entry in order would."""
+    """The entries to push, oldest first: an entry is left out when the NEXT entry kept after it writes every one of
+    its paths (_paths). Pushing the rest in order leaves the mirror's tree exactly as pushing every entry in order
+    would. The next KEPT entry, never any later one: the entry left out rides on the very next push, so every entry
+    up to a push that the remote took was carried by it (publish retires them; entry_states reads them published)
+    and every one up to a push that failed rode on that push. An entry whose path the next kept entry does not write
+    (a file that left exports/ and came back later) is pushed itself, never retired by a push that did not carry it."""
     ps = [_paths(m, role, today) for _, m in entries]
-    return [e for i, e in enumerate(entries) if not any(ps[i] <= ps[j] for j in range(i + 1, len(entries)))]
+    keep, nxt = [], None
+    for i in range(len(entries) - 1, -1, -1):          # newest first: the newest is always kept
+        if nxt is None or not ps[i] <= ps[nxt]:
+            keep.append(entries[i])
+            nxt = i
+    return keep[::-1]
 
 
 def _drop(root: Path, e: Path) -> None:
@@ -1101,12 +1110,13 @@ def _lock_of(root: Path) -> Path:
 def prune_superseded(root: Path, role: str, today: date) -> list[str]:
     """ARCHITECT 2026-12-20, addendum 739 item 1(a): "THE QUEUE's DISK COST IS BOUNDED AND STATED [...] An entry holds
     what differs from the entry before it, or links to it, never a full copy of the exports a step." Once a new entry
-    is queued, every pending entry of this role that a LATER entry supersedes (coalesce's rule: the later entry writes
-    every one of its dated and bulletin paths, so pushing the later leaves the mirror's tree exactly as pushing both in
-    order would) is dropped at once: its newest bytes are in the later entry, by copy or by link. So however long the
-    remote is away, the queue holds the newest entry and only the older ones that carry a path no later one writes (a
-    file that left exports/ meanwhile). Only when the mirror's lock is FREE at that moment: never waited on (the caller
-    holds the DB lock; a publisher holding the mirror's lock is pushing them anyway). Returns the ids dropped."""
+    is queued, every pending entry of this role that the NEXT entry kept after it supersedes (coalesce's rule: that
+    entry writes every one of its dated and bulletin paths, so pushing it leaves the mirror's tree exactly as pushing
+    both in order would) is dropped at once: its newest bytes are in that entry, by copy or by link, and ride on its
+    push. So however long the remote is away, the queue holds the newest entry and only the older ones that carry a path
+    the next kept entry does not write (a dated copy of an earlier UTC day than its rewrite, or a file that left
+    exports/, even one that came back later). Only when the mirror's lock is FREE at that moment: never waited on (the
+    caller holds the DB lock; a publisher holding the mirror's lock is pushing them anyway). Returns the ids dropped."""
     lock = _lock_of(root)
     try:
         lock.parent.mkdir(parents=True, exist_ok=True)
@@ -1371,7 +1381,7 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
                     n = notify(text, what) or {}
                 except Exception as e:  # noqa: BLE001 - a notice that raised is receipted as not taken
                     n = {"took": None, "error": type(e).__name__}
-                rec["notified"] = {k: n.get(k) for k in ("took", "error") if k in n}
+                rec["notified"] = {k: n.get(k) for k in ("took", "error", "cut_at_bound_s") if k in n}
                 if n.get("took"):
                     (root / PENDING_NOTIFIED).mkdir(parents=True, exist_ok=True)
                     for e in fresh:
@@ -1393,7 +1403,7 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
                            f"{unit} {run_id}", f"the publisher could not be run: {type(e).__name__}") or {}
             except Exception as e2:  # noqa: BLE001
                 n = {"took": None, "error": type(e2).__name__}
-            rec["notified"] = {k: n.get(k) for k in ("took", "error") if k in n}
+            rec["notified"] = {k: n.get(k) for k in ("took", "error", "cut_at_bound_s") if k in n}
         rec["outcomes"] = outcomes(rec)
         try:
             c.append_receipt(rec)

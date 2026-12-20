@@ -132,7 +132,9 @@ def _key_line(r: dict) -> str:
     if k == cl.CAPTURE_KIND:          # 645 item 3 (#1244, Q13): the capture's line holds our own states only
         return (f"{r.get('family')} odds capture {r.get('code')}" + (" asked" if r.get("asked") else " not asked" if r.get("asked") is False else " asked unknown")
                 + (f"; {r['paired']} of {r.get('games')} paired" if r.get("paired") is not None else "")
-                + (f"; {r['detail']}" if r.get("detail") else ""))
+                + (f"; {r['detail']}" if r.get("detail") else "")
+                # 739 item 2 Q3: "its line says the publication was pending" (the capture's `publication`)
+                + (f"; the closing's publication {r['publication']}" if r.get("publication") else ""))
     if k == "deploy":
         return (f"{r.get('from_release') or r.get('from_sha')} -> {r.get('to_release') or r.get('to_sha')}"
                 f" ({r.get('to_sha')})")

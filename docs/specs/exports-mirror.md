@@ -286,27 +286,29 @@ As built:
   entry, `<clone>-pending/q/<seq>-<pid>/` beside the working clone (never `/tmp`: the units run with PrivateTmp),
   written beside the queue and renamed into it once whole, its `manifest.json` last. A file unchanged since the newest
   pending entry (or the last published one, `base`) is a hard link to that entry's copy; a changed file is a copy.
-- **The queue's disk** (739 item 1(a)): once an entry is queued, every older pending entry of the role that it
-  supersedes (it writes every one of that entry's dated and bulletin paths, so pushing it leaves the mirror's tree
-  exactly as pushing both in order would) is dropped at once, when the mirror's lock is free (never waited on: a
-  publisher holding it is pushing them anyway). So the queue holds `base` (at most one copy of the planned files), the
-  newest pending entry (only the files that changed since the entry before it are new bytes; the rest are links), and
-  an older entry only while it holds a path no later entry writes: a file whose dated copy is of an earlier UTC day
-  than its rewrite, or a file that has since left exports/. A file named by its date adds no surviving entry; a file
-  kept under a FIXED name (no date in it, as `window_24h.json`) keeps the last entry taken before its first rewrite on
-  a later UTC day. However long the remote is away, the queue holds AT MOST, for each UTC day of the outage, one entry
-  per fixed-name file rewritten that day (and one per file that left exports/), plus the newest entry; each holds new
-  bytes only for the files that changed since the entry before it, every other file a hard link (two fixed names away
-  three days, four snapshots a day: six entries, not twelve; a test pins it). An entry the publisher cannot read is set
-  aside under `aside/` (kept, never pushed, never deleted) and receipted on every line that meets it; a killed
-  snapshot's half-written folder is removed after an hour.
+- **The queue's disk** (739 item 1(a)): once an entry is queued, every older pending entry of the role that the next
+  entry kept after it supersedes (that entry writes every one of its dated and bulletin paths, so pushing it leaves
+  the mirror's tree exactly as pushing both in order would, and the older entry's bytes ride on that very push) is
+  dropped at once, when the mirror's lock is free (never waited on: a publisher holding it is pushing them anyway).
+  Never for a later entry beyond the next kept one: a push in between would retire it unpublished. So the queue holds
+  `base` (at most one copy of the planned files), the newest pending entry (only the files that changed since the
+  entry before it are new bytes; the rest are links), and an older entry only while it holds a path the next kept
+  entry does not write: a file whose dated copy is of an earlier UTC day than its rewrite, or a file that has since
+  left exports/ (even one that came back later). A file named by its date adds no surviving entry; a file kept under a
+  FIXED name (no date in it, as `window_24h.json`) keeps the last entry taken before its first rewrite on a later UTC
+  day. However long the remote is away, the queue holds AT MOST, for each UTC day of the outage, one entry per
+  fixed-name file rewritten that day (and one per departure of a file from exports/), plus the newest entry; each
+  holds new bytes only for the files that changed since the entry before it, every other file a hard link (two fixed
+  names away three days, four snapshots a day: six entries, not twelve; a test pins it). An entry the publisher cannot
+  read is set aside under `aside/` (kept, never pushed, never deleted) and receipted on every line that meets it; a
+  killed snapshot's half-written folder is removed after an hour.
 - **The publisher** (`exports_mirror.py publish`): under THE MIRROR's OWN LOCK (`<clone>.lock`, a flock; never the DB
   lock, taken by every writer of the clone: the publisher, a push by hand, the install's push and the weekly squash),
   waiting at most 60 s for it inside its bound. It pushes the pending entries oldest first, each by `push()` with the
-  entry as its exports/ (an entry a later one supersedes is not pushed on its own), and an entry leaves the queue only
-  once a push of it or of a later entry was taken by the remote or changed nothing. "Changed nothing" is read only when
-  the fetch reached the remote (739 item 1(c)): a fetch that fails, with nothing to commit, is a failed publish
-  (`fetch failed Nx, so "nothing changed" was not read from the remote ...`) and the entry stays pending; with
+  entry as its exports/ (an entry the next kept one supersedes is not pushed on its own), and an entry leaves the
+  queue only once a push of it or of a later entry was taken by the remote or changed nothing. "Changed nothing" is
+  read only when the fetch reached the remote (739 item 1(c)): a fetch that fails, with nothing to commit, is a failed
+  publish (`fetch failed Nx, so "nothing changed" was not read from the remote ...`) and the entry stays pending; with
   something to commit the push is still tried and the remote's answer decides. A failed push stops the pass: it and
   every later entry stay pending, and the next successful push carries them, oldest first, so a stale entry is never
   pushed after a newer one (a failed attempt's local commit reaches the remote before the newer one, never after).
@@ -344,9 +346,12 @@ As built:
   beside its entry (`closing-publications.json` in the pending root) and struck off once a publication ran for it, so a
   watch that stops between the lock's release and the push leaves it to the next tick. A watch tick publishes once,
   after its last due closing and outside every lock, unless another closing's T-35 is inside `publish_guard_s()` (the
-  bound, its drain and one tick: 90 + 10 + 60 s) of the clock: then it defers (the entry pending, the mark kept) and a
-  later tick publishes it. An MLB closing that cannot start while the tick's feed probe says the feed does not answer
-  defers nothing (the slates' rule). A closing run by hand publishes once it has released the lock.
+  bound, its drain, its failure notice's bound and one tick: 90 + 10 + 57 + 60 s) of the clock: then it defers (the
+  entry pending, the mark kept) and a later tick publishes it. The closing's failure notice is cut at that bound
+  (`NOTIFY_MAX_S`, as the slate pages' and the resends' are); a notice cut there is not taken, and the next failing
+  publication sends it again (504 item 4(b)). An MLB closing that cannot start while the tick's feed probe says the
+  feed does not answer defers nothing (the slates' rule). A closing run by hand publishes once it has released the
+  lock.
 - **The capture** (739 item 2 Q3): after the tick's publication; a closing run by hand takes its capture after its
   publisher, taking the lock again as the watch's captures do. A capture is skipped, coded `PUSH_FAILED`, only for a
   publication KNOWN to have failed (its own entry's state is `failed`); a publication pushed runs as before, whatever
@@ -357,7 +362,11 @@ As built:
   publisher; the page only once the slate's OWN entry is published (its state, never the pass's exit). Its entry not
   published fails the attempt (`failed: push`, `mirror push (exit N)`, `(timed out after Ns)` or `its entry pending`)
   and its notice is the attempt's RUN BY HAND line, sent once; the slate's page and its receipt line come after the
-  lock's release.
+  lock's release. So that the attempt stays visible to 380.4's check under the lock until its line is written, it
+  holds the family's slate in flight (a flock beside the chain lock, `<lock>.slate-<family>`), taken without
+  waiting under the lock and released with its receipt line (the OS drops it with its process). Another watch
+  process that takes the lock meanwhile is superseded (`why: a slate in flight in another process`): no second run,
+  page or attempt.
 - **A push by hand and the install's push** (`exports_mirror.py push`): the DB lock taken for the snapshot alone
   (waiting at most 600 s), released, then the publisher under the mirror's lock. Refused, nothing queued, under an
   ancestor's DB lock. **The weekly squash** runs under the mirror's lock (waiting at most 600 s); its contents are as

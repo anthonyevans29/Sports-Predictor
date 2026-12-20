@@ -14,7 +14,7 @@ import os
 import subprocess
 import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -404,6 +404,40 @@ def test_review_a_capture_whose_publication_waited_on_the_mirror_s_lock_is_pendi
     assert len(box.captures) == 1 and box.captures[0][-2:] == ["--publication", "pending"]
 
 
+@pytest.mark.parametrize("pending", [True, False])
+def test_review_a_pending_publication_is_said_on_the_parent_s_console_line_and_the_table_s_key_line(
+        box, monkeypatch, capsys, pending):
+    """739 item 2 Q3: "its line says the publication was pending". The child's console is discarded (run_capture,
+    #1244 (b)), so the operator reads the parent's console line and the receipts table's key line: both say it when
+    the publication was pending (deferred here), and neither changes when it was pushed."""
+    _host(monkeypatch)
+    real_mirror(box, monkeypatch)
+    if pending:
+        monkeypatch.setattr(mc, "publish_guard_s", lambda: 20 * 60)
+
+    def child(argv):                  # the line the real child writes: its receipt, `publication` when asked so
+        pub = argv[argv.index("--publication") + 1] if "--publication" in argv else None
+        c.append_receipt({"kind": "odds_capture", "family": argv[1], "run_id": argv[3], "code": "OK", "asked": True,
+                          "games": 3, "paired": 3, "unpaired": 0, "exit": 0, **({"publication": pub} if pub else {})})
+        return 0
+    monkeypatch.setattr(mc, "run_capture", child)
+    assert mc.watch(now=NOW, families=("NFL",)) == 0
+    assert (mirror_lines() == []) is pending
+    (cap,) = [r for r in receipts() if r.get("kind") == "odds_capture"]
+    said = [ln.strip().rsplit(" · ", 1)[0] for ln in capsys.readouterr().out.splitlines()
+            if ln.strip().startswith("· odds capture NFL: OK")]
+    if pending:
+        assert cap["publication"] == "pending"
+        assert said == ["· odds capture NFL: OK · 3 of 3 paired · the closing's publication pending"]
+        assert sp_receipts.key_line(cap) == ("NFL odds capture OK asked; 3 of 3 paired; the closing's publication "
+                                             "pending")
+    else:                             # the published case, as it was
+        assert "publication" not in cap
+        assert said == ["· odds capture NFL: OK · 3 of 3 paired"]
+        assert sp_receipts.key_line(cap) == "NFL odds capture OK asked; 3 of 3 paired"
+    assert not sp_receipts.failed(cap)
+
+
 def test_review_a_slate_whose_own_entry_was_pushed_pages_though_another_entry_failed(box, monkeypatch):
     """739 item 2 Q2's order stands (link, push, page); the page waits on the slate's OWN entry, never on the
     pass's exit: published, the page goes, and no RUN BY HAND line is sent for another run's failure."""
@@ -416,6 +450,57 @@ def test_review_a_slate_whose_own_entry_was_pushed_pages_though_another_entry_fa
     assert len(slate_pages(box)) == 1 and not [n for n in box.notes if "FAILED" in n or "RUN BY HAND" in n]
     (m,) = mirror_lines()
     assert m["exit"] == 1 and m["notified"] == {"took": None, "own_pushed": True}
+
+
+def _second_watch_in_the_slate_s_publication(monkeypatch) -> list:
+    """Another watch process that takes the chain lock once the first slate has released it, while that slate's
+    publisher runs (before its receipt line): run here inside the first slate's publication, one UTC second on (its
+    own run id, so #442's export-path refusal does not stop it). Returns [the lock free then, its tick's exit]."""
+    inner, seen = mc.mirror_publish, []
+
+    def publish(jobs, unit="closing", say=None):
+        if unit == "slate" and not seen:
+            seen.append(lock_free())
+            seen.append(tick(et(7, 0) + timedelta(seconds=1)))
+        return inner(jobs, unit=unit, say=say)
+    monkeypatch.setattr(mc, "mirror_publish", publish)
+    return seen
+
+
+def test_review_a_second_watch_during_a_slate_s_publication_is_superseded_and_pages_nothing(box, monkeypatch):
+    """The #1327 review: 739 item 2 Q2 writes the slate's receipt line after the lock's release, so a second watch
+    process that took the lock while the first slate published read no attempt in the receipts (380.4), ran the slate
+    again and paged it twice. The slate in flight (_slate_flight), taken under the lock and held to the receipt line,
+    supersedes it: one attempt, one push, one page, the one receipt line per attempt kept."""
+    the_day(box, monkeypatch)
+    seen = _second_watch_in_the_slate_s_publication(monkeypatch)
+    assert tick(et(7, 0)) == 0
+    assert seen == [True, 0]
+    s2, s1 = slates()                 # the second's line is written first, inside the first's publication
+    assert s2["superseded"] is True and s2["why"] == "a slate in flight in another process" and "attempt" not in s2
+    assert s2["run_id"] != s1["run_id"] and (s1["attempt"], s1["exit"]) == (1, 0)
+    assert box.pushes == ["slate"] and len(slate_pages(box)) == 1
+    assert mc.slate_state("NFL", "2026-10-18") == {"success": True, "attempts": 1}
+
+
+def test_review_a_second_watch_during_a_third_attempt_s_publication_never_makes_a_fourth(box, monkeypatch):
+    """The same with two failed attempts on file: the third's publication fails; the second watch is superseded, so
+    the day holds three attempts, never four. The slate in flight ends with the third's line: nothing is left held,
+    and a later tick runs nothing."""
+    the_day(box, monkeypatch)
+    for n in (1, 2):
+        c.append_receipt({"kind": "slate", "family": "NFL", "date": "2026-10-18", "run_id": f"r{n}", "attempt": n,
+                          "exit": mc.NOTIFIED, "failed": "push", "queued_at": "2026-10-18T11:00:00Z"})
+    box.publish_rc = 1
+    seen = _second_watch_in_the_slate_s_publication(monkeypatch)
+    assert tick(et(7, 0)) == mc.NOTIFIED and seen == [True, 0]
+    assert [(s.get("attempt"), s.get("why")) for s in slates()] == [
+        (1, None), (2, None), (None, "a slate in flight in another process"), (3, None)]
+    assert mc.slate_state("NFL", "2026-10-18") == {"success": False, "attempts": 3} and box.pushes == ["slate"]
+    flight = mc._slate_flight("NFL")
+    assert flight is not None         # released with the third's receipt line
+    flight.close()
+    assert tick(et(7, 5)) == 0 and len(slates()) == 4 and box.pushes == ["slate"]
 
 
 def test_review_a_closing_that_cannot_start_while_the_feed_is_down_defers_no_publication(box, monkeypatch):
@@ -467,3 +552,55 @@ def test_review_the_publish_guard_covers_the_publisher_s_bound_its_drain_and_one
     assert g >= bounds[0] + em.PUBLISH_DRAIN_S + mc.WATCH_CADENCE_S
     (m,) = mirror_lines()
     assert m["exit"] == 0 and m["queued"] == queued and em.pending_ids() == [] and mc._mark_jobs() == []
+
+
+def test_review_a_failed_publication_s_notice_is_cut_at_its_bound_and_the_guard_reserves_it(box, monkeypatch):
+    """The review's P2: the tick's failure notice ran after the publisher's bound, unbounded (notify_failure: the
+    channels' timeouts are per socket operation, #613 P1-2), and publish_guard_s() reserved nothing for it, so a mirror
+    outage with a slow ntfy held the watch past the next closing's T-35. Scaled (bound 1 s, drain 0, tick 1 s, notice
+    1 s): a T-35 one second beyond the guard, the remote hanging to the bound, an ntfy that answers in 10 s: the tick
+    ends before that T-35, the notice cut at its bound (not taken: the next failing publication sends it again, 504
+    item 4(b)). The real guard reserves the notice's bound (NOTIFY_MAX_S) beside the publisher's."""
+    guard, *parts = mc.publish_guard_s(), mc.MIRROR_TIMEOUT_S, mc.PUBLISH_DRAIN_S, mc.NOTIFY_MAX_S, mc.WATCH_CADENCE_S
+    real_mirror(box, monkeypatch)
+    for k, v in (("MIRROR_TIMEOUT_S", 1), ("PUBLISH_DRAIN_S", 0), ("WATCH_CADENCE_S", 1), ("NOTIFY_MAX_S", 1)):
+        monkeypatch.setattr(mc, k, v)
+
+    def hung(label, timeout_s=em.PUBLISH_TIMEOUT_S):
+        time.sleep(timeout_s)
+        return {"exit": None, "tail": [f"timed out after {timeout_s:.0f}s: killed"], "seconds": float(timeout_s),
+                "result": None, "timed_out": True, "bound_s": timeout_s}
+    monkeypatch.setattr(em, "run_publisher", hung)
+    release = threading.Event()
+    sent: list = []
+
+    def slow_ntfy(title, body, priority="default"):
+        sent.append((title, body))
+        release.wait(10)                      # an ntfy answering in pieces, each read inside its socket timeout
+        return {"accepted": True, "http": 200}
+    monkeypatch.setattr(mc, "page_phone", slow_ntfy)
+    monkeypatch.setattr(mc, "notify", lambda body, title="Closing": {"posted": False, "skipped": "not macOS"})
+    seen: dict = {}
+
+    def ahead(fams, at, skip=frozenset()):
+        seen["run_at"] = at + timedelta(seconds=mc.publish_guard_s() + 1)
+        return {"family": "NFL", "start": seen["run_at"] + timedelta(minutes=35), "run_at": seen["run_at"]}
+    monkeypatch.setattr(mc, "closing_ahead", ahead)
+    (c.REPO / "exports" / "fixtures_PL_x.json").write_text('{"x": 1}')
+    with c.db_lock(timeout_s=5):
+        q = mc.mirror_queue("t")
+    tick = {"mirror": [{"family": "NFL", "run_id": "r1", "entry": q["queued"], "label": "Closing NFL"}]}
+    try:
+        REAL_PUBLISH_TICK(tick, ("NFL",), now=lambda: datetime.now(timezone.utc))
+        ended = datetime.now(timezone.utc)
+    finally:
+        release.set()
+        time.sleep(0.2)
+    assert "rec" in tick["mirror_result"]                                   # published, not deferred
+    assert [t for t, _ in sent] == ["NFL closing"] and "exports mirror push FAILED (timed out after 1s)" in sent[0][1]
+    assert ended < seen["run_at"]                                           # the next closing's tick is free
+    (m,) = mirror_lines()
+    assert m["timed_out"] and sp_receipts.failed(m) and m["pending"] == [q["queued"]]
+    assert m["notified"] == {"took": None, "cut_at_bound_s": 1} and m["outcomes"]["notified"] == "NOT taken"
+    assert not (em.pending_root() / em.PENDING_NOTIFIED / q["queued"]).exists()        # sent again by the next one
+    assert guard >= sum(parts)               # the real guard: the bound, the drain, the notice's bound and one tick

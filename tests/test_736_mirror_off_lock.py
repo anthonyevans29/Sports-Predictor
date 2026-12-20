@@ -656,6 +656,55 @@ def test_b3_coalescing_leaves_the_tree_exactly_as_pushing_every_entry_in_order(b
     assert _tree(seq, tmp_path) == _tree(os.environ["SP_EXPORTS_MIRROR_REMOTE"], tmp_path)
 
 
+def _reject_push_of(label: str | None) -> None:
+    """The bare remote's pre-receive hook refuses a push whose commit subject starts with `host: <label>` (the remote
+    failing that entry's push) and takes every other; None takes everything."""
+    remote = Path(os.environ["SP_EXPORTS_MIRROR_REMOTE"])
+    hook = remote / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nwhile read old new ref; do\n  case \"$(git log -1 --format=%s \"$new\")\" in\n"
+                    + (f"    \"host: {label}\"*) echo refused >&2; exit 1;;\n" if label else "")
+                    + "  esac\ndone\nexit 0\n")
+    hook.chmod(0o755)
+
+
+@pytest.mark.parametrize("held, refused", [(True, "entry-C"), (False, "entry-C"), (True, "entry-B")],
+                         ids=["lock-held-C-refused", "lock-free-C-refused", "lock-held-B-refused"])
+def test_review_an_entry_is_retired_or_read_published_only_by_a_push_that_carried_it(box, held, refused):
+    """The review's finding on #1327: x at A; x leaves exports/ and y is written at B; y leaves and x comes back the
+    same UTC day at C. C writes A's one path and B does not. A was left out for C (any LATER entry), so B's push
+    retired A as published (or, the mirror's lock free, C's snapshot pruned A and entry_states read it published from
+    `base`) while no x was on the remote; and B's push failing read A as failed, though B never carried x. An entry
+    is left out only for the NEXT entry kept after it: A is pushed itself, oldest first, and each state is true."""
+    good = os.environ["SP_EXPORTS_MIRROR_REMOTE"]
+    _reject_push_of(refused)
+    ex = c.REPO / "exports"
+    ids = []
+    with em.mirror_lock(em.clone_dir(), 5) if held else contextlib.nullcontext():
+        for label, name, gone, body, h in (("entry-A", "fixtures_PL_x.json", None, "x1", 10),
+                                           ("entry-B", "fixtures_NFL_y.json", "fixtures_PL_x.json", "y1", 11),
+                                           ("entry-C", "fixtures_PL_x.json", "fixtures_NFL_y.json", "x2", 12)):
+            if gone:
+                (ex / gone).unlink()
+            _write(ex, name, body, h=h)
+            ids.append(em.snapshot_here(label, "host")["id"])
+    a, b, c_ = ids
+    assert em.pending_ids() == ids                       # A is never pruned for C while B, between, lacks its path
+    m = em.publish_after_lock("closing", "r", "abc", ids, timeout_s=60)
+    tree = _tree(good, box)
+    dated = f"host/{TODAY.isoformat()}"
+    assert tree[f"{dated}/fixtures_PL_x.json"] == b"x1"                     # A's own publication reached the remote
+    if refused == "entry-C":
+        assert m["states"] == {a: "published", b: "published", c_: "failed"} and m["pending"] == [c_]
+        assert tree[f"{dated}/fixtures_NFL_y.json"] == b"y1"
+    else:                                                # C rides on nothing that failed: pending, never PUSH_FAILED
+        assert m["states"] == {a: "published", b: "failed", c_: "pending"} and m["pending"] == [b, c_]
+    _reject_push_of(None)                                # the remote back: the tree is every entry pushed in order
+    assert em.publish_after_lock("closing", "r2", "back", [], timeout_s=60)["exit"] == 0 and em.pending_ids() == []
+    tree = _tree(good, box)
+    assert (tree[f"{dated}/fixtures_PL_x.json"], tree[f"{dated}/fixtures_NFL_y.json"]) == (b"x2", b"y1")
+    assert tree["host/latest/fixtures_PL_x.json"] == b"x2" and "host/latest/fixtures_NFL_y.json" not in tree
+
+
 def test_b3_an_entry_the_publisher_cannot_read_is_set_aside_and_counted(box):
     _write(c.REPO / "exports", "fixtures_PL_x.json", "{}")
     sn = em.snapshot_here("t", "host")

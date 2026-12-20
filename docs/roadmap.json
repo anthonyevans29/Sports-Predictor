@@ -1345,7 +1345,10 @@
           "what": "the feasibility read of addendum 632 item 3: a data inventory, a coverage assessment, a permitted-source register and a written architectural proposal; no build, no gate run, no figure",
           "owner": "code",
           "due": "2026-12-22",
-          "done": null
+          "done": {
+            "date": "2026-12-14",
+            "receipt": "DONE on the feasibility read's comment on #1231, 7708344424 (2026-12-14T17:44:42Z), which holds the four parts of 632 item 3(b) in its order (addendum 734 item 4). ARCHITECT 2026-12-19 20:39 ET, addendum 734 item 4, verbatim: \"4. DEV 4 — THE FEASIBILITY READ's STEP (lane mlb-successor, due 2026-12-22) IS DONE ON 2026-12-14. Your comment on #1231 (7708344424) holds the four parts that 632 item 3(b) orders, in its order: the data inventory, the coverage assessment, the permitted-source register and the written architectural proposal. I have received it and have not yet read it for what it proposes: my ruling on it stays Tue 2027-01-05, and the read grants nothing before it (632 item 3). ONE ROADMAP PR with nothing else in it: that step done on 2026-12-14 on that comment, this item quoted. No date moves. A reviewable head by Mon 2026-12-21 12:00 ET.\" The addendum is #1092 comment 7878405592. Its due 2026-12-22 stays as written; no date moves."
+          }
         },
         {
           "what": "the architect's ruling on the feasibility read of #1231 (addendum 695 item 2)",

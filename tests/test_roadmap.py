@@ -1315,3 +1315,36 @@ def test_the_real_roadmap_appends_lane_nfl_2027_to_declare_with_one_step():
     assert ("NFL: the 2027 candidate, tested on the 2027 season as it accrues · #780 · to declare · earliest live not "
             "set · vs close: not read:") in "\n".join(lines)
     assert rm.validate(doc) == []
+
+
+def test_the_real_roadmap_marks_the_mlb_feasibility_read_done_on_its_comment():
+    """ARCHITECT 2026-12-19 20:39 ET, addendum 734 item 4, in part, verbatim: "ONE ROADMAP PR with nothing else in it:
+    that step done on 2026-12-14 on that comment, this item quoted. No date moves. A reviewable head by Mon 2026-12-21
+    12:00 ET." Lane mlb-successor's feasibility read (owner code, due 2026-12-22) is done 2026-12-14 on DEV 4's comment
+    on #1231, 7708344424, with item 4 quoted whole. The architect's ruling of 2027-01-05 is the lane's next step. No due,
+    no moved line, no state and no earliest_live changes."""
+    doc = _real()
+    ln = _lane(doc, "mlb-successor")
+    st = ln["steps"][0]
+    assert st["what"].startswith("the feasibility read of addendum 632 item 3: a data inventory, a coverage assessment,")
+    assert st["owner"] == "code" and st["due"] == "2026-12-22"
+    assert st["done"]["date"] == "2026-12-14"
+    r = st["done"]["receipt"]
+    assert r == ("DONE on the feasibility read's comment on #1231, 7708344424 (2026-12-14T17:44:42Z), which holds the "
+                 "four parts of 632 item 3(b) in its order (addendum 734 item 4). ARCHITECT 2026-12-19 20:39 ET, addendum "
+                 "734 item 4, verbatim: \"4. DEV 4 — THE FEASIBILITY READ's STEP (lane mlb-successor, due 2026-12-22) IS "
+                 "DONE ON 2026-12-14. Your comment on #1231 (7708344424) holds the four parts that 632 item 3(b) orders, "
+                 "in its order: the data inventory, the coverage assessment, the permitted-source register and the "
+                 "written architectural proposal. I have received it and have not yet read it for what it proposes: my "
+                 "ruling on it stays Tue 2027-01-05, and the read grants nothing before it (632 item 3). ONE ROADMAP PR "
+                 "with nothing else in it: that step done on 2026-12-14 on that comment, this item quoted. No date moves. "
+                 "A reviewable head by Mon 2026-12-21 12:00 ET.\" The addendum is #1092 comment 7878405592. Its due "
+                 "2026-12-22 stays as written; no date moves.")   # item 4 whole, its wraps joined
+    assert ln["steps"][1]["done"] is None and rm.next_step(ln) == (2, ln["steps"][1])
+    assert ln["steps"][1]["owner"] == "architect" and ln["steps"][1]["due"] == "2027-01-05"
+    assert len(ln["steps"]) == 2 and ln["moved"] == []
+    assert ln["state"] == "to declare" and ln["earliest_live"] is None and ln["competitions"] == ["MLB"]
+    assert rm.validate(doc) == []
+    lines, _ = rm.report(date(2026, 12, 20))
+    assert ("  next: the architect's ruling on the feasibility read of #1231 (addendum 695 item 2) · architect · due "
+            "2027-01-05 · in 16 days") in lines

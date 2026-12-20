@@ -1279,7 +1279,8 @@ def failure_what(rec: dict) -> str:
 def outcomes(rec: dict) -> dict:
     """736 item 3(b)4: "generated, notified and mirrored are receipted as three outcomes", on the mirror line: what
     this run QUEUED (its snapshots), whether the push MIRRORED it (pushed, failed, timed out, refused), and whether a
-    failure was NOTIFIED (taken by a channel, not taken, notified before, or none needed)."""
+    failure was NOTIFIED (taken by a channel, not taken, notified before, being notified by another run, or none
+    needed)."""
     n = rec.get("notified") or {}
     mirrored = ("pushed" if rec.get("exit") == 0 else
                 "timed out after %ss" % rec.get("bound_s") if rec.get("timed_out") else
@@ -1288,6 +1289,7 @@ def outcomes(rec: dict) -> dict:
     notified = ("none needed" if rec.get("exit") == 0 else
                 "taken (%s)" % n["took"] if n.get("took") else
                 "notified before" if n.get("already") else
+                "being notified by another run" if n.get("in_flight") else
                 "none needed (this run's publications were pushed)" if n.get("own_pushed") else
                 "none (this run queued nothing)" if n.get("none_queued") else
                 "by the run whose later entry carries this run's" if n.get("carried") else
@@ -1301,10 +1303,12 @@ def entry_states(root: Path, queued: list[str], published: list[str], pending: l
     a push the remote took or that changed nothing as read from it, in this pass or in another (out of the queue at or
     below the last published entry, `base`); "failed", KNOWN TO HAVE FAILED (739 item 2 Q3): still pending and at or
     below the entry whose push failed in this pass (pushed oldest first, every pending entry up to it rode on that
-    push), or set aside (never pushed); else "pending": still queued and not reached (the mirror's lock held, the
-    bound, a refusal, a timeout with no result line, an earlier entry's push failing first), or out of the queue above
-    the last published entry (a later entry holds its bytes and is not yet pushed). A caller decides by its OWN
-    entry's state, never by the pass's exit (which counts every entry the pass listed, other runs' with them)."""
+    push), or out of the queue above the last published entry and below that entry (pruned into a later entry, 739
+    1(a), whose push carried its bytes), or set aside (never pushed); else "pending": still queued and not reached (the
+    mirror's lock held, the bound, a refusal, a timeout with no result line, an earlier entry's push failing first), or
+    out of the queue above the last published entry and not below a failed one (a later entry holds its bytes and is
+    not yet pushed). A caller decides by its OWN entry's state, never by the pass's exit (which counts every entry the
+    pass listed, other runs' with them)."""
     base_seq = int((_read_manifest(root / PENDING_BASE) or {}).get("seq") or 0)
     out = {}
     for e in queued:
@@ -1314,8 +1318,10 @@ def entry_states(root: Path, queued: list[str], published: list[str], pending: l
             out[e] = "failed" if failed_entry and e <= failed_entry else "pending"
         elif (root / PENDING_ASIDE / e).exists():
             out[e] = "failed"
-        else:
-            out[e] = "published" if _seq_of(e) <= base_seq else "pending"
+        else:           # out of the queue above base: pruned into the next entry queued after it (739 1(a)), which
+            #             carries its bytes; below the entry whose push failed, it rode on that push
+            out[e] = ("published" if _seq_of(e) <= base_seq else
+                      "failed" if failed_entry and e < failed_entry else "pending")
     return out
 
 
@@ -1335,8 +1341,9 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
     PER PUBLICATION, by the run that queued it: `notify(text, what)` (the caller's own channel, returning a dict with
     `took`; `what` the failure's short form, "exit 1", "timed out after 90s") is called only when an entry of THIS
     run's that did not go out (entry_states, on the line as `states`) has never been notified, and an entry is marked
-    only when a channel took it; another run's entry that failed in the same pass is that run's to notify. Mirror off
-    (no SP_EXPORTS_MIRROR_REMOTE): nothing, None. Never raises; never changes its caller's exit."""
+    only when a channel took it; another run's entry that failed in the same pass is that run's to notify. Two runs
+    holding one entry send one notice (_claim_notice). Mirror off (no SP_EXPORTS_MIRROR_REMOTE): nothing, None.
+    Never raises; never changes its caller's exit."""
     try:
         if not c.setting("SP_EXPORTS_MIRROR_REMOTE"):
             return None
@@ -1366,6 +1373,17 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
             mine = [e for e in rec["queued"] if rec["states"][e] != "published"]
             held = [e for e in mine if e in pend or (root / PENDING_ASIDE / e).exists()]    # still here to mark
             fresh = [e for e in held if not (root / PENDING_NOTIFIED / e).exists()]
+            claims, busy = {}, []           # one run at a time notifies an entry (_claim_notice)
+            for e in (fresh if notify is not None else []):
+                h = _claim_notice(root, e)
+                if h is None:
+                    busy.append(e)
+                elif (root / PENDING_NOTIFIED / e).exists():    # notified meanwhile, read again under the claim
+                    _release(h)
+                else:
+                    claims[e] = h
+            if notify is not None:
+                fresh = [e for e in fresh if e in claims]
             what = failure_what(rec)
             if not rec["queued"]:
                 rec["notified"] = {"took": None, "none_queued": True}
@@ -1373,21 +1391,29 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
                 rec["notified"] = {"took": None, "own_pushed": True}
             elif not held:          # pruned: a later entry holds their bytes, and its run notifies its own
                 rec["notified"] = {"took": None, "carried": True}
-            if fresh and notify is not None:
-                text = (f"exports mirror push FAILED ({what}) · {len(pend)} publication(s) pending, the oldest "
-                        f"{_taken_at(root, pend[0]) if pend else '?'} · the next push from this machine carries them "
-                        f"· {unit} {run_id}")
-                try:
-                    n = notify(text, what) or {}
-                except Exception as e:  # noqa: BLE001 - a notice that raised is receipted as not taken
-                    n = {"took": None, "error": type(e).__name__}
-                rec["notified"] = {k: n.get(k) for k in ("took", "error", "cut_at_bound_s") if k in n}
-                if n.get("took"):
-                    (root / PENDING_NOTIFIED).mkdir(parents=True, exist_ok=True)
-                    for e in fresh:
-                        (root / PENDING_NOTIFIED / e).touch()
-            elif not fresh and held:
-                rec["notified"] = {"took": None, "already": "this run's pending publications were notified before"}
+            try:                    # the claims are held until the markers are written, whatever the notice did
+                if fresh and notify is not None:
+                    text = (f"exports mirror push FAILED ({what}) · {len(pend)} publication(s) pending, the oldest "
+                            f"{_taken_at(root, pend[0]) if pend else '?'} · the next push from this machine carries "
+                            f"them · {unit} {run_id}")
+                    try:
+                        n = notify(text, what) or {}
+                    except Exception as e:  # noqa: BLE001 - a notice that raised is receipted as not taken
+                        n = {"took": None, "error": type(e).__name__}
+                    rec["notified"] = {k: n.get(k) for k in ("took", "error", "cut_at_bound_s") if k in n}
+                    if n.get("took"):
+                        (root / PENDING_NOTIFIED).mkdir(parents=True, exist_ok=True)
+                        for e in fresh:
+                            (root / PENDING_NOTIFIED / e).touch()
+                elif busy:          # another run is sending this run's notice now: its own line says if one took it
+                    rec["notified"] = {"took": None,
+                                       "in_flight": "another run is notifying this run's pending publications"}
+                elif not fresh and held:
+                    rec["notified"] = {"took": None,
+                                       "already": "this run's pending publications were notified before"}
+            finally:
+                for h in claims.values():
+                    _release(h)
         rec["outcomes"] = outcomes(rec)
         c.append_receipt(rec)
         print(f"· exports mirror: " + ("pushed" if rec["exit"] == 0 else "NOT pushed")
@@ -1411,6 +1437,38 @@ def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], no
             pass
         print(f"· exports mirror: NOT pushed ({type(e).__name__})", flush=True)
         return rec
+
+
+def _claim_notice(root: Path, eid: str):
+    """THE NOTICE's CLAIM (#1327 review): one run at a time sends an entry's failure notice. Two runs whose jobs hold
+    the same entry (a watch tick and a closing run by hand, both reading the closings' written-down publications)
+    each ran the publisher, which the mirror's lock serializes but releases before the notice, and each read no
+    marker while the other was still sending: two pages for one publication. The claim is a flock on the entry's own
+    folder (in the queue, or set aside), taken WITHOUT WAITING (no notice waits on another's: publish_guard_s()
+    reserves one notice's bound) and held until the marker is written: the open folder's fd, or None while another
+    run holds it. The OS drops it with its process and the run releases it once its notice is sent, taken or not, so
+    it is never a stale reservation (the marker alone says notified), and it leaves with its entry. An entry not on
+    disk here (out of the queue meanwhile): True, its notice sent unclaimed, as before."""
+    for where in (PENDING_Q, PENDING_ASIDE):
+        try:
+            fd = os.open(root / where / eid, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError:
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            return None
+        except OSError:
+            os.close(fd)
+            return True
+        return fd
+    return True
+
+
+def _release(claim) -> None:
+    if claim is not True and claim is not None:
+        os.close(claim)                         # closing the folder's fd drops its flock
 
 
 def _taken_at(root: Path, eid: str) -> str:

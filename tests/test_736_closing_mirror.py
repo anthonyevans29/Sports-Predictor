@@ -329,6 +329,24 @@ def test_q3_a_capture_for_a_push_known_to_have_failed_is_skipped_coded_push_fail
     assert [(x["family"], x["code"], x["asked"]) for x in caps] == [("NFL", "PUSH_FAILED", False)]
 
 
+def test_review_r2_a_capture_whose_publication_was_pruned_into_a_failed_push_is_skipped_push_failed(
+        box, monkeypatch):
+    """Round two's finding on #1327: NFL and SOCCER close in one tick; SOCCER's snapshot holds NFL's closing file, so
+    NFL's entry is pruned into it (739 1(a)); the one push of the tick fails. NFL's publication rode on that push, so
+    its capture is skipped and coded PUSH_FAILED as SOCCER's is, never run as pending; one notice for the tick."""
+    _host(monkeypatch)
+    real_mirror(box, monkeypatch, remote=str(box.tmp / "nowhere.git"))
+    assert mc.watch(now=NOW, families=("NFL", "SOCCER")) == 0
+    (m,) = mirror_lines()
+    q = [r["mirror"]["queued"] for r in runs()]
+    assert m["exit"] == 1 and m["left_queue"] == q[:1] and m["states"] == {e: "failed" for e in q}
+    assert box.captures == []
+    caps = [r for r in receipts() if r.get("kind") == "odds_capture"]
+    assert sorted((x["family"], x["code"], x["asked"]) for x in caps) == [("NFL", "PUSH_FAILED", False),
+                                                                          ("SOCCER", "PUSH_FAILED", False)]
+    assert m["outcomes"]["notified"].startswith("taken")
+
+
 # ========================================================================= #1251, riding (736 item 3(d)) ==
 
 def test_1251_a_raise_after_the_page_never_crashes_the_print_and_the_tick_goes_on(box, monkeypatch, capsys):
@@ -604,3 +622,49 @@ def test_review_a_failed_publication_s_notice_is_cut_at_its_bound_and_the_guard_
     assert m["notified"] == {"took": None, "cut_at_bound_s": 1} and m["outcomes"]["notified"] == "NOT taken"
     assert not (em.pending_root() / em.PENDING_NOTIFIED / q["queued"]).exists()        # sent again by the next one
     assert guard >= sum(parts)               # the real guard: the bound, the drain, the notice's bound and one tick
+
+
+def test_review_a_watch_tick_and_a_run_by_hand_publishing_one_written_down_entry_notify_it_once(box, monkeypatch):
+    """The #1327 review, at the closing's level: a publication written down beside its entry (PUBLISH_MARK) is read by
+    every publish_tick until it is struck off, which happens only once mirror_publish returns, its notice sent. A
+    closing run by hand whose own closing was quick (superseded) publishes it too, its publisher waiting on the
+    mirror's lock for the watch's; the remote fails fast, the watch's notice is still being sent (a slow ntfy) when
+    the hand run's publisher returns, and both used to page the operator. One page; both mirror lines failing."""
+    real_mirror(box, monkeypatch, remote=str(box.tmp / "nowhere.git"))
+    monkeypatch.setattr(mc, "closing_ahead", lambda fams, at, skip=frozenset(): None)
+    (c.REPO / "exports" / "fixtures_PL_x.json").write_text('{"x": 1}')
+    with c.db_lock(timeout_s=5):
+        q = mc.mirror_queue("t")
+        job = {"family": "NFL", "run_id": "w1", "entry": q["queued"], "label": "Closing NFL 1:00 PM"}
+        mc._mark_edit(add=[job])                                        # queue_publication's, under the lock
+    real = em.run_publisher
+    returned: list = []
+    monkeypatch.setattr(em, "run_publisher", lambda *a, **k: returned.append(real(*a, **k)) or returned[-1])
+    fake_page = mc.page_phone
+    other = threading.Event()               # the other run's tick is done, or it paged too
+
+    def slow_page(title, body, priority="default"):
+        out = fake_page(title, body, priority)
+        if len(box.pages) > 1:
+            other.set()
+        else:
+            other.wait(30)                  # the first notice is still out (a slow ntfy) while the other run reads
+        return out
+    monkeypatch.setattr(mc, "page_phone", slow_page)
+    ticks = {"watch": {"mirror": [dict(job)]}, "by-hand": {}}
+
+    def one(n, fams):
+        REAL_PUBLISH_TICK(ticks[n], fams, now=lambda: NOW)
+        other.set()
+    th = [threading.Thread(target=one, args=a, name=a[0]) for a in (("watch", ("NFL",)), ("by-hand", ()))]
+    for t in th:
+        t.start()
+    for t in th:
+        t.join(90)
+    assert [r["exit"] for r in returned] == [1, 1]
+    assert len(mirror_lines()) == 2 and all(sp_receipts.failed(m) for m in mirror_lines())
+    notices = [p for p in box.pages if "exports mirror push FAILED" in p["body"]]
+    assert len(notices) == 1, [p["body"].splitlines()[0] for p in notices]
+    assert sorted(m["outcomes"]["notified"] for m in mirror_lines()) == [
+        "being notified by another run", "taken (card+screen)"]
+    assert mc._mark_jobs() == [] and em.pending_ids() == [q["queued"]]

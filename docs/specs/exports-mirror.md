@@ -324,14 +324,19 @@ As built:
   `timed_out` with `bound_s` at the bound; `refused` under the lock), the entries `published` and still `pending`,
   `left_queue` (this run's entries that left the queue before the pass: a later entry holds their bytes, or another
   publication pushed them), `aside`, and the three outcomes: `generated` (N queued), `mirrored` (pushed, failed (exit
-  N), timed out after Ns, refused) and `notified` (none needed, taken (channel), NOT taken, notified before). Each
+  N), timed out after Ns, refused) and `notified` (none needed, taken (channel), NOT taken, notified before, being
+  notified by another run). Each
   entry the run queued has its own `states` value: `published`, `pending` or `failed` (still pending at or before the
   entry whose push failed in this pass, `failed_entry`, or set aside); a caller decides by ITS OWN entry's state, never
   by the pass's exit, which counts other runs' entries too. A line whose exit is not 0 counts as failing in the
   receipts table (`sp_receipts.failed`). A failure is notified ONCE PER PUBLICATION, and only through the run that
   queued it: a run's notice covers its own entries still held and never notified, an entry is marked only when a
   channel took it, and a run whose entries were pushed, or carried by a later entry, sends none for another run's
-  failure. A chain's exit and a closing's exit are unchanged by it.
+  failure. Two runs holding the same entry (a watch tick and a closing run by hand both read the closings'
+  written-down publications) send one notice: the run sending it holds a flock on the entry's folder, taken
+  without waiting, from before its marker is read again until the marker is written; the other run's line says
+  `being notified by another run`. The OS drops the claim with its process, and a notice no channel took leaves
+  the entry unmarked for the next failing publication. A chain's exit and a closing's exit are unchanged by it.
 - **A chain** (`sp_run`): after every step, under the lock the step ran under (the chain's, each freshen's, the
   re-card's), a snapshot; once every lock of the run is released, ONE publication. A snapshot that cannot be taken is
   a failing mirror line at its step (`snapshot_failed`, outcomes `generated: snapshot NOT taken`) and is NOTIFIED once

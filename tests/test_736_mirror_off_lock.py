@@ -882,6 +882,31 @@ def test_review_each_run_reads_its_own_entry_s_state_never_the_pass_s_exit(box, 
     assert r["states"] == {theirs: "failed"} and len(sent) == 1           # the owner of the failed entry: once
 
 
+@pytest.mark.parametrize("carrier_fails", [True, False], ids=["its-carrier-failed", "its-carrier-not-reached"])
+def test_review_r2_an_entry_pruned_into_a_later_one_takes_the_outcome_of_the_push_that_carries_it(
+        box, monkeypatch, carrier_fails):
+    """Round two's finding on #1327: two closings queue before the tick publishes; the second's snapshot holds the
+    first's files, so 739 1(a) prunes the first at once. When the push carrying it fails, the pruned entry rode on that
+    push: KNOWN TO HAVE FAILED (739 item 2 Q3), never pending. When the push that failed came before its carrier (an
+    older entry holding yesterday's dated copy), its carrier was not reached: pending, as before."""
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", str(box / "nowhere.git"))
+    ex = c.REPO / "exports"
+    first = None
+    if not carrier_fails:                       # an older entry no later one supersedes; its push fails first
+        _write(ex, "fixtures_PL_t.json", "y", d=TODAY - timedelta(days=1))
+        first = em.snapshot_here("older", "host")["id"]
+        _write(ex, "fixtures_PL_t.json", "t", in_place=True)
+    _write(ex, "closing_NFL_x.json", '{"nfl": 1}')
+    a = em.snapshot_here("closing A", "host")["id"]
+    _write(ex, "closing_SOCCER_y.json", '{"soccer": 1}')
+    b = em.snapshot_here("closing B", "host")
+    assert b["superseded"] == [a] and em.pending_ids() == [x for x in (first, b["id"]) if x]
+    m = em.publish_after_lock("closing", "ra,rb", "tick", [a, b["id"]], timeout_s=60)
+    assert m["exit"] == 1 and m["left_queue"] == [a] and m["failed_entry"] == (b["id"] if carrier_fails else first)
+    assert m["states"] == ({a: "failed", b["id"]: "failed"} if carrier_fails else
+                           {a: "pending", b["id"]: "pending"})
+
+
 def test_review_a_call_to_the_remote_that_never_ends_is_killed_at_its_bound(box, monkeypatch):
     """The review's finding: the squash and a push by hand hold the mirror's lock across git calls to the remote,
     which had no bound, so one stalled connection starved every bounded publisher behind it. Each call to the remote
@@ -1065,3 +1090,101 @@ def test_review_a_chain_s_failed_publication_is_notified_once_through_its_own_no
     r2 = sp_run.mirror_publish(name, "r2")
     assert r2["exit"] == 1 and r2["outcomes"]["notified"] == "notified before"
     assert len([s for s in sent if "exports mirror" in s[0]]) == 1
+
+
+@pytest.mark.parametrize("prune", [True, False], ids=["pruned", "not-pruned"])
+@pytest.mark.parametrize("shape", ["AB-fail", "ABC-fail", "XAB-X-fails", "AB-ok"])
+def test_review_r2_pruning_never_changes_an_entry_s_state(box, monkeypatch, prune, shape):
+    """The #1327 review, round two: the same queue, once with 739 1(a)'s prune and once with the prune held off (the
+    mirror's lock held while each snapshot is taken): every run's entry reads the same state either way, so a
+    pruned entry takes the outcome of the push that carried its bytes (failed, published, or pending when that push
+    was never reached)."""
+    if shape != "AB-ok":
+        monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", str(box / "nowhere.git"))
+    ex = c.REPO / "exports"
+    hold = contextlib.nullcontext() if prune else em.mirror_lock(em.clone_dir(), 0)
+    ids = []
+    with hold:
+        if shape.startswith("XAB"):
+            _write(ex, "fixtures_PL_t.json", "y", d=TODAY - timedelta(days=1))
+            ids.append(em.snapshot_here("older", "host")["id"])
+            _write(ex, "fixtures_PL_t.json", "t", in_place=True)
+        _write(ex, "closing_NFL_x.json", '{"nfl": 1}')
+        ids.append(em.snapshot_here("A", "host")["id"])
+        _write(ex, "closing_SOCCER_y.json", '{"soccer": 1}')
+        ids.append(em.snapshot_here("B", "host")["id"])
+        if shape == "ABC-fail":
+            _write(ex, "closing_NHL_z.json", '{"nhl": 1}')
+            ids.append(em.snapshot_here("C", "host")["id"])
+    m = em.publish_after_lock("closing", "r", "tick", ids, timeout_s=60)
+    expect = {"AB-fail": ["failed", "failed"], "ABC-fail": ["failed", "failed", "failed"],
+              "XAB-X-fails": ["failed", "pending", "pending"], "AB-ok": ["published", "published"]}[shape]
+    assert [m["states"][e] for e in ids] == expect
+
+
+def test_review_two_runs_failing_on_one_entry_notify_it_once_however_their_notices_overlap(box, monkeypatch):
+    """The #1327 review: two runs whose jobs hold the SAME pending entry (a watch tick and a closing run by hand both
+    read the closings' written-down publications; or two watch processes) each run the publisher once the DB lock is
+    released. The mirror's lock serializes the two publishers but is released before the notice, so the second run
+    read no marker while the first was still sending its notice, and both sent one a channel took: two pages for one
+    publication (736 item 3(c): "notified once"). The first run's notice is held here until the second run's publisher
+    has returned (a slow ntfy, inside NOTIFY_MAX_S): the entry is notified once, by one run; the other says another
+    run is notifying it."""
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", str(box / "nowhere.git"))      # the remote failing fast
+    _write(c.REPO / "exports", "fixtures_PL_x.json", '{"v": 1}')
+    eid = em.snapshot_here("one", "host")["id"]
+    real = em.run_publisher
+    returned: list = []
+    monkeypatch.setattr(em, "run_publisher", lambda *a, **k: returned.append(real(*a, **k)) or returned[-1])
+    sent: list = []
+    other = threading.Event()               # the other run has written its line, or sent a notice of its own
+
+    def note(text, what=None):
+        sent.append(threading.current_thread().name)
+        if len(sent) > 1:
+            other.set()
+        else:
+            other.wait(30)                  # the first notice is still out while the other run reads its entry
+        return {"took": "card"}
+    out: dict = {}
+
+    def one(n):
+        out[n] = em.publish_after_lock("closing", n, n, [eid], notify=note, timeout_s=60)
+        other.set()
+    runs = [threading.Thread(target=one, args=(n,), name=n) for n in ("watch", "by-hand")]
+    for t in runs:
+        t.start()
+    for t in runs:
+        t.join(90)
+    assert [r["exit"] for r in returned] == [1, 1]           # both publishers ran and failed on the one entry
+    assert len(sent) == 1, f"one entry notified {len(sent)} times: {sent}"
+    lines = sorted(out.values(), key=lambda r: bool(r["notified"].get("took")))
+    assert lines[1]["notified"] == {"took": "card"} and lines[1]["outcomes"]["notified"] == "taken (card)"
+    assert lines[0]["notified"]["took"] is None and "in_flight" in lines[0]["notified"]
+    assert lines[0]["outcomes"]["notified"] == "being notified by another run"
+    assert all(sp_receipts.failed(r) for r in out.values()) and em.pending_ids() == [eid]
+    # the claim is released with the notice: a later failing pass reads the marker and says notified before
+    r3 = em.publish_after_lock("closing", "r3", "again", [eid], notify=note, timeout_s=60)
+    assert len(sent) == 1 and r3["outcomes"]["notified"] == "notified before"
+
+
+def test_review_a_notice_claim_is_released_when_no_channel_took_it_or_its_owner_died(box, monkeypatch):
+    """The claim is never a stale reservation: a run whose notice no channel took leaves the entry unmarked and its
+    claim released, so the next failing publication sends it again (504 item 4(b)); a run killed while it held the
+    claim (a flock: the OS drops it with its process) never stops a later run's notice."""
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", str(box / "nowhere.git"))
+    _write(c.REPO / "exports", "fixtures_PL_x.json", '{"v": 1}')
+    eid = em.snapshot_here("one", "host")["id"]
+    sent: list = []
+    r1 = em.publish_after_lock("closing", "r1", "one", [eid], notify=lambda t, w=None: sent.append(t) or {"took": None},
+                               timeout_s=60)
+    assert len(sent) == 1 and r1["outcomes"]["notified"] == "NOT taken"
+    code = ("import sys, os; sys.path.insert(0, %r); import sp_common as c; from pathlib import Path; "
+            "c.REPO = Path(%r); import exports_mirror as em; "
+            "h = em._claim_notice(em.pending_root(), %r); print('held' if h else 'busy', flush=True); os._exit(9)"
+            % (str(ROOT / "deploy" / "hosting"), str(c.REPO), eid))
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert (p.returncode, p.stdout.strip()) == (9, "held")       # it claimed, and died holding it
+    r2 = em.publish_after_lock("closing", "r2", "two", [eid], notify=lambda t, w=None: sent.append(t) or {"took": "x"},
+                               timeout_s=60)
+    assert len(sent) == 2 and r2["outcomes"]["notified"] == "taken (x)"

@@ -2512,6 +2512,11 @@ def _kalshi_leg_guard_on() -> bool:
     return bool(GUARD["on"])
 
 
+def _one_capture_rule_on() -> bool:
+    from src.walters.venue import ONE_CAPTURE_RULE
+    return bool(ONE_CAPTURE_RULE["on"])
+
+
 def withheld_block(sport: str, now_ms: float) -> dict:
     """The `desk` field of a row whose prediction the export withheld for the provider's dispute of its sides (addendum
     642 item 2(b)): PASS, no pick, no model price, the reason in the ruled words. The model branch's keys of desk_block,
@@ -2587,6 +2592,8 @@ def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = No
                         "thin_close_rule": THIN_CLOSE_RULE["on"],
                         # addendum 37 item 3 (2026-10-10): legs of two events are never a pair (read in the export)
                         "kalshi_leg_guard": _kalshi_leg_guard_on(),
+                        # addendum 736 item 4(b), 737 item 2(c): the venue's price from one capture (read in the export)
+                        "one_capture_rule": _one_capture_rule_on(),
                         # addendum 179 (v1.2): the day's unit, its state and the fractions (the label is the order's)
                         "unit": unit,
                         "source": "src/walters/desk_policy.py (F1 port of the Cockpit Desk v1.1; v1.2: the unit, "

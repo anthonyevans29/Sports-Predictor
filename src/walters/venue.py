@@ -14,6 +14,7 @@ v0.4 venue-edge engine reuses this math.
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
 
 STALE_BOOK_GAP_PP = 8.0     # frozen a-priori (architect 2026-09-26)
 STALE_BOOK_FLAG = "STALE-BOOK?"
@@ -267,9 +268,50 @@ KALSHI_EXEC_NULL = {"kalshi_bid": None, "kalshi_ask": None, "exec_cost_taker": N
                     "exec_cost_taker_away": None, "exec_cost_maker_away": None}
 
 
+# ONE CAPTURE FOR THE VENUE's PRICE. ARCHITECT 2026-12-20, addendum 736 item 4(b), verbatim: "THE BOARD's CAPTURE is
+# the newest pre-kickoff captured_at that holds any leg of the game. EVERY LEG IS READ FROM THAT CAPTURE ALONE: a leg it
+# lacks is absent, never filled from an older capture, and no older complete capture is put in its place. THE BOARD's
+# NORMALISED PRICE exists only when that one capture holds every leg with a price: two for a two-way board, three for a
+# three-way. A leg that is in the capture keeps its own bid and ask." 4(c): every reader of the venue's price before
+# kickoff; the grading close is not touched. 4(f): "Effective from the first slate after the tag that carries it."
+# ARCHITECT 2026-12-20, addendum 737 item 2(c): "THE RULE GETS ITS OWN SWITCH, in the house's form, so the battery and
+# the count read both arms." It sits here, beside the readers (kalshi_legs.GUARD's precedent): venue.py imports no
+# project module, so the exports, nfl_predict, window, the cli and closing.py read the one switch. Receipted as
+# desk_meta.one_capture_rule.
+ONE_CAPTURE_RULE = {"on": True}
+
+
+@contextmanager
+def one_capture_rule_off():
+    """737 item 2(c): the one-capture rule held off for the duration (the arm OFF of a comparison: the count, the
+    tests); restored after, whatever happens inside. Never used by an export."""
+    was = ONE_CAPTURE_RULE["on"]
+    ONE_CAPTURE_RULE["on"] = False
+    try:
+        yield
+    finally:
+        ONE_CAPTURE_RULE["on"] = was
+
+
+def one_capture(latest: dict | None) -> dict | None:
+    """The board out of each leg's newest pre-kickoff row (736 item 4(b)), {selection: snapshot}: only the legs whose
+    row is of the board's capture, the newest captured_at among them, compared as stored (a sync stores one `now` for
+    every leg it writes, kalshi_sync._store, so a capture is an exact captured_at). A leg whose newest row is older is
+    absent: never filled from an older capture. A row with no captured_at is older than any stamped row, as each
+    reader already takes it. With the rule off (one_capture_rule_off), `latest` unchanged: each leg's newest row."""
+    if not latest or not ONE_CAPTURE_RULE["on"]:
+        return latest
+    stamps = [getattr(x, "captured_at", None) for x in latest.values()]
+    stamps = [t for t in stamps if t is not None]
+    if not stamps:
+        return latest
+    cap = max(stamps)
+    return {sel: x for sel, x in latest.items() if getattr(x, "captured_at", None) == cap}
+
+
 def kalshi_home_prob(snapshots, kickoff, three_way: bool = False) -> dict | None:
-    """Latest PRE-KICKOFF Kalshi price per side (the fixtures-export rule);
-    complete sets only. Returns {"home": P(home) normalized over the FULL
+    """The PRE-KICKOFF Kalshi board's price (the fixtures-export rule), read from one capture (736 item 4(b),
+    one_capture: each leg's newest row, then only the legs of the newest capture among them); complete sets only. Returns {"home": P(home) normalized over the FULL
     outcome set, "captured_at": latest capture} or None when a leg is missing.
     Sum-to-1 rescaling is the only form comparable to the de-vigged book fair
     (ratified 2026-09-26). NOTE: the fixtures export's `kalshi.prob` is the
@@ -289,6 +331,7 @@ def kalshi_home_prob(snapshots, kickoff, three_way: bool = False) -> dict | None
         if (cur is None or (snap.captured_at is not None
                             and (cur.captured_at is None or snap.captured_at > cur.captured_at))):
             latest[snap.selection] = snap
+    latest = one_capture(latest)
     if set(latest) != set(legs):
         return None
     vals = [latest[k].devig_prob for k in legs]
@@ -303,7 +346,8 @@ def kalshi_home_prob(snapshots, kickoff, three_way: bool = False) -> dict | None
 
 
 def latest_kalshi_by_selection(snapshots, kickoff) -> dict:
-    """{selection: latest PRE-KICKOFF kalshi snapshot} (in-play never)."""
+    """{selection: PRE-KICKOFF kalshi snapshot} of the board's capture (736 item 4(b), one_capture; in-play never): a
+    leg the board's capture lacks is absent. With the rule off, each selection's latest row."""
     latest: dict = {}
     for snap in snapshots:
         if snap.source != "kalshi":
@@ -314,7 +358,7 @@ def latest_kalshi_by_selection(snapshots, kickoff) -> dict:
         if cur is None or (snap.captured_at is not None
                            and (cur.captured_at is None or snap.captured_at > cur.captured_at)):
             latest[snap.selection] = snap
-    return latest
+    return one_capture(latest)
 
 
 def kalshi_legs(latest: dict | None) -> dict | None:

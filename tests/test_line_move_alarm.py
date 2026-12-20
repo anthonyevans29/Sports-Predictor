@@ -40,7 +40,13 @@ def test_kalshi_sides_captured_separately_and_threshold_edges():
     t0, t1 = KO - timedelta(hours=2, minutes=30), KO - timedelta(minutes=40)
     k = [snap("HOME", 0.40, t0, "kalshi", "ML"), snap("AWAY", 0.58, t0 + timedelta(seconds=5), "kalshi", "ML"),
          snap("HOME", 0.33, t1, "kalshi", "ML"), snap("AWAY", 0.66, t1, "kalshi", "ML")]
+    # ONE CAPTURE (addendum 736 item 4(b)): a point is one capture holding every leg; t0 holds HOME alone and t0 + 5s
+    # AWAY alone, so neither is a point, t1 is the only one, and one point is no move
     lm = line_move(k, KO, KO - timedelta(minutes=20))
+    assert "kalshi" not in lm["venues"] and lm["flag"] is None
+    from src.walters.venue import one_capture_rule_off
+    with one_capture_rule_off():                                           # the arm before the rule: legs carried
+        lm = line_move(k, KO, KO - timedelta(minutes=20))
     kv = lm["venues"]["kalshi"]
     # no Kalshi capture by T-3h -> reference = first two-sided point inside it (0.40/0.98)
     assert kv["from"] == round(0.40 / 0.98, 4) and kv["move_pp"] == -7.5 and lm["flag"] == LATE_NEWS_FLAG

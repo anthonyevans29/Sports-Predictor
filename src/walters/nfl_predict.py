@@ -379,6 +379,8 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
                 # ORDER LINE (ARCHITECT 2026-10-04, additive): each leg's ticker + quotes
                 "kalshi_legs": kalshi_legs(_klatest),
                 "kalshi_legs_captured_at": kalshi_legs_captured_at(_klatest),   # F3 (#1102 PR1): null with kalshi_legs
+                # 736 item 4(e)1: the legs the board's capture lacks (null when it holds both, or there is no board)
+                "kalshi_missing_legs": (sorted({"HOME", "AWAY"} - set(_klatest)) or None) if _klatest else None,
                 "input_quality": {
                     "book_odds": (market or {}).get("bookmaker_count", 0),
                     "injuries": inj,

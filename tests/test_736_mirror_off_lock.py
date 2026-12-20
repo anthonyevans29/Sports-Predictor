@@ -544,7 +544,7 @@ def test_b3_a_restart_with_a_publication_pending(box):
     _write(c.REPO / "exports", "fixtures_PL_x.json", '{"v": 1}')
     code = ("import sys; sys.path.insert(0, %r); import sp_common as c; from pathlib import Path; "
             "c.REPO = Path(%r); import exports_mirror as em; "
-            "print(em.snapshot_here('before the restart', 'host')['id']); import os; os._exit(9)"
+            "print(em.snapshot_here('before the restart', 'host')['id'], flush=True); import os; os._exit(9)"
             % (str(ROOT / "deploy" / "hosting"), str(c.REPO)))
     p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert p.returncode == 9

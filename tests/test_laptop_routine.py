@@ -74,7 +74,6 @@ def receipts(tmp):
 EXPECTED = [
     ("1", "sync-matches --competition MLB --season 2026 --date-from 2026-10-15 --date-to 2026-11-24"),
     ("2", "evaluate --sport mlb"),
-    ("3", "improve --sport mlb --hold-on-pass"),
     ("4", "export-results --sport mlb --competition MLB"),
     ("5", "sync-kalshi"),
     ("6.1", "sync-matches --competition NBA --season 2026 --date-from 2026-11-21 --date-to 2026-11-21"),
@@ -102,21 +101,24 @@ EXPECTED = [
 
 
 def test_the_daily_list_is_item_3d_in_its_order():
-    """451 item 3(d) less its step 2, renumbered 1..16 in the same order (461 item 2(a)): 16 steps, 26 commands."""
+    """451 item 3(d) less its step 2, renumbered 1..16 in the same order (461 item 2(a)), less step 3 (improve, addendum
+    736 item 2(c)), the other numbers kept: 15 steps, 25 commands."""
     got = [(st.label, " ".join(st.argv)) for st in lr.resolve(DAY)]
     assert got == EXPECTED
-    assert sorted({int(lab.split(".")[0]) for lab, _ in EXPECTED}) == list(range(1, 17)) and len(EXPECTED) == 26
+    assert sorted({int(lab.split(".")[0]) for lab, _ in EXPECTED}) == [1, 2, *range(4, 17)] and len(EXPECTED) == 25
     # the six-second wait after each basketball day, and after no other daily step
     assert {st.label for st in lr.resolve(DAY) if st.wait_s} == {f"{n}.{k}" for n in (6, 7) for k in range(1, 5)}
     assert all(st.wait_s == 6 for st in lr.resolve(DAY) if st.wait_s)
-    # nothing is applied: the dry run carries no --apply, improve carries its hold
+    # nothing is applied: the dry run carries no --apply; and no step runs improve (addendum 736 item 2(c))
     assert not any("--apply" in st.argv for st in lr.DAILY)
+    assert not any("improve" in st.argv for st in lr.DAILY)
 
 
 def test_the_mlb_orphan_dry_run_left_the_routine():
-    """461 item 2(a): 451's step 2 leaves the routine; the dry run stays in the architect's block, by hand. Five MLB
-    steps stay (451 item 3(f) 7 amended); the module never names the command (test_never_inside_the_watch's pin)."""
-    assert [" ".join(st.argv[:1]) for st in lr.DAILY[:5]] == ["sync-matches", "evaluate", "improve", "export-results",
+    """461 item 2(a): 451's step 2 leaves the routine; the dry run stays in the architect's block, by hand. Four MLB
+    steps stay (451 item 3(f) 7 amended; five before improve, step 3, left: 736 item 2(c)); the module never names
+    the command (test_never_inside_the_watch's pin)."""
+    assert [" ".join(st.argv[:1]) for st in lr.DAILY[:4]] == ["sync-matches", "evaluate", "export-results",
                                                             "sync-kalshi"]
     text = Path(lr.__file__).read_text()
     assert "retire" + "-orphans" not in text and "retire" + "_orphans" not in text
@@ -179,51 +181,13 @@ def test_soccer_refresh_is_in_no_list():
 
 # ---------------------------------------------------------------- the routine-exit marking ----
 
-def test_improve_gives_a_rejection_no_non_zero_exit_so_no_step_is_marked():
-    """Read from cli.py (law 1): improve_cmd's own SystemExit is 2, under LegacySoccerImproveRefused, which
-    training.improve raises for soccer only; a rejection prints its label (exit 0). Since 497 step (2) its last
-    statement is _improve_outcome(result), whose one SystemExit is the code training.improve_outcome returns: 1
-    (EXIT_UNSCORED) for a model it could not score on the holdout, a failure and never routine; 0 for a REJECTED
-    verdict and for the holdout too small. The mlb step's routine set is therefore empty, and so is every step's."""
-    import ast
-    import textwrap
-
-    import cli
-    from src.walters import training
-    body = inspect.getsource(cli.cli.commands["improve"].callback)
-    assert re.findall(r"SystemExit\((\d+)\)", body) == ["2"]
-    # every way the callback could leave non-zero, read from its AST: its ONE raise is SystemExit(2) inside the
-    # LegacySoccerImproveRefused handler, and it calls no exit or abort (sys.exit, ctx.exit, click's Exit, os._exit,
-    # ctx.abort/Abort) anywhere; its last statement is the outcome helper, read below
-    tree = ast.parse(textwrap.dedent(body))
-    raises = [n for n in ast.walk(tree) if isinstance(n, ast.Raise)]
-    assert [ast.unparse(n) for n in raises] == ["raise SystemExit(2)"]
-    handlers = [h for h in ast.walk(tree) if isinstance(h, ast.ExceptHandler)
-                and ast.unparse(h.type) == "LegacySoccerImproveRefused"]
-    assert len(handlers) == 1 and raises[0] in list(ast.walk(handlers[0]))
-    exits = [ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.Call)
-             and (n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")).lower()
-             in ("exit", "_exit", "abort")]
-    assert exits == []
-    assert ast.unparse(tree.body[0].body[-1]) == "_improve_outcome(result)"
-    # the helper: its one raise is SystemExit(code), code from training.improve_outcome, which is 1 for the unscored
-    # outcome alone
-    helper = ast.parse(textwrap.dedent(inspect.getsource(cli._improve_outcome)))
-    assert [ast.unparse(n) for n in ast.walk(helper) if isinstance(n, ast.Raise)] == ["raise SystemExit(code)"]
-    assert "lines, code = improve_outcome(result)" in inspect.getsource(cli._improve_outcome)
-    assert training.EXIT_UNSCORED == 1
-    r = training.ImproveResult("c", "p", False, None, 0.69, 40, "Could not score one of the models on holdout. "
-                               "Rejected.", outcome=training.OUTCOME_UNSCORED)
-    assert training.improve_outcome(r)[1] == 1
-    for outcome in (training.OUTCOME_HOLDOUT_TOO_SMALL, None):
-        assert training.improve_outcome(training.ImproveResult("c", "p", False, None, None, 5, "x",
-                                                               outcome=outcome))[1] == 0
-    assert re.search(r"except LegacySoccerImproveRefused as e:\n.*\n\s+raise SystemExit\(2\)", body)
-    assert 'label = "PROMOTED" if result.promoted else ("HELD" if result.held else "REJECTED")' in body
-    src = inspect.getsource(training.improve)
-    assert re.search(r"if sport == Sport\.SOCCER:\n\s+raise LegacySoccerImproveRefused", src)
-    improve = next(st for st in lr.DAILY if st.argv[0] == "improve")
-    assert improve.argv == ("improve", "--sport", "mlb", "--hold-on-pass") and improve.routine == frozenset()
+def test_no_step_runs_improve_and_no_step_is_marked_routine():
+    """ARCHITECT addendum 736 item 2(c): the improve step leaves the routine (`improve --sport mlb` refuses, exit 2,
+    736 item 2(b)). No step of the daily list or of the weekly pass names it, and no step has a routine non-zero
+    exit."""
+    every = [*lr.DAILY, *lr.resolve(DAY), *lr.resolve(DAY, [("PL", "2026/27"), ("NFL", "2026")])]
+    assert every and not any("improve" in st.argv for st in every)
+    assert "3" not in {st.label for st in lr.DAILY}
     assert all(st.routine == frozenset() for st in lr.DAILY)
 
 
@@ -379,17 +343,17 @@ def test_a_failing_step_does_not_stop_the_next(box, capsys):
     assert out[j + 1:j + 4] == ["    > ✓ Players (WTA, as teams): created=0 updated=0 skipped=0",
                                 "    > ✗ WTA: a cursor left", "    last line: ✗ WTA: a cursor left"]
     assert "  | plain progress" in out                                          # the step's own output streams
-    assert counts_and_note(out) == ("✗ laptop-routine: steps run 26/26 · failed 2 · non-zero exits 2 · 5 exit 1 · 14.2 exit 1 · "
+    assert counts_and_note(out) == ("✗ laptop-routine: steps run 25/25 · failed 2 · non-zero exits 2 · 5 exit 1 · 14.2 exit 1 · "
                        "routine exits 0")
     rs = receipts(box.tmp)
     steps = [r for r in rs if r["kind"] == "step"]
     assert [r["step"] for r in steps] == [lab for lab, _ in EXPECTED]
     assert all(r["unit"] == "laptop-routine" for r in rs)
-    assert steps[5]["sync"]["matches"] == {"created": 0, "updated": 3, "skipped": 0}
-    assert steps[5]["sync"]["scores_by_team"]["orientation_reversed"] == {"n": 1, "ids": ["59564"]}
+    assert steps[4]["sync"]["matches"] == {"created": 0, "updated": 3, "skipped": 0}
+    assert steps[4]["sync"]["scores_by_team"]["orientation_reversed"] == {"n": 1, "ids": ["59564"]}
     run = rs[-1]
-    assert run["kind"] == "laptop_routine" and run["exit"] == 1 and run["steps_run"] == 26
-    assert [x["step"] for x in run["nonzero"]] == ["5", "14.2"] and run["timed_out"] == [] and len(rs) == 27
+    assert run["kind"] == "laptop_routine" and run["exit"] == 1 and run["steps_run"] == 25
+    assert [x["step"] for x in run["nonzero"]] == ["5", "14.2"] and run["timed_out"] == [] and len(rs) == 26
     assert run["not_started"] == [] and run["steps_failed"] == 2
 
 
@@ -464,14 +428,14 @@ def test_a_receipt_that_cannot_be_written_never_stops_the_next_step(box, monkeyp
     assert lr.main([]) == 1
     assert [" ".join(a) for a in box.calls] == [x for _, x in EXPECTED]
     out = capsys.readouterr().out.splitlines()
-    i = out.index(next(x for x in out if x.startswith("3 · python cli.py improve ")))
+    i = out.index(next(x for x in out if x.startswith("4 · python cli.py export-results ")))
     assert out[i + 1] == "    receipt NOT written: OSError: [Errno 28] No space left on device"
-    assert counts_and_note(out) == ("✗ laptop-routine: steps run 26/26 · failed 0 · non-zero exits 0 · routine "
-                                    "exits 0 · receipts not written 1 · 3")
+    assert counts_and_note(out) == ("✗ laptop-routine: steps run 25/25 · failed 0 · non-zero exits 0 · routine "
+                                    "exits 0 · receipts not written 1 · 4")
     rs = receipts(box.tmp)
-    assert [r["step"] for r in rs if r["kind"] == "step"] == [lab for lab, _ in EXPECTED if lab != "3"]
+    assert [r["step"] for r in rs if r["kind"] == "step"] == [lab for lab, _ in EXPECTED if lab != "4"]
     assert rs[-1]["kind"] == "laptop_routine" and rs[-1]["exit"] == 1
-    assert rs[-1]["receipts_not_written"] == [{"step": "3", "error": "OSError: [Errno 28] No space left on device"}]
+    assert rs[-1]["receipts_not_written"] == [{"step": "4", "error": "OSError: [Errno 28] No space left on device"}]
 
 
 def test_a_run_receipt_that_cannot_be_written_still_prints_the_last_line(box, monkeypatch, capsys):
@@ -485,7 +449,7 @@ def test_a_run_receipt_that_cannot_be_written_still_prints_the_last_line(box, mo
     assert lr.main([]) == 1
     out = capsys.readouterr().out.splitlines()
     assert out[-3] == "    receipt NOT written: PermissionError: read-only logs"
-    assert counts_and_note(out) == ("✗ laptop-routine: steps run 26/26 · failed 0 · non-zero exits 0 · routine "
+    assert counts_and_note(out) == ("✗ laptop-routine: steps run 25/25 · failed 0 · non-zero exits 0 · routine "
                                     "exits 0 · receipts not written 1 · run")
 
 
@@ -513,6 +477,9 @@ def test_dry_run_runs_nothing(box, capsys):
     listed = [x for x in out if re.match(r"^\d+(\.\d+)?\. python cli\.py ", x)]
     assert [x.split(". ", 1)[0] for x in listed] == [lab for lab, _ in EXPECTED]
     assert out[-1] == f"laptop-routine --dry-run: {len(EXPECTED)} steps resolved; nothing run."
+    # addendum 736 item 2(d) acceptance 3: one step fewer than before (26), and no listed line names improve
+    assert len(listed) == 25 and out[-1] == "laptop-routine --dry-run: 25 steps resolved; nothing run."
+    assert not any(" improve " in f"{x} " for x in listed)
 
 
 def test_weekly_runs_the_whole_season_pass_before_step_8(box, capsys):
@@ -909,7 +876,7 @@ def test_a_receipt_error_redact_cannot_read_is_named_by_its_class_and_the_run_go
     assert [" ".join(a) for a in box.calls] == [x for _, x in EXPECTED]           # the next step ran, every one
     out = capsys.readouterr().out.splitlines()
     assert out.count("    receipt NOT written: OSError") == len(EXPECTED) + 1      # each step's, then the run's
-    assert counts_and_note(out).startswith("✗ laptop-routine: steps run 26/26 · failed 0 · non-zero exits 0 · routine exits 0 · "
+    assert counts_and_note(out).startswith("✗ laptop-routine: steps run 25/25 · failed 0 · non-zero exits 0 · routine exits 0 · "
                               f"receipts not written {len(EXPECTED) + 1} · 1 · 2 · ")
     assert counts_and_note(out).endswith(" · 16 · run")
 
@@ -1023,20 +990,17 @@ def test_the_last_line_says_exits_are_counted_not_outcomes_and_a_dry_run_prints_
     # since 497 item 2 step (3), and each note says so (551 item 1(e), 557 item 3 Q1)
     doc = lr.__doc__
     assert "THE ROUTINE COUNTS EXITS, NOT OUTCOMES" in doc and "#1102" in doc
-    assert "seven of the twelve commands" in doc
-    assert not any(f"{n} of the twelve" in doc for n in ("eight", "nine", "ten"))
-    listed = doc[doc.index("seven of the twelve commands"):doc.index("evaluate and export-fixtures exit non-zero")]
+    assert "seven of the eleven commands" in doc
+    assert not any(f"{n} of the eleven" in doc for n in ("eight", "nine", "ten"))
+    listed = doc[doc.index("seven of the eleven commands"):doc.index("evaluate and export-fixtures exit non-zero")]
     for cmd in ("sync-kalshi:", "sync-kalshi-atp and sync-kalshi-wta:", "sync-matches:",
                 "sync-teams:", "nhl-goalie-sync:", "results-tally:"):
         assert cmd in listed, cmd
     assert "dedupe-matches" not in listed and "improve" not in listed and "export-results" not in listed
     assert "evaluate and export-fixtures exit non-zero" in doc
     assert "dedupe-matches (the dry run): no longer one of those above since #1145" in doc
-    note = " ".join(doc[doc.index("improve (step 3): no longer one of those above since"):].split())
-    assert note.startswith("improve (step 3): no longer one of those above since #1210 ")
-    assert '"improve: could not score one of the models on the holdout (N games): <which>" as its last line and ' \
-           "exits 1" in note
-    assert '"improve: nothing to compare (holdout too small: N < 30 games)", exit 0 (497 Q1, Q5)' in note
+    note = " ".join(doc[doc.index("improve (step 3) left the list"):].split())
+    assert note.startswith("improve (step 3) left the list (ARCHITECT, addendum 736 item 2(c)): ")
     note = " ".join(doc[doc.index("export-results (step 4, the mlb MLB call): no longer one of those above"):].split())
     assert note.startswith("export-results (step 4, the mlb MLB call): no longer one of those above since #1212 ")
     assert '"export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>" as its last line ' \
@@ -1063,3 +1027,20 @@ def test_the_ncaa_step_echoes_and_counts_the_nfl_team_refused_line(box, capsys):
                                 "    > nfl_team_refused 2: 61234 (match 66178), 61300"]
     step = next(r for r in receipts(box.tmp) if r["kind"] == "step" and r["step"] == "9")
     assert step["sync"]["nfl_team_refused"] == {"n": 2, "ids": ["61234", "61300"], "matches": ["66178", None]}
+
+
+def test_the_dry_run_lists_one_step_fewer_and_no_improve(box, capsys):
+    """ARCHITECT addendum 736 item 2(d), acceptance 3: "the routine's dry run lists one step fewer". Before 736 the dry
+    run listed 26 entries, the third "3. python cli.py improve --sport mlb --hold-on-pass"; now it lists the other 25,
+    each label and command unchanged and in its order, and no line names improve. The weekly dry run likewise."""
+    before = [*EXPECTED[:2], ("3", "improve --sport mlb --hold-on-pass"), *EXPECTED[2:]]
+    assert lr.main(["--dry-run"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    listed = [x for x in out if re.match(r"^\d+(\.\d+)?\. python cli\.py ", x)]
+    got = [(x.split(". ", 1)[0], x.split(". python cli.py ", 1)[1].split(" [limit")[0]) for x in listed]
+    assert got == [row for row in before if row[0] != "3"] and len(got) == len(before) - 1 == 25
+    assert out[-1] == "laptop-routine --dry-run: 25 steps resolved; nothing run."
+    assert not any("improve" in x for x in out)
+    assert lr.main(["--weekly", "--dry-run"]) == 0
+    weekly = capsys.readouterr().out
+    assert "improve" not in weekly and weekly.rstrip().endswith("laptop-routine --dry-run: 29 steps resolved; nothing run.")

@@ -144,9 +144,10 @@ command (addendum 451 item 3, amended by addendum 461 items 2 to 4):
 `python deploy/hosting/laptop_routine.py [--weekly] [--dry-run]`. It
 refuses (exit 2, nothing run) when `desk_policy.not_laptop_reason()` gives a
 reason, and prints it. It runs each step on the checkout's `cli.py` in
-order, a failing step never stopping the next. The daily list is 16 steps,
-in order: MLB (`sync-matches` from 2026-10-15 to tomorrow, `evaluate`,
-`improve --hold-on-pass`, `export-results`, `sync-kalshi`), NBA and NCAAMB
+order, a failing step never stopping the next. The daily list is 15 steps
+(16 less step 3, `improve`, which left it by addendum 736 item 2(c); the
+other numbers are kept), in order: MLB (`sync-matches` from 2026-10-15 to
+tomorrow, `evaluate`, `export-results`, `sync-kalshi`), NBA and NCAAMB
 one day at a time (today-2 to tomorrow), NCAA (`sync-teams`, `sync-matches`
 today-8 to yesterday, the `dedupe-matches --orphans` dry run), NHL's three
 days, its fixtures export and `nhl-goalie-sync`, ATP and WTA with their two
@@ -167,7 +168,7 @@ marked routine and every receipt is written; 1 when a step failed, timed
 out, could not start, or went unreceipted (a step whose output could not be
 read whole included: "unreceipted in 461 item 3(d)'s sense; the run exits 1
 and the receipt says why", addendum 469 item 5(2)); 2 for the refusal. It counts
-exits, not outcomes (addendum 479 item 1; finding #1102): seven of the twelve
+exits, not outcomes (addendum 479 item 1; finding #1102): seven of the eleven
 commands can end a real failure with exit 0 (`sync-kalshi`,
 `sync-kalshi-atp`, `sync-kalshi-wta`, `sync-matches`,
 `sync-teams`, `nhl-goalie-sync`, `results-tally`; the module's
@@ -176,13 +177,9 @@ no longer one of them since #1145 (addendum 497 item 2 step (1)): a provider
 read that failed prints `dedupe-matches: N unresolved (provider read
 failed): <ids>` as its last line and exits 1, so step 10 and the routine may
 read exit 1; a team with no provider id is a classification, counted on its
-own line, exit 0 (497 Q8). `improve` is no longer one of them since #1210
-(addendum 497 item 2 step (2)): a model it cannot score on the holdout
-prints `improve: could not score one of the models on the holdout (N
-games): <which>` as its last line and exits 1, so step 3 and the routine may
-read exit 1; a holdout under 30 games is a routine state, `improve: nothing
-to compare (holdout too small: N < 30 games)`, exit 0 (497 Q1, Q5); a
-REJECTED verdict stays exit 0. `export-results` (step 4, the mlb MLB call) is
+own line, exit 0 (497 Q8). `improve` (step 3) left the list (addendum 736
+item 2(c)): `improve --sport mlb` refuses before its first write, exit 2
+(736 item 2(b)). `export-results` (step 4, the mlb MLB call) is
 no longer one of them since #1212 (addendum 497 item 2 step (3)): a slate day
 whose results export raised prints `export-results: N slate day(s) failed
 (results export raised) for mlb MLB: <dates>` as its last line and exits 1,
@@ -196,8 +193,9 @@ dry run (`retire-orphans`, no `--apply`), by hand, after the command returns
 (461 item 2(a)); the roadmap
 read, the mirror push, the stale count and the read of the four guarded
 college rows. No timer, no launchd job, no page, and never `soccer-refresh`.
-Five MLB steps stay in the command through the off-season and the sixth is
-the architect's; `mlb-preslate` is ruled when the season nears (451 item
+Four MLB steps stay in the command through the off-season (five before
+`improve` left it, addendum 736 item 2(c)) and the sixth is the
+architect's; `mlb-preslate` is ruled when the season nears (451 item
 3(f) 7, amended by 461 item 2(a)). docs/CLI.md "MLB daily operation" holds an
 earlier two-phase text of the morning chain (architect 2026-10-01).
 

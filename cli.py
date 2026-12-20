@@ -3066,7 +3066,7 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
     Then its outcome line, last (addendum 497 item 2 step (2), _improve_outcome): exit 1 when a model could not be
     scored on the holdout; a holdout under 30 games is a routine state, one named line, exit 0.
     """
-    from src.walters.training import LegacySoccerImproveRefused, improve
+    from src.walters.training import LegacyMlbImproveRefused, LegacySoccerImproveRefused, improve
     from src.db.schema import Sport
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
     try:
@@ -3074,6 +3074,10 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
                          hold_on_pass=hold_on_pass)
     except LegacySoccerImproveRefused as e:
         console.print(f"[red]✗ {e}[/red]")
+        raise SystemExit(2)
+    except LegacyMlbImproveRefused as e:
+        # 736 item 2(b): a plain print, so the refusal is ONE physical line (Rich would wrap it)
+        print(f"✗ {e}", flush=True)
         raise SystemExit(2)
     color = "green" if result.promoted else ("magenta" if result.held else "yellow")
     label = "PROMOTED" if result.promoted else ("HELD" if result.held else "REJECTED")
@@ -3161,14 +3165,21 @@ def ratify_candidate_cmd(sport: str, version: str, yes: bool):
     Refuses unless the version is status "held" and the production version it
     was gated against is still production. Nothing is written on refusal.
     """
-    from src.walters.training import ratify_candidate
+    from src.walters.training import MLB_RATIFY_REFUSAL, LegacyMlbImproveRefused, ratify_candidate
     from src.db.schema import Sport
+    # 736 item 2(b): refused before the --yes check and before any read; one plain line (Rich would wrap it)
+    if sport == "mlb":
+        print(f"✗ {MLB_RATIFY_REFUSAL}", flush=True)
+        raise SystemExit(2)
     if not yes:
         console.print("[red]✗ Ratification is explicit: re-run with --yes.[/red]")
         raise SystemExit(2)
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
     try:
         receipt = ratify_candidate(sport_enum, version)
+    except LegacyMlbImproveRefused as e:
+        print(f"✗ {e}", flush=True)
+        raise SystemExit(2)
     except ValueError as e:
         console.print(f"[red]✗ REFUSED: {e}[/red]")
         raise SystemExit(1)

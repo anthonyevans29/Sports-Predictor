@@ -16,6 +16,13 @@ tests/test_improve_hold_on_pass.py stubs them, the input-candidate cadence file 
 - the exit is 1 only for the three unscored runs, 0 for every other (REJECTED stays 0, 479 item 4(b));
 - the base's own lines, literally, and the statuses written, exactly as before;
 - the new lines' words, and that no runner's reader takes one for something else.
+
+ARCHITECT addendum 736 item 2(b) (#1310): `improve --sport mlb` is now REFUSED before its first write, exit 2, one
+line. The run these tests compared is unreachable for MLB, so the tests that drove it now show, on the same ledger and
+stubs and for every scenario: every former flag set (with and without --hold-on-pass and --force-input-eval, and env
+SP_IMPROVE_HOLD_ON_PASS=1) exits 2 with exactly the one refusal line; no base line, no table, no input-candidate block
+and no line starting "improve: " is printed; improve() raises before any outcome and the statuses stay as seeded. The
+lines' words (pure functions) and the runner readers' tests are kept as they were.
 """
 import re
 import sys
@@ -107,73 +114,54 @@ SCENARIOS = {
 }
 
 
-@pytest.mark.parametrize("extra", [[], ["--force-input-eval"]], ids=["input_eval_due", "input_eval_forced"])
-@pytest.mark.parametrize("name", list(SCENARIOS))
-def test_only_the_last_line_and_the_unscored_exit_differ_from_the_base(world, monkeypatch, name, extra):
-    scenario, last, code, statuses = SCENARIOS[name]
-    b_code, b_lines, b_status = _run(monkeypatch, world, scenario, extra, base=True)
-    h_code, h_lines, h_status = _run(monkeypatch, world, scenario, extra, base=False)
-    assert b_code == 0, b_lines                                     # the base exited 0 on every one of these
-    assert h_code == code, h_lines
-    assert b_status == h_status == statuses                         # the same verdict written, as before
-    if last is None:
-        assert h_lines == b_lines                                   # nothing added
-    else:
-        assert h_lines[:-1] == b_lines and h_lines[-1] == last      # every earlier line identical; one line, last
-    # the input-candidate block printed, and before the new line
-    assert any("Input-candidate evaluation" in ln for ln in b_lines)
+FLAG_SETS = {
+    "plain": ([], None),
+    "hold_on_pass": (["--hold-on-pass"], None),
+    "force_input_eval": (["--force-input-eval"], None),
+    "hold_and_force": (["--hold-on-pass", "--force-input-eval"], None),
+    "env_hold": ([], {"SP_IMPROVE_HOLD_ON_PASS": "1"}),
+    "env_hold_and_force": (["--force-input-eval"], {"SP_IMPROVE_HOLD_ON_PASS": "1"}),
+}
 
 
-def test_the_base_lines_themselves_are_unchanged(world, monkeypatch):
-    """The base's own lines, literally: the verdict and the reason, and no table where nothing was compared; the
-    table's figures where it was."""
-    code, lines, _ = _run(monkeypatch, world, SCENARIOS["holdout_too_small"][0], [], base=False)
-    assert lines[:2] == ["✓ Candidate c2: REJECTED", "  Holdout too small (5 < 30). Candidate rejected."]
-    assert not any("Log loss" in ln for ln in lines) and code == 0
-    for name in ("candidate_unscored", "production_unscored", "both_unscored"):
-        code, lines, _ = _run(monkeypatch, world, SCENARIOS[name][0], [], base=False)
-        assert lines[:2] == ["✓ Candidate c2: REJECTED", "  Could not score one of the models on holdout. Rejected."]
-        assert not any("Log loss" in ln for ln in lines) and code == 1
-    code, lines, _ = _run(monkeypatch, world, SCENARIOS["rejected"][0], [], base=False)
-    assert lines[:2] == ["✓ Candidate c2: REJECTED",
-                         "  Candidate log-loss 0.6890 did not beat production 0.6900 by 0.0050. Rejected."]
-    text = "\n".join(lines)
-    assert "0.6900" in text and "0.6890" in text and "Log loss" in text and code == 0
-    assert not any(ln.startswith("improve: ") for ln in lines)
+@pytest.mark.parametrize("flags", list(FLAG_SETS))
+def test_every_former_flag_set_exits_2_with_the_one_refusal_line(world, flags, tmp_path):
+    """736 item 2(b): whatever the scenario the stubs set up, and whatever the flags, the run is the refusal alone."""
+    import cli
+    extra, env = FLAG_SETS[flags]
+    for name, ((n, cand, prod, production, _hold), _last, _code, _statuses) in SCENARIOS.items():
+        world(n, cand, prod, production)
+        before = _status()
+        r = CliRunner().invoke(cli.cli, ["improve", "--sport", "mlb", *extra], env=env)
+        assert r.exit_code == 2, (name, r.output)
+        assert r.output.splitlines() == [f"✗ {tr.MLB_IMPROVE_REFUSAL}"], (name, r.output)
+        assert not any(ln.startswith("improve: ") for ln in r.output.splitlines()), name
+        assert _status() == before == ({"p1": "production"} if production else {}), name
+        assert not (tmp_path / "input_candidates.json").exists(), name     # the cadence file is never written
 
 
-def test_the_result_is_as_before_beside_its_outcome(world):
-    """improve() itself: the same verdict, losses, size and reasoning as before; outcome names the two returns that
-    compare nothing and no other."""
-    rows = {
-        "holdout_too_small": (False, False, None, None, 5, "Holdout too small (5 < 30). Candidate rejected.",
-                              tr.OUTCOME_HOLDOUT_TOO_SMALL),
-        "candidate_unscored": (False, False, None, 0.69, 40,
-                               "Could not score one of the models on holdout. Rejected.", tr.OUTCOME_UNSCORED),
-        "production_unscored": (False, False, 0.68, None, 40,
-                                "Could not score one of the models on holdout. Rejected.", tr.OUTCOME_UNSCORED),
-        "both_unscored": (False, False, None, None, 40,
-                          "Could not score one of the models on holdout. Rejected.", tr.OUTCOME_UNSCORED),
-        "rejected": (False, False, 0.689, 0.690, 40,
-                     "Candidate log-loss 0.6890 did not beat production 0.6900 by 0.0050. Rejected.", None),
-        "pass_held": (False, True, 0.680, 0.690, 40, None, None),
-        "pass_promoted": (True, False, 0.680, 0.690, 40, None, None),
-        "no_production_held": (False, True, None, None, 40, None, None),
-        "no_production_promoted": (True, False, None, None, 5,
-                                   "No existing production model — candidate promoted.", None),
-    }
-    for name, (promoted, held, cand, prod, n, reasoning, outcome) in rows.items():
-        (sn, scand, sprod, production, hold), _, code, statuses = SCENARIOS[name]
-        world(sn, scand, sprod, production)
-        r = tr.improve(sport=Sport.MLB, hold_on_pass=hold)
-        assert (r.promoted, r.held, r.candidate_log_loss, r.production_log_loss, r.holdout_size) == \
-               (promoted, held, cand, prod, n), name
-        assert r.candidate_version == "c2" and r.production_version == ("p1" if production else None)
-        if reasoning is not None:
-            assert r.reasoning == reasoning, name
-        assert r.outcome == outcome, name
-        assert tr.improve_outcome(r)[1] == code, name
-        assert _status() == statuses, name
+def test_no_base_line_is_printed_for_mlb(world, monkeypatch):
+    """The base's own lines (the verdict, the reason, the table, the input-candidate block, the SP-PAGE line) are not
+    reached for MLB, with the outcome helper live or a no-op."""
+    for name in SCENARIOS:
+        for base in (False, True):
+            code, lines, status = _run(monkeypatch, world, SCENARIOS[name][0], ["--force-input-eval"], base=base)
+            assert code == 2 and lines == [f"✗ {tr.MLB_IMPROVE_REFUSAL}"], (name, base, lines)
+            text = "\n".join(lines)
+            for word in ("✓ Candidate", "Log loss", "Input-candidate evaluation", "SP-PAGE", "improve: "):
+                assert word not in text, (name, word)
+
+
+def test_improve_mlb_raises_before_any_outcome(world):
+    """improve() itself: refused for every scenario and both holds, before a result or an outcome exists; the statuses
+    are as seeded (no candidate minted, nothing rejected, held or promoted)."""
+    for name, ((n, cand, prod, production, hold), _last, _code, _statuses) in SCENARIOS.items():
+        world(n, cand, prod, production)
+        for h in (hold, not hold):
+            with pytest.raises(tr.LegacyMlbImproveRefused) as ei:
+                tr.improve(sport=Sport.MLB, hold_on_pass=h)
+            assert str(ei.value) == tr.MLB_IMPROVE_REFUSAL, name
+        assert _status() == ({"p1": "production"} if production else {}), name
 
 
 def test_soccer_is_still_refused_with_exit_2():

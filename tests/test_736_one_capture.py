@@ -284,11 +284,33 @@ def test_r3_r7_the_nfl_file_names_the_missing_leg_and_the_closing_watch_reads_th
     assert on["kalshi_bid"] is None and on["kalshi_ask"] is None and on["exec_cost_taker"] is None   # no K-track
     assert on["kalshi_legs_captured_at"] == {"HOME": mc.iso_z(ko - timedelta(minutes=30))}
     assert {k: mc.iso_z(v) for k, v in cap_on["kalshi_legs"].items()} == on["kalshi_legs_captured_at"]   # R7 == F3
-    assert off["kalshi_prob"] is not None and off["kalshi_missing_legs"] is None
+    assert off["kalshi_prob"] is not None and "kalshi_missing_legs" not in off          # the rule off: today's row
     assert set(off["kalshi_legs"]) == {"HOME", "AWAY"} and off["kalshi_bid"] == 0.50
     assert {k: mc.iso_z(v) for k, v in cap_off["kalshi_legs"].items()} == off["kalshi_legs_captured_at"]
     assert set(off["kalshi_legs_captured_at"].values()) == {mc.iso_z(ko - timedelta(minutes=30)),
                                                             mc.iso_z(ko - timedelta(minutes=120))}
+
+
+def test_r7_two_captures_inside_one_whole_second_are_two_captures_for_the_closing_watch_as_for_the_export(world):
+    """price_captures groups the board on the stored captured_at text, never on whole seconds (parse_utc's): HOME at
+    .3s and AWAY at .7s of one second are two captures, so the board holds AWAY alone, as venue.one_capture reads it."""
+    from src.db.database import session_scope
+    from src.db.schema import OddsSnapshot
+    ko = _ko()
+    t = (ko - timedelta(minutes=30)).replace(microsecond=0)
+    with session_scope() as s:
+        m = _match(s, "nflss", ko, Sport.NFL, "NFL")
+        _legs(s, m, [("HOME", t.replace(microsecond=300000), 0.50, 0.51, 0.505, None),
+                     ("AWAY", t.replace(microsecond=700000), 0.49, 0.50, 0.495, None)], "ML")
+        mid = m.id
+    with session_scope() as s:
+        rows = s.query(OddsSnapshot).filter(OddsSnapshot.match_id == mid).all()
+        export_on = sorted(vn.latest_kalshi_by_selection(rows, ko))
+        with one_capture_rule_off():
+            export_off = sorted(vn.latest_kalshi_by_selection(rows, ko))
+    assert export_on == sorted(_captures(world, mid, ko)["kalshi_legs"]) == ["AWAY"]
+    with one_capture_rule_off():
+        assert export_off == sorted(_captures(world, mid, ko)["kalshi_legs"]) == ["AWAY", "HOME"]
 
 
 def test_r4_the_predictions_export_soccer_and_mlb(world):
@@ -357,6 +379,25 @@ def test_r8_the_line_move_reads_one_capture_per_point_and_no_point_from_an_incom
     assert off["venues"]["kalshi"]["to"] == round(0.62 / (0.62 + 0.56), 4)    # HOME of one, AWAY carried forward
 
 
+def test_r8_the_reference_is_the_board_as_of_the_window_s_start_never_an_older_complete_capture():
+    """The board as of T-3h holds HOME alone (AWAY refused that sync): there is no venue price as of T-3h, so the
+    reference is the first point inside the window (the module's own fallback), never the older complete capture."""
+    ko = datetime(2039, 3, 1, 20, 0)
+    t5h, t3h30, cur = ko - timedelta(hours=5), ko - timedelta(hours=3, minutes=30), ko - timedelta(minutes=30)
+    rows = [_k("HOME", 0.40, t5h), _k("AWAY", 0.60, t5h), _k("HOME", 0.62, t3h30),
+            _k("HOME", 0.56, cur), _k("AWAY", 0.44, cur)]
+    from src.walters.line_move import line_move
+    assert vn.kalshi_home_prob([x for x in rows if x.captured_at <= ko - timedelta(hours=3)], ko) is None
+    on = line_move(rows, ko, ko - timedelta(minutes=20))
+    assert "kalshi" not in on["venues"] and on["flag"] is None      # the reference is the current point: no move
+    later = rows + [_k("HOME", 0.70, ko - timedelta(minutes=10)), _k("AWAY", 0.30, ko - timedelta(minutes=10))]
+    k = line_move(later, ko, ko - timedelta(minutes=5))["venues"]["kalshi"]
+    assert (k["from"], k["from_at"]) == (0.56, cur.isoformat())      # the first complete capture inside the window
+    with one_capture_rule_off():
+        off = line_move(rows, ko, ko - timedelta(minutes=20))["venues"]["kalshi"]
+    assert off["from"] == round(0.62 / (0.62 + 0.60), 4)             # before the rule: HOME of one, AWAY carried
+
+
 def test_r9_kalshi_disagreement_pairs_the_board_s_legs_alone(world):
     from click.testing import CliRunner
 
@@ -388,7 +429,7 @@ def test_4e2_a_board_of_one_capture_reads_the_same_in_both_arms_through_every_ex
                 "caps": {k: _captures(world, v, ko) for k, v in ids.items()}}
     out = _both(read)
     assert out["on"] == out["off"]
-    assert out["on"]["nfl"]["predictions"][0]["kalshi_missing_legs"] is None
+    assert "kalshi_missing_legs" not in out["on"]["nfl"]["predictions"][0]             # one capture: nothing new
 
 
 # ------------------------------------------------------------------- 4(e)5: the counterexample and its neighbours --
@@ -416,15 +457,17 @@ def test_4e5_the_counterexample_a_pass_at_a_non_positive_exec_edge_becomes_a_hal
     assert o["why"] == "no Kalshi ticker on file for the HOME leg (sync-kalshi-* after migrate_kalshi_ticker.py)"
 
 
-def test_4e5_neighbour_an_exec_edge_between_0_and_4_points_is_a_half_unit_play_in_both_arms_the_tag_alone_changing(
-        world):
+def test_4e5_neighbour_an_exec_edge_between_0_and_4_points_is_a_half_unit_play_in_both_arms_its_limit_lost(world):
+    """No change of class; the tag changes, and the OFF arm's executable order (a limit and a count) is lost: no ticker
+    for the absent HOME leg and no NO substitution on a three-way board (4(e)6(ii): limit lost)."""
     ko = _ko()
     _, d = _pl_calls(world, ko, 0.52, "pl5b")
     off, on = d["off"], d["on"]
     assert 0 < off["exec"]["edge_pp"] < 4 and off["exec"]["final_edge_pp"] > 0
     assert (off["call"], off["units"]) == (on["call"], on["units"]) == ("PLAY", 0.5)
     assert "exec < 4pp half units" in off["tags"] and "exec unknown half units" in on["tags"]
-    assert off["order"]["contracts"] and on["order"]["contracts"] is None
+    assert off["order"]["contracts"] and off["order"]["limit"] is not None
+    assert on["order"]["contracts"] is None and on["order"]["limit"] is None
 
 
 def test_4e5_neighbour_an_exec_edge_of_4_points_or_more_goes_from_full_units_to_half(world):
@@ -448,6 +491,39 @@ def test_4e5_neighbour_a_venue_engine_row_whose_board_loses_a_leg_is_a_pass(worl
     assert (d["off"]["call"], d["off"]["units"], d["off"]["side"]) == ("VENUE", 0.25, "AWAY")
     assert (d["on"]["call"], d["on"]["units"], d["on"]["pass_kind"]) == ("PASS", 0, "noref")
     assert d["on"]["reason"] == "single venue — no pair" and d["on"]["order"] is None
+
+
+def test_4e5_two_way_a_pass_whose_older_pick_leg_does_not_mirror_the_board_becomes_a_full_unit_play_with_a_limit(
+        world):
+    """737 item 2(d)5 on a two-way board, the live model engine's (MLB): the pick's leg (AWAY) only an older capture
+    holds. Under the rule the pick is priced as NO on the board's HOME leg at 1 - its bid (side_quotes); the older
+    AWAY ask is 0.56 and 1 - the HOME bid 0.53 is 0.47, so the two captures do not mirror and the PASS at a
+    non-positive exec edge becomes a full-unit PLAY with an executable order (a limit and a count): a class change
+    and a limit gained, both of 737 item 2(f)'s kind. Where the quotes mirror only the instrument changes (4e7)."""
+    from src.db.database import session_scope
+    ko = _ko()
+    h = _h(ko)
+    with session_scope() as s:
+        m = _match(s, "mlb2w", ko, Sport.MLB, "MLB")
+        _probs(s, m, 0.46, None, 0.54)                      # the AWAY pick, under the 8-point quarantine of the books
+        _odds(s, m, [(f"bk{i}", sel, px, h(60), None) for i in range(5) for sel, px in (("HOME", 1.9), ("AWAY", 2.0))])
+        ev = "KXMLBGAME-26DEC20MLB2W"
+        _legs(s, m, [("HOME", h(30), 0.53, 0.54, 0.535, f"{ev}-HOM"),
+                     ("AWAY", h(120), 0.55, 0.56, 0.555, f"{ev}-AWA")], "ML")
+        mid = m.id
+    d = _both(lambda: _desk(_export(Sport.MLB, "MLB", ko)[0], ko - timedelta(minutes=10))[1][mid])
+    off, on = d["off"], d["on"]
+    assert off["pick"] == on["pick"] == "AWAY"
+    assert (off["call"], off["units"], off["pass_kind"], off["tags"]) == ("PASS", 0, "exec_non_positive",
+                                                                          ["exec ≤ 0 pass"])
+    assert off["exec"]["cost"] == 0.569 and off["exec"]["no_side"] is False and off["order"] is None   # 0.56 + fee
+    assert (on["call"], on["units"], on["pass_kind"]) == ("PLAY", dp.BASE_UNITS, None)
+    assert on["tags"] == ["edge ≥ floor", "exec clears"]
+    assert on["exec"]["no_side"] is True and on["exec"]["cost"] == 0.479 and on["exec"]["edge_pp"] > 4  # 0.47 + fee
+    n = int(on["units"] * 10)                                                 # conftest's basis: 10 contracts per 1u
+    o = on["order"]
+    assert (o["ticker"], o["side"], o["limit"], o["contracts"]) == (f"{ev}-HOM", "NO", 0.47, n)
+    assert o["text"] == f"BUY NO {ev}-HOM @ 0.47 × {n}" and o["why"] is None
 
 
 # -------------------------------------------------------------------------- 4(e)7 (738): the instrument change --

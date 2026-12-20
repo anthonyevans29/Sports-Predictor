@@ -1367,7 +1367,8 @@ def called_off(covers: list[dict]) -> list[dict]:
 # R2 (ARCHITECT 2026-10-08), for every family (C4): the capture times are read from the stored rows the export read,
 # read-only: books = table `odds`, the match's '1X2' rows before the start, reduced to the LAST CAPTURE SESSION by
 # src/walters/close.py last_capture (the close contract every export's market block uses); Kalshi = table
-# `odds_snapshots`, source 'kalshi', per selection the latest row before the start (the in-game guard).
+# `odds_snapshots`, source 'kalshi', per selection the latest row before the start (the in-game guard), then with
+# venue.ONE_CAPTURE_RULE on only the legs of the board's capture, as the export reads them (736 item 4(b)).
 
 def _close_contract():
     root = str(Path(__file__).resolve().parents[2])

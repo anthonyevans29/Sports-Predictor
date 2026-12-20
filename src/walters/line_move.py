@@ -119,6 +119,10 @@ def line_move(snaps, kickoff: datetime, now: datetime,
         ser = _series(snaps, venue, kickoff, now, three_way=three_way)
         before = [p for p in ser if p[0] <= start]
         inside = [p for p in ser if p[0] > start]
+        if venue == "kalshi" and before and ONE_CAPTURE_RULE["on"] \
+                and before[-1][0] != _kalshi_board_at(snaps, kickoff, start, three_way):
+            before = []       # 736 item 4(b): the board as of the window's start lacks a leg; no price there, and no
+            #                   older complete capture stands in: the first point inside the window is the reference
         ref = before[-1] if before else (inside[0] if inside else None)
         cur = ser[-1] if ser else None
         if venue == "kalshi" and cur is not None and ONE_CAPTURE_RULE["on"] \

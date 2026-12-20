@@ -37,12 +37,17 @@ WHAT IT READS (law 1: every name read from the code at this PR's head):
   kalshi_exec, venue_gap, kalshi_legs_captured_at, export._summarize_kalshi), assembled as nfl_predict.py, the
   predictions export and _fixture_row assemble them (each assembler below names its lines; the tests pin it against
   the exports themselves); every other field stays as the page holds it. The Desk is recomputed on each arm at the
-  page's own as_of, counts and unit (desk_policy.rescore's form: unit_override(file_unit_basis) so no day file is
-  read; counts as desk_meta holds them): the closing and fixtures pages by desk_policy.annotate, the card's rows by
+  page's own as_of, counts and unit, under unit_override so no day file is ever read (page_unit_basis: the page's
+  order lines' label, desk_policy.file_unit_basis, rescore's read; else desk_meta.unit's label, which annotate writes
+  on every page, one with no order included; else the reference fill, unit_unread; the card holds no unit and is
+  read at the reference fill, the same in both arms; the figure sizes the recomputed orders and is never printed;
+  counts as desk_meta holds them): the closing and fixtures pages by desk_policy.annotate, the card's rows by
   window_venue (desk_venue). OFF is compared with ON. The page's own published block is compared with OFF on one
   CONTROL line only (code or reading drift since the page was written), never in either report.
   The closing pages hold model rows only: the venue engine returns before its hold on them, so their held-verdict
-  line is zero by construction; the held verdicts live on the fixtures and the card. The CLOSING_HOLDS verdict
+  line is zero by construction; the held verdicts live on the fixtures and the card. Both layers are read (738 item
+  3(b)): a Desk row's published call (class_change) and a card row's published verdict (card_change: VENUE where
+  eligible, else PASS) go in the class report; the engine's own verdict under a hold goes on the held line. The CLOSING_HOLDS verdict
   (closing.hold_for) is in the run receipt, not the page, and is not read.
 
 WHAT IT PRINTS: counts by competition and by month (the America/New_York calendar month of the kickoff), never a
@@ -306,7 +311,8 @@ def nfl_fields(snaps, ko, code, row, tickers) -> dict:
             **(vn.kalshi_exec(kal["home_bid"], kal["home_ask"], code, two_way=True) if kal
                else dict(vn.KALSHI_EXEC_NULL)),
             "kalshi_legs": legs_json(latest, tickers), "kalshi_legs_captured_at": vn.kalshi_legs_captured_at(latest),
-            "kalshi_missing_legs": (sorted(set(TWO) - set(latest)) or None) if latest else None}
+            **({"kalshi_missing_legs": sorted(set(TWO) - set(latest))}
+               if vn.ONE_CAPTURE_RULE["on"] and latest and not set(TWO) <= set(latest) else {})}
 
 
 def prediction_fields(snaps, ko, sport, row, tickers) -> dict:
@@ -363,7 +369,8 @@ def fixture_fields(snaps, ko, sport, code, row, tickers) -> dict:
         block = {"status": status,
                  "prob": {k: (round(v.devig_prob, 4) if v.devig_prob is not None else None) for k, v in latest.items()},
                  "captured_at": max(v.captured_at for v in latest.values()).isoformat(),
-                 **({"missing_legs": sorted(legs - set(latest))} if not legs <= set(latest) else {})}
+                 **({"missing_legs": sorted(legs - set(latest))}
+                    if vn.ONE_CAPTURE_RULE["on"] and not legs <= set(latest) else {})}
     home = latest.get("HOME")
     out = {"kalshi": block,
            **(vn.kalshi_exec(getattr(home, "yes_bid", None), getattr(home, "yes_ask", None), code,
@@ -417,6 +424,18 @@ def class_change(a: dict, b: dict) -> str | None:
     if (ca, cb) == ("PLAY", "PASS"):
         return "PLAY→PASS"
     return f"{ca}→{cb}"
+
+
+def card_change(a: dict, b: dict) -> str | None:
+    """738 item 3(b), a window card's published layer: the verdict the card shows (eligible: VENUE; else PASS), OFF
+    (a) to ON (b), named as class_change names a pair of calls; the same VENUE on the other side: "VENUE side
+    changed". The engine's own verdict under a hold is held_change's line, not this one."""
+    va = a.get("venue") if isinstance(a.get("venue"), dict) else {}
+    vb = b.get("venue") if isinstance(b.get("venue"), dict) else {}
+    ca, cb = ("VENUE" if va.get("eligible") else "PASS"), ("VENUE" if vb.get("eligible") else "PASS")
+    if ca != cb:
+        return f"{ca}→{cb}"
+    return "VENUE side changed" if ca == "VENUE" and va.get("side") != vb.get("side") else None
 
 
 def would_change(a: dict, b: dict) -> str | None:
@@ -476,8 +495,31 @@ def _published(d: dict) -> tuple:
     return (d.get("call"), d.get("units"), d.get("pass_kind"), o.get("text"), _held(d))
 
 
+def page_unit_basis(doc: dict) -> dict:
+    """The unit the page was written under. Its order lines' label first (desk_policy.file_unit_basis, rescore's
+    read); else desk_meta.unit's label, which annotate writes on every page (unit_meta), a page with no order line
+    included, so a PLAY the ON arm prices on an all-PASS page is sized as the page's own unit would size it; else the
+    reference fill (unit_unread: the window card holds no unit). Never the running machine's day file. The figure sizes
+    the recomputed orders in memory and is never printed."""
+    from src.walters import desk_policy as dp
+    basis = dp.file_unit_basis(doc)
+    if basis is not None:
+        return basis
+    label = (((doc.get("desk_meta") or {}).get("unit") or {}) if isinstance(doc.get("desk_meta"), dict)
+             else {}).get("label")
+    if isinstance(label, str):
+        m = re.match(r"1u = \$([0-9.]+)$", label)
+        if m:
+            return dp.unit_basis_usd(float(m.group(1)), state="file")
+        if label == dp.UNIT_UNREAD_LABEL:
+            return dp.unit_unread(dp.UNIT_UNREAD_TEXT, state="file")
+        if label == dp.LEGACY_CONTRACTS_LABEL:
+            return dict(dp.LEGACY_CONTRACTS_BASIS, state="file")
+    return dp.unit_unread("no unit in the file", state="file")
+
+
 def _desk_doc(doc: dict, rows: dict, key: str) -> dict:
-    """annotate on the document with the rebuilt rows, at the page's own as_of, counts and unit (rescore's form)."""
+    """annotate on the document with the rebuilt rows, at the page's own as_of, counts and unit (page_unit_basis)."""
     from src.walters import desk_policy as dp
     d = _copy.deepcopy(doc)
     d[key] = [rows.get(i, r) for i, r in enumerate(d.get(key) or [])]
@@ -486,8 +528,7 @@ def _desk_doc(doc: dict, rows: dict, key: str) -> dict:
             r.pop("desk", None)
     meta = doc.get("desk_meta") or {}
     now = parse_utc(meta.get("as_of")) or parse_utc(doc.get("exported_at"))
-    basis = dp.file_unit_basis(doc) or dp.unit_unread("no order in the file", state="file")
-    with dp.unit_override(basis):
+    with dp.unit_override(page_unit_basis(doc)):
         dp.annotate(d, now=now.replace(tzinfo=timezone.utc), counts=meta.get("counts") or {})
     return d
 
@@ -576,8 +617,8 @@ def count_pages(cp: dict, root: Path) -> dict:
         for i, row in enumerate(doc.get(key_rows) or []):
             if not isinstance(row, dict):
                 continue
-            if kind == "closing" and not isinstance(row.get("desk"), dict):
-                continue
+            if kind != "card" and not isinstance(row.get("desk"), dict):
+                continue                          # a row the Desk never annotated (a FINISHED fixture): no call
             g = _game_of(cp, row)
             ko = parse_utc(row.get("utc_date"))
             if g is None:                         # by the row's own competition (the family where it names none)
@@ -596,7 +637,8 @@ def count_pages(cp: dict, root: Path) -> dict:
         if kind == "card":
             now = parse_utc(doc.get("exported_at"))
             ms = float((now - datetime(1970, 1, 1)) // timedelta(milliseconds=1))
-            out = {arm: {i: {"venue": dp.window_venue(r, ms)} for i, r in rebuilt[arm].items()} for arm in ARMS}
+            with dp.unit_override(page_unit_basis(doc)):       # the card holds no unit: the reference fill
+                out = {arm: {i: {"venue": dp.window_venue(r, ms)} for i, r in rebuilt[arm].items()} for arm in ARMS}
             pub = {i: {"venue": (doc[key_rows][i] or {}).get("desk_venue") or {}} for i in keys}
         else:
             out = {}
@@ -607,7 +649,7 @@ def count_pages(cp: dict, root: Path) -> dict:
         for i, k in keys.items():
             a, b = out["off"][i], out["on"][i]
             t["rows"][k] += 1
-            c = class_change(a, b) if kind != "card" else None
+            c = class_change(a, b) if kind != "card" else card_change(a, b)
             if c:
                 t["classes"][k + (c,)] += 1
             w = would_change(a, b)
@@ -646,6 +688,8 @@ def run(db, exports, say=print) -> int:
             root = Path(exports).expanduser()
             if not root.is_dir():
                 raise CountRefused(f"--exports {exports} is not a folder; nothing read")
+        say("reading the copy: every Kalshi row, and the leg guard over every game that has one "
+            "(kalshi_legs.mismatched, the readers' own helper; on a whole host copy this can take minutes)")
         sha, cp = on_copy(path, read_copy)
     except CountRefused as e:
         say(f"REFUSED: {e}")
@@ -666,9 +710,9 @@ def run(db, exports, say=print) -> int:
             say(f"  {code}: {why} {n} (of them final boards: {b['final_lacks'][(code, why)]})")
     if not b["lacks"]:
         say("  (none)")
-    say(f"\napart: games mismatched (no reader reads their legs) {sum(b['mismatched'].values())} · Kalshi rows of no "
-        f"stored game {b['no_game']} · games with no capture before kickoff {sum(b['no_pre'].values())} · rows "
-        f"whose captured_at cannot be read {cp['unreadable_stamps']}")
+    say(f"\napart: games mismatched (no reader reads their legs) {sum(b['mismatched'].values())} · games with "
+        f"Kalshi rows and no stored match {b['no_game']} · games with no capture before kickoff "
+        f"{sum(b['no_pre'].values())} · rows whose captured_at cannot be read {cp['unreadable_stamps']}")
     mixed = sum(n for k, n in b["boards"].items() if k[2] == "MORE THAN ONE CAPTURE")
     fmixed = sum(n for k, n in b["finals"].items() if k[2] == "MORE THAN ONE CAPTURE")
     tail = {"boards": sum(b["boards"].values()), "boards_more_than_one_capture": mixed,
@@ -698,15 +742,21 @@ def run(db, exports, say=print) -> int:
             f"rows of mismatched games {sum(p['mismatched'].values())} · CONTROL, the page's published block against "
             f"the OFF arm recomputed (code or reading drift since the page was written; in neither report) "
             f"{sum(p['control'].values())}")
-        pp = sum(n for k, n in p["classes"].items() if k[2] == "PASS→PLAY")
+        pub_pp = sum(n for k, n in p["classes"].items() if k[2] == "PASS→PLAY")
+        would_pp = sum(n for k, n in p["would"].items() if k[2] == "PASS→PLAY")
+        pp = pub_pp + would_pp                    # design Q6: an NFL row's class is its market-only would-be call
         if pp:
-            say(f"\nPASS→PLAY rows: {pp}. 737 item 2(f): the operator sees this count before the tag.")
+            say(f"\nPASS→PLAY rows: {pp} (published calls {pub_pp}; NFL market-only would-be calls {would_pp}). "
+                f"737 item 2(f): the operator sees this count before the tag.")
         tail.update({"rows_compared": sum(p["rows"].values()),
                      "class_changes": {kd: sum(n for k, n in p["classes"].items() if k[2] == kd)
                                        for kd in sorted({k[2] for k in p["classes"]})},
-                     "would_be_changes": sum(p["would"].values()), "held_verdict_changes": sum(p["held"].values()),
+                     "would_be_changes": {kd: sum(n for k, n in p["would"].items() if k[2] == kd)
+                                          for kd in sorted({k[2] for k in p["would"]})},
+                     "held_verdict_changes": sum(p["held"].values()),
                      "order_changes": {kd: sum(n for k, n in p["orders"].items() if k[2] == kd) for kd in ORDER_KINDS},
-                     "pass_to_play": pp, "control": sum(p["control"].values())})
+                     "pass_to_play": pp, "pass_to_play_published": pub_pp, "pass_to_play_would_be": would_pp,
+                     "control": sum(p["control"].values())})
     say(f"{TAIL} {json.dumps(tail, sort_keys=True)}")
     return 0
 

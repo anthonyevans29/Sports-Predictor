@@ -105,13 +105,32 @@ created".
   `registry.certification_of(family, model_version, *, path=None)` matches both. No family reads "unread"
   (`NO_FAMILY_WHY`). `uncertified_live(model_version, entries, family=None)` keeps its bare match when no family is
   given (the coverage tile's read): that can only find more withholding entries, never fewer.
+- **`never_certified`** (addendum 744 item 3(c)): an UNCERTIFIED entry may carry `"never_certified": true`, read
+  strictly (`is True`; absent, false or any other value reads as not set). It changes one thing: the ending of
+  `registry.certification_header`'s line (below). No entry but `mlb-v2` carries it.
 - **soccer-elo-poisson-v22:** the live soccer model. Its `certification` is the BACKLOG entry of its 2026-09-21
   re-promotion, quoted (line wraps folded, nothing else changed), with the commit that wrote it (`record_commit`).
   It was never declared, run or ruled in the registry, which postdates it: those fields are null (law 4), its status is
   `production`, and `production_allowed()` reads it as no PASS verdict. It sits first in the file, before every
   declaration, because its date precedes them all.
-- **No MLB entry.** No promotion record for MLB v2 exists in BACKLOG.md or in git history (v2 was live before either
-  begins), so the MLB line keeps reading "certification not read".
+- **mlb-v2** (ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3; the fields of 601 item 4(i)). No promotion record
+  for MLB v2 exists in BACKLOG.md or in git history (v2 was live before either begins; 299 item 3(b)), so until 744 the
+  MLB line read "certification not read". 744 wrote the entry's certification itself: `family` `MLB`, `model_version`
+  `v2`, status `production`, at index 1 after v22 (before every declaration), declaration, training_cutoff, test_set,
+  gate, confirmation_window, declared_at, run and verdict null (law 4, with a `declared_at_note` in v22's form), no
+  `history` and no `record_commit` (none on record). Its `certification`, verbatim: "UNCERTIFIED — market-only, the
+  reference arm; no gate of its own (addendum 744)". Its `certification_note` opens "ARCHITECT 2026-12-21 09:52 ET,
+  addendum 744 item 3:" and goes on with 744 item 3(b)'s paragraph verbatim. It carries `never_certified: true`. MLB
+  v2 now reads uncertified wherever the registry is read (744 item 3(d)): the bulletin's certification line prints the
+  entry's text, the coverage tile reads MLB `MARKET-ONLY`, and the window card, the phone page and the Cockpit's
+  Next-24h cell read `(uncertified)`. Its `candidate` text (the stored configuration's sha256 and hand edits, 744 item
+  3(e)) is added when the architect's console of 744 item 5(c) is in hand.
+- **The graded records' header** (`registry.certification_header`, addendum 483 item 5(a)): for an uncertified entry
+  whose date is read (the `certification_note` stamp, when its addendum is the one `certification` cites), the line ends
+  `, since <stamp>; a game called before then was called while it stood certified` (nfl_elo_v1, which did stand
+  certified), or, when the entry's `never_certified` is true, `, since <stamp>; no certification of it is on record
+  before then` (mlb-v2; addendum 744 item 3(c)). With no date read it ends `, since: not read` either way. The returned
+  dict keeps its five keys. Its three callers today pass `NFL` only, so no MLB record prints such a header.
 - **nfl-elo-v1** gained `family: "NFL"` and nothing else; its line reads as before.
 
 ## Run records are never rewritten

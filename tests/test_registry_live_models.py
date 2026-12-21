@@ -11,7 +11,11 @@ the registry. NFL's line as built."
 
 As built: soccer v22 has its entry (the BACKLOG entry of its 2026-09-21 re-promotion, quoted); MLB v2 has none (no
 promotion record was found: its promotion predates both git history and BACKLOG's coverage). nfl-elo-v1 gains the one
-key `family` and reads exactly as before. The tracked registry is read, never written."""
+key `family` and reads exactly as before. The tracked registry is read, never written.
+
+Since addendum 744 item 3 (ARCHITECT 2026-12-21 09:52 ET), MLB v2 HAS an entry, mlb-v2, UNCERTIFIED with the text 744
+wrote (still no promotion record: 299 item 3(b)'s finding stands, quoted in its note); the two tests below that pinned
+"no MLB entry" now pin that entry, and tests/test_mlb_v2_entry_744.py pins the rest."""
 import json
 import subprocess
 import sys
@@ -62,7 +66,9 @@ def _backlog_entry(text: str) -> str:
 
 
 def _main_registry(entries):
-    """The registry as main held it: without the new entry and without nfl-elo-v1's `family`."""
+    """The registry as main held it: without the new entry and without nfl-elo-v1's `family`. mlb-v2 (addendum 744
+    item 3) is in both copies, so the "as on main" reads below compare the 298 PR's change alone; MLB's own change is
+    pinned in tests/test_mlb_v2_entry_744.py."""
     out = []
     for e in entries:
         if e["id"] == SOCCER:
@@ -73,7 +79,7 @@ def _main_registry(entries):
 
 # ------------------------------------------------------------------------------------------------ the entries --
 
-def test_the_soccer_entry_is_there_and_no_mlb_entry_was_created():
+def test_the_soccer_entry_is_there_and_the_mlb_entry_is_744s():
     by = _by_id()
     e = by[SOCCER]
     assert (e["family"], e["model_version"], e["model_family"], e["sport"]) == ("SOCCER", "v22", "soccer_elo_poisson",
@@ -82,12 +88,15 @@ def test_the_soccer_entry_is_there_and_no_mlb_entry_was_created():
     for k in ("declaration", "training_cutoff", "test_set", "gate", "confirmation_window", "declared_at"):
         assert e[k] is None, k                                     # law 4: not on record, never reconstructed
     assert "not on record" in e["declared_at_note"]
-    # 299 item 3(b): MLB v2 has no promotion record, so no entry: no id, no MLB family, no entry naming its version
-    assert "mlb-v2" not in by
-    assert not any(x.get("family") == "MLB" for x in by.values())
-    assert not any(x.get("model_version") == "v2" for x in by.values())
+    # 299 item 3(b): MLB v2 has no promotion record. Addendum 744 item 3 (ARCHITECT 2026-12-21 09:52 ET) wrote its
+    # entry all the same, UNCERTIFIED: the one entry of family MLB, the one naming "v2", and it quotes no record
+    m = by["mlb-v2"]
+    assert [x["id"] for x in by.values() if x.get("family") == "MLB"] == ["mlb-v2"]
+    assert [x["id"] for x in by.values() if x.get("model_version") == "v2"] == ["mlb-v2"]
+    assert reg.uncertified(m) and "record_commit" not in m and "history" not in m
     # every entry that names a model carries its family (the lookup's key)
-    assert {x["id"]: x["family"] for x in by.values() if x.get("model_version")} == {SOCCER: "SOCCER", NFL: "NFL"}
+    assert {x["id"]: x["family"] for x in by.values() if x.get("model_version")} == {
+        SOCCER: "SOCCER", "mlb-v2": "MLB", NFL: "NFL"}
 
 
 def test_the_certification_is_the_promotion_record_quoted_verbatim_and_dated():
@@ -143,9 +152,10 @@ def test_the_lookup_is_keyed_by_family_and_version():
     assert reg.certification_of("soccer", "v22")[0] == "unread"              # the closing family string, exactly
 
 
-def test_mlb_v2_keeps_reading_not_read():
-    """299 item 3(b): no promotion record, no entry: "certification not read (no registry entry)"."""
-    assert reg.certification_of("MLB", "v2") == ("unread", "no registry entry for MLB v2")
+def test_mlb_v2_reads_uncertified_from_744s_entry():
+    """Was test_mlb_v2_keeps_reading_not_read (299 item 3(b): no entry, "unread"). Addendum 744 item 3 wrote the entry
+    mlb-v2, UNCERTIFIED: MLB v2 now reads uncertified wherever the registry is read (744 item 3(d))."""
+    assert reg.certification_of("MLB", "v2") == ("uncertified", "mlb-v2")
 
 
 @pytest.mark.parametrize("family", [None, "", 0])

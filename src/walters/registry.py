@@ -385,9 +385,18 @@ def _certification_read(family: str, model_version: str, *, path: str | None = N
 # date; the entry's certification_note opens with the architect's stamp. The stamp is read only when its addendum is the
 # one the certification field cites, so a note about some other ruling is never taken for the date (law 4: a since that
 # was not read is said so, never guessed).
+# NO RECORD SAYS IT "STOOD CERTIFIED" (ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3(c), verbatim in part: "For an
+# uncertified entry with a date, certification_header ends "a game called before then was called while it stood
+# certified". That is true of nfl_elo_v1 and false of v2. The entry carries one more key, never_certified, value true,
+# and for such an entry the header ends "no certification of it is on record before then". A test pins both endings.").
+# The key is read strictly (`is True`): anything else, absent, false or a string, keeps the first ending as before, so
+# every header written today stays byte for byte (law 4's direction: a claim of "never certified" is made only by the
+# entry that says so in the form the ruling gave).
 _NOTE_STAMP = re.compile(r"^ARCHITECT (\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET), addendum (\d+)\b")
 _CITED = re.compile(r"\baddendum (\d+)\b")
 SINCE_NOT_READ = "since: not read"
+STOOD_CERTIFIED = "a game called before then was called while it stood certified"
+NEVER_CERTIFIED = "no certification of it is on record before then"
 
 
 def certification_since(entry: dict) -> str | None:
@@ -409,9 +418,11 @@ def certification_header(family: str, model_version: str, *, path: str | None = 
     """The one header line of a graded record (addendum 483 item 5(a)), and its parts, as the registry reads them now:
     {"state", "registry_id", "text", "since", "header"}. `state` is certification_of's (certified, uncertified,
     unread). An uncertified header carries the entry's own certification text, its id and since when, so a game called
-    before that date reads as called while the model stood certified; a certified one says certified and its id; an
-    unread one says "certification not read" and why (law 4: never judged certified). Never raises: a failed read is
-    unread. Read-only; `path` None reads LEDGER at call time."""
+    before that date reads as called while the model stood certified (STOOD_CERTIFIED); when the entry's
+    `never_certified` is True (strictly; addendum 744 item 3(c)) the ending is NEVER_CERTIFIED instead, "no
+    certification of it is on record before then", and the "since" part stays. The dict keeps its five keys either way.
+    A certified one says certified and its id; an unread one says "certification not read" and why (law 4: never
+    judged certified). Never raises: a failed read is unread. Read-only; `path` None reads LEDGER at call time."""
     mv = model_version or "model version not stored"
     try:
         # ONE read (addendum 610 item 2 Q8): the state, the entry, its text and its date all come from the same list.
@@ -430,8 +441,8 @@ def certification_header(family: str, model_version: str, *, path: str | None = 
     out["text"] = text if isinstance(text, str) and text else None
     out["since"] = certification_since(entry) if entry else None
     head = f"{mv} — {out['text'] or 'UNCERTIFIED'} (registry {ident})"
-    out["header"] = (f"{head}, since {out['since']}; a game called before then was called while it stood certified"
-                     if out["since"] else f"{head}, {SINCE_NOT_READ}")
+    ending = NEVER_CERTIFIED if isinstance(entry, dict) and entry.get("never_certified") is True else STOOD_CERTIFIED
+    out["header"] = f"{head}, since {out['since']}; {ending}" if out["since"] else f"{head}, {SINCE_NOT_READ}"
     return out
 
 

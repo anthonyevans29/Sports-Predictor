@@ -15,7 +15,9 @@
 Every card here is built by window.build_card on an isolated per-test SQLite file (_iso_db), from export files of
 the real shapes (nfl_predict's row, export.py's MLB/soccer row, the Desk block the window copies). The registry is a
 tmp file: the real ledger's own soccer-elo-poisson-v22 and nfl-elo-v1 entries, copied, plus (where a test says so)
-an MLB entry that the real ledger does NOT hold (the real ledger reads MLB "unread" today; test_mlb_on_the_real_ledger_reads_unread).
+a CERTIFIED MLB fixture entry the real ledger does NOT hold. Since addendum 744 item 3 the real ledger holds mlb-v2,
+UNCERTIFIED, and reads MLB "uncertified" (test_mlb_on_the_real_ledger_reads_uncertified; the copied entry's row is
+test_the_real_mlb_entry_prints_uncertified_on_the_mlb_row); a ledger without it still reads MLB "unread".
 """
 import json
 import sys
@@ -35,7 +37,7 @@ KO = datetime(2081, 6, 7, 23, 5)          # a Saturday evening UTC, far from eve
 NOW = KO - timedelta(hours=3)
 REAL = {e["id"]: e for e in registry.load(registry.LEDGER)}
 MLB_FIXTURE = {"id": "mlb-fixture-certified", "sport": "mlb", "family": "MLB", "model_version": "v2",
-               "certification": "PROMOTED (test fixture only: the real ledger holds no MLB entry)"}
+               "certification": "PROMOTED (test fixture only: the real ledger's MLB entry, mlb-v2, is UNCERTIFIED)"}
 
 # the page's rows for the MLB and PL cards below at e4fd1e8e (before 473; unchanged since e7222838), byte for byte
 BEFORE = {
@@ -233,8 +235,9 @@ def test_a_market_only_pass_reads_pass_market_only_and_the_other_kinds_are_as_be
 # ------------------------------------------------------- (d) a certified family's row renders byte for byte as before
 
 def test_certified_family_rows_render_byte_for_byte_as_before(tmp_path, monkeypatch):
-    """MLB and the PL, read certified (the real v22 entry; an MLB fixture entry, since the real ledger has none): the
-    rows, the digest's rows and the delta lines are the strings the page printed at e4fd1e8e for these cards."""
+    """MLB and the PL, read certified (the real v22 entry; a certified MLB fixture entry, the real one being mlb-v2,
+    uncertified since addendum 744): the rows, the digest's rows and the delta lines are the strings the page printed
+    at e4fd1e8e for these cards."""
     _ledger(tmp_path, monkeypatch, mlb=True)
     card, rows, snap, texts = _card(tmp_path)
     for k, want in BEFORE.items():
@@ -251,7 +254,7 @@ def test_certified_family_rows_render_byte_for_byte_as_before(tmp_path, monkeypa
 # ----------------------------------------------------------------------------------------- (b) the file's new field
 
 def test_the_file_model_block_gains_certification_last_and_nothing_moves(tmp_path, monkeypatch):
-    _ledger(tmp_path, monkeypatch)                     # no MLB entry: the real ledger's state for MLB
+    _ledger(tmp_path, monkeypatch)                     # no MLB entry: the real ledger's state before 744
     shared: dict = {}                                  # the very dicts build_card copies, held to see if it writes them
     real_models = window.canonical_models
 
@@ -280,19 +283,33 @@ def test_the_file_model_block_gains_certification_last_and_nothing_moves(tmp_pat
 
 
 def test_mlb_with_no_registry_entry_reads_unread_and_prints_not_read(tmp_path, monkeypatch):
-    """The real ledger holds no MLB entry (law 4: "a missing entry is not a certification"): an MLB row reads unread,
-    and the page prints the label "certification not read" where "uncertified" would go."""
+    """A ledger with no MLB entry, as the real one was before addendum 744 item 3 (law 4: "a missing entry is not a
+    certification"): an MLB row reads unread, and the page prints the label "certification not read" where
+    "uncertified" would go."""
     _ledger(tmp_path, monkeypatch)
     _, rows, _, texts = _card(tmp_path)
     assert texts["mlb_play"] == ("Sat 7:05p MLB BOS @ NYY · model (certification not read) NYY 56.1% (lean) · "
                                  "books 51.2% · +4.9pp · PLAY 0.5u")
 
 
-def test_mlb_on_the_real_ledger_reads_unread():
-    """The live fact the PR body states: the committed ledger has no entry of family MLB."""
-    state, why = registry.certification_of("MLB", "v2")
-    assert state == "unread" and why == "no registry entry for MLB v2"
-    assert window.certification("MLB", "v2") == "unread"
+def test_mlb_on_the_real_ledger_reads_uncertified():
+    """Was test_mlb_on_the_real_ledger_reads_unread. Addendum 744 item 3 (ARCHITECT 2026-12-21 09:52 ET) wrote the
+    entry mlb-v2, UNCERTIFIED: the committed ledger's MLB v2 reads uncertified, and so does the window's read."""
+    assert registry.certification_of("MLB", "v2") == ("uncertified", "mlb-v2")
+    assert window.certification("MLB", "v2") == "uncertified"
+
+
+def test_the_real_mlb_entry_prints_uncertified_on_the_mlb_row(tmp_path, monkeypatch):
+    """Addendum 744 item 3(d): with the real mlb-v2 entry copied in, an MLB row's model block reads "uncertified" and
+    the page prints "model (uncertified)" where it printed "model (certification not read)"; the PL rows are as
+    before. The Desk block here is the fixture's own (the Desk's MLB rule is 744 item 2(d)'s PR, not this one)."""
+    _ledger(tmp_path, monkeypatch, ids=("soccer-elo-poisson-v22", "nfl-elo-v1", "mlb-v2"))
+    _, rows, _, texts = _card(tmp_path)
+    assert rows["mlb_play"]["model"]["certification"] == "uncertified"
+    assert rows["mlb_nodesk"]["model"]["certification"] == "uncertified"
+    assert texts["mlb_play"] == ("Sat 7:05p MLB BOS @ NYY · model (uncertified) NYY 56.1% (lean) · "
+                                 "books 51.2% · +4.9pp · PLAY 0.5u")
+    assert texts["pl_play"] == BEFORE["pl_play"] and texts["pl_floor"] == BEFORE["pl_floor"]
 
 
 def test_family_and_version_both_key_the_read(tmp_path, monkeypatch):

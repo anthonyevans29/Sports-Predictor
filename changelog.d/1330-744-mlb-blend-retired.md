@@ -1,0 +1,12 @@
+## 2026-12-21 (#1330: 744-mlb-blend-retired — the market blend leaves the live MLB path; its record carries retired "addendum 744"; set-config and set-home-boost refuse for MLB (addendum 744 item 4))
+- **src/walters/training.py:** the Phase 12.7 blend branch leaves `_generate_predictions_mlb`. The stored home and away probabilities are the OFF arm's one call, to the float, whatever the stored configuration says. `factor_breakdown["market_blend"]` is `market_blend_record_744()` on every MLB row the path prices: applied false, enabled false, w, market_home and market_away null, retired "addendum 744". `market_blend_retired()` reads that key and never an absence. `blend_applied` stays: it defines 2026's records, and its lines are under the line pins. No model_versions row is written; the version stays v2.
+- **cli.py:**
+  - `set-config` and `set-home-boost` print one named line citing 744 item 4(f) and exit 2, before any read or write, for every field and every `--sport` spelling. `_apply_production_config_edit` refuses MLB for any caller (`MlbConfigFrozen`).
+  - The printed words of recheck, calibration-market, market-alignment and clv-report that claimed a blend now say what holds after. No query or figure changes.
+- **src/walters/backtest.py** (docstring) and **docs/CLI.md** (the config and predict rows) follow.
+- **Tests:**
+  - The K6 record and MAIN move by 4(b) and (d).
+  - 601 item 4(d)'s parity test moves to the stored figure, with and without stored book rows, under the blend-on and recorded configurations (4(e)).
+  - New: tests/test_744_mlb_blend_retired.py and tests/test_refuse_mlb_config_744.py (132 refused runs, each writing nothing; train --sport mlb untouched).
+  - The fixtures' consumers re-add their model_versions rows when missing.
+- **Unchanged:** baseball.py, the Desk, the exports, every 2026 row, every bar and threshold. No walk was run. The follow-up is #1331.

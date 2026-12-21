@@ -6239,8 +6239,14 @@ def desk_rescore_cmd(files, out_path):
                 continue
             n += 1
             halved += x["verdict"] == "halved"
-            quarantined += x["verdict"] == "quarantined"     # its own transition, never "halved" (Codex on #328)
-            suspended += x["verdict"] == "kalshi-only suspended"     # Q3 K1 (ARCHITECT 2026-10-08): its own too
+            quarantined += x["verdict"] == "quarantined" or (  # its own transition, never "halved" (Codex on #328)
+                # addendum 744: an MLB row market-only now holds is counted where its chain put it, as K1's is below
+                x["verdict"] == "mlb market-only" and bool(x.get("chain_quarantined")))
+            # addendum 744 item 2(e), K1 not changed: an MLB row market-only now holds counts where its chain put it,
+            # so a Kalshi-only MLB row K1 suspended is still counted suspended (its verdict reads "mlb market-only")
+            ko = x["verdict"] == "kalshi-only suspended" or (
+                x["verdict"] == "mlb market-only" and x.get("chain_pass_kind") == dp.KALSHI_ONLY_SUSPENDED_KIND)
+            suspended += ko                                           # Q3 K1 (ARCHITECT 2026-10-08): its own too
             fenced += x["verdict"] == "host fence"                   # addendum 109 item 3 (#410): its own too
             non_positive += x["verdict"] == "exec non-positive"      # addendum 305: its own too
             both_empty += x["verdict"] == "injuries both empty"      # addendum 503 item 1 Q3: its own too
@@ -6248,7 +6254,7 @@ def desk_rescore_cmd(files, out_path):
             thin += x["verdict"] == "thin close"                     # addendum 650 item 1(f): its own too
             xe = "—" if x["exec_edge_pp"] is None else f"{x['exec_edge_pp']:+.1f}pp"
             xc = "no executable quote" if x["exec_cost"] is None else f"cost {x['exec_cost']:.3f}"
-            if x["verdict"] == "kalshi-only suspended":     # addendum 15 item 2: a suspended row is not priced
+            if ko:                                          # addendum 15 item 2: a suspended row is not priced
                 xe, xc = "—", "not priced: no order under the suspension"
             if x["verdict"] == "host fence":                # nor a fenced one: the fence's reason names the role
                 xe, xc = "—", f"not priced: {x['pass_reason']}"

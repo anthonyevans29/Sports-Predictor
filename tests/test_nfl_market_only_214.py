@@ -160,6 +160,8 @@ def test_no_nfl_play_through_the_kalshi_only_reference(both):
     assert d["market_only_hold"]["would_call"] == "PLAY"
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_no_nfl_parlay_leg():
     nfl = {"sport": "nfl", "predictions": [pred("A", 0.70, 0.60), pred("B", 0.72, 0.62), pred("C", 0.71, 0.61)]}
     mlb = {"sport": "mlb", "predictions": [pred("M1", 0.62, 0.57, "MLB"), pred("M2", 0.63, 0.58, "MLB")]}
@@ -207,6 +209,8 @@ def test_no_nfl_row_carries_a_staked_call_or_units_anywhere(both):
 
 # --------------------------------------------------------------------------------------------------- (4) --
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_nhl_mlb_and_soccer_rows_are_unchanged():
     def run():
         return {**desk("nhl", pred("Bruins", 0.75, 0.55, "NHL"), pred("NhlSmall", 0.61, 0.55, "NHL")),
@@ -421,8 +425,9 @@ def test_the_cockpit_summary_counts_market_only_rows_once(tmp_path):
     uncertified)', never also as 'other'; the other kinds as before."""
     html = _cockpit()
     # addendum 309 item 5 (305's gaps): policy passes exec <= 0's own count too (test_cockpit_exec_non_positive_305.py)
-    assert "passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos})" \
-        in _fn(html, "policy")
+    # addendum 744 item 2: the market-only count by the row's own sport rides beside it (MLB's or NFL's label)
+    assert ("passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos},"
+            "mktOnlyBy)") in _fn(html, "policy")
     z = dict(passes=0, passNoRef=0, passFloor=0, passStarted=0, passShadow=0, passKoSusp=0, passMktOnly=0)
     cases = [z, {**z, "passes": 11, "passMktOnly": 11}, {**z, "passes": 5, "passNoRef": 1, "passMktOnly": 3},
              {**z, "passes": 5, "passNoRef": 3, "passFloor": 1}]

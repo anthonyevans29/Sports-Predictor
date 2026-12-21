@@ -220,9 +220,13 @@ become MORE binding under an income goal, never less."
   item 3 Q2); the plan must be back before the first 2027 game the live
   path prices (522 item 3(d)). The window's MLB sync-odds is outside
   SP_SKIP_FAMILIES and the sync hold: quiet only while no unfinished MLB
-  game is stored on the host (533 item 4(d)). The hold stands on v1.6.14,
+  game is stored on the host (533 item 4(d)). The hold stood on v1.6.14,
   production from 2026-12-01 14:58Z: "the MLB sync hold's line still names
-  MLB alone" (addendum 622 item 1(c)).
+  MLB alone" (addendum 622 item 1(c)). Production is v1.6.15 from
+  2026-12-20 18:33Z (addendum 741 item 2(c)); of the hold, 741 item 2(i):
+  "its line named MLB alone at 16:39Z, on v1.6.14, by the operator's read;
+  the deploy writes no setting. I read the line on v1.6.15 at Monday's
+  sitting."
 - **Soccer**: soccer_elo_poisson **v22** on the 16,546-match / 24-comp
   pot; PL predictions live; positive-edge cohort (>=+5pp vs market) is
   6/16 — big anti-market edges are ANTI-PREDICTIVE; n=30 pre-committed

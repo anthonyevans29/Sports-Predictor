@@ -8,8 +8,8 @@ real ledger (a tmp copy of docs/registry/experiments.json; the ids and the reser
     live path's resolver and shrink (training.py at 1944e5f1, verbatim) on a DB whose pitcher_season_stats /
     bullpen_season_stats rows equal the as-of sums. The live path itself no longer reads a pitcher (ARCHITECT
     2026-11-30, addendum 601 item 4): "ON equals the live path" is RETIRED (601 item 4(h)) and THE PARITY TEST takes
-    its place (the live path's pre-blend home probability IS the OFF arm's call, to the float; the total line does not
-    move it).
+    its place (the live path's stored home probability (744 item 4(e)) IS the OFF arm's call, to the float; the total
+    line does not move it).
   - The classification equals the receipt's; the cohort is the both-sides-on-a-path games.
   - The fence; the freeze and the run's refusals; INVALID; the verdict arithmetic; the entry (its one run and the
     REJECT, addendum 266, read from the real registry; the fixtures put a tmp copy back to declared and unrun); the lane.
@@ -269,12 +269,27 @@ def _side(team, psid):
 # the home probability would show. (venue, [TOTALS lines]) per LV game.
 LV_EXTRAS = [("Coors Field", [8.5, 11.5, 9.5]), ("Petco Park", [7.5]), (None, []), ("Coors Field", [10.5]),
              (None, [6.5, 12.5, 9.0])]
+# ARCHITECT 2026-12-21, addendum 744 item 4(e): the parity holds "with stored book rows and without". 1X2 book rows per
+# LV game, captured two hours before first pitch: two complete books, none, one complete book, a HOME-only capture
+# (no complete book: the close is unpriced), none. Two games have a priced close, three do not.
+LV_1X2 = [((1.62, 2.40), (1.65, 2.30)), None, ((3.10, 1.40),), "HOME-only", None]
+# 744 item 4(d): the record on every MLB row the live path prices, in its key order
+REC_744 = {"applied": False, "enabled": False, "w": None, "market_home": None, "market_away": None,
+           "retired": "addendum 744"}
+# the recorded run's configuration (docs/registry/experiments.json, mlb-pitchers-v1, run.result): production v2's
+# stored baseball_config, the blend on at 0.5
+_RECORDED = next(e for e in json.loads((ROOT / "docs" / "registry" / "experiments.json").read_text())
+                 if e.get("id") == "mlb-pitchers-v1")["run"]["result"]
+# the parity test's configurations: CONFIGS (the blend off) and two with the blend on in the stored configuration
+PARITY_CONFIGS = {**CONFIGS, "mlbpv1-blend-on": {"market_blend_enabled": True, "market_blend_w": 0.5},
+                  "mlbpv1-recorded": _RECORDED["baseball_config"]}
 
 
 def _live_db():
     """The live path's DB: the stored rows equal the as-of sums (era = 27 er / outs, IP = outs / 3; the bullpen's
-    recent_era only from 10 IP, as sync_bullpen_stats stores it). No 1X2 odds, no blend; the venues and the TOTALS
-    lines of LV_EXTRAS (601 item 4(d): the park factor and the line, which the pitcher-less price does not read)."""
+    recent_era only from 10 IP, as sync_bullpen_stats stores it). The 1X2 book rows of LV_1X2 are there and the price
+    does not read them (744 item 4(b), (e)); the venues and the TOTALS lines of LV_EXTRAS (601 item 4(d): the park
+    factor and the line, which the pitcher-less price does not read)."""
     init_db()
     with session_scope() as s:
         comp = s.execute(select(Competition).where(Competition.code == LV_COMP)).scalar_one_or_none()
@@ -308,6 +323,15 @@ def _live_db():
                 for sel in ("OVER", "UNDER"):
                     s.add(Odds(match_id=m.id, bookmaker=f"bk{k}", market="TOTALS", selection=sel, price_decimal=1.91,
                                line=line, captured_at=m.utc_date - timedelta(hours=3), source="lv"))
+            books = LV_1X2[i]
+            if books == "HOME-only":
+                s.add(Odds(match_id=m.id, bookmaker="b0", market="1X2", selection="HOME", price_decimal=1.8,
+                           captured_at=m.utc_date - timedelta(hours=2), source="lv744"))
+            elif books:
+                for k, (ph, pa) in enumerate(books):
+                    for sel, price in (("HOME", ph), ("AWAY", pa)):
+                        s.add(Odds(match_id=m.id, bookmaker=f"b{k}", market="1X2", selection=sel,
+                                   price_decimal=price, captured_at=m.utc_date - timedelta(hours=2), source="lv744"))
             for team, psid in ((teams[h], hp), (teams[a], ap)):
                 s.add(MatchParticipant(match_id=m.id, team_id=team.id, role="starting_pitcher", kind="confirmed",
                                        player_source_id=psid, player_name=psid or "unknown"))
@@ -564,19 +588,38 @@ def row_park(s, mid):
     return fb["park_factor"] if "park_factor" in fb else "ABSENT"
 
 
-@pytest.mark.parametrize("version", sorted(CONFIGS))
-def test_746_parity_the_live_pre_blend_home_probability_is_the_off_arms_call(version, monkeypatch):
+def _parity_versions():
+    """Every PARITY_CONFIGS row, added if absent: independent of _live_db's early return (another test may have
+    removed MLB model_versions rows since the first build)."""
+    with session_scope() as s:
+        for v, c in PARITY_CONFIGS.items():
+            if s.execute(select(ModelVersion).where(ModelVersion.version == v)).scalar_one_or_none() is None:
+                s.add(ModelVersion(sport=Sport.MLB, model_family="mlb_pythag_negbin", version=v, status="candidate",
+                                   parameters={"baseball_config": c}))
+
+
+@pytest.mark.parametrize("version", sorted(PARITY_CONFIGS))
+def test_744_parity_the_stored_home_probability_is_the_off_arms_call(version, monkeypatch):
     """THE PARITY TEST (ARCHITECT 2026-11-30, addendum 601 item 4(d), verbatim: "P3, THE PARITY TEST compares the figure
     BEFORE the blend, on the same fixture rows, profiles and config, and shows that the total line does not move the
-    home probability. It is one call with the same arguments, so I expect equality to the float"). On rows that list
-    a starter with stats and a bullpen on every game, at a hitter's and a pitcher's park, with TOTALS lines: the live
-    path's one call carries no pitcher and no factor adjustment; its home probability equals, to the float, the OFF
-    arm's call (backtest.run_backtest's form) and improve's replay form on the same profiles and config, with the line
-    and without it; the stored probability (no blend in these configs) is that figure, no shrink after it."""
+    home probability. It is one call with the same arguments, so I expect equality to the float"), MOVED by ARCHITECT
+    2026-12-21, addendum 744 item 4(e), verbatim: "THE PARITY TEST of 601 item 4(d) moves from the figure before the
+    blend to the stored figure itself: on the same fixture rows, profiles and config, with stored book rows and
+    without, the stored home probability equals the OFF arm's one call, to the float." On rows that list a starter
+    with stats and a bullpen on every game, at a hitter's and a pitcher's park, with TOTALS lines and with 1X2 book
+    rows on two games' priced closes (LV_1X2): the live path's one call carries no pitcher and no factor adjustment;
+    its home probability equals, to the float, the OFF arm's call (backtest.run_backtest's form) and improve's replay
+    form on the same profiles and config, with the line and without it; the STORED probability is that figure, no
+    shrink and no blend after it, under configurations with the blend off, on at 0.5, and the recorded run's."""
     import src.models.baseball as bb
+    from src.walters.close import close_1x2, outcomes_for, priced
     from src.walters.training import _generate_predictions_mlb
 
+    assert _RECORDED["production_version"] == "v2"
+    assert _RECORDED["baseball_config"]["market_blend_enabled"] is True
+    assert _RECORDED["baseball_config"]["market_blend_w"] == 0.5
     ids = _live_db()
+    _parity_versions()
     calls = []
     real = bb.predict_game
 
@@ -588,8 +631,8 @@ def test_746_parity_the_live_pre_blend_home_probability_is_the_off_arms_call(ver
     _generate_predictions_mlb(LV_COMP, LV_SEASON, model_version=version)
     monkeypatch.setattr(bb, "predict_game", real)
     assert len(calls) == len(LV_GAMES)
-    cfg = BaseballConfig(**CONFIGS[version])
-    assert cfg.market_blend_enabled is False                                    # the stored value is the pre-blend one
+    cfg = BaseballConfig(**PARITY_CONFIGS[version])
+    with_books = without = 0
     with session_scope() as s:
         comp = s.execute(select(Competition).where(Competition.code == LV_COMP)).scalar_one()
         finished = list(s.execute(select(Match).where(Match.competition_id == comp.id,
@@ -618,10 +661,24 @@ def test_746_parity_the_live_pre_blend_home_probability_is_the_off_arms_call(ver
                 # that carries the key ("the price read no park"); main wrote round(park.home_xg_multiplier, 3)
                 assert row_park(s, mid) == "ABSENT"
             row = s.execute(select(Prediction).where(Prediction.match_id == mid)).scalar_one()
-            assert row.home_win_prob == p_home and row.away_win_prob == p_away           # no shrink after the call
+            # 744 item 4(e): the STORED figure is the OFF arm's one call, to the float: no shrink, no blend after it
+            assert row.home_win_prob == p_home == off.p_home == replay.p_home
+            assert row.away_win_prob == p_away == off.p_away
             assert row.factor_breakdown["pitcher_layer"] == "retired"
-            assert row.factor_breakdown["market_blend"]["applied"] is False
+            assert row.factor_breakdown["market_blend"] == REC_744                       # 744 item 4(d)
+            book = list(s.execute(select(Odds).where(Odds.match_id == mid, Odds.market == "1X2")).scalars())
+            cl = close_1x2(book, m.utc_date, outcomes_for(m.sport)) if book else None
+            if priced(cl):
+                with_books += 1
+                if cfg.market_blend_enabled and cfg.market_blend_w != 0:      # the 2026 arithmetic would have moved it
+                    w, fair = cfg.market_blend_w, cl["fair"]
+                    h = (1 - w) * off.p_home + w * fair["HOME"]
+                    a = (1 - w) * off.p_away + w * fair["AWAY"]
+                    assert h / (h + a) != row.home_win_prob
+            else:
+                without += 1
         assert any(x is not None for x in lines_seen) and None in lines_seen
+        assert with_books == 2 and without == 3                                  # with stored book rows and without
     # the listing is there and the price did not read it: a pitcher fed to the same call would have moved it
     kw0 = calls[0][0]
     with_pitchers = real(kw0["home_profile"], kw0["away_profile"], PitcherStats("x", 2.0, True),

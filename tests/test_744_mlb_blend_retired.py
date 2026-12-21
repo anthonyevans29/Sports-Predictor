@@ -1,0 +1,223 @@
+"""THE BLEND LEAVES THE LIVE MLB PATH (ARCHITECT 2026-12-21, addendum 744 item 4; #746; GATE-CLASS).
+
+  (b) "RULED: THE BLEND LEAVES THE LIVE MLB PATH. No MLB row the live path prices from the 2027 season on is
+      blended, whatever the stored configuration says. By code, as 601 item 4(g) did for the layer: no row of
+      model_versions is written on either machine, and the version stays "v2"."
+  (d) "THE RECORD KEY. factor_breakdown's market_blend stays on every MLB row the path prices: applied false,
+      enabled false, w null, market_home null, market_away null, and one new key, retired, value "addendum
+      744". A reader that must tell a 2027 row from a 2026 row reads that key, never an absence (601 item
+      4(e)'s rule). The stored parameters are left as they are."
+  (e) "THE PARITY TEST of 601 item 4(d) moves from the figure before the blend to the stored figure itself: on
+      the same fixture rows, profiles and config, with stored book rows and without, the stored home
+      probability equals the OFF arm's one call, to the float."
+
+Here: the record and its reader; the branch gone from the live function's code; the K6 fixture priced under stored
+configurations with the blend on at 0.5 and 1.0, the recorded run's and the blend off, each storing the OFF call to the
+float with the 744 record; no model_versions row written; the actionable receipt's reading of the record; and the
+section F readers' printed words (4(g)). The parity on the LV fixture is tests/test_mlb_pitchers_v1.py's
+test_744_parity_*. Throwaway DB only (tests/conftest.py); nothing under data/, no network.
+"""
+import inspect
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+REC_744 = {"applied": False, "enabled": False, "w": None, "market_home": None, "market_away": None,
+           "retired": "addendum 744"}
+_RECORDED = next(e for e in json.loads((ROOT / "docs" / "registry" / "experiments.json").read_text())
+                 if e.get("id") == "mlb-pitchers-v1")["run"]["result"]
+# the K6 fixture's two versions as mlb_blend_fixture builds them, and two more: w 1.0 and the recorded run's config
+K6_CONFIGS = {"k6-blend-on": {"market_blend_enabled": True, "market_blend_w": 0.5},
+              "k744-w1": {"market_blend_enabled": True, "market_blend_w": 1.0},
+              "k744-recorded": _RECORDED["baseball_config"],
+              "k6-blend-off": {"market_blend_enabled": False, "market_blend_w": 0.5}}
+
+
+def _versions(configs):
+    """Each version added if absent (another test may have removed MLB model_versions rows since the first build)."""
+    from src.db.database import session_scope
+    from src.db.schema import ModelVersion, Sport
+
+    with session_scope() as s:
+        for v, c in configs.items():
+            if s.query(ModelVersion).filter_by(version=v).one_or_none() is None:
+                s.add(ModelVersion(sport=Sport.MLB, model_family="mlb_pythag_negbin", version=v, status="candidate",
+                                   parameters={"baseball_config": c}))
+
+
+# ================================================================================================== (d) ==
+
+def test_the_record_and_its_reader():
+    from src.walters import training as tr
+
+    a, b = tr.market_blend_record_744(), tr.market_blend_record_744()
+    assert a == REC_744 and a is not b                                     # a new dict per row
+    assert list(a) == ["applied", "enabled", "w", "market_home", "market_away", "retired"]
+    assert (tr.MARKET_BLEND_RETIRED_KEY, tr.MARKET_BLEND_RETIRED) == ("retired", "addendum 744")
+    assert tr.market_blend_retired({"market_blend": REC_744}) is True
+    rec_2026 = {"applied": True, "enabled": True, "w": 0.5, "market_home": 0.6, "market_away": 0.4}
+    for fb in (None, {}, {"market_blend": None}, {"market_blend": rec_2026},
+               {"market_blend": {"retired": "addendum 745"}}, {"market_blend": {"retired": True}}, "retired"):
+        assert tr.market_blend_retired(fb) is False, fb                    # never inferred from an absence
+
+
+# ================================================================================================== (b) ==
+
+def test_the_branch_left_the_live_function():
+    """Read from the source of the live function itself, its # comments stripped (as test_746 reads it)."""
+    from src.walters import training
+
+    src = inspect.getsource(training._generate_predictions_mlb)
+    code = "\n".join(ln.split("#")[0] for ln in src.splitlines())
+    for gone in ("market_blend_enabled", "market_blend_w", "close_1x2", "blend_applied(", "MarketSnapshot", '"1X2"'):
+        assert gone not in code, gone
+    assert "market_blend_record_744()" in code
+    assert '"market_blend": _blend_rec' in code
+
+
+@pytest.mark.parametrize("version", sorted(K6_CONFIGS))
+def test_any_stored_configuration_prices_the_off_call(version, monkeypatch):
+    """The K6 fixture (a priced book close, no 1X2 rows, an unpriced capture): under every stored configuration the
+    stored (p_home, p_away) is the one call's own output and the OFF call on that config, to the float; the record is
+    744 item 4(d)'s."""
+    import mlb_blend_fixture as F
+    import src.models.baseball as bb
+    from src.models.baseball import BaseballConfig
+
+    assert _RECORDED["production_version"] == "v2"
+    assert _RECORDED["baseball_config"]["market_blend_enabled"] is True
+    assert _RECORDED["baseball_config"]["market_blend_w"] == 0.5
+    F.build()
+    _versions(K6_CONFIGS)
+    seen, real = [], bb.predict_game
+
+    def spy(**kw):
+        out = real(**kw)
+        seen.append((kw, out.p_home, out.p_away))
+        return out
+    from src.walters import training as tr
+
+    made, real_rec = [], tr.market_blend_record_744
+
+    def rec_spy():
+        made.append(real_rec())
+        return made[-1]
+    monkeypatch.setattr(bb, "predict_game", spy)
+    monkeypatch.setattr(tr, "market_blend_record_744", rec_spy)
+    got = F.run(version)
+    monkeypatch.setattr(bb, "predict_game", real)
+    monkeypatch.setattr(tr, "market_blend_record_744", real_rec)
+    assert len(seen) == len(F.GAMES)                                       # in kickoff order: F.GAMES' order
+    # a new record per row, made inside the per-match loop: one call per game, no dict shared between rows
+    assert len(made) == len(F.GAMES) == len({id(r) for r in made}), version
+    cfg = BaseballConfig(**K6_CONFIGS[version])
+    for g, (kw, ph, pa) in zip(F.GAMES, seen):
+        assert kw["config"] == cfg, (version, g)
+        off = real(kw["home_profile"], kw["away_profile"], home_pitcher=None, away_pitcher=None, config=cfg)
+        assert (got[g][0], got[g][1]) == (ph, pa) == (off.p_home, off.p_away), (version, g)
+        assert got[g][2]["market_blend"] == REC_744, (version, g)
+
+
+def test_no_model_versions_row_is_written():
+    """4(b): "no row of model_versions is written". Every model_versions row, in full, and the model_version on each
+    written Prediction are identical before and after a run under the blend-on version."""
+    import mlb_blend_fixture as F
+    from src.db.database import get_engine, session_scope
+    from src.db.schema import Prediction
+    from src.walters.training import _generate_predictions_mlb
+
+    ids = F.build()
+    _versions({F.V_ON: K6_CONFIGS[F.V_ON]})
+    _generate_predictions_mlb(F.COMP, F.SEASON, model_version=F.V_ON)
+
+    def snap():
+        with get_engine().connect() as c:
+            rows = [tuple(r) for r in c.execute(text("SELECT * FROM model_versions ORDER BY id")).all()]
+        with session_scope() as s:
+            mvs = {g: s.query(Prediction).filter_by(match_id=mid).one().model_version for g, mid in ids.items()}
+        return rows, mvs
+
+    before = snap()
+    _generate_predictions_mlb(F.COMP, F.SEASON, model_version=F.V_ON)
+    after = snap()
+    assert before == after
+    assert set(after[1].values()) == {F.V_ON}
+
+
+def test_the_actionable_receipt_reads_the_744_record_as_model_alone():
+    from src.walters import mlb_actionable as MA
+
+    assert MA.blend_of({"market_blend": REC_744}) == "model alone"
+    assert MA.BLENDS == ("blended", "model alone", "not recorded")
+
+
+# ================================================================================================== (g) ==
+
+# section F's readers whose printed words claimed a blend: the words gone, and what each says after (744 item 4(g))
+OLD_PHRASES = ("raise w", "→ blend toward market", "the blend was built to tame", "confirms the blend's premise",
+               "let blend work", "blend is doing the compression", "the fix is to blend toward the market",
+               "— the 2026 form;", "compress to 50-60%; that's expected", "With blend live,", "the blended form",
+               "the book never enters it")
+NEW_PHRASES = {
+    "recheck_cmd": (
+        "Window start (default 2026-06-18, the market blend's go-live). The blend priced 2026 rows only: from the "
+        "2027 season no MLB row is blended (addendum 744 item 4(b)).",
+        "One-pass post-blend re-check; its 2026 rows were priced with the blend where it fired. Read-only. From the "
+        "2027 season no MLB row is blended (addendum 744 item 4(b)): a 2027 row read here is the model alone. Answers "
+        "the agenda we set in 2026:",
+        "═══ POST-BLEND RE-CHECK (since {since}) — 2026 rows were priced with the blend where it fired; from the "
+        "2027 season no MLB row is blended (addendum 744 item 4(b)), and a window reaching 2027 holds both ═══",
+        "Post-blend (2026) most picks compressed to 50-60%; that was expected.",
+        "Picks still landing in 60-70% post-blend (the blend priced 2026 rows only): n={bn},",
+        "With the blend live (2026), few picks should reach 60-70% via disagreement.",
+        "Pre-blend (2026): agree +5pp",
+        "blend too weak. The weight is frozen with the configuration (set-config refuses MLB, addendum 744 item "
+        "4(f)).",
+        "recal is likely redundant; the configuration is frozen (addendum 744 item 4(f)), so a change is a declared "
+        "candidate.",
+        "(in 2026 the blend did the compression; the configuration is frozen, addendum 744 item 4(f)).",
+    ),
+    "calibration_market_cmd": (
+        "in 2026 the market blend answered that; from the 2027 season it has left the live MLB path (addendum 744 "
+        "item 4(b)) and the configuration is frozen (744 item 4(f)): a fix is a declared candidate.",
+        "(the model is wrong when it fights the book). Even gap → overconfidence or variance. Either is a question "
+        "for a declared candidate: the market blend left the live MLB path (addendum 744 item 4(b)) and the "
+        "configuration is frozen (744 item 4(f)).",
+    ),
+    "market_alignment_cmd": (
+        "some real edges and a few against-favorite picks. From the 2027 season the model number is unblended "
+        "(addendum 744 item 4(b)): no book price enters its win probability.",
+    ),
+    "clv_report_cmd": (
+        "(the premise of the 2026 market blend, which left the live MLB path from the 2027 season: addendum 744 "
+        "item 4(b))",
+    ),
+}
+
+
+def _words(fn):
+    """The function's source with adjacent string literals joined and whitespace collapsed: the printed words."""
+    src = inspect.getsource(fn)
+    src = re.sub(r'"\s*\n\s*f?"', "", src)
+    return " ".join(src.split())
+
+
+def test_the_readers_say_what_holds_after():
+    import cli
+
+    for name, phrases in NEW_PHRASES.items():
+        cmd = getattr(cli, name)
+        words = _words(cmd.callback)
+        for old in OLD_PHRASES:
+            assert old not in words, (name, old)
+        for new in phrases:
+            assert " ".join(new.split()) in words, (name, new)
+    since = next(p for p in cli.recheck_cmd.params if p.name == "since")
+    assert since.help == NEW_PHRASES["recheck_cmd"][0] and since.default == "2026-06-18"

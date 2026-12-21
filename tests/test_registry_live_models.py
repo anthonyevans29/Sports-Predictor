@@ -189,8 +189,10 @@ def test_nfl_certification_returns_exactly_what_it_returned_before():
 
 
 def test_uncertified_live_without_a_family_reads_as_on_main():
-    """coverage_map.model_status calls uncertified_live(model, entries) with no family: on every version the tracked
-    registry names (and none), the same entry, or None, as main's registry gives."""
+    """uncertified_live with no family (the bare match, which coverage_map.model_status read until ARCHITECT 2026-12-21
+    14:44 ET, addendum 746 item 2(b), "pass the family"; it now passes the closing family, pinned in
+    tests/test_mlb_v2_entry_744.py): on every version the tracked registry names (and none), the same entry, or None,
+    as main's registry gives."""
     now, main = _entries(), _main_registry(_entries())
     for mv in ("v22", "v2", "nfl_elo_v1", "nfl_elo_v2", "", None):
         a, b = reg.uncertified_live(mv, now), reg.uncertified_live(mv, main)

@@ -87,7 +87,8 @@ shadow, confirmation window (addendum 214 item 3)", with the window's definition
   `certification` starts with UNCERTIFIED. With no executable `confirmation_plan` (the bar is two criteria against the
   window's own baseline, not one fixed number), `record_confirmation()` and `freeze_confirmation_cohort()` refuse it.
 - **Where it is read:** an entry's `model_version` is the id a predict path writes (`nfl_predict.MODEL_VERSION`).
-  `registry.uncertified_live()` finds the entry that withholds that model. `cli.py coverage`, the Cockpit's Today tile,
+  `registry.uncertified_live()` finds the entry that withholds that model (keyed by the closing family too since
+  addendum 746 item 2(b); below). `cli.py coverage`, the Cockpit's Today tile,
   then reads its competitions as not LIVE: `MARKET-ONLY`, with `shadow v1` from the confirming `nfl-confirm` lane.
   Addendum 217 item 5: "the tile reads the registry". The Desk's own market-only rule is
   `desk_policy.NFL_MARKET_ONLY_RULE` (#778); the registry entry changes no Desk call.
@@ -104,7 +105,11 @@ created".
   `deploy/hosting/closing.py` FAMILIES spells it), beside `model_version`, the bare id the rows carry (`v22`).
   `registry.certification_of(family, model_version, *, path=None)` matches both. No family reads "unread"
   (`NO_FAMILY_WHY`). `uncertified_live(model_version, entries, family=None)` keeps its bare match when no family is
-  given (the coverage tile's read): that can only find more withholding entries, never fewer.
+  given, which no caller reads now. The coverage tile passes the closing family (ARCHITECT 2026-12-21 14:44 ET,
+  addendum 746 item 2(b), verbatim: "THE COVERAGE TILE's MATCH ON A BARE VERSION: pass the family, in #1333, with a
+  test. A version string is not unique across families, and this entry is what makes "v2" a registry key."): an
+  UNCERTIFIED entry of another family naming the same version withholds nothing there (a SOCCER production row at `v2`
+  reads LIVE, not held by mlb-v2), and one with no `family` recorded still withholds under every family (law 4).
 - **`never_certified`** (addendum 744 item 3(c)): an UNCERTIFIED entry may carry `"never_certified": true`, read
   strictly (`is True`; absent, false or any other value reads as not set). It changes one thing: the ending of
   `registry.certification_header`'s line (below). No entry but `mlb-v2` carries it.
@@ -123,8 +128,16 @@ created".
   addendum 744 item 3:" and goes on with 744 item 3(b)'s paragraph verbatim. It carries `never_certified: true`. MLB
   v2 now reads uncertified wherever the registry is read (744 item 3(d)): the bulletin's certification line prints the
   entry's text, the coverage tile reads MLB `MARKET-ONLY`, and the window card, the phone page and the Cockpit's
-  Next-24h cell read `(uncertified)`. Its `candidate` text (the stored configuration's sha256 and hand edits, 744 item
-  3(e)) is added when the architect's console of 744 item 5(c) is in hand.
+  Next-24h cell read `(uncertified)`.
+  It carries `lane`, `model_family` and `competitions` in v22's places (`lane` after `sport`; `model_family` and
+  `competitions` after `model_version`) (ARCHITECT 2026-12-21 14:44 ET, addendum 746 item 2(a), verbatim in part: "THE
+  ENTRY CARRIES lane, model_family AND competitions, as the live soccer model's entry does; every entry on the
+  registry carries a lane."): `lane` "mlb-retire (#746): the live MLB model's record (ARCHITECT 2026-12-21, addendum
+  744 item 3): a model live before the registry existed, entered so certification_of reads it; not a declaration",
+  `model_family` `mlb_pythag_negbin` (`training.MODEL_FAMILIES[Sport.MLB]`, the string the model table's rows carry),
+  `competitions` `["MLB"]`. Its `candidate` text (the stored configuration's sha256 and hand edits, 744 item 3(e))
+  is added when the architect's console of 744 item 5(c) is in hand (746 item 2(e): "THE CANDIDATE TEXT waits for 744
+  item 5(c)'s console").
 - **The graded records' header** (`registry.certification_header`, addendum 483 item 5(a)): for an uncertified entry
   whose date is read (the `certification_note` stamp, when its addendum is the one `certification` cites), the line ends
   `, since <stamp>; a game called before then was called while it stood certified` (nfl_elo_v1, which did stand

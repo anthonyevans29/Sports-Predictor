@@ -309,7 +309,8 @@ def record_verdict(eid: str, verdict: str, ruling: str, path: str = LEDGER) -> d
 # state "UNCERTIFIED — shadow, confirmation window (addendum 214 item 3)", with the window's definition and bar written
 # in."). An entry naming the model a predict path writes (`model_version`, the code's own id for it) whose
 # `certification` starts with UNCERTIFIED withholds that model: it is no model of record, and no production. Addendum 217
-# item 5: "the tile reads the registry" (deploy/hosting/coverage_map.model_status reads uncertified_live).
+# item 5: "the tile reads the registry" (deploy/hosting/coverage_map.model_status reads uncertified_live, with the
+# closing family since addendum 746 item 2(b)).
 UNCERTIFIED = "UNCERTIFIED"
 
 
@@ -323,8 +324,11 @@ def uncertified_live(model_version: str, entries, family: str | None = None) -> 
     or None: the first entry whose `model_version` is that id and whose certification is UNCERTIFIED. `family` (a closing
     family: SOCCER, MLB, NFL) also requires the entry's `family` to be it, OR the entry to carry no `family` at all: an
     UNCERTIFIED entry naming the version whose family is not recorded still withholds (law 4: an unknown never reads
-    certified; registry.declare writes no `family`). None or empty keeps the bare match on the version alone
-    (coverage_map.model_status's read). Either way the conservative direction: only MORE withholding entries."""
+    certified; registry.declare writes no `family`). None or empty keeps the bare match on the version alone, which no
+    caller reads now: coverage_map.model_status passes the closing family (ARCHITECT 2026-12-21 14:44 ET, addendum 746
+    item 2(b), verbatim in part: "THE COVERAGE TILE's MATCH ON A BARE VERSION: pass the family [...] A version string is
+    not unique across families"), as certification_of does. Either way the conservative direction: an entry with no
+    family recorded withholds under every family."""
     return next((e for e in entries if isinstance(e, dict) and model_version
                  and e.get("model_version") == model_version
                  and (not family or e.get("family") in (family, None)) and uncertified(e)), None)

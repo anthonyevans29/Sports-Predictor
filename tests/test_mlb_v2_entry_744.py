@@ -12,13 +12,20 @@ status "production"; placed at index 1, after v22, declared_at null with a note 
 test_set, gate, confirmation_window, run and verdict null; no history and no record_commit, none being on record (299
 item 3(b), law 4)".
 
-The tracked registry is read, never written; every other state is a fixture file under tmp_path.
+746 item 2 (ARCHITECT 2026-12-21 14:44 ET), verbatim in part: "(a) THE ENTRY CARRIES lane, model_family AND
+competitions, as the live soccer model's entry does; every entry on the registry carries a lane. [...] model_family:
+"mlb_pythag_negbin", the model table's own string on both machines. competitions: ["MLB"]. (b) THE COVERAGE TILE's
+MATCH ON A BARE VERSION: pass the family, in #1333, with a test. A version string is not unique across families, and
+this entry is what makes "v2" a registry key. [...] (e) THE CANDIDATE TEXT waits for 744 item 5(c)'s console".
+
+The tracked registry is read, never written; every other state is a fixture file under tmp_path or a dict in memory.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -27,9 +34,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "deploy" / "hosting"))                 # the host modules' own import style
 
 import bulletin as b  # noqa: E402
+import coverage_map as cm  # noqa: E402
+import sp_common as c  # noqa: E402
 
+from src.db.schema import Sport  # noqa: E402
 from src.walters import registry as reg  # noqa: E402
 from src.walters import window  # noqa: E402
+from src.walters.training import MODEL_FAMILIES  # noqa: E402
 
 EID = "mlb-v2"
 STAMP = "ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3:"
@@ -51,6 +62,19 @@ STOOD = "a game called before then was called while it stood certified"
 # the NFL header the three graded records print, as main printed it (tests/test_483_certification_header.py REAL_HEADER)
 NFL_HEADER = ("nfl_elo_v1 — UNCERTIFIED — shadow, confirmation window (addendum 214 item 3) (registry nfl-elo-v1), "
               "since 2026-11-02 10:15 ET; a game called before then was called while it stood certified")
+# 746 item 2(a)'s lane as the addendum prints it, line breaks and all; the entry holds it folded to single spaces
+LANE_746 = """mlb-retire (#746): the live MLB model's record
+       (ARCHITECT 2026-12-21, addendum 744 item 3): a model live before the registry existed, entered so
+       certification_of reads it; not a declaration"""
+# the coverage tile's day (a fixed date: no season gate moves under the test) and the production rows it resolves
+DAY = date(2026, 12, 21)
+PROD = {("mlb", "mlb_pythag_negbin"): ["v2"], ("soccer", "soccer_elo_poisson"): ["v22"]}
+# the NFL tile as main reads it (tests/test_coverage_map.py test_the_real_files_and_code_derive_the_ruled_statuses)
+NFL_TILE = {"status": "MARKET-ONLY", "label": "MARKET-ONLY · shadow v1", "shadow": "v1", "held": "nfl-elo-v1",
+            "from": "closing family NFL, but predict-nfl writes nfl_predict.MODEL_VERSION nfl_elo_v1, and registry "
+                    "nfl-elo-v1 reads it UNCERTIFIED — shadow, confirmation window (addendum 214 item 3); registry "
+                    "nfl-elo-v1: nfl_elo_v1 uncertified, market-only; roadmap lane nfl-confirm: confirming; registry "
+                    "nfl-elo-v1: confirming"}
 
 
 def _fold(text: str) -> str:
@@ -94,9 +118,40 @@ def test_the_entry_holds_601s_fields_and_744s_text():
     assert keys.index("never_certified") == keys.index("certification_note") + 1
     assert e["declared_at_note"].startswith("not on record: MLB v2's production row")
     assert "never reconstructed (law 4)" in e["declared_at_note"]
-    # 601 4(i): no history, no record_commit (none on record); `candidate` waits for 744 item 5(c)'s console (3(e))
-    for k in ("history", "record_commit", "candidate", "lane", "model_family", "competitions"):
+    # 601 4(i): no history, no record_commit (none on record); `candidate` waits for 744 item 5(c)'s console (744 3(e);
+    # 746 item 2(e): "THE CANDIDATE TEXT waits for 744 item 5(c)'s console, which is in Tuesday's morning block")
+    for k in ("history", "record_commit", "candidate"):
         assert k not in e, k
+
+
+def test_the_entry_carries_lane_model_family_and_competitions_as_v22s_does():
+    """746 item 2(a): lane verbatim (the addendum's line breaks as single spaces), model_family the model table's own
+    string, competitions ["MLB"]; each where v22's entry has it. Of v22's keys only the three 601 item 4(i) and 746 item
+    2(e) leave out are missing."""
+    e, v22 = _entry(), _entries()[0]
+    assert e["lane"] == _fold(LANE_746)
+    assert e["lane"] == ("mlb-retire (#746): the live MLB model's record (ARCHITECT 2026-12-21, addendum 744 item 3): a "
+                         "model live before the registry existed, entered so certification_of reads it; not a "
+                         "declaration")
+    assert e["model_family"] == "mlb_pythag_negbin" == MODEL_FAMILIES[Sport.MLB]    # training's own string, as written
+    assert e["competitions"] == ["MLB"]
+    keys = list(e)
+    assert keys.index("lane") == keys.index("sport") + 1
+    assert keys[keys.index("model_version"):keys.index("model_version") + 3] == ["model_version", "model_family",
+                                                                                  "competitions"]
+    assert keys.index("certification") == keys.index("competitions") + 1
+    assert [k for k in v22 if k not in e] == ["candidate", "record_commit", "history"]
+    # v22's own two, the form copied
+    assert (v22["model_family"], v22["competitions"]) == ("soccer_elo_poisson", ["PL"])
+
+
+def test_every_entry_carries_a_lane_and_mlb_v2s_names_a_roadmap_lane():
+    """746 item 2(a): "every entry on the registry carries a lane". mlb-v2's opens with the roadmap lane mlb-retire
+    (#746) as docs/roadmap.json holds it; the roadmap is read, never changed."""
+    assert [e["id"] for e in _entries() if not (isinstance(e.get("lane"), str) and e["lane"])] == []
+    lanes = {ln["lane"]: ln for ln in json.loads((ROOT / "docs" / "roadmap.json").read_text())["lanes"]}
+    assert lanes["mlb-retire"]["issue"] == 746 and lanes["mlb-retire"]["competitions"] == ["MLB"]
+    assert _entry()["lane"].startswith("mlb-retire (#746): ")
 
 
 def test_the_key_order_follows_v22s_where_shared():
@@ -197,3 +252,99 @@ def test_never_certified_on_the_nfl_entry_would_change_only_its_ending(tmp_path)
     next(x for x in entries if x["id"] == "nfl-elo-v1")["never_certified"] = True
     h = reg.certification_header("NFL", "nfl_elo_v1", path=_write(tmp_path, entries))
     assert h["header"] == NFL_HEADER[: -len(STOOD)] + NEVER
+
+
+# ---- (4) the coverage tile, keyed by family (746 item 2(b)) ----------------------------------------------------------
+# ARCHITECT 2026-12-21 14:44 ET, addendum 746 item 2(b), verbatim: "THE COVERAGE TILE's MATCH ON A BARE VERSION: pass
+# the family, in #1333, with a test. A version string is not unique across families, and this entry is what makes "v2"
+# a registry key." coverage_map.model_status passes the closing family to registry.uncertified_live; an entry with no
+# family recorded still withholds under any family (law 4, the conservative direction).
+
+@pytest.fixture
+def tile(tmp_path, monkeypatch):
+    """The tracked roadmap and registry as the tile reads them, with no host setting in play (nhl-daily's season gate
+    is chains.py's date)."""
+    monkeypatch.setattr(c, "HOST_ENV", tmp_path / "no-host.env")
+    monkeypatch.setattr(c, "_DOTENV_CACHE", {})
+    monkeypatch.delenv("SP_NHL_ACTIVE_FROM", raising=False)
+    lanes, entries, unread = cm.read_ledgers()
+    assert unread is None and EID in entries
+    return lanes, entries
+
+
+def _bare(monkeypatch):
+    """The tile's read before 746 item 2(b): uncertified_live with the family dropped (the bare version match)."""
+    was = reg.uncertified_live
+    monkeypatch.setattr(reg, "uncertified_live", lambda mv, entries, family=None: was(mv, entries))
+
+
+def test_mlb_at_v2_is_held_by_mlb_v2(tile):
+    lanes, entries = tile
+    got = cm.model_status("MLB", lanes, entries, PROD, day=DAY)
+    assert (got["status"], got["label"], got["held"]) == ("MARKET-ONLY", "MARKET-ONLY", EID)
+    assert got["from"].startswith(f"closing family MLB, but production mlb_pythag_negbin v2, and registry {EID} reads "
+                                  f"it {CERT_744}; registry {EID}: v2 uncertified, market-only; "), got["from"]
+    assert reg.uncertified_live("v2", entries.values(), family="MLB")["id"] == EID
+
+
+def test_a_soccer_production_row_at_v2_reads_live_and_is_not_held_by_mlb_v2(tile, monkeypatch):
+    """The case 746 item 2(b) names: a SOCCER production row resolving to "v2" is no MLB model. With the family it reads
+    LIVE; the bare match read it MARKET-ONLY, held by mlb-v2."""
+    lanes, entries = tile
+    prod = {**PROD, ("soccer", "soccer_elo_poisson"): ["v2"]}
+    got = cm.model_status("PL", lanes, entries, prod, day=DAY)
+    assert got == {"status": "LIVE", "label": "LIVE", "from": "closing family SOCCER; production soccer_elo_poisson v2",
+                   "shadow": None, "held": None}
+    assert reg.uncertified_live("v2", entries.values(), family="SOCCER") is None
+    _bare(monkeypatch)                                            # what the tile read before 746 item 2(b)
+    was = cm.model_status("PL", lanes, entries, prod, day=DAY)
+    assert (was["status"], was["held"]) == ("MARKET-ONLY", EID)
+
+
+def test_the_nfl_tile_reads_as_on_main(tile, monkeypatch):
+    """NFL is held by nfl-elo-v1 (its family "NFL", the closing family) exactly as main's tile read it: main's registry
+    (this one without mlb-v2) under the bare match gives the same dict as the tracked one under the family."""
+    lanes, entries = tile
+    assert entries["nfl-elo-v1"]["family"] == "NFL"
+    got = cm.model_status("NFL", lanes, entries, PROD, day=DAY)
+    assert got == NFL_TILE, got
+    main = {k: v for k, v in entries.items() if k != EID}
+    _bare(monkeypatch)
+    assert cm.model_status("NFL", lanes, main, PROD, day=DAY) == got
+
+
+def test_on_the_tracked_files_the_family_moves_no_tile(tile, monkeypatch):
+    """On the tracked roadmap and registry and the two production rows the predict path resolves (MLB v2, PL v22), every
+    competition reads the same with the family as with the bare match: only an entry of another family naming the
+    same version is told apart, and the tracked registry holds none."""
+    lanes, entries = tile
+    codes = ("PL", "MLB", "NFL", "NHL", "UNL", "NCAA", "PD", "CL")
+    got = {code: cm.model_status(code, lanes, entries, PROD, day=DAY) for code in codes}
+    _bare(monkeypatch)
+    assert {code: cm.model_status(code, lanes, entries, PROD, day=DAY) for code in codes} == got
+    assert (got["PL"]["status"], got["MLB"]["held"], got["NFL"]["held"]) == ("LIVE", EID, "nfl-elo-v1")
+
+
+@pytest.mark.parametrize("fam, code, prod", [
+    ("SOCCER", "PL", {("soccer", "soccer_elo_poisson"): ["v2"]}),
+    ("MLB", "MLB", {("mlb", "mlb_pythag_negbin"): ["v2"]}),
+])
+def test_an_uncertified_entry_with_no_family_still_withholds(fam, code, prod):
+    """Law 4, the docstring's conservative direction: an UNCERTIFIED entry naming the version whose family is not
+    recorded (registry.declare writes none) withholds under every family; one recorded under another family does not."""
+    unfamilied = {"id": "x-hold", "status": "closed", "model_version": "v2", "certification": "UNCERTIFIED — fixture"}
+    got = cm.model_status(code, [], {"x-hold": unfamilied}, prod, day=DAY)
+    assert (got["status"], got["held"]) == ("MARKET-ONLY", "x-hold"), got
+    got = cm.model_status(code, [], {"x-hold": {**unfamilied, "family": "NFL"}}, prod, day=DAY)
+    assert (got["status"], got["held"]) == ("LIVE", None), got
+    got = cm.model_status(code, [], {"x-hold": {**unfamilied, "family": fam}}, prod, day=DAY)
+    assert (got["status"], got["held"]) == ("MARKET-ONLY", "x-hold"), got
+
+
+def test_an_nfl_entry_with_no_family_still_holds_the_nfl_model():
+    """The coverage tests' NFL_HELD fixture (no `family`, as the entry stood before the records PR of 298) still
+    withholds predict-nfl's nfl_elo_v1 once the family is passed."""
+    held = {"id": "nfl-elo-v1", "status": "confirming", "model_version": "nfl_elo_v1",
+            "certification": "UNCERTIFIED — shadow, confirmation window (addendum 214 item 3)"}
+    got = cm.model_status("NFL", [], {held["id"]: held}, {}, day=DAY)
+    assert (got["status"], got["held"]) == ("MARKET-ONLY", "nfl-elo-v1"), got

@@ -60,9 +60,12 @@ v7"."
                    not LIVE, the reason kept on the line, and the derivation goes on. A registry entry whose
                    `model_version` is the resolved model and whose certification is UNCERTIFIED (registry.
                    uncertified_live; ARCHITECT 2026-11-02, addendum 214 item 4(b), and addendum 217 item 5: "the tile
-                   reads the registry") withholds it: not LIVE, the entry named on the line, and the competition is
-                   MARKET-ONLY from that entry (addendum 214 item 2: "NFL goes MARKET-ONLY"); its shadow is judged as
-                   any lane's (a confirming lane on the confirming entry: `MARKET-ONLY · shadow v1`). Its slate and
+                   reads the registry"), its `family` the closing family or not recorded (the family is passed:
+                   ARCHITECT 2026-12-21 14:44 ET, addendum 746 item 2(b), "A version string is not unique across
+                   families"; an entry with no family still withholds, law 4) withholds it: not LIVE, the entry
+                   named on the line, and the competition is MARKET-ONLY from that entry (addendum 214 item 2: "NFL
+                   goes MARKET-ONLY"); its shadow is judged as any lane's (a confirming lane on the confirming entry:
+                   `MARKET-ONLY · shadow v1`). Its slate and
                    its prediction rows are still watched as a LIVE model's (the SLATE gap and the rows gap; addendum
                    214 item 3: "its predictions keep being exported on every NFL page"), beside the PAPER line. Not
                    judged when the registry cannot be read (read_ledgers gives None, a missing file included; a
@@ -639,7 +642,11 @@ def model_status(code: str, lanes: list[dict], entries: dict | None, prod, unrea
     held = None                       # the registry entry that withholds the family's model (addendum 214 item 4(b))
     if fam:
         model, src = live_model(fam, prod)
-        held = reg.uncertified_live(model, entries.values()) if model and entries is not None else None
+        # keyed by the family as well as the version (ARCHITECT 2026-12-21 14:44 ET, addendum 746 item 2(b), verbatim:
+        # "THE COVERAGE TILE's MATCH ON A BARE VERSION: pass the family, in #1333, with a test. A version string is not
+        # unique across families, and this entry is what makes "v2" a registry key."): an entry of another family
+        # naming the same version withholds nothing here; one with no family recorded still does (law 4)
+        held = reg.uncertified_live(model, entries.values(), family=fam) if model and entries is not None else None
         if model and not held:
             if entries is None:       # law 4: a certification that was not read is never a silent LIVE
                 src = f"{src}; certification not judged: {unread or 'the registry cannot be read'}"

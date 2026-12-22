@@ -1,0 +1,11 @@
+## 2026-12-22 (#1342: inferred-layer PR 2 — the reader, the bench and the terms phase, with an empty domain list (ARCHITECT 2026-12-03, addendum 634 item 5; 2026-12-22, addendum 753 item 6))
+- **Nothing runs from this merge.** No news domain is listed, there is no register yet (PR 3) and no key; the timer ships disabled, on T11's TIMERS_BY_BLOCK and THE HELD LIST. No prediction, export or Desk output changes.
+- **`cli.py inferred-read --source <name>`**, the timed reader (src/private/reader.py): one listed domain's fixed pages, read once a run; one call for each NHL game that is due a MORNING or LATE read; the claims and the calls ledger in the private store, never sports.db. It refuses before any page is asked for where the domain, the caps, the register, the key or a store is missing.
+- **`cli.py inferred-bench`**, the controlled tests' bench, by hand on the host: bounded by `--max-calls` and `--max-pages`, tokens and the model's name printed, no ledger row and no store row written.
+- **`cli.py inferred-terms`**, the terms phase of one candidate domain: the terms page and the robots files, each asked for once, quoted, with no verdict.
+- **The provider's plug** (src/private/provider_claude.py): one plain HTTPS request for each reservation, no retry, no tool; the key only from the systemd credential `anthropic-api-key`.
+- **The prompt** is prompts/nhl_goalie/v1.md; the goalie, market and book lists are in src/private/inferred_text.py. Each is part of the lineage, by the prompt's sha256 or the builder's version.
+- **deploy/hosting:** the templated unit sp-inferred@ and its timer; the two caps' names in host.env.example; sp_receipts' key line for the private backup and prune; the private backup rolls back what a crash inside a commit left before it reads a store.
+- **The same roll-back in `private-destroy`**, which refused such a store as one of an unreadable type.
+- **docs:** hosting-h1.md's Schedule row, T11's fresh-host paragraph and THE HELD LIST (three entries from this merge); inferred-layer.md where addendum 634 overtakes it (650 item 5's two sentences with it); one line of SOURCES.md.
+- Refs #992, #1112, #1114, #1341.

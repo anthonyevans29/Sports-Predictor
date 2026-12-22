@@ -867,15 +867,69 @@
           "done": {"date": "2026-12-01", "receipt": "#1209, merged at 060434ef 2026-12-01T01:20:10Z (addendum 617 item 1), on the host with v1.6.14 from 14:58Z (addendum 622); done-marked by ARCHITECT 2026-12-02 08:47 ET, addendum 628 item 3"}
         },
         {
+          "what": "the read-only read of the MLB production row's configuration, on the laptop and on the newest host copy (addendum 744 item 5(c))",
+          "owner": "architect",
+          "due": "2026-12-23",
+          "done": null
+        },
+        {
           "what": "the registry entry mlb-v2, its own small PR after the lane declaration on #97 of 2026-12-18, which writes its certification text; the tests that pin no MLB entry change there (addendum 601 item 4(i), 4(j))",
           "owner": "code",
           "due": "2026-12-29",
           "done": null
         },
         {
+          "what": "the Desk's MLB market-only rule, its own small PR (addendum 744 item 2(d))",
+          "owner": "code",
+          "due": "2027-01-08",
+          "done": null
+        },
+        {
           "what": "PR TWO: the read-only surfaces of addendum 601 item 4(f), A16, A17, A19, A20, A21, A24, A25, B7 and B8 (addendum 601 item 4(j))",
           "owner": "code",
           "due": "2027-01-15",
+          "done": null
+        },
+        {
+          "what": "the market blend leaves the live MLB path and the configuration is frozen (addendum 744 item 4(g))",
+          "owner": "code",
+          "due": "2027-01-19",
+          "done": null
+        },
+        {
+          "what": "the plan for how MLB reaches the host, no build (addendum 744 item 6(b))",
+          "owner": "code",
+          "due": "2027-01-29",
+          "done": null
+        },
+        {
+          "what": "the ruling on where MLB runs in 2027, the operator first (addendum 744 item 6(c))",
+          "owner": "architect",
+          "due": "2027-02-12",
+          "done": null
+        },
+        {
+          "what": "MLB's own season constant, merged last and only on the architect's word (addendum 744 item 7(a))",
+          "owner": "code",
+          "due": "2027-02-19",
+          "done": null
+        },
+        {
+          "what": "the league's schedule read again: the plan's, the release's and the blocks' dates stand or move (addendum 744 item 9(b))",
+          "owner": "architect",
+          "due": "2027-03-01",
+          "done": null
+        },
+        {
+          "what": "the Baseball plan is back (addendum 522 item 3(d); addendum 744 item 7(c))",
+          "owner": "operator",
+          "due": "2027-03-15",
+          "done": null
+        },
+        {
+          "what": "the capture-odds jobs loaded again and the host's MLB sync hold lifted, by block, after the release and the plan (addendum 744 item 7(d))",
+          "owner": "architect",
+          "due": "2027-03-19",
           "done": null
         }
       ],

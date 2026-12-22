@@ -53,7 +53,7 @@ PLAYOFFS = 3                                           # nhl_goalie_appearances.
 POLLED = ("complete", "partial", "empty")              # a poll that read the page: "empty", it named nobody
 
 # Why a claim of a finished game is not scored (634 item 4(g): "no truth, not in the pool, ambiguous")
-NOT_STORED = "no truth: the game's goalies are not stored"
+NOT_STORED = "no truth: no goalies are stored under the game's row"
 MOVED = "no truth: the game was played at another time"
 NO_STARTER = "no truth: no one starter is stored"
 NO_CLUB = "no truth: the club's abbreviation is not stored"
@@ -69,6 +69,7 @@ class Answer:
     goalie_id: int | None = None                       # the claim's own goalie
     truth_id: int | None = None
     baselines: dict = field(default_factory=dict)      # {name: goalie id, or None where it has no value}
+    game: int | None = None                            # the league's own id of the game, however often it is listed
 
 
 @dataclass(frozen=True)
@@ -129,9 +130,10 @@ def _one(ids) -> int | None:
     return ids.pop() if len(ids) == 1 else None
 
 
-def _only(rows):
-    """The one row there is, else None."""
-    return rows[0] if len(rows) == 1 else None
+def _one_game(a, b) -> bool:
+    """Whether two stored match rows are one game listed twice: the same clubs, home and away, within twelve hours."""
+    return ((a.home_team_id, a.away_team_id) == (b.home_team_id, b.away_team_id)
+            and abs(a.utc_date - b.utc_date) <= NEAR)
 
 
 class Copy:
@@ -203,7 +205,8 @@ class Copy:
         its call was handed and its fetch time (both aware)."""
         start, fetched = _naive(start), _naive(fetched_at)
         season = season_label(start)
-        match = _only(self._matches.get((_provider_id(provider_ids), season), ()))
+        found = self._matches.get((_provider_id(provider_ids), season), ())        # two: a merged id that came back
+        match = found[0] if found and all(_one_game(found[0], m) for m in found) else None
         rows = [r for m in self._same(match) for r in self._of_match.get((m.id, side), ())]
         if not rows:
             waits = self._latest is None or self._latest < start + WAIT
@@ -216,28 +219,28 @@ class Copy:
         if truth is None:
             truth = _one(g for _at, sides in self._polls(nhl_id, "eventual_starter", start) for g in sides[side])
         if truth is None:
-            return Answer(True, NO_STARTER)
+            return Answer(True, NO_STARTER, game=nhl_id)
         clubs = {r.team_abbrev for r in rows if r.team_abbrev}
         if len(clubs) != 1:
-            return Answer(True, NO_CLUB, truth_id=truth)
+            return Answer(True, NO_CLUB, truth_id=truth, game=nhl_id)
         # the claimed game itself can have begun before the claim, where the stored start was no longer the league's
         before = [r for r in self._of_club[clubs.pop(), season] if r.game_start < fetched and r.nhl_game_id != nhl_id]
         wanted = normalised(name)
         named = {r.goalie_id for r in before if wanted and normalised(r.goalie_name) == wanted}
         if len(named) != 1:
-            return Answer(True, AMBIGUOUS if named else NOT_IN_POOL, truth_id=truth)
-        return Answer(True, goalie_id=named.pop(), truth_id=truth, baselines={
+            return Answer(True, AMBIGUOUS if named else NOT_IN_POOL, truth_id=truth, game=nhl_id)
+        return Answer(True, game=nhl_id, goalie_id=named.pop(), truth_id=truth, baselines={
             LAST_GAME: self._last_starter(match, side, before, fetched),
             LISTING: self._listed(nhl_id, side, start, fetched)})
 
     def _same(self, match) -> list:
-        """The claimed match's row, and any other stored row of the same two clubs, home and away, within twelve hours
-        of it: a game listed again under a new id, whose goalies are linked to one of the two."""
+        """The claimed match's row, and any other stored row of its game: one listed again under a new id, whose goalies
+        are linked to one of the two. (Where the two start within the hour the goalie sync links them to neither, and
+        the claim has no truth.)"""
         if match is None:
             return []
-        return [match, *(m for m in self._schedule.get(match.home_team_id, ()) if m.id != match.id
-                         and (m.home_team_id, m.away_team_id) == (match.home_team_id, match.away_team_id)
-                         and abs(m.utc_date - match.utc_date) <= NEAR)]
+        return [match, *(m for m in self._schedule.get(match.home_team_id, ())
+                         if m.id != match.id and _one_game(match, m))]
 
     def _last_starter(self, match, side: str, before: list, fetched: datetime) -> int | None:
         """The starter of the club's last game before the claim, or None where a later one's goalies are not stored."""

@@ -231,6 +231,19 @@ def test_a_poll_that_did_not_read_the_page_says_nothing_and_an_empty_one_says_no
     assert tonight.settle(tonight.game_id).baselines[tr.LISTING] is None
 
 
+def test_the_last_game_and_the_pool_are_the_leagues_games_not_the_schedules_rows(tonight):
+    """The claimed game listed twice: neither of its rows is a later game of the club, and its goalies, linked to the
+    other row, are in no pool of its own. The last game's own row may start some minutes after the league's hour."""
+    start = START + timedelta(days=5)
+    game_id, match_id = tonight.match(start)
+    _, second = tonight.match(start - timedelta(hours=2))
+    tonight.goalies(second, start - timedelta(hours=2), home={THREE: True}, away={TWO: True})
+    _, last = tonight.match(START + timedelta(days=2, minutes=7))
+    tonight.goalies(last, START + timedelta(days=2), home={TWO: True})
+    a = tonight.settle(game_id, NAMES[THREE], start=start)
+    assert (a.truth_id, a.baselines[tr.LAST_GAME]) == (THREE, TWO)
+
+
 # ---- when a claim is settled -----------------------------------------------------------------------------------------
 
 def test_a_claim_waits_for_its_goalies_until_a_week_of_later_games_is_stored(tonight):
@@ -270,8 +283,8 @@ def test_an_id_used_again_in_another_season_is_not_that_seasons_game(tonight):
 
 @pytest.mark.parametrize("on_the_new_row", [False, True])
 def test_a_game_listed_again_under_a_new_id_keeps_its_old_ids_claim(tonight, on_the_new_row):
-    """Two rows of one game, before and after match_dedupe.py makes one of them: either id finds the goalies, and the
-    game is offered under both."""
+    """Two rows of one game, before and after match_dedupe.py makes one of them, and once the provider's next listing
+    has made a second again: either id finds the goalies and names one game, and the game is offered under both."""
     from src.db.schema import Match
     from src.ingestion import match_dedupe
     start = START + timedelta(days=3)
@@ -286,10 +299,32 @@ def test_a_game_listed_again_under_a_new_id_keeps_its_old_ids_claim(tonight, on_
 
     before = look()
     assert [(a.cause, a.truth_id) for a in before[0]] == [(None, ONE)] * 2
+    assert before[0][0].game == before[0][1].game == tonight.nhl_id
     assert before[1] == [(f"api_hockey:{old}", f"api_hockey:{new}")]
     with db.session_scope() as s:
         assert "refused" not in match_dedupe.merge(s, s.get(Match, first), s.get(Match, second), "api_hockey")
     assert look() == before
+    tonight.match(start, game_id=old)
+    assert look() == before
+    _, stranger = tonight.match(start, HOME, OTHER, game_id=old)            # one id on two games: neither is guessed
+    tonight.goalies(stranger, start, home={TWO: True})
+    assert [a.settled for a in look()[0]] == [False, True]
+
+
+def test_two_listings_that_start_within_the_hour_have_no_truth(tonight):
+    """The goalie sync links the game's goalies to neither row (match_lookup.find_match), and nothing here guesses."""
+    from src.db.schema import Sport
+    from src.ingestion.match_lookup import find_match
+    start = START + timedelta(days=3)
+    ids = [tonight.match(start + timedelta(minutes=m))[0] for m in (0, 30)]
+    with db.session_scope() as s:
+        assert find_match(s, Sport.NHL, HOME, AWAY, start) is None
+        assert find_match(s, Sport.NHL, HOME, AWAY, START) is not None
+    tonight.goalies(None, start, home={ONE: True}, away={TWO: True})
+    assert [tonight.settle(i, start=start).settled for i in ids] == [False, False]
+    tonight.goalies(None, start + timedelta(days=7), home={ONE: True})
+    assert [tonight.settle(i, start=start).cause for i in ids] == [tr.NOT_STORED] * 2
+    assert tr.NOT_STORED == "no truth: no goalies are stored under the game's row"            # they are stored, unlinked
 
 
 def test_the_same_clubs_the_other_way_round_do_not_lend_their_goalies(tonight):

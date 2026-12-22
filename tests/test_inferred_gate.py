@@ -92,7 +92,8 @@ def test_a_missing_number_is_refused_and_has_no_default(name):
     {"sample": 0}, {"sample": 300.0}, {"sample": True}, {"margin": 0}, {"margin": 1}, {"margin": float("nan")},
     {"margin": "0.1"}, {"band_claims": -1}, {"unscored_limit": 15}, {"band_edges": [0.6, 0.5]},
     {"band_edges": [0.5, 0.5]}, {"band_edges": []}, {"band_edges": [0, 0.5]}, {"band_edges": [0.5, 1.0]},
-    {"reads": {"LATE": [45, 120]}}, {"reads": {"LATE": [120]}}, {"reads": {}}, {"status_words": []}, {"season": ""}])
+    {"reads": {"LATE": [45, 120]}}, {"reads": {"LATE": [120]}}, {"reads": {"LATE": [60, 60]}},
+    {"reads": {"LATE": [120, -5]}}, {"reads": {"LATE": [120.0, 20]}}, {"band_edges": [0.0, 0.5]}, {"reads": {}}, {"status_words": []}, {"season": ""}])
 def test_a_number_that_is_not_one_is_refused(over):
     with pytest.raises(st.Refused):
         gate.Numbers.of({**ENTRY, **over})

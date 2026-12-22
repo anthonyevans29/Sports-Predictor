@@ -232,21 +232,22 @@ class _Lineage:
                 "_ids": ids, "_name": json.loads(c["claim"])["name_short"]}
 
     def _place_rows(self) -> None:
-        """Each slot keeps its first claim (3.2); then the kept ones in the sample's order, each asked about."""
+        """What the truth says of each claim that counts; each slot keeps its first one (3.2), under whichever id of the
+        game it was made; then the sample's order."""
         slots = set()
         for r in sorted(self.rows, key=lambda r: (r["started_at"] or "", r["call_id"], r["side"])):
-            if r["out"] is None:
-                slot = (r["game"], r["side"], r["read"])
-                r["out"] = REPEAT if slot in slots else None
-                slots.add(slot)
-        # 634 item 4(d)'s order, and what settles a tie of the fetch time: the call's start, its id, home before away
-        self.rows.sort(key=lambda r: (r["fetched_at"], r["started_at"] or "", r["call_id"], r["side"] != "home"))
-        for r in self.rows:
             name, ids = r.pop("_name"), r.pop("_ids")
             if r["out"] is None:
                 a = self.truth.settle(ids, r["side"], name, instant(r["start"]), instant(r["fetched_at"]))
-                r.update(settled=a.settled, cause=a.cause, goalie_id=a.goalie_id, truth_id=a.truth_id,
-                         baselines=a.baselines)
+                slot = (r["game"] if a.game is None else a.game, r["side"], r["read"])
+                if slot in slots:
+                    r["out"] = REPEAT
+                else:
+                    slots.add(slot)
+                    r.update(settled=a.settled, cause=a.cause, goalie_id=a.goalie_id, truth_id=a.truth_id,
+                             baselines=a.baselines)
+        # 634 item 4(d)'s order, and what settles a tie of the fetch time: the call's start, its id, home before away
+        self.rows.sort(key=lambda r: (r["fetched_at"], r["started_at"] or "", r["call_id"], r["side"] != "home"))
 
     @staticmethod
     def _settled(r: dict) -> gate.Settled | None:

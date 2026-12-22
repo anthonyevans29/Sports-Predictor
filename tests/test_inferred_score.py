@@ -183,6 +183,18 @@ def test_a_slot_keeps_its_first_claim_by_its_calls_start_and_counts_the_rest(box
     assert [c["confidence"] for c in box.report()["claims"] if not c["out"]] == [0.9, 0.7]      # the earlier call's
 
 
+def test_a_game_asked_about_under_two_of_its_ids_is_one_claim(box):
+    """It was listed again, under a new id, between two runs of one read: 634 item 4(d), "one per game, side and read
+    slot"."""
+    for n, minutes in ((0, 100), (9, 60)):
+        box.ask(n, "home", "away", start=FIRST, lead=timedelta(minutes=minutes))
+        for side in ("home", "away"):
+            box.truth.answers[(str(n), side)] = Answer(True, None, RIGHT, RIGHT, {"last": WRONG}, game=2026020700)
+    box.run()
+    assert box.report()["in_no_stratum"] == {score.REPEAT: 2} and box.stratum()["all"]["scored"] == 2
+    assert {r["game"][-1] for r in box.report()["claims"] if not r["out"]} == {"0"}
+
+
 def test_the_sample_is_in_the_order_of_the_fetch_home_before_away(box):
     for n in (3, 0, 2, 1):
         box.ask(n, "away", "home")
@@ -471,6 +483,58 @@ def test_the_summary_says_every_count_and_every_cause_of_a_fail(box):
     assert "- stated, MORNING, not scored: ambiguous 1." in box.said[-1]
 
 
+def test_the_summary_of_two_domains_a_miss_with_its_sign_and_a_call_at_its_bound(tmp_path):
+    box = Box(tmp_path, SOURCE, OTHER)
+    box.declare({LINEAGE: DECLARED, SECOND: DECLARED}, {**ENTRY, "sample": 5})
+    for n in range(8):
+        box.ask(n, "home", confidence=0.95)
+    for n, answer in ((0, Answer(True, "ambiguous", None, RIGHT)), (1, Answer(True, "ambiguous", None, RIGHT)),
+                      (2, Answer(True, None, WRONG, RIGHT, {"last": RIGHT}))):
+        box.truth.answers[(str(n), "home")] = answer
+    box.ask(8, outcome="failed", tokens=None)
+    box.ask(3, "home", source=OTHER)
+    box.back_up("2027-02-28")
+    box.run(back_up=False)
+    said = box.said[-1]
+    assert "| stated, LATE | FAIL | 5 of 5 | 4 of 5 (0.800) | 1 of 5 (0.200), the claims 4 of 5 (0.800) | 2 | " \
+        "5 of 6 (0.833) | 0 |" in said
+    assert "- stated, LATE: the confidence 0.9 to 1 is off by more than 0.1: 4 of 5 right, -0.150 from what it stated." \
+        in said
+    assert "| LATE | 0 | 0 of 0 | 9 | 14600 | 1.50 | 2433 |" in said and "- LATE: 1 calls have no counts of the provider's and stand at their bound, " \
+        "5000 tokens" in said
+    assert "| all of them | 9 | 7 | 6 | 10 |" in said
+    assert "read from the backups of 2027-02-28." in said
+
+
+def test_a_game_of_two_ids_is_looked_up_under_both(box):
+    """What was asked of the one, claimed of it, or said of it by a receipt: none is "reached by no run"."""
+    at = FIRST + timedelta(days=1)
+    box.truth.games = [Offered(("api_hockey:0", "api_hockey:9"), FIRST), Offered(("api_hockey:1", "api_hockey:8"), at),
+                       Offered(("api_hockey:2", "api_hockey:7"), at)]
+    box.ask(9, outcome="failed", start=FIRST)
+    box.ask(7, "home", "away", start=at)
+    box.receipt(3, games=[("api_hockey:8", at, "LATE", "no page read")])
+    box.run()
+    assert summary._sides(box.report())["LATE"] == {"asked: failed": 2, "not asked: no page read": 2, "with a claim": 2}
+
+
+def test_another_elements_calls_of_the_same_domain_are_not_this_ones(box, monkeypatch):
+    box.truth.games = [Offered(("api_hockey:0",), FIRST)]
+    monkeypatch.setitem(globals(), "ELEMENT", "another_element")
+    box.ask(0, outcome="failed")
+    monkeypatch.undo()
+    box.run()
+    assert summary._sides(box.report())["LATE"] == {score.NO_RUN: 2} and box.report()["cost"]["LATE"]["calls"] == 0
+
+
+def test_a_call_left_open_after_the_season_is_counted_with_the_others(box):
+    box.ask(30, "home", settled=False)
+    box.ask(31, "home")
+    box.truth.over = FIRST + timedelta(days=30)
+    box.run()
+    assert box.report()["calls_after_the_season"] == 2 and box.report()["rules"] == {"truth": 1}
+
+
 def test_a_baseline_with_no_value_is_not_a_wrong_one(box):
     for n in range(4):
         box.ask(n, "home", confidence=0.95)
@@ -650,6 +714,13 @@ def test_a_reports_folder_that_is_a_link_is_refused(box, tmp_path, part):
     with pytest.raises(st.Refused, match="symlink"):
         box.run()
     assert not list(elsewhere.iterdir())
+
+
+def test_a_receipt_that_cannot_be_read_is_refused(box):
+    box.ask(0, "home")
+    (box.root / SOURCE / "receipts" / "inferred-read_20270201T000000Z_x.json").write_text("{")
+    with pytest.raises(st.Refused, match="the receipt inferred-read_20270201T000000Z_x.json .* cannot be read"):
+        box.run()
 
 
 def test_the_copies_are_never_written(box, monkeypatch):

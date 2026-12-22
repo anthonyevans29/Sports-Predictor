@@ -252,7 +252,7 @@ A row links to a game by provider ids: the league's own ids, and the stored matc
   - THE HELD LIST's table and its `HELD=` line (tests/test_hold_search_recipe.py);
   - the T11 lists, the shipped timers and the Schedule rows (tests/test_hosting_pack.py).
 - `TIMERS_BY_BLOCK` and THE HELD LIST are two lists by 356 item 2, and no test ties one to the other. The design does not tie them.
-- THE HELD LIST holds two entries today: tennis and ncaamb (404 item 1).
+- THE HELD LIST holds three entries from the merge of PR 2: sp-tennis-daily (288 item 5), sp-pl-midweek-grade (669 item 3) and this lane's template, sp-inferred@ (634 item 5). sp-ncaamb-daily left it on 2026-12-04 (648 item 1(f)). The table in docs/specs/hosting-h1.md section O is the list.
 
 ## 4. The destroy path (368 item 3(d); 368 item 5(iii)): `cli.py private-destroy --source <name> --ruling "<addendum N item M>"`
 
@@ -486,7 +486,7 @@ These are estimates, to be replaced by the bench's measured figures. No dollar f
 - **host.env and the key.** host.env.example says keys do not live there, and eleven units load the file. §3.3 sets both facts out for (h). host.env is root:sp 0640 and is re-read in-process, so `UnsetEnvironment` alone cannot keep the key from a unit (Codex's review of #1112; my own review had wrongly refuted this). Hiding the file is not a fix either: `desk_policy` reads the role from it strictly, and by 116 item 2 an unreadable host.env makes the role unknown.
 - **The secret lists.** `record._SECRET_ENV` lacks `API_BASKETBALL_KEY`, which `sp_common.SECRET_ENV` has. §3.3.
 - **The carriers.** `sp_migrate.py pack` copies `exports/` recursively, and `pull_exports`' `--remote-dir` override reads `SP_HOST_EXPORTS`. §1 pins both.
-- **The lists.** No test ties `TIMERS_BY_BLOCK` to THE HELD LIST; THE HELD LIST is two entries now. §3.5.
+- **The lists.** No test ties `TIMERS_BY_BLOCK` to THE HELD LIST; THE HELD LIST is three entries from the merge of PR 2. §3.5.
 - **`not_host_reason`** is in `src/walters/desk_policy.py`. **The readiness predicate's pattern** takes a session (`record.migrated(rs)`).
 - **Inside the proposal.** Its four lead-time buckets could not be filled by its two reads (§7.3), and its landing baseline does not exist before T-120 (§7.2). "series" is renamed "lineage" (§7.5).
 - **Rulings since the proposal:**

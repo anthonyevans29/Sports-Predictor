@@ -54,9 +54,14 @@ BYTE_MARKS = (("\u00ef\u00bb\u00bf", "utf-8"), ("\u00ff\u00fe", "utf-16-le"), ("
 CHARSET_RE = r"""charset\s*=\s*["']?\s*([A-Za-z0-9._:\-]+)"""
 META_CHARSET_RE = r"<meta\b[^>]*?" + CHARSET_RE
 META_BYTES = 1024
-# The labels a browser reads as windows-1252.
-AS_1252 = ("ascii", "cp1252", "cp819", "ibm819", "iso-8859-1", "iso8859-1", "iso_8859-1", "l1", "latin-1", "latin1",
-           "us-ascii", "windows-1252", "x-cp1252")
+# Python's own names of the encodings a browser reads a page in, and of the three it reads as windows-1252. A charset is
+# looked up by Python, so any of its labels will do; one that is not here (utf-7, punycode, "hex") is no page's.
+AS_1252 = ("ascii", "cp1252", "iso8859-1")
+PAGE_CODECS = ("utf-8", "utf-16", "utf-16-le", "utf-16-be", "cp866", "cp1250", "cp1251", "cp1253", "cp1254", "cp1255",
+               "cp1256", "cp1257", "cp1258", "iso8859-2", "iso8859-3", "iso8859-4", "iso8859-5", "iso8859-6",
+               "iso8859-7", "iso8859-8", "iso8859-9", "iso8859-10", "iso8859-13", "iso8859-14", "iso8859-15",
+               "iso8859-16", "koi8-r", "koi8-u", "mac-roman", "big5", "euc_jp", "euc_kr", "gb18030", "gb2312", "gbk",
+               "iso2022_jp", "shift_jis")
 
 # ---------------------------------------------------------------------------
 # The page's elements
@@ -184,7 +189,7 @@ HAS_OFFSET_RE = r":[0-9]{2}[0-9:., ]{0,24}(?:[Zz]|[+-][0-9]{2}:?[0-9]{2})\Z"
 
 def decode(body: bytes, content_type: str = "") -> str:
     """The page's bytes as text, in the encoding a browser would read it in (BYTE_MARKS says the order). A charset that
-    Python does not know, or that is no encoding of a page ("hex"), is passed over as one not given; a byte that the
+    Python does not know, or that no page is written in (PAGE_CODECS), is passed over as one not given; a byte that the
     encoding does not hold becomes the replacement mark."""
     start = body[:META_BYTES].decode("latin-1")     # byte for byte
     for mark, encoding in BYTE_MARKS:
@@ -192,21 +197,27 @@ def decode(body: bytes, content_type: str = "") -> str:
             return body[len(mark):].decode(encoding, "replace")
     for found, in_page in ((re.search(CHARSET_RE, content_type, re.I), False),
                            (re.search(META_CHARSET_RE, start, re.I), True)):
-        try:
-            encoding = _encoding(found.group(1)) if found else None
-            if encoding is not None:
-                # A page that could be read far enough to find the word is not in UTF-16: HTML has it mean UTF-8.
-                return body.decode("utf-8" if in_page and encoding.startswith("utf-16") else encoding, "replace")
-        except (LookupError, UnicodeError):
-            pass
+        encoding = _encoding(found.group(1)) if found else None
+        if encoding is not None:
+            # A page that could be read far enough to find the word is not in UTF-16: HTML has it mean UTF-8.
+            return body.decode("utf-8" if in_page and encoding.startswith("utf-16") else encoding, "replace")
     try:
         return body.decode("utf-8")
     except UnicodeDecodeError:
         return body.decode("windows-1252", "replace")
 
 
-def _encoding(label: str) -> str:
-    return "windows-1252" if label.lower() in AS_1252 else codecs.lookup(label).name
+def _encoding(label: str) -> str | None:
+    try:
+        name = codecs.lookup(label).name
+    except LookupError:
+        return None
+    return "windows-1252" if name in AS_1252 else name if name in PAGE_CODECS else None
+
+
+# No page means a character by this many digits, and Python's parser raises on more than 4,300 of them. Such a reference
+# is read as the first number that is no character's, which gives the replacement mark, as in a browser.
+LONG_REF_RE = r"&#[0-9]{1000,}"
 
 
 class _Page(HTMLParser):
@@ -315,7 +326,7 @@ class _Page(HTMLParser):
 
 def _page(html: str) -> _Page:
     p = _Page()
-    p.feed(html)
+    p.feed(re.sub(LONG_REF_RE, "&#1114112", html))
     return p.finish()
 
 
@@ -503,10 +514,10 @@ def _lists() -> dict:
             "CHARSET_RE": CHARSET_RE, "CLUBS": CLUBS, "DATE_NUMBERS": DATE_NUMBERS,
             "DATE_WORDS": DATE_WORDS, "GOALIE_PLURALS": GOALIE_PLURALS, "GOALIE_WORDS": GOALIE_WORDS,
             "HAS_OFFSET_RE": HAS_OFFSET_RE, "HEAD_CONTENT": HEAD_CONTENT, "INSTANT_RE": INSTANT_RE,
-            "INVISIBLE": INVISIBLE, "LD_JSON": LD_JSON, "LETTERS": LETTERS, "MARKET_FORMS": MARKET_FORMS,
-            "MARKET_WORDS": MARKET_WORDS, "MARKS": MARKS, "META_BYTES": META_BYTES,
+            "INVISIBLE": INVISIBLE, "LD_JSON": LD_JSON, "LETTERS": LETTERS, "LONG_REF_RE": LONG_REF_RE,
+            "MARKET_FORMS": MARKET_FORMS, "MARKET_WORDS": MARKET_WORDS, "MARKS": MARKS, "META_BYTES": META_BYTES,
             "META_CHARSET_RE": META_CHARSET_RE, "MONTHS": MONTHS, "ORDINARY_BOOKS": ORDINARY_BOOKS,
-            "OTHER_DAY": OTHER_DAY, "OTHER_YEAR": OTHER_YEAR,
+            "OTHER_DAY": OTHER_DAY, "OTHER_YEAR": OTHER_YEAR, "PAGE_CODECS": PAGE_CODECS,
             "SHOWN_TIME_RULES": SHOWN_TIME_RULES, "SIGNED_PRICE_RE": SIGNED_PRICE_RE, "SKIPPED": SKIPPED,
             "SPACED": SPACED, "SPELLED": SPELLED, "WEEKDAYS": WEEKDAYS, "WHOLE": WHOLE}
 

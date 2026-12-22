@@ -1,6 +1,6 @@
 # The inferred data layer and the host-only store — the design
 
-**Status: RULED by addendum 634.** The body is the proposal as it was ruled on. Where it differs from §14 or a later addendum, those govern, among them on the key's place (§3.3), the market check and the naming of domains (§5), the destroy's graph step and its `--also` list (§4), and the lineage's five parts (§7.5).
+**Status: RULED by addendum 634.** The body is the proposal as it was ruled on, but for the sentences that lane inferred-layer's PR 2 corrected in §1, §3.5, §6, §7.3, §7.5 and §13. Where it differs from §14 or a later addendum, those govern, among them on the key's place (§3.3), the market check and the naming of domains (§5), and the destroy's graph step and its `--also` list (§4).
 
 It is the proposal Dev 2 posted on #992 on 2026-11-14 (issuecomment-6877950027), done-marked by addendum 385 item 3(c) as "the design proposal to the architect". It is written as addenda 375 and 376 declared the layer (addendum 496 item 4(d)). Each fact it cites about the repository is re-read on main `822ff041`, and §13 lists what changed since the proposal.
 
@@ -371,7 +371,7 @@ The report gives, by status word, by lead time and by day:
 - the share of claims whose named goalie matches the truth;
 - the calibration of the stated confidence, in bands;
 - the same share for each baseline that exists at that lead time;
-- coverage counts, by source and day. The game-sides offered (634 item 4(h)) are counted from the sports copy's own schedule, from the lineage's declared start on; the calls ledger says which were asked about, and the reader's receipts say, by provider id, why each of the others was not.
+- coverage counts, by source and day. The game-sides offered (634 item 4(h)) are counted from the sports copy's own schedule, from the lineage's declared start on; the calls ledger says which were asked about, and the reader's receipts name, by provider id, each game that was due a read when a run came to it and was not asked about, with the cause. A game-side in neither was reached by no run (none fell inside its read's hours, or the run was refused or never ran), and it is counted as that.
 
 The lead times are the reads the reader makes (§10: a morning read at T-8h and a late read at T-90). The timed reader asks for the morning read from eight and a half hours before the start, not from the 12th hour, where 634 item 4(b)'s bucket opens: a game is asked about once in a bucket, so the first hourly run would otherwise ask about an evening game more than 11 hours ahead. The proposal of 11-14 listed four buckets (T-12h, T-6h, T-90 and T-30), which two reads a game could never fill. The buckets, and the confidence bands, are written with the gate (§12(k)).
 

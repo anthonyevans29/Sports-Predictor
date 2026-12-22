@@ -5,6 +5,7 @@ EVERY PAGE HERE IS SYNTHETIC and every goalie's name is made up; the 32 club nam
 item 2, as tests/test_availability_nhl_landing.py lists them)."""
 from __future__ import annotations
 
+import codecs
 import hashlib
 import json
 import random
@@ -107,6 +108,7 @@ def test_a_table_row_is_one_paragraph_so_a_name_keeps_its_status():
     ("<p class='a' <b>bold</b> x &bogus; &#xD800; <", None),
     ("<script>no end <p>a</p>", []),
     ("a<!-->b<!--->c<!-- x > y -->d<!-- z --!>e<!-- <p>no end", ["abcde"]),
+    (f"<p title='&#{'9' * 5_000};'>a &#{'9' * 5_000}; b</p><p>c</p>", ["a \ufffd b", "c"]),    # int() raises on these
 ])
 def test_broken_html_never_raises_and_loses_no_text_after_it(html, want):
     got = it.paragraphs(html)
@@ -472,10 +474,21 @@ NAME = "S\u00f8nderg\u00e5rd\u2019s start"
     (b"<meta charset=utf-16>" + NAME.encode(), "", "<meta charset=utf-16>" + NAME),
     (b" " * 1024 + b"<meta charset=koi8-r>\xe9", "", " " * 1024 + "<meta charset=koi8-r>\u00e9"),      # too far in
     (NAME.encode(), "text/html; charset=hex", NAME), (NAME.encode(), "text/html; charset=no-such", NAME),
+    (b"a +2AA- b", "text/html; charset=utf-7", "a +2AA- b"),
+    (b"C:\\new", "text/html; charset=unicode_escape", "C:\\new"),
+    (NAME.encode("windows-1252"), "text/html; charset=ANSI_X3.4-1968", NAME),
+    (NAME.encode("windows-1252"), "text/html; charset=csISOLatin1", NAME),
     (b"<meta charset=koi8-r>\xf6", "text/html; charset=no-such", "<meta charset=koi8-r>\u0416"),
     (b"a\xffb", "text/html; charset=utf-8", "a\ufffdb"), (b"a\x81b", "", "a\ufffdb"), (b"", "", "")])
 def test_a_pages_bytes_are_read_as_a_browser_reads_them(body, content_type, want):
     assert it.decode(body, content_type) == want
+
+
+def test_the_codecs_a_page_may_name_are_pythons_own_names_and_decode_to_text():
+    """A name spelled otherwise would never match what codecs.lookup gives, on 3.10 or later."""
+    for name in (*it.AS_1252, *it.PAGE_CODECS):
+        assert codecs.lookup(name).name == name and isinstance(b"a".decode(name, "replace"), str)
+    assert not set(it.AS_1252) & set(it.PAGE_CODECS)
 
 
 GOLDEN_PAGE = """<!doctype html><html><head><title>Skate notes</title>

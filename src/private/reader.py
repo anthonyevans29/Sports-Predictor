@@ -19,10 +19,10 @@ sp-inferred@<source>.service runs. src/private/call.py makes each call.
   no settlement and stays "open", at its bound (spec 1.1). One whose answer has come was paid for, so its claims and its
   counts are stored first.
 - WHAT IS PRINTED AND RECEIPTED are counts and fixed words: no goalie's name, no page's text or address, no answer (375
-  item 1(ii)). The receipt's file, under <source>/receipts/, also names each game by its provider id, with its start as
-  it then stood: each that stood in a bucket and what became of it, and each that was left out and why. Neither leaves a
-  row anywhere else, and the pilot's report owes "the game-sides offered and the share with a claim" (634 item 4(h)):
-  the stored schedule says what was offered, the ledger what was asked, and this file why the rest was not.
+  item 1(ii)). The receipt's file, under <source>/receipts/, also names games by their provider ids, with their starts
+  as they then stood: each that was due a read and what became of it, and each that was left out and why. One that was
+  never asked about leaves no row anywhere else, and the pilot's report owes "the game-sides offered and the share with
+  a claim" (634 item 4(h)). A refused run (exit 2) leaves its receipt line and no file.
 
 Exit 0: the run did its work, one with nothing due or stopped by a cap included. 2: refused, nothing fetched and nothing
 sent. 1: it could not do its work (no page read, no call answered, the provider no longer answering, stopped, broken

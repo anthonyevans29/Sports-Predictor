@@ -216,7 +216,7 @@ def test_a_calls_record_is_in_the_stores_own_shapes(world):
     assert world.go(reply(), urls=URLS) == 0
     (r,) = world.rows()["calls"]
     prompt = rq.load_prompt(PROMPT)
-    lineage = f"nhl_starting_goalie|{SOURCE}|{MODEL}|{prompt.sha256}|{rq.builder_version("claude")}"
+    lineage = f"nhl_starting_goalie|{SOURCE}|{MODEL}|{prompt.sha256}|{rq.builder_version('claude')}"
     assert r["bench"] == bench.NOTE and r["lineage_would_be"] == lineage
     (claim,), observations = r["claims"], r["observations"]
     engine = create_engine("sqlite://")
@@ -336,7 +336,7 @@ def test_the_bounds_are_printed_before_anything_is_read(world, monkeypatch):
     assert lines[1:4] == [
         f"  source {SOURCE}, provider claude, model {MODEL}",
         "  games asked for: 3 (501, 502, 503); to be called 1, left out by --max-calls 2",
-        f"  prompt {PROMPT}, version 1, sha256 {prompt.sha256}; builder {rq.builder_version("claude")}"]
+        f"  prompt {PROMPT}, version 1, sha256 {prompt.sha256}; builder {rq.builder_version('claude')}"]
     # and it stopped at both
     assert world.of("get") == [("get", URLS[0])] and len(world.of("send")) == 1
     assert "PAGES: asked for 1, read 1, failed 0; left out by --max-pages 1" in lines

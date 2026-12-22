@@ -204,13 +204,14 @@ def test_a_margin_wider_than_a_float_is_judged_not_an_error(tmp_path):
     ("2026-12-22T10:30:00-05:00", "2026-12-22T15:30:00Z"), ("2026-12-22T10:30:00-0500", "2026-12-22T15:30:00Z"),
     ("2026-12-22T10:30:00-05", "2026-12-22T15:30:00Z"), ("2026-12-22T10:30:00.5-05:00", "2026-12-22T15:30:00Z"),
     ("2026-12-22 15:30Z", "2026-12-22T15:30:00Z"), ("2026-12-22t15:30:00z", "2026-12-22T15:30:00Z"),
+    ("0001-01-01T00:00:00Z", "0001-01-01T00:00:00Z"),       # a year Linux's strftime would write as "1"
     ("20261222T103000-0500", None), ("2026-W52-2T15:30:00Z", None), ("2026-12-22T15:30:00", None),
     ("2026-12-22", None), ("2026-02-30T15:30:00Z", None), ("2026-12-22T15:30:00+24:00", None),
     ("0001-01-01T00:00:00+01:00", None), (" 2026-12-22T15:30:00Z", None), ("2026-12-22T15:30:00Z\n", None)])
 def test_a_time_as_text_is_read_the_same_on_every_python(text, want):
     """datetime.fromisoformat reads several of these on Python 3.11 and refuses them on 3.10."""
     if want is not None:
-        assert rg.utc_stamp(text, "a time") == want
+        assert rg.utc_stamp(text, "a time") == want == rg.utc_stamp(want, "a time")
         return
     with pytest.raises(st.Refused, match="a time is not a time with its offset") as e:
         rg.utc_stamp(text, "a time")

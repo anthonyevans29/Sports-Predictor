@@ -554,7 +554,9 @@ def _staging_re(source: str) -> re.Pattern:
 
 
 def _utc_iso(now: datetime | None) -> str:
-    return (now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    """isoformat, not strftime: "%Y" writes the year 1, which some sites print for no date, without its zeros."""
+    at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    return at.replace(tzinfo=None).isoformat(timespec="seconds") + "Z"
 
 
 def init_store(source: str, store_type_: str, *, root: Path | None = None, repo: Path | None = None,

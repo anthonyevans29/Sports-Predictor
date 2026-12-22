@@ -28,7 +28,7 @@ import pytest
 import requests
 import urllib3
 
-from src.private import domains, pages, store, terms
+from src.private import domains, inferred_text, pages, store, terms
 
 MODULE = Path(pages.__file__)
 HOST = "www.example.test"
@@ -402,10 +402,14 @@ def test_a_server_that_goes_on_sending_slowly_is_left_and_the_next_page_is_read(
 
 
 def test_a_page_that_takes_too_long_to_decode_is_left_too(monkeypatch):
-    """A charset named by the server is one of Python's codecs, and one of them takes hours for five megabytes."""
+    """The bound is on the whole of a page, its text included, and the wait is cut short wherever it is."""
     monkeypatch.setattr(pages, "PAGE_S", 0.5)
-    slow = ok(b"a-" + b"b" * 4_000_000, "text/html; charset=punycode")
-    got, _fake = go({URLS[0]: slow, URLS[1]: ok()}, domain(*URLS[:2]))
+    decode = inferred_text.decode
+
+    def slow(body, content_type):
+        return time.sleep(60) if body == b"slow" else decode(body, content_type)
+    monkeypatch.setattr(inferred_text, "decode", slow)
+    got, _fake = go({URLS[0]: ok(b"slow"), URLS[1]: ok()}, domain(*URLS[:2]))
     assert got.failed == Counter({"too slow": 1}) and [p.url for p in got.pages] == [URLS[1]]
 
 

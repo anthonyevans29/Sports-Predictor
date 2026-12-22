@@ -22,15 +22,16 @@ architect's block alone runs it.
   both types: no ruling removes it (the conservative reading of spec 4), and it costs one read-only is-active call. No `--also` (634 item 2(l): no NBA source is built, so nothing moves from logs/availability/).
 - THE ORDER (spec 4): the units are read, then the source's lock is taken NON-BLOCKING and held to the end. Under it:
   the store is checked again, then everything is PRINTED before anything is removed (rows by table and the store's
-  sha256; the claims per lineage, #1114 item 2; the payloads, the bench files and the receipts, counts and bytes;
+  sha256; the claims per lineage, #1114 item 2; the payloads, the bench files, the receipts and the score's reports,
+  counts and bytes;
   every other entry under <source>/; the private backups, each named). Byte counts are lstat's, so a symlink inside
   a folder counts its own size, never its target's (critique F21). Then `<source>/` and PRIVATE_BACKUP_DIR/<source>/
   (#1114 item 13, option 1) are removed whole, with any file of the source's backup pattern lying loose at the top
   of PRIVATE_BACKUP_DIR. Then THE CHECK, still under the lock: the folder is gone, the backups folder is gone, and no
   file of the source's pattern (the backup, its .sha256, a .partial) is left anywhere under PRIVATE_BACKUP_DIR. A
   failed check exits 2 and writes NO receipt. A passed one appends one receipt:
-  {"kind": "private-destroy", "source", "type", "rows", "lineages", "payloads", "bench", "receipts", "backups",
-  "ruling"}. The lock file stays behind (it holds no row and no text).
+  {"kind": "private-destroy", "source", "type", "rows", "lineages", "payloads", "bench", "receipts", "reports",
+  "backups", "ruling"}. The lock file stays behind (it holds no row and no text).
 
 The systemctl runner and the receipt writer are injected (the CLI passes sp_common.append_receipt); the module's
 default runner is the read-only call sp_deploy uses (never a shell; a call that cannot run is exit 127).

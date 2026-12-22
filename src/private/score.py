@@ -14,9 +14,9 @@ one live thing it touches is a domain's reports/ folder, where it adds a file un
   claim that is in no stratum is counted by its cause, so the stored claims always add up.
 - A SAMPLE IS READ ONCE (634 item 4(d)). It ends on the day it is reached, or on the day its stratum is closed without
   it: the regular season is over, the copies hold all of it and no claim waits. Each later report carries an ended
-  sample as it stands. A report whose written gate is not the register's stops the run: "These do not move."
-- A DECLARED DOMAIN WITH NO STORE AND NO BACKUP is not scored, and the others are. It was destroyed (section 4) or never
-  made, and it is named in the summary with its count of calls.
+  sample as it stands. A last report whose written gate is not the register's stops the run: "These do not move."
+- A DECLARED DOMAIN WITH NO STORE is not scored, and the others are. It was destroyed (section 4) or never made, and it
+  is named in the summary with its count of calls.
 - THE GAME-SIDES OFFERED (4(h)) are the schedule's, for the reads that shut while the lineage was the one being
   asked. Each is counted once: with a claim, asked and with none, not asked and why, or reached by no run.
 
@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from src.private import gate, register, store, summary, writer
+from src.private import gate, reader, register, store, summary, writer
 from src.private import schema as ps
 
 KIND = "inferred-score"
@@ -52,7 +52,7 @@ NO_READ = "made in neither read"
 REPEAT = "a repeat of its read slot"
 NO_RUN = "reached by no run"                           # a game-side offered that no call and no receipt names
 ELSEWHERE = "asked, by a call that is not this lineage's"         # another lineage's, or of a store that is gone
-ASKED = (*ps.CALL_OUTCOMES, "open")                    # the reader's words in a receipt for a game that was asked about
+ASKED = (*ps.CALL_OUTCOMES, reader.OPEN, reader.ALREADY)          # the reader's words for a game that was asked about
 
 
 def instant(text: str) -> datetime:
@@ -159,8 +159,8 @@ def latest(source: str, element: str, lineage: str, root: Path) -> dict | None:
     return doc
 
 
-def _write(source: str, element: str, lineage: str, root: Path, day: str, doc: dict) -> Path:
-    """Under the domain's lock: the folder's parts made 0700, the file whole or not at all."""
+def _write(source: str, element: str, lineage: str, root: Path, day: str, doc: dict, say) -> None:
+    """Under the domain's lock: the folder's parts made 0700, the file whole or not at all, said once it is there."""
     with store.source_lock(source, root):
         store.require_store(source, root)
         folder = reports_folder(source, element, lineage, root)
@@ -175,9 +175,9 @@ def _write(source: str, element: str, lineage: str, root: Path, day: str, doc: d
         if os.path.lexists(target):
             raise store.Refused(f"{target} is already there: a report is never rewritten; a later day writes its own")
         writer._place(target, (writer.canonical(doc) + "\n").encode("ascii"), f"{REPORTS}/{day}.json")
+        say(f"wrote {target}")
         for d in (folder, *folder.parents[:3]):        # each new folder's own name, up to the source's
             writer._fsync_folder(d)
-    return target
 
 
 # ---------------------------------------------------------------------------
@@ -288,8 +288,8 @@ class _Lineage:
                    if (self.calls[r["call_id"]]["game"]["bucket"] if r["call_id"] in self.calls else r["read"]) == read}
         why = {}
         for doc in self.receipts:                      # the last run that came to the game says why
-            for g in doc["games"]:
-                if g["bucket"] == read:
+            for g in doc["games"]:                     # each run after the one that asked says "already asked"
+                if g["bucket"] == read and not (g["became"] == reader.ALREADY and why.get(g["game"]) in ASKED):
                     why[g["game"]] = g["became"]
             for g in doc["games_left_out"]:
                 if g["game"] and self.numbers.read(instant(doc["started_at"]), instant(g["start"])) == read:
@@ -325,9 +325,6 @@ class _Lineage:
     # ---- the report ----
 
     def report(self, previous: dict | None, *, today: str, made_at: str, day: str, copies: dict) -> dict:
-        if previous is not None and gate.Numbers.of(previous["gate"]) != self.numbers:
-            raise store.Refused(f"the written gate of {self.element!r} in the register is not the one the last report "
-                                "of this lineage was made with: it does not move (634 item 4)")
         before = {(s["status_word"], s["read"]): s["sample"] for s in (previous or {"strata": ()})["strata"]}
         until = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)     # both reads of a game before it are in
         return {"kind": KIND, "version": VERSION, "element": self.element, "domain": self.source,
@@ -366,11 +363,7 @@ def run(element: str, truth, sports_copy: dict, private_backups: Path, *, root: 
         say(f"{KIND} {element}: the register declares no lineage of it that has started, so there is nothing to score")
         return 0
     root = store.private_dir() if root is None else root
-    there = {s for _, s, _ in declared if os.path.lexists(store.source_dir(s, root))
-             or os.path.lexists(private_backups / s)}
-    if not there:
-        say(f"{KIND} {element}: no declared domain of it has a store or a backup, so there is nothing to score")
-        return 0
+    there = {s for _, s, _ in declared if (store.source_dir(s, root) / store.STORE_FILE).is_file()}
     day, paths = backups_of_one_day(private_backups, [ps.LEDGER_SOURCE, *sorted(there)])
     shas = {source: {"path": str(p), "sha256": store._sha256(p)} for source, p in paths.items()}
     reports, new, absent = [], [], {}
@@ -380,6 +373,9 @@ def run(element: str, truth, sports_copy: dict, private_backups: Path, *, root: 
                 absent[source] = len(_calls(calls, element, source))
                 continue
             previous = latest(source, element, lineage, root)
+            if previous is not None and gate.Numbers.of(previous["gate"]) != numbers:
+                raise store.Refused(f"the written gate of {element!r} in the register is not the one the last report "
+                                    f"of {lineage} was made with: it does not move (634 item 4)")
             if previous is not None and previous["date"] >= today:
                 if previous["date"] > today:
                     raise store.Refused(f"the lineage {lineage} has a report of {previous['date']}, and it is {today}")
@@ -394,7 +390,7 @@ def run(element: str, truth, sports_copy: dict, private_backups: Path, *, root: 
                 "sports": sports_copy, "calls": shas[ps.LEDGER_SOURCE], "domain": shas[source]}))
             reports.append(new[-1])
     for doc in new:
-        say(f"wrote {_write(doc['domain'], element, doc['lineage'], root, today, doc)}")
+        _write(doc["domain"], element, doc["lineage"], root, today, doc, say)
     text = summary.text(element, reports, absent)
     say(f"wrote {summary.write(element, text, exports)}")
     say(text)

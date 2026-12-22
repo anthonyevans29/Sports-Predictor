@@ -292,6 +292,20 @@ def test_the_same_clubs_the_other_way_round_do_not_lend_their_goalies(tonight):
     assert not tonight.settle(game_id, start=start).settled
 
 
+def test_a_partial_poll_is_read_and_one_made_for_another_start_is_not(tonight):
+    old = START - timedelta(days=5)
+    tonight.poll(tonight.nhl_id_tonight, "T-120", old - timedelta(minutes=120), old, home=[TWO])
+    assert tonight.settle(tonight.game_id).baselines[tr.LISTING] is None
+    tonight.poll(tonight.nhl_id_tonight, "T-120", START - timedelta(minutes=120), home=[THREE], status="partial")
+    assert tonight.settle(tonight.game_id).baselines[tr.LISTING] == THREE
+
+
+def test_the_same_two_clubs_two_days_later_are_another_game(world):
+    day = datetime(2027, 3, 1)
+    world.match(day), world.match(day + timedelta(days=2))
+    assert len(world.copy().offered(day.replace(tzinfo=UTC), (day + timedelta(days=3)).replace(tzinfo=UTC))) == 2
+
+
 # ---- the season and the games offered --------------------------------------------------------------------------------
 
 def test_the_regular_season_is_over_at_its_first_playoff_game(tonight):

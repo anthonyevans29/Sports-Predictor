@@ -88,7 +88,7 @@ the Desk's privacy rules still say nothing leaves a machine that was not planned
 planned paths (never `git clean -fd`: the mirror deletes nothing it did not plan either); a leftover from a killed run is
 then never published and the next run's receipt names it as untracked-and-skipped." As built: no whole-tree add. The
 push stages, by name (the list goes to git on stdin, NUL-separated, as literal pathspecs), exactly the dated and latest
-copies of the top-level plan, the bulletins it carried (minus the skipped and the refused),
+copies of the top-level plan, the bulletins and the inferred summaries it carried (minus the skipped and the refused),
 `tools/compare_exports.py` and `.github/workflows/compare.yml`, with `git add --force`: the list is the plan, so no
 ignore rule (a stray untracked `.gitignore`, or a `.git/info/exclude` entry) vetoes a planned path or makes the add
 abort the push (core.protectNTFS still refuses a path; review of the fix). Its planned deletions go through `git rm` on tracked

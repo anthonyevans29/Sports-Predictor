@@ -329,8 +329,8 @@ Every copy opens mode=ro + immutable=1 (198 item 6(ii)). The score reads every i
 **The score's report, the gate's one input.** `inferred-score` writes, per lineage, one JSON report on the host only, at `<SP_PRIVATE_DIR>/<domain>/reports/<element>/<lineage>/<YYYY-MM-DD>.json`.
 - **Its schema:** the lineage key; the copies it read (paths and sha256); the rule versions (the resolver's, the truth's); the written gate it was made with; and per stratum (status word × lead-time bucket), the counts, the matches, the calibration bands and each baseline's counts, every unscored cause counted. Then the game-sides offered by read and day with what became of each, the calls and tokens by read, and one row per stored claim, by ids alone: no goalie's name.
 - **Every stored claim is accounted for:** it is in one stratum, or counted by why it is in none (made before the declared start, made in neither read, of a game after the regular season, a repeat of its slot, its call open or not in the ledger's copy).
-- **The backups are of one day**, the newest on which the ledger and every declared domain have one. A declared domain with neither a store nor a backup was destroyed (§4) or never made: it is named in the summary with the ledger's count of its calls, and the others are scored. The reader's receipts are read where they lie, beside the live stores: they are finished files that nothing rewrites.
-- **The write:** a temporary file in the same folder, fsynced and renamed over the name, so a reader never sees half a report. A report is never rewritten; a later run writes a later date.
+- **The backups are of one day**, the newest on which the ledger and every declared domain have one. A declared domain with no store was destroyed (§4) or never made: it is named in the summary with the ledger's count of its calls, and the others are scored. The reader's receipts are read where they lie, beside the live stores: they are finished files that nothing rewrites.
+- **The write:** a temporary file in the same folder, fsynced and linked to the name, so a reader never sees half a report. A name that is there is refused: a report is never rewritten; a later run writes a later date.
 - **Its lifecycle:** it lives in its domain's folder, so the domain's destroy (§4) removes it with everything else.
 - **One report a day:** a second run of a day keeps the reports that are there, writes the ones a refused run left out, and makes the summary again. A run whose register no longer holds the gate the last report was made with is refused (634 item 4: "These do not move.").
 - **What reads it:** `inferred-gate` reads the latest report of the lineage and prints the verdict from it alone, so a verdict is reproducible from one file. The summary that leaves the host (§8) is made from it.
@@ -382,11 +382,11 @@ The lead times are the reads the reader makes (§10: a morning read at T-8h and 
 
 ### 7.4 The fixed point and the gate
 
-- **The sample and the margin are written before the first row.** They go in `docs/inferred/register.json` before the store accepts its first inferred row (375 item 2(d)). `private-init` and the writer refuse an element with no written sample and margin, and the values do not move. They are the architect's, at 12-03 (the roadmap's step: "the pilot's gate written").
+- **The sample and the margin are written before the first row.** They go in `docs/inferred/register.json` before the store accepts its first inferred row (375 item 2(d)). The reader and the writer refuse an element with no written sample and margin, and the values do not move. They are the architect's, at 12-03 (the roadmap's step: "the pilot's gate written").
 - **The gate is per lineage, so per domain** (§7.5), **and within a lineage per status word and per lead-time bucket**, as 375 item 2(d) rules it: "SCORED AND GATED: by element, by status, by lead time, with calibration, against the best free baseline". `cli.py inferred-gate --element … --lineage …` reads one lineage's report and judges each stratum (status word × lead-time bucket) on its own.
   - **Each stratum has its own written sample and margin, and a calibration criterion** (the confidence bands of §7.3). They are written with the gate, before the first row (§12(k)). A strong late `stated` stratum therefore never carries a weak morning or `likely` one.
   - **The sample's unit:** that stratum's scored claims, one per game, side and read. Claims from several domains are never pooled into one sample, because the same game-side read from D domains would reach the sample D times as fast on correlated claims.
-  - It prints PASS, FAIL, or NOT YET (the sample is not reached) for each stratum, and writes nothing else.
+  - It prints PASS, FAIL, NOT YET (the sample is not reached) or NOT REACHED (the season ended first) for each stratum, and writes nothing.
   - A tie is a rejection.
   - **The verdict is read once** (634 item 4(d)). The sample is read in the order of the claims' fetch times and never past a claim whose game is not settled yet, because that claim belongs before the rest. The first report that holds a finished sample fixes its counts, and every later report carries them as they stand. So does the first one that closes a stratum NOT REACHED: the regular season is over, the backups hold all of it, and none of the stratum's claims waits for its game.
 - **What a PASS allows.** Only a stratum that passes may be DECLARED as an input to a candidate, and only in that stratum (that status word, at that lead time). The candidate then runs at that sport's UNCHANGED gate (375 item 2(d)). Nothing inferred changes a call or a stake before its gates (375 item 2(k)).
@@ -412,7 +412,7 @@ Under (A) and (B), §§1 to 11 stand as written. Under (C), the truth, the basel
 
 - **The summary:** `exports/inferred/<element>.md`, holding the gate report's counts and shares, labelled "inferred, shadow, not a fact".
 - **It is the SECOND kept subtree in `exports_mirror.py`** (634 item 2(c): "YES"): `exports/inferred/** -> <role>/inferred/**`, .md only, the way 250 item 4 ruled the first (bulletins). The mirror carries no other subfolder (docs/specs/exports-mirror.md).
-- **The other carriers.** `pull_exports.py` never reaches the subtree, because it lists the top level only. No test on main pins that yet; the build adds one (§1). `sp_migrate.py pack` leaves it out (§1).
+- **The other carriers.** `pull_exports.py` never reaches the subtree, because it lists the top level only, and a test pins that (§1). `sp_migrate.py pack` leaves it out (§1).
 - **What never leaves:** no row, no name, no evidence text and no NBA content (368 item 3(a)).
 - **Bulletins:** inferred context reaches a bulletin only after the pilot's first scored read (375 item 1(iv)).
 

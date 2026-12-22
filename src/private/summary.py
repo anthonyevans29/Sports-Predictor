@@ -120,8 +120,8 @@ def text(element: str, reports: list[dict], absent: dict | None = None) -> str:
             out += [f"{doc['calls_of_a_destroyed_store']} calls of the ledger have no row in this domain's store: they "
                     "were made for one that was destroyed, and nothing of them is scored.", ""]
         if doc["calls_after_the_season"]:
-            out += [f"{doc['calls_after_the_season']} calls were made for games after the regular season. They and "
-                    "their claims are in no figure below.", ""]
+            out += [f"{doc['calls_after_the_season']} calls were made for games after the regular season. No verdict, "
+                    "share or cost below holds them or their claims.", ""]
         out += [*_strata(doc, numbers), "", *_reach(doc), ""]
     if len(reports) > 1:
         out += [*_total(reports), ""]

@@ -161,6 +161,13 @@ def test_each_baseline_is_met_on_the_claims_where_it_has_a_value():
     assert v.causes == (f"not 0.1 better than {B}: 125 of 200 against its 200",)
 
 
+@pytest.mark.parametrize("ahead, word", [(20, "PASS"), (19, "FAIL")])
+def test_the_margin_is_a_share_of_the_claims_the_baseline_has(ahead, word):
+    """20 better on 200 is the tenth, though it is less than a tenth of the 300."""
+    assert judged([gate.Settled(None, n < 225, 0.75, {A: n < 200 - ahead if n < 200 else None})
+                   for n in range(300)]).word == word
+
+
 def test_no_baseline_with_200_values_is_no_pass():
     v = judged(claims(**GOOD, baselines={A: None}))
     assert (v.word, v.causes) == ("FAIL", ("no baseline has a value on 200 of the 300",))
@@ -189,6 +196,11 @@ def test_the_guard_is_more_than_15_in_100_up_to_the_300th(unscored, word):
     assert v.word == word
     if word == "FAIL":
         assert v.causes == ("too many claims nobody could score: 53 of 353 (ambiguous 53)",)
+
+
+def test_the_guard_adds_its_causes_up():
+    v = judged(claims(unscored=27, cause="ambiguous") + claims(unscored=26, cause="not in the pool") + claims(**GOOD))
+    assert v.causes == ("too many claims nobody could score: 53 of 353 (ambiguous 27, not in the pool 26)",)
 
 
 def test_the_guard_at_exactly_15_in_100_holds():

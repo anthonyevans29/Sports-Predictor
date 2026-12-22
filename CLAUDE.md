@@ -247,6 +247,18 @@ become MORE binding under an income goal, never less."
   by 0.000410 (1.060230 against the close's 1.060640 on the same 60 games;
   addendum 685); ELC is CONFIRMING on 60 more at the same bar and stays
   market-only on the Desk until its own addendum.
+  leagues-pd-v1's window was read ONCE on 12-22 and PASSED its unchanged
+  bar by 0.006105 (0.923569 against the close's 0.929674 on the same 60
+  games; addendum 751); PD is CONFIRMING on 60 more at the same bar and
+  stays market-only on the Desk until its own addendum. leagues-sa-v1's
+  window was read ONCE on 12-22 and was REJECTED (1.003527 against the
+  close's 0.988287 on the same 60 games, above by 0.015241; addendum 751);
+  SA stays shadow through 2026/27 and the successor lane (#656) carries
+  it. soccer-expansion-v1's confirmation on its frozen PD cohort of 60 was
+  recorded on 12-22: CONFIRMED (pooled log-loss 0.964108 against the
+  reference 1.074830 and the bar 1.0986; addendum 752); the registry reads
+  production for that entry and that word makes no league live: PD's live
+  needs are the union (223 item 2(a)).
   pl-availability-v1 (v22 with one rule, an injury entry counting only for
   its own fixture; addendum 198) was read ONCE on 12-15 and REJECTED: v22
   1.052661 and the candidate 1.051012 on the 60 games of its window, the

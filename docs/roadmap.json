@@ -148,10 +148,25 @@
           "what": "the confirmation record step, in the morning block",
           "owner": "operator",
           "due": "2026-12-22",
+          "done": {
+            "date": "2026-12-22",
+            "receipt": "addendum 752 items 1 and 2 (ARCHITECT 2026-12-22): soccer-expansion-v1's confirmation recorded by the operator's block at 13:23Z on the host's copy of 2026-12-22 09:30Z, after leagues-pd-v1's verdict (447 C2): CONFIRMED, pooled log-loss 0.964108 on the frozen cohort of 60 against the reference 1.074830 and the bar 1.0986; the record is commit f845cfd9; the record PR is #1337"
+          }
+        },
+        {
+          "what": "leagues-pd-v1's confirmation (ARCHITECT 2026-12-22, addenda 751 and 752; the window was read ONCE on 12-22 and PASSED, status confirming): the 60th qualifying La Liga 2026/27 game after the opening (match 16299, kickoff 2026-12-20T17:30:00Z), in the window's order (447 C1), is final, at the same bar. By the stored schedule on the host's copy of 2026-12-22 the 60th falls in the round stored at one placeholder time on 2027-02-07 (match 16361 by id, the 61st at the same stored time), whose last day is taken as Monday 2027-02-08; every game assumed to get a three-way close and a stored prospective row.",
+          "owner": "calendar",
+          "due": "2027-02-08",
+          "done": null
+        },
+        {
+          "what": "leagues-pd-v1's confirmation read and its record, once, by the architect's block, the day after the 60th is final (leagues-confirmation-read).",
+          "owner": "operator",
+          "due": "2027-02-09",
           "done": null
         }
       ],
-      "earliest_live": "2026-12-22",
+      "earliest_live": "2027-02-09",
       "live_needs": "THE UNION, the stricter governs (ARCHITECT 2026-11-02 18:05 ET, addendum 223 item 2(a); written here by addendum 226 item 4(a)): the pd lane's confirmation (CONFIRMED on the frozen cohort of 60 against the naive, 185 D1) AND the leagues path (leagues-pd-v1: the 60-game window below the close, then 60 more at the same bar, 158 item 2(a)). A FAIL on either keeps PD SHADOW through 2026/27 (220 item 3's FAIL clause). Both verdicts are recorded whatever the other says — a record is a record. The confirmation waits: its cohort's fixtures after 2026-11-02T18:10:00Z stay fenced by leagues-pd-v1's window, and it is recorded the same morning, after the leagues read (223 item 2(a)). Then the Desk's SOCCER policy unchanged, half units until 30 calls are graded in the league.",
       "vs_close": "behind. The closing market beat the candidate by 0.050 of log-loss on the test seasons (the verdict's reported line).",
       "moved": [
@@ -178,6 +193,14 @@
           "now": "2026-11-27",
           "why": "cohort fixture 16257 (Levante v Elche) was moved by the provider to 2026-11-23T20:00Z, and cohort fixture 16204 (Rayo Vallecano v Athletic Club, stored kickoff 2026-10-10T12:00Z) is stored CANCELLED with the provider's raw code ABD; both read on the host's copy of 2026-11-23 09:30Z by status only (58 FINISHED, 1 SCHEDULED, 1 CANCELLED). Under the cohort's declared rule (unscoreable-only substitution, ARCHITECT 2026-10-02) 16204 is released and replaced by the next eligible fixture after the cohort, which on that copy is 16267 (Levante v Racing Santander, kickoff 2026-11-27T20:00Z); the cohort is complete when it is played. The date is the substitute's kickoff as stored today: the substitution's own console names the substitute, and a different one moves this line again. The record step (2026-12-22) and earliest_live do not move: the record waits on leagues-pd-v1's verdict (223 item 2(a)). No bar moves.",
           "ruling": "ARCHITECT 2026-11-23 08:54 ET, addendum 453 item 4 (MOVED LINE, lane pd, verbatim in why)"
+        },
+        {
+          "moved_on": "2026-12-22",
+          "which": "earliest_live",
+          "was": "2026-12-22",
+          "now": "2027-02-09",
+          "why": "earliest_live moves from 2026-12-22 to 2027-02-09: on 2026-12-22 the pd lane's own confirmation was recorded CONFIRMED and leagues-pd-v1's window PASSED (addenda 751 and 752), so of the union's needs (223 item 2(a)) one remains, the leagues path's confirmation of 60 more at the same bar; by the stored schedule on the host's copy of 2026-12-22 its 60th game falls in the round stored at 2027-02-07 (match 16361 by id), last day Monday 2027-02-08, and its one read is the day after. The date is the read's and never its outcome's (59 item 5(c)); a call follows only the Desk's own addendum. No bar moves.",
+          "ruling": "ARCHITECT 2026-12-22 08:30 ET, addendum 752 item 4(d) (MOVED LINE, lane pd, verbatim in why)"
         }
       ]
     },
@@ -303,7 +326,10 @@
           "what": "step (c) (addendum 156 item 1): the 60th 2026/27 fixture per declared league kicking off after the declarations' stamp 2026-11-02T18:10:00Z is played, ELC first; RECOUNTED 11-03 with the exclusions by cause on the HOST's copy (#322 host-copy consoles of 11-03: issuecomment-6604829516, the recount and the exclusions, and issuecomment-6605077150, the close share; the laptop at main 0c88f5cc reading the host's .backup of 2026-11-03 09:30Z, mode=ro + immutable=1; the two earlier consoles of 11-03 read the laptop's database, addendum 229 item 1; ARCHITECT 2026-11-03 07:55 ET, addendum 226 items 1 and 2, and 08:40 ET, addendum 229 items 1 and 3: the step stands at 2026-12-06, no moved line), the step's text verbatim as 226 item 2 wrote it, FL1's 60th corrected by 229 item 3: \"ELC 2026-12-06 (match 9834; 12 of the 11-03/04 round excluded by cause); then PD 2026-12-20 (match 16303; one game excluded), SA 2026-12-20 (match 17433; one excluded), BL1 2027-01-12 (match 18554, from an 11-09 declaration, pending it), FL1 2027-01-16 (match 19478; one excluded); PD's and SA's December rounds are stored at placeholder kickoffs and run to Monday 12-21; the reader's count is the count, and every game assumed to get a three-way close\"; and 229 item 3's sentence, verbatim: \"the close share since the hourly capture tier of 10-24 is 100% in each league on the host's copy (the 11-03 read), which is what makes the 'every game gets a close' assumption honest; the reader's count is the count\"",
           "owner": "calendar",
           "due": "2026-12-20",
-          "done": null
+          "done": {
+            "date": "2026-12-20",
+            "receipt": "addenda 750, 751 and 752 (ARCHITECT 2026-12-22): La Liga's 60th window member (match 16299) kicked off 2026-12-20T17:30Z and Serie A's (match 17428) 2026-12-20T19:45Z; each window was read ONCE on 2026-12-22 on the host's copy of that day: leagues-pd-v1 PASSED (0.923569 against the close's 0.929674, below by 0.006105) and confirms under lane pd's steps; leagues-sa-v1 was REJECTED (1.003527 against the close's 0.988287, above by 0.015241): Serie A stays shadow through 2026/27 and the successor lane (#656) carries it (220 item 3's FAIL clause)"
+          }
         },
         {
           "what": "ELC's confirmation (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 3(b) and 4(c); leagues-elc-v1's window was read ONCE on 12-09 and PASSED, status confirming): the 60th qualifying ELC 2026/27 game after the opening (match 9834, kickoff 2026-12-06T12:00:00Z), in the window's order (447 C1), is final, at the same bar, read once by leagues-confirmation-read the day after it; the due date is the count of the stored schedule from the opening on the host's copy of 2026-12-09 (ARCHITECT 2026-12-09 10:38 ET, addendum 688 item 2(b), #1092 comment 7556515353, verbatim): \"THE 60th: MATCH 9894, KICKOFF 2026-12-29 20:15:00Z, SCHEDULED. The 61st is match 9895 at 2027-01-01 12:30:00Z, so no tie sits at the boundary.\" The caveat stands with the date, as BL1's step carries one (688 item 2(d), verbatim): \"every game assumed to get a three-way close and a stored prospective row; a game moved or lost moves the date with a moved line.\" The confirmation's one read is allowed from 2026-12-30 (688 item 2(d)); the fence stands from the opening's kickoff, inclusive, until the confirmation is recorded (685 item 3(c)); ELC stays market-only on the Desk until its own addendum (685 items 3(a) and 4(b))",
@@ -315,6 +341,12 @@
           "what": "BL1's 60th qualifying close (ARCHITECT 2026-11-09 09:45 ET, addendum 303 items 1-3; the lane reads \"declared (5 of 5)\": PD, SA, FL1 and ELC declared at 2026-11-02T18:10:00Z, addendum 220; BL1 declared at 2026-11-09T14:45:00Z, leagues-bl1-v1, addendum 303; the state field holds declared, the nearest of roadmap.STATES): the 60th FINISHED 2026/27 BL1 game with a three-way close kicking off after 2026-11-09T14:45:00Z is final, at the bar of addendum 220 item 3, the one read the day after it; the due date is the laptop receipt's PROJECTION line for BL1 as written (logs/leagues_receipt_2026-11-09.txt, pasted by the operator, ARCHITECT 2026-11-09 10:15 ET, addendum 306 item 4), verbatim: \"BL1 \u00b7 the 60th fixture kicking off on or after 2026-11-09 (its UTC day on) (not declared: no entry leagues-bl1-v1; the date 2026-11-09 (--declared), its UTC day on): kickoff 2027-01-13 19:30Z (UTC date 2027-01-13; match 18549) \u00b7 225 stored after the start\". The receipt's caveat stands with the date, verbatim: \"every other game assumed to get a three-way close\" (BL1's close coverage this season is 26 of 81 finished, 32%: addendum 303 item 2's MEASURED figure, verbatim in part: \"BL1's close coverage 26 of 81 finished\", the record, ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(7), whose \"the step carries 32%\" withdraws 306 item 4's estimate; addendum 306 item 4, verbatim in part: \"so the 60th QUALIFYING game lands later than the 60th stored fixture; the roadmap step takes the projected date as written, and the lane's text names the caveat.\"). The projection counted from the UTC day 2026-11-09 (the receipt ran before the entry existed: --declared 2026-11-09); the window counts from 2026-11-09T14:45:00Z (a kickoff strictly after it)",
           "owner": "calendar",
           "due": "2027-01-13",
+          "done": null
+        },
+        {
+          "what": "the 60th 2026/27 window fixture of FL1 is final, the date step (c)'s own text gives for it (addendum 746 item 6)",
+          "owner": "calendar",
+          "due": "2027-01-16",
           "done": null
         }
       ],
@@ -867,15 +899,69 @@
           "done": {"date": "2026-12-01", "receipt": "#1209, merged at 060434ef 2026-12-01T01:20:10Z (addendum 617 item 1), on the host with v1.6.14 from 14:58Z (addendum 622); done-marked by ARCHITECT 2026-12-02 08:47 ET, addendum 628 item 3"}
         },
         {
+          "what": "the read-only read of the MLB production row's configuration, on the laptop and on the newest host copy (addendum 744 item 5(c))",
+          "owner": "architect",
+          "due": "2026-12-23",
+          "done": null
+        },
+        {
           "what": "the registry entry mlb-v2, its own small PR after the lane declaration on #97 of 2026-12-18, which writes its certification text; the tests that pin no MLB entry change there (addendum 601 item 4(i), 4(j))",
           "owner": "code",
           "due": "2026-12-29",
           "done": null
         },
         {
+          "what": "the Desk's MLB market-only rule, its own small PR (addendum 744 item 2(d))",
+          "owner": "code",
+          "due": "2027-01-08",
+          "done": null
+        },
+        {
           "what": "PR TWO: the read-only surfaces of addendum 601 item 4(f), A16, A17, A19, A20, A21, A24, A25, B7 and B8 (addendum 601 item 4(j))",
           "owner": "code",
           "due": "2027-01-15",
+          "done": null
+        },
+        {
+          "what": "the market blend leaves the live MLB path and the configuration is frozen (addendum 744 item 4(g))",
+          "owner": "code",
+          "due": "2027-01-19",
+          "done": null
+        },
+        {
+          "what": "the plan for how MLB reaches the host, no build (addendum 744 item 6(b))",
+          "owner": "code",
+          "due": "2027-01-29",
+          "done": null
+        },
+        {
+          "what": "the ruling on where MLB runs in 2027, the operator first (addendum 744 item 6(c))",
+          "owner": "architect",
+          "due": "2027-02-12",
+          "done": null
+        },
+        {
+          "what": "MLB's own season constant, merged last and only on the architect's word (addendum 744 item 7(a))",
+          "owner": "code",
+          "due": "2027-02-19",
+          "done": null
+        },
+        {
+          "what": "the league's schedule read again: the plan's, the release's and the blocks' dates stand or move (addendum 744 item 9(b))",
+          "owner": "architect",
+          "due": "2027-03-01",
+          "done": null
+        },
+        {
+          "what": "the Baseball plan is back (addendum 522 item 3(d); addendum 744 item 7(c))",
+          "owner": "operator",
+          "due": "2027-03-15",
+          "done": null
+        },
+        {
+          "what": "the capture-odds jobs loaded again and the host's MLB sync hold lifted, by block, after the release and the plan (addendum 744 item 7(d))",
+          "owner": "architect",
+          "due": "2027-03-19",
           "done": null
         }
       ],

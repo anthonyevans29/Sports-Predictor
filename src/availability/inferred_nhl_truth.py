@@ -10,8 +10,9 @@ baselines said, and which games there were to ask about. It lives beside the ava
   that started before the claim, exactly equal once both are normalised. One goalie: his NHL player id. None, or two:
   no id, and the claim is counted by that cause. No fuzzy match, no initials rule and no guess.
 - THE BASELINES (7.2), each as of the claim: the starter of the club's last game, and the landing page's projected
-  starter as the last poll before the claim read it. The watch polls from two hours before the start, so a morning
-  claim has no second one.
+  starter as the last poll before the claim read it. The first has no value where the club's schedule holds a later
+  game whose goalies are not stored: the game before that one was not its last. The watch polls from two hours before
+  the start, so a morning claim has no second one.
 - WHEN A CLAIM IS SETTLED. Its game's goalies are stored: at once. They are not: only when those of a game that started
   WAIT later are, because the daily sync has then long passed it by. Until then the claim waits (law 4).
 - A GAME PLAYED AT ANOTHER TIME THAN THE CLAIM WAS MADE FOR gives that claim no truth: it named the starter of a game
@@ -34,7 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.availability import nhl_landing
-from src.availability.inferred_nhl import ELEMENT, OFF, PROVIDER, _clubs, _key, _provider_id, _stored_games
+from src.availability.inferred_nhl import ELEMENT, OFF, PROVIDER, _clubs, _provider_id, _stored_games
 from src.db.schema import AvailabilityAssertion, AvailabilityObservation, Match, NHLGoalieAppearance, Sport
 from src.ingestion.match_dedupe import WINDOW_H
 from src.ingestion.nhl_goalies import season_label
@@ -72,7 +73,7 @@ class Answer:
 
 @dataclass(frozen=True)
 class Offered:
-    """One game there was to ask about: every ledger key it was ever stored under, and its start."""
+    """One game there was to ask about: every ledger key it is or was stored under, and its start."""
     keys: tuple[str, ...]
     start: datetime                                    # aware
 
@@ -86,6 +87,12 @@ def normalised(name: str | None) -> str:
 
 def _naive(at: datetime) -> datetime:
     return at.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _ids(external_ids) -> set[str]:
+    """Every api_hockey id a match row has or had: match_dedupe.merge keeps a retired one under "<source>_prev"."""
+    before = external_ids.get(f"{PROVIDER}_prev") if isinstance(external_ids, dict) else None
+    return ({_provider_id(external_ids)} - {None}) | {str(i) for i in before or ()}
 
 
 def read_copy(path) -> tuple["Copy", dict]:
@@ -122,6 +129,11 @@ def _one(ids) -> int | None:
     return ids.pop() if len(ids) == 1 else None
 
 
+def _only(rows):
+    """The one row there is, else None."""
+    return rows[0] if len(rows) == 1 else None
+
+
 class Copy:
     """A copy of sports.db as the score asks it. Everything is read once, when it is made, with SELECTs alone."""
     element = ELEMENT
@@ -130,11 +142,15 @@ class Copy:
 
     def __init__(self, session):
         self._games = _stored_games(session)
-        self._matches = defaultdict(list)              # {api_hockey id: [(the match's row id, its season)]}
-        for row_id, start, ids in session.execute(
-                select(Match.id, Match.utc_date, Match.external_ids).where(Match.sport == Sport.NHL)):
-            if _provider_id(ids) is not None:
-                self._matches[_provider_id(ids)].append((row_id, season_label(start)))
+        self._matches = defaultdict(list)              # {(api_hockey id, season): [match rows]}
+        self._schedule = defaultdict(list)             # {club's row id: [match rows], those called off left out}
+        for m in session.execute(select(Match.id, Match.utc_date, Match.status, Match.home_team_id, Match.away_team_id,
+                                        Match.external_ids).where(Match.sport == Sport.NHL)):
+            for i in _ids(m.external_ids):
+                self._matches[i, season_label(m.utc_date)].append(m)
+            if m.status not in OFF:
+                for club in {m.home_team_id, m.away_team_id} - {None}:
+                    self._schedule[club].append(m)
         a = NHLGoalieAppearance
         self._of_match, self._of_club = defaultdict(list), defaultdict(list)
         self._latest, self._playoffs = None, {}
@@ -187,8 +203,8 @@ class Copy:
         its call was handed and its fetch time (both aware)."""
         start, fetched = _naive(start), _naive(fetched_at)
         season = season_label(start)
-        match_id = _one(row for row, of in self._matches.get(_provider_id(provider_ids), ()) if of == season)
-        rows = [] if match_id is None else self._of_match.get((match_id, side), [])
+        match = _only(self._matches.get((_provider_id(provider_ids), season), ()))
+        rows = [r for m in self._same(match) for r in self._of_match.get((m.id, side), ())]
         if not rows:
             waits = self._latest is None or self._latest < start + WAIT
             return Answer(settled=False) if waits else Answer(True, NOT_STORED)
@@ -204,15 +220,32 @@ class Copy:
         clubs = {r.team_abbrev for r in rows if r.team_abbrev}
         if len(clubs) != 1:
             return Answer(True, NO_CLUB, truth_id=truth)
-        before = [r for r in self._of_club[clubs.pop(), season] if r.game_start < fetched]
+        # the claimed game itself can have begun before the claim, where the stored start was no longer the league's
+        before = [r for r in self._of_club[clubs.pop(), season] if r.game_start < fetched and r.nhl_game_id != nhl_id]
         wanted = normalised(name)
         named = {r.goalie_id for r in before if wanted and normalised(r.goalie_name) == wanted}
         if len(named) != 1:
             return Answer(True, AMBIGUOUS if named else NOT_IN_POOL, truth_id=truth)
         return Answer(True, goalie_id=named.pop(), truth_id=truth, baselines={
-            LAST_GAME: _one(r.goalie_id for r in before
-                            if r.nhl_game_id == before[-1].nhl_game_id and r.is_starter),
+            LAST_GAME: self._last_starter(match, side, before, fetched),
             LISTING: self._listed(nhl_id, side, start, fetched)})
+
+    def _same(self, match) -> list:
+        """The claimed match's row, and any other stored row of the same two clubs, home and away, within twelve hours
+        of it: a game listed again under a new id, whose goalies are linked to one of the two."""
+        if match is None:
+            return []
+        return [match, *(m for m in self._schedule.get(match.home_team_id, ()) if m.id != match.id
+                         and (m.home_team_id, m.away_team_id) == (match.home_team_id, match.away_team_id)
+                         and abs(m.utc_date - match.utc_date) <= NEAR)]
+
+    def _last_starter(self, match, side: str, before: list, fetched: datetime) -> int | None:
+        """The starter of the club's last game before the claim, or None where a later one's goalies are not stored."""
+        last, own = before[-1], {m.id for m in self._same(match)}
+        club = match.home_team_id if side == "home" else match.away_team_id
+        if any(last.game_start + NEAR < m.utc_date < fetched and m.id not in own for m in self._schedule.get(club, ())):
+            return None
+        return _one(r.goalie_id for r in before if r.nhl_game_id == last.nhl_game_id and r.is_starter)
 
     def _polls(self, nhl_id: int | None, kind: str, start: datetime) -> list:
         """[(fetch time, {side: goalie ids})] of the polls that were made for this start."""
@@ -231,7 +264,7 @@ class Copy:
         for r in sorted(self._games, key=lambda r: r.utc_date):
             if r.status in OFF or not _naive(first) <= r.utc_date < _naive(last):
                 continue
-            key, clubs = {_key(r)} - {None}, _clubs(r)
+            key, clubs = {f"{PROVIDER}:{i}" for i in _ids(r.external_ids)}, _clubs(r)
             twin = next((g for g in games if None not in clubs and g[1] == clubs and r.utc_date - g[2] <= NEAR), None)
             if twin:
                 twin[0].update(key)

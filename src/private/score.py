@@ -8,12 +8,15 @@ sports.db, each opened mode=ro with immutable=1 (198 item 6(ii)), and beside the
 one live thing it touches is a domain's reports/ folder, where it adds a file under that domain's lock.
 
 - ONE REPORT PER LINEAGE AND DAY, at <SP_PRIVATE_DIR>/<domain>/reports/<element>/<lineage>/<YYYY-MM-DD>.json (section
-  7). It is written whole and never over another: a second run of a day is Refused. src/private/gate.py judges it.
+  7). It is written whole and never over another: a second run of a day keeps the reports that are there, writes the
+  ones that are missing and makes the summary again from them all. src/private/gate.py judges a report.
 - WHICH CLAIMS (3.2, 7.4): of each read slot the first settled one, by its call's start, then the call's id. Every
   claim that is in no stratum is counted by its cause, so the stored claims always add up.
-- A SAMPLE IS READ ONCE (634 item 4(d)). The first report that holds a finished one keeps its counts, and each later
-  report carries them as they stand. A report whose written gate is not the register's stops the run: "These do not
-  move."
+- A SAMPLE IS READ ONCE (634 item 4(d)). It ends on the day it is reached, or on the day its stratum is closed without
+  it: the regular season is over, the copies hold all of it and no claim waits. Each later report carries an ended
+  sample as it stands. A report whose written gate is not the register's stops the run: "These do not move."
+- A DECLARED DOMAIN WITH NO STORE AND NO BACKUP is not scored, and the others are. It was destroyed (section 4) or never
+  made, and it is named in the summary with its count of calls.
 - THE GAME-SIDES OFFERED (4(h)) are the schedule's, for the reads that shut while the lineage was the one being
   asked. Each is counted once: with a claim, asked and with none, not asked and why, or reached by no run.
 
@@ -48,6 +51,8 @@ AFTER_SEASON = "of a game after the regular season"
 NO_READ = "made in neither read"
 REPEAT = "a repeat of its read slot"
 NO_RUN = "reached by no run"                           # a game-side offered that no call and no receipt names
+ELSEWHERE = "asked, by a call that is not this lineage's"         # another lineage's, or of a store that is gone
+ASKED = (*ps.CALL_OUTCOMES, "open")                    # the reader's words in a receipt for a game that was asked about
 
 
 def instant(text: str) -> datetime:
@@ -190,12 +195,13 @@ class _Lineage:
         self.season_end = truth.season_over(numbers.season)
 
     def read(self, ledger, own, receipts: list[dict]) -> None:
-        builders = dict(own.execute("SELECT call_id, builder_version FROM inferred_call_inputs "
-                                    "WHERE row_kind = 'facts'").fetchall())
-        every = _calls(ledger, self.element, self.source)
-        self.calls = {i: c for i, c in every.items() if i in builders and
-                      (c["model"], c["prompt_sha256"], builders[i]) == (self.model, self.prompt_sha256, self.builder)}
-        self.gone = sum(i not in builders for i in every)
+        facts = {r["call_id"]: r for r in own.execute("SELECT call_id, builder_version, start_time "
+                                                      "FROM inferred_call_inputs WHERE row_kind = 'facts'")}
+        self.every = _calls(ledger, self.element, self.source)
+        self.calls = {i: {**c, "start": instant(facts[i]["start_time"])} for i, c in self.every.items()
+                      if i in facts and (c["model"], c["prompt_sha256"], facts[i]["builder_version"])
+                      == (self.model, self.prompt_sha256, self.builder)}
+        self.gone = sum(i not in facts for i in self.every)
         self.receipts = receipts
         self.rows = [self._row(c) for c in _claims(own, self.lineage)]
         self._place_rows()
@@ -213,7 +219,7 @@ class _Lineage:
             out = OPEN_CALL
         elif fetched < self.declared:
             out = TOO_EARLY
-        elif self.season_end is not None and start >= self.season_end:
+        elif self._after_season(start):
             out = AFTER_SEASON
         elif self.numbers.read(fetched, start) is None:
             out = NO_READ
@@ -250,14 +256,17 @@ class _Lineage:
         return gate.Settled(r["cause"], right, r["confidence"], {
             name: None if i is None else i == r["truth_id"] for name, i in r["baselines"].items()})
 
-    def _stratum(self, word: str, read: str, before: dict | None, today: str) -> dict:
+    def _stratum(self, word: str, read: str, before: dict | None, today: str, until: datetime) -> dict:
         rows = [r for r in self.rows if r["out"] is None and (r["status_word"], r["read"]) == (word, read)]
         judged = [self._settled(r) for r in rows]
-        if before is not None and before["reached"]:
+        if before is not None and before["ended_on"] is not None:
             sample = before
         else:
             taken, reached = gate.first(judged, self.numbers)
-            sample = {"reached": reached, "read_on": today if reached else None, **gate.tally(taken, self.numbers)}
+            # 634 item 4(d): "A stratum under 300 when the 2026-27 regular season ends is closed NOT REACHED."
+            closed = self.season_end is not None and self.season_end <= until and None not in judged
+            sample = {"reached": reached, "ended_on": today if reached or closed else None,
+                      **gate.tally(taken, self.numbers)}
         days = {}
         for r, j in zip(rows, judged):
             if j is not None and j.cause is None:
@@ -272,11 +281,11 @@ class _Lineage:
     def _coverage(self, read: str, until: datetime) -> dict:
         """{day: {what became of a game-side: how many}} over the game-sides offered in this read."""
         shuts = timedelta(minutes=self.numbers.reads[read][1])
-        asked = {(c["game"]["game"], side): c for c in sorted(self.calls.values(), key=lambda c: c["started_at"],
+        asked = {(c["game"]["game"], side): c for c in sorted(self.every.values(), key=lambda c: c["started_at"],
                                                               reverse=True)
                  if c["game"]["bucket"] == read for side in c["game"]["sides"]}
-        claimed = {(self.calls[r["call_id"]]["game"]["game"], r["side"]) for r in self.rows
-                   if r["call_id"] in self.calls and self.calls[r["call_id"]]["game"]["bucket"] == read}
+        claimed = {(r["game"], r["side"]) for r in self.rows
+                   if (self.calls[r["call_id"]]["game"]["bucket"] if r["call_id"] in self.calls else r["read"]) == read}
         why = {}
         for doc in self.receipts:                      # the last run that came to the game says why
             for g in doc["games"]:
@@ -294,15 +303,20 @@ class _Lineage:
                 if any(k in claimed for k in keys):
                     became = summary.CLAIMED
                 elif call is not None:
-                    became = f"asked: {call['outcome'] or 'open'}"
+                    became = f"asked: {call['outcome'] or 'open'}" if call["call_id"] in self.calls else ELSEWHERE
                 else:
                     cause = next((why[k] for k in g.keys if k in why), None)
-                    became = NO_RUN if cause is None else f"not asked: {cause.removeprefix('not asked: ')}"
+                    became = (NO_RUN if cause is None else f"asked: {cause}" if cause in ASKED
+                              else f"not asked: {cause.removeprefix('not asked: ')}")
                 days.setdefault(_day(g.start), Counter())[became] += 1
         return {day: dict(sorted(n.items())) for day, n in sorted(days.items())}
 
+    def _after_season(self, start: datetime) -> bool:
+        return self.season_end is not None and start >= self.season_end
+
     def _cost(self, read: str) -> dict:
-        calls = [c for c in self.calls.values() if c["game"]["bucket"] == read]
+        """What the reads cost whose claims a stratum can hold: a playoff game's calls are counted beside them."""
+        calls = [c for c in self.calls.values() if c["game"]["bucket"] == read and not self._after_season(c["start"])]
         counted = [c for c in calls if c["input_tokens"] is not None]
         return {"calls": len(calls), "input_tokens": sum(c["input_tokens"] for c in counted),
                 "output_tokens": sum(c["output_tokens"] for c in counted), "at_their_bound": len(calls) - len(counted),
@@ -311,7 +325,7 @@ class _Lineage:
     # ---- the report ----
 
     def report(self, previous: dict | None, *, today: str, made_at: str, day: str, copies: dict) -> dict:
-        if previous is not None and previous["gate"] != self.numbers.written:
+        if previous is not None and gate.Numbers.of(previous["gate"]) != self.numbers:
             raise store.Refused(f"the written gate of {self.element!r} in the register is not the one the last report "
                                 "of this lineage was made with: it does not move (634 item 4)")
         before = {(s["status_word"], s["read"]): s["sample"] for s in (previous or {"strata": ()})["strata"]}
@@ -319,11 +333,11 @@ class _Lineage:
         return {"kind": KIND, "version": VERSION, "element": self.element, "domain": self.source,
                 "lineage": self.lineage, "declared_start": register.utc_stamp(self.declared, "the declared start"),
                 "date": today, "made_at": made_at, "backups_of": day, "copies": copies, "rules": self.truth.rules,
-                "gate": self.numbers.written, "season_over": self.season_end is not None,
-                "claims_stored": len(self.rows),
+                "gate": self.numbers.written, "claims_stored": len(self.rows),
                 "in_no_stratum": dict(sorted(Counter(r["out"] for r in self.rows if r["out"]).items())),
                 "calls_of_a_destroyed_store": self.gone,
-                "strata": [self._stratum(word, read, before.get((word, read)), today)
+                "calls_after_the_season": sum(self._after_season(c["start"]) for c in self.calls.values()),
+                "strata": [self._stratum(word, read, before.get((word, read)), today, until)
                            for word in self.numbers.status_words for read in self.numbers.reads],
                 "game_sides": {read: self._coverage(read, until) for read in self.numbers.reads},
                 "cost": {read: self._cost(read) for read in self.numbers.reads}, "claims": self.rows}
@@ -339,9 +353,10 @@ def _day(at: datetime) -> str:
 
 def run(element: str, truth, sports_copy: dict, private_backups: Path, *, root: Path | None = None, now=None,
         register_path=None, exports: Path | None = None, say=print) -> int:
-    """Every declared lineage of the element: its report, then the one summary of them all. 0, or store.Refused before
-    anything is written. `truth` is the element's plug (src/availability/inferred_nhl_truth.py); `sports_copy` is the
-    {"path", "sha256"} it was opened on."""
+    """Every declared lineage of the element: its report, then the one summary of them all. Every report is made before
+    the first is written. A write that is refused, by a held lock say, leaves the ones before it, and a second run of
+    the day does the rest. `truth` is the element's plug (src/availability/inferred_nhl_truth.py); `sports_copy` is
+    the {"path", "sha256"} it was opened on. Returns 0."""
     now = datetime.now(timezone.utc) if now is None else now
     today, made_at = now.astimezone(timezone.utc).date().isoformat(), register.utc_stamp(now, "now")
     numbers = gate.Numbers.of(register.element(element, register_path))
@@ -351,23 +366,36 @@ def run(element: str, truth, sports_copy: dict, private_backups: Path, *, root: 
         say(f"{KIND} {element}: the register declares no lineage of it that has started, so there is nothing to score")
         return 0
     root = store.private_dir() if root is None else root
-    day, paths = backups_of_one_day(private_backups, [ps.LEDGER_SOURCE, *sorted({s for _, s, _ in declared})])
+    there = {s for _, s, _ in declared if os.path.lexists(store.source_dir(s, root))
+             or os.path.lexists(private_backups / s)}
+    if not there:
+        say(f"{KIND} {element}: no declared domain of it has a store or a backup, so there is nothing to score")
+        return 0
+    day, paths = backups_of_one_day(private_backups, [ps.LEDGER_SOURCE, *sorted(there)])
     shas = {source: {"path": str(p), "sha256": store._sha256(p)} for source, p in paths.items()}
-    reports = []
-    for lineage, source, start in declared:
-        later = [instant(s) for _, other, s in declared if other == source and instant(s) > instant(start)]
-        one = _Lineage(lineage, source, instant(start), min(later, default=None), numbers, truth)
-        with opened_copy(paths[ps.LEDGER_SOURCE], ps.LEDGER_SOURCE) as calls, opened_copy(paths[source], source) as own:
-            one.read(calls, own, _receipts(source, root))
-        previous = latest(source, element, lineage, root)
-        if previous is not None and previous["date"] >= today:
-            raise store.Refused(f"the lineage {lineage} has its report of {previous['date']}: a report is never "
-                                "rewritten; a later day writes its own (spec 7)")
-        reports.append(one.report(previous, today=today, made_at=made_at, day=day, copies={
-            "sports": sports_copy, "calls": shas[ps.LEDGER_SOURCE], "domain": shas[source]}))
-    for doc in reports:
+    reports, new, absent = [], [], {}
+    with opened_copy(paths[ps.LEDGER_SOURCE], ps.LEDGER_SOURCE) as calls:
+        for lineage, source, start in declared:
+            if source not in there:
+                absent[source] = len(_calls(calls, element, source))
+                continue
+            previous = latest(source, element, lineage, root)
+            if previous is not None and previous["date"] >= today:
+                if previous["date"] > today:
+                    raise store.Refused(f"the lineage {lineage} has a report of {previous['date']}, and it is {today}")
+                say(f"kept the report of {today} of {lineage}: a report is never rewritten (spec 7)")
+                reports.append(previous)
+                continue
+            later = [instant(s) for _, other, s in declared if other == source and instant(s) > instant(start)]
+            one = _Lineage(lineage, source, instant(start), min(later, default=None), numbers, truth)
+            with opened_copy(paths[source], source) as own:
+                one.read(calls, own, _receipts(source, root))
+            new.append(one.report(previous, today=today, made_at=made_at, day=day, copies={
+                "sports": sports_copy, "calls": shas[ps.LEDGER_SOURCE], "domain": shas[source]}))
+            reports.append(new[-1])
+    for doc in new:
         say(f"wrote {_write(doc['domain'], element, doc['lineage'], root, today, doc)}")
-    text = summary.text(element, reports)
+    text = summary.text(element, reports, absent)
     say(f"wrote {summary.write(element, text, exports)}")
     say(text)
     return 0

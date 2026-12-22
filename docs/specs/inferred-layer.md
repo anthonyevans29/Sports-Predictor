@@ -1,6 +1,6 @@
 # The inferred data layer and the host-only store — the design
 
-**Status: RULED by addendum 634.** The body is the proposal as it was ruled on, but for the sentences that lane inferred-layer's PR 2 corrected in §1, §3.5, §6, §7.3, §7.5 and §13, and its PR 3 in §1, §7, §7.4 and §8. Where it differs from §14 or a later addendum, those govern, among them on the key's place (§3.3), the market check and the naming of domains (§5), and the destroy's graph step and its `--also` list (§4).
+**Status: RULED by addendum 634.** The body is the proposal as it was ruled on, but for the sentences that lane inferred-layer's PR 2 corrected in §1, §3.5, §6, §7.3, §7.5 and §13, and its PR 3 in §1, §4, §7, §7.2, §7.4 and §8. Where it differs from §14 or a later addendum, those govern, among them on the key's place (§3.3), the market check and the naming of domains (§5), and the destroy's graph step and its `--also` list (§4).
 
 It is the proposal Dev 2 posted on #992 on 2026-11-14 (issuecomment-6877950027), done-marked by addendum 385 item 3(c) as "the design proposal to the architect". It is written as addenda 375 and 376 declared the layer (addendum 496 item 4(d)). Each fact it cites about the repository is re-read on main `822ff041`, and §13 lists what changed since the proposal.
 
@@ -107,6 +107,7 @@ The governing texts: 375 item 1(ii), 368 item 3(a), and 368 item 5(ii).
   - the store, `store.db`;
   - the payloads, `payloads/<date>/`;
   - the bench files, `bench/` (§6);
+  - the score's reports, `reports/` (§7);
   - the receipts of the source's probe phases, `receipts/`. The terms phase of a candidate domain is not one of them: it is read before the domain is listed, so before the folder is made, and `inferred-terms` refuses an `--out` in a private folder.
 
   Destroying a source is removing one folder (§4). The source name `sports` is reserved and refused, so no private file can ever match the backup pull's pattern (§2).
@@ -269,11 +270,12 @@ A row links to a game by provider ids: the league's own ids, and the stored matc
   - the store's rows by table, and its sha256;
   - the payload count and bytes;
   - the bench files;
+  - the score's reports;
   - the receipts;
   - the private backups.
-- **What it removes:** the source's folder (`<source>/`: the store, the payloads, the bench and the receipts), and its private backups.
+- **What it removes:** the source's folder (`<source>/`: the store, the payloads, the bench, the receipts and the reports), and its private backups.
 - **Then the graph.** It removes the graph file. It never rebuilds in-process: the rebuild runs only in its own unit (347 item 5(b)), and the next run, which the block may start at once, rebuilds without the source. The graph's copy of the rows does not wait for the night.
-- **The receipt line** (368 item 5(iii): "a receipt line saying what was destroyed, when and on whose ruling"). It appends one record through `sp_common.append_receipt`: `{"kind": "private-destroy", "source", "rows", "payloads", "bench", "receipts", "backups", "graph", "ruling"}`. The `·` line is the console only.
+- **The receipt line** (368 item 5(iii): "a receipt line saying what was destroyed, when and on whose ruling"). It appends one record through `sp_common.append_receipt`: `{"kind": "private-destroy", "source", "rows", "payloads", "bench", "receipts", "reports", "backups", "graph", "ruling"}`. The `·` line is the console only.
 - **The NBA probe's receipts.**
   - Today the probe's report phase REQUIRES `--out` under the checkout's own resolved `logs/availability/` (`refuse_report_out` in scripts/nba_injury_report_probe.py, which enforces 368 item 4(ii)); `--out` has no default.
   - **A proposal against a ruled rule (§12(l)):** the report phase would write under `<source>/receipts/` instead. 368 item 4(ii) rules the location, so this moves only on the architect's ruling.
@@ -327,10 +329,10 @@ Every copy opens mode=ro + immutable=1 (198 item 6(ii)). The score reads every i
 **The score's report, the gate's one input.** `inferred-score` writes, per lineage, one JSON report on the host only, at `<SP_PRIVATE_DIR>/<domain>/reports/<element>/<lineage>/<YYYY-MM-DD>.json`.
 - **Its schema:** the lineage key; the copies it read (paths and sha256); the rule versions (the resolver's, the truth's); the written gate it was made with; and per stratum (status word × lead-time bucket), the counts, the matches, the calibration bands and each baseline's counts, every unscored cause counted. Then the game-sides offered by read and day with what became of each, the calls and tokens by read, and one row per stored claim, by ids alone: no goalie's name.
 - **Every stored claim is accounted for:** it is in one stratum, or counted by why it is in none (made before the declared start, made in neither read, of a game after the regular season, a repeat of its slot, its call open or not in the ledger's copy).
-- **The backups are of one day**, the newest on which the ledger and every declared domain have one. The reader's receipts are read where they lie, beside the live stores: they are finished files that nothing rewrites.
+- **The backups are of one day**, the newest on which the ledger and every declared domain have one. A declared domain with neither a store nor a backup was destroyed (§4) or never made: it is named in the summary with the ledger's count of its calls, and the others are scored. The reader's receipts are read where they lie, beside the live stores: they are finished files that nothing rewrites.
 - **The write:** a temporary file in the same folder, fsynced and renamed over the name, so a reader never sees half a report. A report is never rewritten; a later run writes a later date.
 - **Its lifecycle:** it lives in its domain's folder, so the domain's destroy (§4) removes it with everything else.
-- **One report a day:** a second run of a day is refused, and so is a run whose register no longer holds the gate the last report was made with (634 item 4: "These do not move.").
+- **One report a day:** a second run of a day keeps the reports that are there, writes the ones a refused run left out, and makes the summary again. A run whose register no longer holds the gate the last report was made with is refused (634 item 4: "These do not move.").
 - **What reads it:** `inferred-gate` reads the latest report of the lineage and prints the verdict from it alone, so a verdict is reproducible from one file. The summary that leaves the host (§8) is made from it.
 
 ### 7.1 The truth
@@ -363,7 +365,7 @@ So each claim's name is resolved to an id by one fixed rule before it is scored:
 
 ### 7.2 The two free baselines, as they stand
 
-- **"The same as the side's last game":** available at every lead time.
+- **"The same as the side's last game":** available at every lead time. It has no value where the club's schedule holds a later game before the claim whose goalies are not stored, because the starter before that one was not the last.
 - **The API layer's own listing, the landing page's projected starter, where the watch stored one, AS OF THE CLAIM.** Each claim's baseline value is the last landing observation whose own fetch time is at or before the claim's fetch time. A later observation (T-60 to T-0 after a T-90 claim) is never read for it, so no baseline value carries what was known only after the claim. With no observation by then, there is no API baseline for that claim.
   - The watch polls only from T-120: its pregame labels are T-120, T-90, T-60, T-45, T-35, T-30, T-15 and T-0 (nhl_landing.py). So a read made earlier than T-120 has no stored API baseline, and only "the same as last game" applies to it.
   - Addendum 428 item 5(b) read this listing as "not a pregame starter signal": it "does not move before the game and named the starter on fewer than half the sides". It stays a baseline because 375 item 2(d) names "the API layer's own listing where one exists". It is a weak one, and the report says so beside it.
@@ -386,7 +388,7 @@ The lead times are the reads the reader makes (§10: a morning read at T-8h and 
   - **The sample's unit:** that stratum's scored claims, one per game, side and read. Claims from several domains are never pooled into one sample, because the same game-side read from D domains would reach the sample D times as fast on correlated claims.
   - It prints PASS, FAIL, or NOT YET (the sample is not reached) for each stratum, and writes nothing else.
   - A tie is a rejection.
-  - **The verdict is read once** (634 item 4(d)). The sample is read in the order of the claims' fetch times and never past a claim whose game is not settled yet, because that claim belongs before the rest. The first report that holds a finished sample fixes its counts, and every later report carries them as they stand.
+  - **The verdict is read once** (634 item 4(d)). The sample is read in the order of the claims' fetch times and never past a claim whose game is not settled yet, because that claim belongs before the rest. The first report that holds a finished sample fixes its counts, and every later report carries them as they stand. So does the first one that closes a stratum NOT REACHED: the regular season is over, the backups hold all of it, and none of the stratum's claims waits for its game.
 - **What a PASS allows.** Only a stratum that passes may be DECLARED as an input to a candidate, and only in that stratum (that status word, at that lead time). The candidate then runs at that sport's UNCHANGED gate (375 item 2(d)). Nothing inferred changes a call or a stake before its gates (375 item 2(k)).
 - **For the NHL starting goalie, 496 item 4(a) closes the quantity the ceiling read:** "I build no as-of estimate and no projected starter of this quantity as an NHL model input." 496 item 4(d) says no NHL model input waits on the pilot. A goalie route in another form is not closed: it "is a new idea and declares 2026-27" (491 item 6(a); 496 item 4(c)). §7.6 sets out what the pilot is then for.
 

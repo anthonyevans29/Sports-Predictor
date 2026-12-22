@@ -8,6 +8,7 @@ read once; the game-sides offered and what became of each; the calls and tokens;
 writing; what is refused; and that neither the summary nor the console holds a name or an id."""
 import json
 import os
+import shutil
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
@@ -15,7 +16,7 @@ import pytest
 from click.testing import CliRunner
 
 from src.availability.inferred_nhl_truth import Answer, Offered
-from src.private import destroy, gate, ledger, register, score, summary, writer
+from src.private import ledger, register, score, summary, writer
 from src.private import request as rq
 from src.private import schema as ps
 from src.private import store as st
@@ -49,8 +50,7 @@ class Truth:
         return f"api_hockey:{ids['api_hockey']}"
 
     def season_over(self, season):
-        assert season == "2026-27"
-        return self.over
+        return self.over if season == "2026-27" else None
 
     def settle(self, ids, side, name, start, fetched_at):
         assert name == GOALIE and start.tzinfo and fetched_at.tzinfo
@@ -78,11 +78,13 @@ class Box:
             k: {"declared_start": v.isoformat()} for k, v in lineages.items()}}))
 
     def ask(self, n, *sides, read="LATE", call_id=None, status="stated", confidence=0.8, settled=True, tokens=(1000, 200),
-            outcome="answered", source=SOURCE, model=MODEL, builder=BUILDER, reserved=True, start=None, lead=None):
-        """One call for game n, written as the reader writes it, with a claim for each of `sides`."""
+            outcome="answered", source=SOURCE, model=MODEL, builder=BUILDER, reserved=True, start=None, lead=None,
+            called=None):
+        """One call for game n, written as the reader writes it, with a claim for each of `sides`. `at`: its pages' fetch
+        time; `called`: its reservation's, the same where none is given."""
         start = start or FIRST + timedelta(days=n)
         at = start - (lead or (timedelta(minutes=90) if read == "LATE" else timedelta(hours=8)))
-        stamp = register.utc_stamp(at, "t")
+        stamp, at = register.utc_stamp(at, "t"), called or at
         call_id = call_id or f"call-{source}-{n}-{read}"
         lineage = writer.lineage(ELEMENT, source, model, PROMPT.sha256, builder)
         with st.opened(source, self.root) as own:
@@ -189,6 +191,20 @@ def test_the_sample_is_in_the_order_of_the_fetch_home_before_away(box):
     assert (s["claims"], s["all"]["scored"], s["sample"]["scored"], s["sample"]["unscored"]) == (8, 7, 4, {})
 
 
+def test_the_order_is_the_fetch_time_and_only_a_tie_goes_by_the_call(box):
+    """634 item 4(d): "by fetch time". A run asks its soonest game first, whichever of its pages came last."""
+    at = [FIRST - timedelta(minutes=m) for m in (100, 90, 80, 70)]
+    ends = [FIRST + timedelta(minutes=m) for m in (0, 1, 2, 3, 4)]
+    for n, (fetched, called) in enumerate(((at[0], at[3]), (at[1], at[2]), (at[1], at[1]), (at[2], at[2]),
+                                           (at[3], at[3]))):
+        box.ask(n, "home", start=ends[n], lead=ends[n] - fetched, called=called)
+    box.truth.answers[("4", "home")] = Answer(True, None, WRONG, RIGHT, {"last": WRONG})
+    box.run()
+    assert [r["game"][-1] for r in box.report()["claims"]] == ["0", "2", "1", "3", "4"]
+    s = box.stratum()["sample"]
+    assert (s["scored"], s["matches"], s["reached"]) == (4, 4, True)       # the fifth, a wrong one, is not of the four
+
+
 def test_a_claim_that_waits_stops_the_sample_and_not_the_count(box):
     for n in range(4):
         box.ask(n, "home", "away")
@@ -207,7 +223,7 @@ def test_a_finished_sample_is_carried_as_it_stood(box):
         box.ask(n, "home", confidence=0.95)
     box.run()
     first = box.stratum()["sample"]
-    assert first["reached"] and first["read_on"] == "2027-03-01" and "| stated, LATE | PASS |" in box.said[-1]
+    assert first["reached"] and first["ended_on"] == "2027-03-01" and "| stated, LATE | PASS |" in box.said[-1]
     for n in range(4):
         box.truth.answers[(str(n), "home")] = Answer(True, None, WRONG, RIGHT, {"last": RIGHT})
     box.ask(5, "home", confidence=0.95)
@@ -215,6 +231,31 @@ def test_a_finished_sample_is_carried_as_it_stood(box):
     s = box.stratum(day="2027-03-02")
     assert s["sample"] == first and (s["all"]["scored"], s["all"]["matches"]) == (5, 1)
     assert "| stated, LATE | PASS |" in box.said[-1] and "complete on 2027-03-01, and is judged once" in box.said[-1]
+
+
+def test_a_stratum_closed_not_reached_stays_closed(box):
+    """634 item 4(d): "A stratum under 300 when the 2026-27 regular season ends is closed NOT REACHED." The goalies of
+    its one unscored game come in afterwards, and would have made the sample whole."""
+    for n in range(4):
+        box.ask(n, "home", confidence=0.95)
+    box.truth.answers[("1", "home")] = Answer(settled=False)
+    box.truth.over = datetime(2027, 3, 2, 0, 0, tzinfo=UTC)
+    box.run()
+    assert "| stated, LATE | NOT YET | 1 of 4 |" in box.said[-1]           # a claim waits
+    box.truth.answers[("1", "home")] = Answer(True, "no truth", None, None)
+    box.back_up("2027-03-01")
+    box.run(NOW + timedelta(hours=10), back_up=False)
+    assert "| stated, LATE | NOT YET | 3 of 4 |" in box.said[-1]           # the backup is older than the season's end
+    assert box.report(day="2027-03-02")["backups_of"] == "2027-03-01"
+    box.run(NOW + timedelta(days=2))
+    closed = box.stratum(day="2027-03-03")["sample"]
+    assert (closed["reached"], closed["ended_on"], closed["scored"]) == (False, "2027-03-03", 3)
+    assert "| stated, LATE | NOT REACHED | 3 of 4 |" in box.said[-1] and "| likely, LATE | NOT REACHED | 0 of 4 |" in \
+        box.said[-1] and "the sample was closed, the regular season over, on 2027-03-03" in box.said[-1]
+    box.truth.answers.clear()
+    box.run(NOW + timedelta(days=3))
+    assert box.stratum(day="2027-03-04")["sample"] == closed and box.stratum(day="2027-03-04")["all"]["scored"] == 4
+    assert "| stated, LATE | NOT REACHED | 3 of 4 |" in box.said[-1]
 
 
 def test_an_unfinished_sample_is_read_again(box):
@@ -230,10 +271,14 @@ def test_an_unfinished_sample_is_read_again(box):
 def test_a_written_gate_that_moved_stops_the_run(box):
     box.ask(0, "home")
     box.run()
-    box.declare({LINEAGE: DECLARED}, {**ENTRY, "margin": 0.05})
-    with pytest.raises(st.Refused, match="does not move"):
-        box.run(NOW + timedelta(days=1))
+    for moved in ({"margin": 0.05}, {"sample": 5}, {"reads": {"MORNING": [720, 240], "LATE": [120, 40]}},
+                  {"season": "2027-28"}, {"status_words": ["stated"]}):
+        box.declare({LINEAGE: DECLARED}, {**ENTRY, **moved})
+        with pytest.raises(st.Refused, match="does not move"):
+            box.run(NOW + timedelta(days=1))
     assert not (box.root / SOURCE / "reports" / ELEMENT / LINEAGE / "2027-03-02.json").exists()
+    box.declare({LINEAGE: DECLARED}, {**ENTRY, "ruling": "another addendum explains a word of it"})
+    assert box.run(NOW + timedelta(days=1)) == 0
 
 
 # ---- the game-sides offered, and the cost --------------------------------------------------------------------------
@@ -263,6 +308,32 @@ def test_every_game_side_offered_is_counted_once_with_what_became_of_it(box):
     assert late.total() == 2 * 9
     assert box.report()["game_sides"]["LATE"]["2027-02-02"] == {"with a claim": 2}         # the evening's own date
     assert "| LATE | 18 | 3 of 18 (0.167) |" in box.said[-1]
+
+
+def test_a_game_asked_by_a_call_that_is_not_this_lineages_is_said_to_be(box):
+    """No game-side that the ledger or a receipt says was asked about is "reached by no run"."""
+    for n in range(4):
+        box.truth.games.append(Offered((f"api_hockey:{n}",), FIRST + timedelta(days=n)))
+    box.ask(0, "home", "away", model="example-model-2")
+    box.ask(1, reserved=False)                                              # the ledger was destroyed and made again
+    at = FIRST + timedelta(days=1)
+    box.receipt(1, games=[("api_hockey:1", at, "LATE", "no_evidence"), ("api_hockey:1", at, "MORNING", "open")])
+    box.ask(2, "home", reserved=False)
+    box.run()
+    assert summary._sides(box.report())["LATE"] == {score.ELSEWHERE: 2, "asked: no_evidence": 2, summary.CLAIMED: 1,
+                                                    score.NO_RUN: 3}
+    assert summary._sides(box.report())["MORNING"] == {"asked: open": 2, score.NO_RUN: 6}
+
+
+def test_a_playoff_games_calls_are_counted_beside_the_cost_and_not_in_it(box):
+    """The reader goes on asking after the regular season; those claims can never be scored."""
+    for n in range(6):
+        box.ask(n, "home")
+    box.truth.over = FIRST + timedelta(days=4)
+    box.run()
+    assert box.report()["cost"]["LATE"]["calls"] == 4 and box.report()["calls_after_the_season"] == 2
+    assert "| LATE | 0 | 0 of 0 | 4 | 4800 | 1.00 | 1200 |" in box.said[-1]
+    assert "2 calls were made for games after the regular season." in box.said[-1]
 
 
 def test_the_season_and_the_next_lineage_end_what_was_offered(box):
@@ -335,11 +406,49 @@ def test_the_summary_is_labelled_and_holds_no_row_no_name_and_no_id(box):
 def test_a_day_has_one_report_and_the_first_one_stays(box):
     box.ask(0, "home")
     box.run()
-    before = box.report()
+    before, text = box.report(), box.said[-1]
     box.ask(1, "home")
-    with pytest.raises(st.Refused, match="never rewritten"):
+    (box.exports / "inferred" / f"{ELEMENT}.md").unlink()
+    assert box.run() == 0 and box.said[0].startswith("kept the report of 2027-03-01")
+    assert box.report() == before and box.said[-1] == text
+    assert (box.exports / "inferred" / f"{ELEMENT}.md").read_text(encoding="utf-8") == text
+    with pytest.raises(st.Refused, match="has a report of 2027-03-01, and it is 2027-02-28"):
+        box.run(NOW - timedelta(days=1))
+
+
+def test_a_run_that_was_refused_half_way_is_finished_by_the_next(tmp_path):
+    """The second domain's reader holds its lock: the first report is there, and the same day's next run does the rest."""
+    box = Box(tmp_path, SOURCE, OTHER)
+    box.declare({LINEAGE: DECLARED, SECOND: DECLARED})
+    box.ask(0, "home")
+    box.ask(0, "home", source=OTHER)
+    with st.source_lock(OTHER, box.root), pytest.raises(st.Refused, match="held by another process"):
         box.run()
-    assert box.report() == before
+    first = box.report()
+    assert not box.exports.exists()
+    assert box.run(NOW + timedelta(hours=1)) == 0
+    assert box.report() == first and box.report(lineage=SECOND, source=OTHER)["claims_stored"] == 1
+    assert box.said[-1].count(", the report of 2027-03-01") == 2
+
+
+def test_a_destroyed_domain_does_not_stop_the_others(tmp_path):
+    """Its folder and its backups are gone and its lineage is still declared: the register changes only with a tag."""
+    box = Box(tmp_path, SOURCE, OTHER)
+    box.declare({LINEAGE: DECLARED, SECOND: DECLARED})
+    for source in (SOURCE, OTHER):
+        box.ask(0, "home", source=source)
+    box.run()
+    shutil.rmtree(box.root / OTHER)
+    with pytest.raises(st.Refused):                                         # its backups are there still: not a destroy
+        score.run(ELEMENT, box.truth, {}, box.backups, root=box.root, now=NOW + timedelta(days=1),
+                  register_path=box.register, exports=box.exports, say=box.said.append)
+    shutil.rmtree(box.backups / OTHER)
+    box.sources = (ps.LEDGER_SOURCE, SOURCE)
+    assert box.run(NOW + timedelta(days=1)) == 0 and box.report(day="2027-03-02")["claims_stored"] == 1
+    assert f"{OTHER} is declared and has no store: it was destroyed or never made, and is not scored. The ledger holds 1 " \
+        "calls for it." in box.said[-1]
+    box.declare({SECOND: DECLARED})
+    assert box.run(NOW + timedelta(days=2)) == 0 and "no declared domain of it has a store" in box.said[-1]
 
 
 def test_two_domains_are_reported_side_by_side_and_never_pooled(tmp_path):
@@ -352,15 +461,6 @@ def test_two_domains_are_reported_side_by_side_and_never_pooled(tmp_path):
     assert [box.stratum(lineage=k, source=s)["sample"]["scored"] for k, s in ((LINEAGE, SOURCE), (SECOND, OTHER))] == [3, 3]
     assert "| all of them | 6 | 6 | 6 | 6 |" in box.said[-1] and "never pooled" in box.said[-1]
     assert box.said[-1].count("| stated, LATE | NOT YET | 3 of 4 |") == 2
-
-
-def test_the_destroy_names_the_reports_and_takes_them(box, monkeypatch):
-    box.ask(0, "home")
-    box.run()
-    inv = destroy.inventory(SOURCE, "inferred", box.root / SOURCE, box.backups)
-    assert inv["reports"]["files"] == 1 and inv["other"]["files"] == 0
-    lines = destroy._lines(SOURCE, "inferred", "a ruling", box.root / SOURCE, box.backups / SOURCE, inv)
-    assert any(line.startswith("  reports/: 1 files") for line in lines)
 
 
 # ---- what is refused -----------------------------------------------------------------------------------------------
@@ -481,12 +581,15 @@ def test_the_two_commands_over_a_sports_copy(box, tonight, tmp_path, monkeypatch
     assert g.exit_code == 0 and g.output.strip() in r.output and "stated, LATE | NOT YET | 1 of 4" in g.output
     kept = tmp_path / "checkout" / "exports" / "inferred" / f"{ELEMENT}.md"
     assert kept.read_text(encoding="utf-8").strip() == g.output.strip()
+    (kept.parent / kept.name).unlink()
+    kept.mkdir()                                                            # the summary cannot be put there
     again = CliRunner().invoke(cli, argv)
-    assert again.exit_code == 2 and "REFUSED: inferred-score: " in again.output
+    assert again.exit_code == 2 and "REFUSED: inferred-score: " in again.output and "kept the report of" in again.output
 
 
 def test_no_unit_timer_or_chain_names_the_score_or_the_gate():
     """634 item 5 names no timer for it, and nothing starts it but a hand."""
-    hosting = st.REPO / "deploy" / "hosting"
-    for p in [*hosting.rglob("*.service"), *hosting.rglob("*.timer"), *hosting.glob("*.py")]:
-        assert not {"inferred-score", "inferred-gate"} & set(p.read_text(encoding="utf-8").split()), p
+    files = [p for p in sorted((st.REPO / "deploy").rglob("*")) if p.is_file() and "__pycache__" not in p.parts]
+    assert len(files) > 60
+    for name in (b"inferred-score", b"inferred-gate"):
+        assert [str(p) for p in files if name in p.read_bytes()] == []

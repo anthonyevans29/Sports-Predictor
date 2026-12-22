@@ -178,6 +178,29 @@ def test_the_last_games_starter_is_read_as_of_the_claim(tonight):
     assert tonight.settle(tonight.game_id).baselines[tr.LAST_GAME] is None
 
 
+def test_a_later_game_whose_goalies_are_not_stored_leaves_no_last_game(tonight):
+    """A boxscore that failed on its one day: the game before it is not the club's last, and its starter says nothing
+    of this one. A game of another club, one called off, and the claimed game's own row change nothing."""
+    tonight.match(START - timedelta(days=1), OTHER, AWAY)
+    tonight.match(START - timedelta(days=1), OTHER, HOME, status=MatchStatus.POSTPONED)
+    assert tonight.settle(tonight.game_id).baselines[tr.LAST_GAME] == THREE
+    assert tonight.settle(tonight.game_id, NAMES[TWO], "away").baselines[tr.LAST_GAME] is None
+    for status in (MatchStatus.SCHEDULED, MatchStatus.FINISHED):          # a day's sync that was missed: still SCHEDULED
+        tonight.match(START - timedelta(days=1), OTHER, HOME, status=status)
+        a = tonight.settle(tonight.game_id)
+        assert (a.cause, a.truth_id, a.baselines[tr.LAST_GAME]) == (None, ONE, None)
+
+
+def test_a_game_that_began_before_its_claim_is_neither_its_own_last_game_nor_its_pool(tonight):
+    """The league moved the start up, and the stored one was still the old one when the late read came."""
+    start = START + timedelta(days=5)
+    game_id, match_id = tonight.match(start)
+    tonight.goalies(match_id, start - timedelta(hours=2), home={8470009: True}, away={TWO: True})
+    a = tonight.settle(game_id, start=start)
+    assert (a.cause, a.truth_id, a.baselines[tr.LAST_GAME]) == (None, 8470009, ONE)
+    assert tonight.settle(game_id, "X. Nobody", start=start).cause == tr.NOT_IN_POOL
+
+
 def test_the_listing_is_the_last_poll_at_or_before_the_claim(tonight):
     nhl_id = tonight.nhl_id_tonight
     assert tonight.settle(tonight.game_id).baselines[tr.LISTING] is None   # no poll at all
@@ -220,8 +243,8 @@ def test_an_empty_copy_settles_nothing(world):
 
 def test_a_game_played_at_another_time_gives_the_claim_no_truth(tonight):
     """The claim named a starter for the evening it was made for. Twelve hours is match_dedupe.py's own nearness."""
-    for hours, cause in ((12, None), (13, tr.MOVED), (24 * 20, tr.MOVED)):
-        made_for = START + timedelta(days=30)
+    for days, hours, cause in ((30, 12, None), (40, 13, tr.MOVED), (50, 24 * 20, tr.MOVED)):
+        made_for = START + timedelta(days=days)
         game_id, match_id = tonight.match(made_for + timedelta(hours=hours))
         tonight.goalies(match_id, made_for + timedelta(hours=hours), home={ONE: True})
         assert tonight.settle(game_id, start=made_for).cause == cause, hours
@@ -234,6 +257,39 @@ def test_an_id_used_again_in_another_season_is_not_that_seasons_game(tonight):
     assert tonight.settle(tonight.game_id).truth_id == ONE
     tonight.match(START + timedelta(days=2), game_id=tonight.game_id)      # twice in one season: neither is chosen
     assert not tonight.settle(tonight.game_id).settled
+
+
+@pytest.mark.parametrize("on_the_new_row", [False, True])
+def test_a_game_listed_again_under_a_new_id_keeps_its_old_ids_claim(tonight, on_the_new_row):
+    """Two rows of one game, before and after match_dedupe.py makes one of them: either id finds the goalies, and the
+    game is offered under both."""
+    from src.db.schema import Match
+    from src.ingestion import match_dedupe
+    start = START + timedelta(days=3)
+    old, first = tonight.match(start)
+    new, second = tonight.match(start + timedelta(hours=1))
+    tonight.goalies(second if on_the_new_row else first, start, home={ONE: True}, away={TWO: True})
+
+    def look():
+        copy = tonight.copy()
+        offered = copy.offered(start.replace(tzinfo=UTC), (start + timedelta(hours=2)).replace(tzinfo=UTC))
+        return [tonight.settle(i, start=start) for i in (old, new)], [g.keys for g in offered]
+
+    before = look()
+    assert [(a.cause, a.truth_id) for a in before[0]] == [(None, ONE)] * 2
+    assert before[1] == [(f"api_hockey:{old}", f"api_hockey:{new}")]
+    with db.session_scope() as s:
+        assert "refused" not in match_dedupe.merge(s, s.get(Match, first), s.get(Match, second), "api_hockey")
+    assert look() == before
+
+
+def test_the_same_clubs_the_other_way_round_do_not_lend_their_goalies(tonight):
+    """A side is a club: a row that has the two the other way round would give the claim the other club's goalie."""
+    start = START + timedelta(days=3)
+    game_id, _ = tonight.match(start)
+    _, turned = tonight.match(start, AWAY, HOME)
+    tonight.goalies(turned, start, home={TWO: True, "abbrev": "BOS"}, away={ONE: True, "abbrev": "TOR"})
+    assert not tonight.settle(game_id, start=start).settled
 
 
 # ---- the season and the games offered --------------------------------------------------------------------------------

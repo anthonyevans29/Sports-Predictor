@@ -37,7 +37,7 @@ def _strata(doc: dict, numbers: gate.Numbers) -> list[str]:
     rows, notes = [], []
     for s in doc["strata"]:
         sample, what = s["sample"], f"{s['status_word']}, {s['read']}"
-        v = gate.verdict(s, numbers, doc["season_over"])
+        v = gate.verdict(s, numbers)
         against = [sample["baselines"].get(name, {"scored": 0}) for name in names]
         rows.append([
             what, v.word, f"{sample['scored']} of {numbers.sample}", _share(sample["matches"], sample["scored"]),
@@ -45,8 +45,9 @@ def _strata(doc: dict, numbers: gate.Numbers) -> list[str]:
               if b["scored"] else "no value" for b in against),
             sum(sample["unscored"].values()), _share(s["all"]["matches"], s["all"]["scored"]), s["not_settled"]])
         notes += [f"- {what}: {cause}." for cause in v.causes]
-        if sample["reached"]:
-            notes.append(f"- {what}: the sample was complete on {sample['read_on']}, and is judged once.")
+        if sample["ended_on"]:
+            how = "complete" if sample["reached"] else "closed, the regular season over,"
+            notes.append(f"- {what}: the sample was {how} on {sample['ended_on']}, and is judged once.")
         if sample["unscored"]:
             notes.append(f"- {what}, not scored: {_counts(sample['unscored'])}.")
         bands = [f"{b['band']}: {_share(b['matches'], b['scored'])} right, "
@@ -105,8 +106,9 @@ def _total(reports: list[dict]) -> list[str]:
             *_table(["domain", "claims stored", "scored", "right", "calls"], rows)]
 
 
-def text(element: str, reports: list[dict]) -> str:
-    """The reports as one Markdown text, the verdicts first."""
+def text(element: str, reports: list[dict], absent: dict | None = None) -> str:
+    """The reports as one Markdown text, the verdicts first. `absent`: {a declared domain that has no store: how many
+    calls the ledger holds for it}."""
     out = [f"# {element}: {LABEL}", ""]
     for doc in reports:
         numbers = gate.Numbers.of(doc["gate"])
@@ -117,9 +119,15 @@ def text(element: str, reports: list[dict]) -> str:
         if doc["calls_of_a_destroyed_store"]:
             out += [f"{doc['calls_of_a_destroyed_store']} calls of the ledger have no row in this domain's store: they "
                     "were made for one that was destroyed, and nothing of them is scored.", ""]
+        if doc["calls_after_the_season"]:
+            out += [f"{doc['calls_after_the_season']} calls were made for games after the regular season. They and "
+                    "their claims are in no figure below.", ""]
         out += [*_strata(doc, numbers), "", *_reach(doc), ""]
     if len(reports) > 1:
         out += [*_total(reports), ""]
+    for domain, calls in sorted((absent or {}).items()):
+        out += [f"{domain} is declared and has no store: it was destroyed or never made, and is not scored. The ledger "
+                f"holds {calls} calls for it.", ""]
     return "\n".join([*out, WEAK, "A PASS allows a declaration and nothing more (634 item 4(i))."]) + "\n"
 
 

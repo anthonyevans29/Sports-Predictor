@@ -10,10 +10,11 @@ verdict on them. It reads no store and no database.
 - THE SAMPLE is "the stratum's FIRST 300 scored claims by fetch time" (4(d)). The order is the claim's fetch time, then
   its call's reservation, then the call's id, then home before away, because one run's claims share a fetch time. The
   sample is not read past a claim that is not settled yet: its answer may still come, and would belong before the rest.
-- THE VERDICT IS READ ONCE (4(d)). score.py writes a finished sample's counts into the day's report and carries them,
-  unchanged, into every later one; so this reads the same counts whatever is stored afterwards.
+- THE VERDICT IS READ ONCE (4(d)). score.py ends a sample on the day it is reached, or on the day the stratum is closed
+  without one, writes its counts into that day's report and carries them, unchanged, into every later one; so this reads
+  the same counts whatever is stored afterwards.
 - WHAT EACH WORD MEANS (4(h)). PASS: the margin, the calibration and the guard together. FAIL: any one of them missed,
-  each cause said. NOT YET: the sample is not reached. NOT REACHED: it was not, and the regular season has ended.
+  each cause said. NOT YET: the sample is not reached. NOT REACHED: the stratum was closed without it.
 """
 from __future__ import annotations
 
@@ -46,7 +47,7 @@ class Numbers:
     band_claims: int                                   # 4(f)
     band_tolerance: Fraction                           # 4(f)
     unscored_limit: Fraction                           # 4(g)
-    written: dict = field(repr=False)                  # the entry itself, which a report carries
+    written: dict = field(repr=False, compare=False)   # the entry itself, its words too, which a report carries
 
     @classmethod
     def of(cls, entry: dict) -> "Numbers":
@@ -150,12 +151,13 @@ def _share(part: int, whole: int) -> str:
     return f"{part} of {whole}"
 
 
-def verdict(stratum: dict, numbers: Numbers, season_over: bool) -> Verdict:
-    """The verdict on one stratum of a report, from its counts alone."""
+def verdict(stratum: dict, numbers: Numbers) -> Verdict:
+    """The verdict on one stratum of a report, from its sample's counts alone."""
     s = stratum["sample"]
+    if s["ended_on"] is None:
+        return Verdict(NOT_YET)
     if not s["reached"]:
-        closed = season_over and not stratum["not_settled"]
-        return Verdict(NOT_REACHED if closed else NOT_YET)
+        return Verdict(NOT_REACHED)
     causes = []
     unscored = sum(s["unscored"].values())
     if Fraction(unscored, unscored + s["scored"]) > numbers.unscored_limit:                        # 4(g)

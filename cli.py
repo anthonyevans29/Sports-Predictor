@@ -12003,7 +12003,8 @@ def inferred_score_cmd(element, sports_copy, private_backup_dir):
     sets the stored claims beside who started, read from the copies alone (mode=ro and immutable=1), writes the day's
     report under <SP_PRIVATE_DIR>/<domain>/reports/ and never over another, and replaces the labelled summary at
     exports/inferred/<element>.md, which holds counts and shares alone. Prints that summary; never a goalie's name.
-    Exit 0 the reports are written, or no lineage is declared yet; 2 refused, and no report was written unless its line
+    A second run of a day keeps that day's reports, writes the ones that are missing and makes the summary again.
+    Exit 0 the reports are there, or no lineage is declared yet; 2 refused, and no report was written unless its line
     was printed. src/private/score.py."""
     from pathlib import Path as _P
 
@@ -12019,7 +12020,7 @@ def inferred_score_cmd(element, sports_copy, private_backup_dir):
     try:
         truth, copy = _tr.read_copy(sports_copy)
         _sc.run(element, truth, copy, _P(private_backup_dir), say=click.echo)
-    except _pst.Refused as e:
+    except (_pst.Refused, OSError) as e:              # an OSError: a file that cannot be read or written
         click.echo(f"REFUSED: inferred-score: {e}")
         raise SystemExit(2)
 

@@ -27,13 +27,14 @@ def claims(right=0, wrong=0, unscored=0, confidence=0.75, cause="ambiguous", bas
         + [gate.Settled(cause, None, confidence, {}) for _ in range(unscored)]
 
 
-def stratum(settled, not_settled=0, numbers=NUMBERS):
+def stratum(settled, closed=False, numbers=NUMBERS):
     taken, reached = gate.first(settled, numbers)
-    return {"sample": {"reached": reached, **gate.tally(taken, numbers)}, "not_settled": not_settled}
+    return {"sample": {"reached": reached, "ended_on": "2027-03-01" if reached or closed else None,
+                       **gate.tally(taken, numbers)}}
 
 
-def judged(settled, season_over=False, **kw):
-    return gate.verdict(stratum(settled, **kw), NUMBERS, season_over)
+def judged(settled, closed=False):
+    return gate.verdict(stratum(settled, closed), NUMBERS)
 
 
 # ---- the register ------------------------------------------------------------------------------------------------
@@ -117,8 +118,8 @@ def test_the_sample_is_not_read_past_a_claim_that_waits_for_its_game():
     """The one that waits was made first, so its answer belongs before the rest."""
     settled = claims(right=100) + [None] + claims(right=400)
     assert gate.first(settled, NUMBERS) == (settled[:100], False)
-    s = stratum(settled, not_settled=1)
-    assert s["sample"]["scored"] == 100 and gate.verdict(s, NUMBERS, False).word == "NOT YET"
+    s = stratum(settled)
+    assert s["sample"]["scored"] == 100 and gate.verdict(s, NUMBERS).word == "NOT YET"
 
 
 # ---- the four verdicts ---------------------------------------------------------------------------------------------
@@ -130,13 +131,11 @@ def test_a_stratum_that_holds_all_three_passes():
     assert judged(claims(**GOOD)) == gate.Verdict("PASS")
 
 
-def test_under_300_it_is_not_yet_and_not_reached_once_the_season_is_over():
+def test_under_300_it_is_not_yet_and_not_reached_once_it_is_closed():
     short = claims(right=224, wrong=75)
     assert judged(short).word == "NOT YET"
-    assert judged(short, season_over=True).word == "NOT REACHED"
-    assert judged(short, season_over=True, not_settled=1).word == "NOT YET"        # one more may still come
-    assert judged([], season_over=True).word == "NOT REACHED"
-    assert judged(claims(**GOOD), season_over=True).word == "PASS"                 # a finished sample stays judged
+    assert judged(short, closed=True) == judged([], closed=True) == gate.Verdict("NOT REACHED")
+    assert judged(claims(**GOOD), closed=True).word == "PASS"                      # a finished sample stays judged
 
 
 @pytest.mark.parametrize("baseline_right, word", [(194, "PASS"), (195, "PASS"), (196, "FAIL"), (225, "FAIL")])
@@ -195,7 +194,7 @@ def test_the_guard_is_more_than_15_in_100_up_to_the_300th(unscored, word):
 def test_the_guard_at_exactly_15_in_100_holds():
     numbers = gate.Numbers.of({**ENTRY, "sample": 17, "baseline_claims": 10})
     s = stratum(claims(unscored=3) + claims(right=13, wrong=4), numbers=numbers)
-    assert Fraction(3, 20) == numbers.unscored_limit and gate.verdict(s, numbers, False).word == "PASS"
+    assert Fraction(3, 20) == numbers.unscored_limit and gate.verdict(s, numbers).word == "PASS"
 
 
 def test_every_cause_of_a_fail_is_said():
@@ -208,5 +207,5 @@ def test_every_cause_of_a_fail_is_said():
 
 def test_the_verdict_is_the_same_from_the_reports_json():
     s = stratum(claims(unscored=3) + claims(**GOOD))
-    assert gate.verdict(json.loads(json.dumps(s)), NUMBERS, False) == gate.verdict(s, NUMBERS, False)
+    assert gate.verdict(json.loads(json.dumps(s)), NUMBERS) == gate.verdict(s, NUMBERS)
     assert summary.LABEL == "inferred, shadow, not a fact"                         # spec 8's own label

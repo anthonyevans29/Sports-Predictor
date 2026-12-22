@@ -1724,7 +1724,11 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
                     + f" · pushes {r['pushes']} (ties: outside the hit denominator)\n"
                     # ARCHITECT 2026-10-13 (addendum 63 item 3): beside the win rate, always
                     + f"- {_vs_line(r.get('vs_close'))}\n"
-                    + (f"- Mean log-loss: {r['logloss']:.4f}\n" if r.get("logloss") is not None else "")
+                    # its n and its convention said on the line (ARCHITECT 2026-12-22, addendum 752 item 7(a), #1335);
+                    # the number is as it was: grade_nfl's mean over every live graded game, a tie read as a home loss
+                    + (f"- Mean log-loss: {r['logloss']:.4f} (n={r['games']}: every graded game; a tie scored as a "
+                       "home loss, the gate's convention; the vs-close line leaves ties out)\n"
+                       if r.get("logloss") is not None else "")
                     + (f"- Mean model-close divergence (pick): {r['mean_clv_pp']:+.2f}pp\n"
                        if r.get("mean_clv_pp") is not None else "")
                     # #687 (ARCHITECT 2026-10-26 11:55 ET): "results-tally names which value-shadow definition its

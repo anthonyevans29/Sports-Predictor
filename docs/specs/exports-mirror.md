@@ -24,7 +24,7 @@ only (F1c). Receipt: tonight's 16:00 nhl-daily run visible in the repo within a 
 
 Layout in the mirror: `host/<YYYY-MM-DD>/<file>` and `laptop/<YYYY-MM-DD>/<file>`, with the date
 taken from the file's UTC mtime. Only top-level `exports/*.json|*.md` are mirrored; subfolders
-(raw provider caches) are not, except the one kept subtree, `exports/bulletins/` (below). `host/latest/<kind>.json` and `laptop/latest/<kind>.json` hold the
+(raw provider caches) are not, except the two kept subtrees, `exports/bulletins/` and `exports/inferred/` (below). `host/latest/<kind>.json` and `laptop/latest/<kind>.json` hold the
 newest file per kind (the name with its date/time stamp removed) and are rewritten each push.
 Dated folders older than 14 days are deleted (their tracked contents, by `git rm`; addendum 277 item 1, below).
 `exports/` itself is never modified.
@@ -73,6 +73,13 @@ second PR). What fills the subtree (ARCHITECT 2026-11-10, addendum 321 item 2, s
 stage render their kept file's pairs into `exports/bulletins/` just before their own push (`closing.bulletin_hook`), so
 that push carries them to `<role>/bulletins/` (the laptop's MLB closing: `laptop/bulletins/`); a render that fails or is
 refused is receipted and notified, and the push proceeds without the pair.
+
+The second kept subtree (ARCHITECT 2026-12-03, addendum 634 item 2(c), lane inferred-layer, #992, verbatim): "The second
+kept subtree of the mirror, exports/inferred, .md only, counts and shares: YES." As built: `exports/inferred/**` goes to
+`<role>/inferred/**` by the bulletins' own plan, checks and copy, with one difference, that `.md` is its only suffix (a
+`.png` or a `.json` there is skipped and receipted). Its console line is `inferred: N skipped (…)`, and the push's result
+carries `inferred_skipped`. `inferred-score` writes it, one file per element (docs/specs/inferred-layer.md section 8): a
+labelled summary of counts and shares, never a row, a name or a page's text.
 
 What a push publishes (ARCHITECT 2026-11-06, addendum 277 item 1, R2-1 on #847, verbatim): "the mirror publishes ONLY
 the paths its plan copied. The whole-tree `add -A` is main's mechanism, and it means any stray file in the clone — a

@@ -11990,6 +11990,65 @@ def inferred_bench_cmd(provider, source, prompt_file, games, max_calls, max_page
         raise SystemExit(rc)
 
 
+@cli.command("inferred-score")
+@click.option("--element", "element", required=True, type=click.Choice(("nhl_starting_goalie",)),
+              help="The element, as docs/inferred/register.json names it.")
+@click.option("--sports-copy", "sports_copy", required=True, metavar="FILE",
+              help="A .backup copy of sports.db outside data/, with the played games' goalies in it.")
+@click.option("--private-backup-dir", "private_backup_dir", required=True, metavar="FOLDER",
+              help="The private backups' folder: <source>/<source>_YYYY-MM-DD.db for the ledger and each domain.")
+def inferred_score_cmd(element, sports_copy, private_backup_dir):
+    """THE INFERRED LAYER'S SCORE (ARCHITECT 2026-12-03, addendum 634 items 2(f) and 4; docs/specs/inferred-layer.md
+    sections 7 and 8). HOST ONLY, by hand; no unit, timer or chain runs it. For each declared lineage of the element it
+    sets the stored claims beside who started, read from the copies alone (mode=ro and immutable=1), writes the day's
+    report under <SP_PRIVATE_DIR>/<domain>/reports/ and never over another, and replaces the labelled summary at
+    exports/inferred/<element>.md, which holds counts and shares alone. Prints that summary; never a goalie's name.
+    Exit 0 the reports are written, or no lineage is declared yet; 2 refused, and no report was written unless its line
+    was printed. src/private/score.py."""
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: inferred-score runs on the host only (its reports live beside the private stores): {why}. "
+                   "Nothing was read or written.")
+        raise SystemExit(2)
+    from src.availability import inferred_nhl_truth as _tr
+    from src.private import score as _sc
+    from src.private import store as _pst
+    try:
+        truth, copy = _tr.read_copy(sports_copy)
+        _sc.run(element, truth, copy, _P(private_backup_dir), say=click.echo)
+    except _pst.Refused as e:
+        click.echo(f"REFUSED: inferred-score: {e}")
+        raise SystemExit(2)
+
+
+@cli.command("inferred-gate")
+@click.option("--element", "element", required=True, type=click.Choice(("nhl_starting_goalie",)),
+              help="The element, as docs/inferred/register.json names it.")
+@click.option("--lineage", "lineage", required=True, metavar="KEY",
+              help="The lineage, as the register names it: its five parts joined by |, so quoted.")
+def inferred_gate_cmd(element, lineage):
+    """THE INFERRED LAYER'S GATE (ARCHITECT 2026-12-03, addendum 634 item 4; docs/specs/inferred-layer.md section 7.4).
+    HOST ONLY. Reads the lineage's latest report, and that one file alone, and prints PASS, FAIL, NOT YET or NOT REACHED
+    for each status word and read, with every cause of a FAIL. It writes nothing. A PASS allows a declaration and
+    nothing more. Exit 0 the verdicts were printed, whatever they are; 2 refused: no report of this lineage, or not the
+    host. src/private/gate.py."""
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: inferred-gate runs on the host only (the reports live there): {why}. Nothing was read.")
+        raise SystemExit(2)
+    from src.private import score as _sc
+    from src.private import store as _pst
+    try:
+        _sc.judge(element, lineage, say=click.echo)
+    except _pst.Refused as e:
+        click.echo(f"REFUSED: inferred-gate: {e}")
+        raise SystemExit(2)
+
+
 @cli.command("inferred-terms")
 @click.option("--terms-url", "terms_url", required=True, metavar="U",
               help="The address of the site's terms page. None is held in the code.")

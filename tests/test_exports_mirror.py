@@ -755,8 +755,8 @@ def test_an_unreadable_or_vanished_bulletin_is_skipped_and_the_top_level_still_p
         monkeypatch.setattr(pathlib._NormalAccessor, "open",                  # accessor's io.open, bound at import
                             staticmethod(refusing(real_io_open)))             # (addendum 280: CI runs 3.10)
 
-    def plan_then_delete(exports, role):
-        pl = real_plan(exports, role)
+    def plan_then_delete(exports, role, *subtree):
+        pl = real_plan(exports, role, *subtree)
         if gone.exists():
             gone.unlink()                                                     # gone after the plan, before the copy
         return pl
@@ -1481,8 +1481,8 @@ def _swap_after_plan(monkeypatch, swap):
     real_plan = em.bulletin_plan
     done = []
 
-    def plan_then_swap(exports, role):
-        pl = real_plan(exports, role)
+    def plan_then_swap(exports, role, *subtree):
+        pl = real_plan(exports, role, *subtree)
         if not done:
             swap()
             done.append(1)
@@ -1620,35 +1620,42 @@ def _no_private_bytes(co: Path, tree: list) -> None:
 
 
 def test_the_mirrors_selection_constants_are_pinned():
-    """The top-level rule carries *.json and *.md; the one kept subtree is bulletins/, carrying *.md and *.png only. A
-    change to any of these widens what leaves the host: this pin fails first, so it is a reviewed change."""
+    """The top-level rule carries *.json and *.md; the kept subtrees are two: bulletins/, carrying *.md and *.png only,
+    and inferred/ (634 item 2(c): "exports/inferred, .md only"). A change to any of these widens what leaves the host:
+    this pin fails first, so it is a reviewed change."""
     assert em.SUFFIXES == (".json", ".md")
-    assert em.BULLETINS == "bulletins"
-    assert em.BULLETIN_SUFFIXES == (".md", ".png")
+    assert em.KEPT == (("bulletins", (".md", ".png"), "skipped"), ("inferred", (".md",), "inferred_skipped"))
 
 
-def test_exports_inferred_is_never_mirrored(tmp_path):
-    """Spec section 8: exports/inferred/<element>.md|.json is the private layer's rendered page. Today it is in neither
-    the top-level selection, nor the plan, nor the kept subtree, nor the pushed tree (a subfolder is never mirrored).
-    PR 3 flips this pin by its own ruling (spec section 8's second kept subtree, if ruled)."""
+def test_the_inferred_summaries_are_the_second_kept_subtree_and_carry_md_alone(tmp_path, monkeypatch, capsys):
+    """Spec section 8; ARCHITECT 2026-12-03, addendum 634 item 2(c): "The second kept subtree of the mirror,
+    exports/inferred, .md only, counts and shares: YES." A summary goes to <role>/inferred/ whatever its date; a report's
+    JSON, a picture, a link and what lies beside them never do, and each is receipted as the subtree's own."""
+    pay = _private_folder(tmp_path)
     ex = _exports(tmp_path, [("fixtures_NHL_2026-10-03.json", TODAY, '{"a":1}')])
     inf = ex / "inferred"
     inf.mkdir()
-    for n in ("nhl_goalies.md", "nhl_goalies.json"):
+    (inf / "nhl_starting_goalie.md").write_text("inferred, shadow, not a fact\n")
+    os.utime(inf / "nhl_starting_goalie.md", (_mt(TODAY) - 90 * 86400,) * 2)
+    for n in ("2026-10-03.json", "chart.png"):
         (inf / n).write_bytes(PRIVATE_TEXT)
-        os.utime(inf / n, (_mt(TODAY), _mt(TODAY)))
-    files, linked = em.top_level_files(ex)
-    assert [n for n, _ in files] == ["fixtures_NHL_2026-10-03.json"] and linked == []
-    pl = em.plan(files, "host", TODAY)
-    assert not any("inferred" in k or "inferred" in v for k, v in {**pl["dated"], **pl["latest"]}.items())
-    assert em.bulletin_plan(ex, "host") == {"kept": {}, "skipped": []}
-    remote = _remote(tmp_path)
-    r = em.push("host", ex, "t", remote, tmp_path / "clone", today=TODAY)
-    assert r["pushed"] and "top_level_skipped" not in r and "skipped" not in r, r
+    (inf / "page.md").symlink_to(pay / "page.md")
+    remote, clone = _remote(tmp_path), tmp_path / "clone"
+    r = em.push("host", ex, "t", remote, clone, today=TODAY)
+    assert r["pushed"] and r["copied"] == 3, r                       # the fixtures dated and latest, and the summary
+    assert sorted(r["inferred_skipped"]) == [("inferred/2026-10-03.json", "suffix: not .md"),
+                                             ("inferred/chart.png", "suffix: not .md"),
+                                             ("inferred/page.md", "symlink: not followed")]
+    assert "skipped" not in r and "top_level_skipped" not in r, r     # the bulletins' own receipt: none
     co, tree = _tree(remote, tmp_path)
-    assert not any("inferred" in f for f in tree), tree
-    assert {"host/2026-10-03/fixtures_NHL_2026-10-03.json", "host/latest/fixtures_NHL.json"} <= set(tree)
+    assert [f for f in tree if "inferred" in f] == ["host/inferred/nhl_starting_goalie.md"]
     _no_private_bytes(co, tree)
+    (inf / "nhl_starting_goalie.md").unlink()                        # as the bulletins: a copy is never deleted for it
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_REMOTE", remote)
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_DIR", str(clone))
+    assert em.main(["push", "--role", "host", "--exports", str(ex)]) == 0
+    assert "inferred: 3 skipped (suffix: not .md 2 · symlink: not followed 1)" in capsys.readouterr().out
+    assert "host/inferred/nhl_starting_goalie.md" in em._tracked(clone, "host/inferred")
 
 
 def test_a_top_level_link_is_never_followed_and_is_receipted(tmp_path, monkeypatch, capsys):

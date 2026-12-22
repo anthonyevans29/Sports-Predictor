@@ -1,0 +1,492 @@
+"""THE SCORE (inferred-layer PR 3; ARCHITECT 2026-12-03, addendum 634 items 2(c), 2(f) and 4; docs/specs/
+inferred-layer.md sections 3.2, 7 and 8): src/private/score.py and summary.py over real stores that the lane's own
+writers filled, their .backup copies, and a made-up truth; then the two commands over a copy of a sports database.
+Every name, id and game is invented.
+
+Pins: which claim of a slot is scored and in what order; that every stored claim is accounted for; the sample that is
+read once; the game-sides offered and what became of each; the calls and tokens; the report's place, mode and one
+writing; what is refused; and that neither the summary nor the console holds a name or an id."""
+import json
+import os
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from click.testing import CliRunner
+
+from src.availability.inferred_nhl_truth import Answer, Offered
+from src.private import destroy, gate, ledger, register, score, summary, writer
+from src.private import request as rq
+from src.private import schema as ps
+from src.private import store as st
+from src.private.writer import ClaimIn, FactsIn, ObservationIn
+from tests.test_inferred_nhl_truth import NAMES, ONE, THREE, TWO, backup, base, tonight, world  # noqa: F401  (fixtures)
+
+UTC = timezone.utc
+ELEMENT, SOURCE, OTHER, MODEL = "nhl_starting_goalie", "example_news", "second_news", "example-model-1"
+PROMPT = rq.load_prompt("prompts/nhl_goalie/v1.md")
+BUILDER = rq.builder_version("claude")
+LINEAGE = writer.lineage(ELEMENT, SOURCE, MODEL, PROMPT.sha256, BUILDER)
+SECOND = writer.lineage(ELEMENT, OTHER, MODEL, PROMPT.sha256, BUILDER)
+DECLARED = datetime(2027, 2, 1, 12, 0, tzinfo=UTC)
+FIRST = datetime(2027, 2, 3, 0, 0, tzinfo=UTC)         # the first game's start; game n starts n days later
+NOW = datetime(2027, 3, 1, 15, 0, tzinfo=UTC)
+GOALIE = "Q. Zebrowski"                                # what every claim says
+RIGHT, WRONG = 8470001, 8470002
+ENTRY = {**register.element(ELEMENT), "sample": 4, "baseline_claims": 3, "band_claims": 3}
+PAGE = "Thistledown rink notes"
+
+
+class Truth:
+    """A made-up truth: {(game, side): Answer}; a claim it does not know is right and beats a baseline that is not."""
+    rules = {"truth": 1}
+
+    def __init__(self):
+        self.answers, self.games, self.over = {}, [], None
+
+    @staticmethod
+    def key(ids):
+        return f"api_hockey:{ids['api_hockey']}"
+
+    def season_over(self, season):
+        assert season == "2026-27"
+        return self.over
+
+    def settle(self, ids, side, name, start, fetched_at):
+        assert name == GOALIE and start.tzinfo and fetched_at.tzinfo
+        return self.answers.get((ids["api_hockey"], side), Answer(True, None, RIGHT, RIGHT, {"last": WRONG}))
+
+    def offered(self, first, last):
+        return tuple(g for g in self.games if first <= g.start < last)
+
+
+class Box:
+    """A private folder with the ledger and the domains' stores, and what the reader would have left in them."""
+
+    def __init__(self, tmp_path, *sources):
+        self.root, self.backups, self.exports = tmp_path / "private", tmp_path / "backups", tmp_path / "exports"
+        self.root.mkdir(mode=0o700)
+        os.chmod(self.root, 0o700)
+        for source, kind in ((ps.LEDGER_SOURCE, "ledger"), *((s, "inferred") for s in sources)):
+            st.init_store(source, kind, root=self.root)
+        self.sources, self.truth, self.said = (ps.LEDGER_SOURCE, *sources), Truth(), []
+        self.register = tmp_path / "register.json"
+        self.declare({LINEAGE: DECLARED})
+
+    def declare(self, lineages, entry=ENTRY):
+        self.register.write_text(json.dumps({"version": 1, "elements": {ELEMENT: entry}, "lineages": {
+            k: {"declared_start": v.isoformat()} for k, v in lineages.items()}}))
+
+    def ask(self, n, *sides, read="LATE", call_id=None, status="stated", confidence=0.8, settled=True, tokens=(1000, 200),
+            outcome="answered", source=SOURCE, model=MODEL, builder=BUILDER, reserved=True, start=None, lead=None):
+        """One call for game n, written as the reader writes it, with a claim for each of `sides`."""
+        start = start or FIRST + timedelta(days=n)
+        at = start - (lead or (timedelta(minutes=90) if read == "LATE" else timedelta(hours=8)))
+        stamp = register.utc_stamp(at, "t")
+        call_id = call_id or f"call-{source}-{n}-{read}"
+        lineage = writer.lineage(ELEMENT, source, model, PROMPT.sha256, builder)
+        with st.opened(source, self.root) as own:
+            def manifest():
+                writer.write_manifest(own, call_id, [ObservationIn(
+                    PAGE, "https://www.example.test/p", "a" * 64, f"{source}/payloads/2027-02-01/{'a' * 64}.html", "1",
+                    stamp, None, None)], FactsIn("1", "2", register.utc_stamp(start, "t"), 4096, "b" * 64, builder))
+            if reserved:
+                ledger.reserve(self.root, ledger.ReservationIn(
+                    call_id=call_id, element=ELEMENT, domain=source, provider="claude", model=model,
+                    prompt_sha256=PROMPT.sha256, game_key=f"api_hockey:{n}", sides=("home", "away"), bucket=read,
+                    bound_tokens=5000), ledger.Caps(10**6, 10**9), now=at, before=manifest)
+            else:
+                manifest()
+            if sides:
+                r = writer.write_claims(own, call_id, [ClaimIn(
+                    side, status, "Quillon Zebrowski", GOALIE, confidence, [{"position": 1, "shown_published_at": None}],
+                    {"api_hockey": str(n)}, None) for side in sides], element=ELEMENT, provider="claude", model=model,
+                    prompt_file="prompts/nhl_goalie/v1.md", prompt_sha256=PROMPT.sha256, lineage=lineage, fetched_at=stamp,
+                    register_path=self.register)
+                assert r.written == len(sides), r.refused
+        if settled and reserved:
+            ledger.settle(self.root, call_id, ended_at=at, outcome=outcome,
+                          input_tokens=tokens and tokens[0], output_tokens=tokens and tokens[1])
+        return call_id
+
+    def receipt(self, n, source=SOURCE, at=None, games=(), left_out=()):
+        doc = {"started_at": register.utc_stamp(at or FIRST, "t"),
+               "games": [{"game": g, "start": register.utc_stamp(s, "t"), "bucket": b, "became": w} for g, s, b, w in games],
+               "games_left_out": [{"game": g, "start": register.utc_stamp(s, "t"), "cause": w} for g, s, w in left_out]}
+        (self.root / source / "receipts" / f"inferred-read_2027020{n}T000000Z_x.json").write_text(json.dumps(doc))
+
+    def back_up(self, day="2027-03-01", sources=None, suffix=""):
+        for source in sources or self.sources:
+            (self.backups / source).mkdir(parents=True, exist_ok=True)
+            src = sqlite3.connect(self.root / source / "store.db")
+            out = sqlite3.connect(self.backups / source / f"{source}_{day}{suffix}.db")
+            src.backup(out)
+            src.close(), out.close()
+
+    def run(self, now=NOW, back_up=True):
+        if back_up:
+            self.back_up(now.date().isoformat())
+        self.said = []
+        return score.run(ELEMENT, self.truth, {"path": "/copy.db", "sha256": "c" * 64}, self.backups, root=self.root,
+                         now=now, register_path=self.register, exports=self.exports, say=self.said.append)
+
+    def report(self, day="2027-03-01", lineage=LINEAGE, source=SOURCE):
+        return json.loads((self.root / source / "reports" / ELEMENT / lineage / f"{day}.json").read_text())
+
+    def stratum(self, word="stated", read="LATE", **which):
+        return next(s for s in self.report(**which)["strata"] if (s["status_word"], s["read"]) == (word, read))
+
+
+@pytest.fixture
+def box(tmp_path):
+    return Box(tmp_path, SOURCE)
+
+
+# ---- which claims, and in what order ------------------------------------------------------------------------------
+
+def test_every_stored_claim_is_in_a_stratum_or_counted_by_its_cause(box):
+    box.ask(0, "home", "away")
+    box.ask(0, "home", read="MORNING", status="likely")
+    box.ask(1, "home", settled=False)
+    box.ask(2, "home", reserved=False)
+    box.ask(3, "home", lead=timedelta(hours=3))                             # between the two reads
+    box.ask(4, "home", start=DECLARED + timedelta(minutes=80))              # fetched ten minutes before the start
+    box.ask(30, "home")
+    box.truth.over = FIRST + timedelta(days=30)
+    assert box.run() == 0
+    doc = box.report()
+    assert doc["claims_stored"] == 8 and doc["in_no_stratum"] == {
+        score.AFTER_SEASON: 1, score.NOT_IN_LEDGER: 1, score.OPEN_CALL: 1, score.NO_READ: 1, score.TOO_EARLY: 1}
+    assert {(s["status_word"], s["read"]): s["claims"] for s in doc["strata"]} == {
+        ("likely", "MORNING"): 1, ("likely", "LATE"): 0, ("stated", "MORNING"): 0, ("stated", "LATE"): 2}
+    assert len(doc["claims"]) == sum(doc["in_no_stratum"].values()) + sum(s["claims"] for s in doc["strata"])
+
+
+def test_a_slot_keeps_its_first_claim_by_its_calls_start_and_counts_the_rest(box):
+    """The ledger takes a slot once; a second call for one is only there if the ledger was written past that rule."""
+    box.ask(0, "home", confidence=0.6)
+    box.ask(5, "home", confidence=0.7)
+    with st.opened(ps.LEDGER_SOURCE, box.root) as e, e.begin() as c:
+        c.exec_driver_sql("INSERT INTO inferred_calls (call_id, row_kind, element, games, domain, provider, model, "
+                          "prompt_sha256, started_at, bound_tokens) SELECT 'second', row_kind, element, games, domain, "
+                          "provider, model, prompt_sha256, '2027-02-02T22:29:59Z', bound_tokens FROM inferred_calls "
+                          f"WHERE call_id = 'call-{SOURCE}-0-LATE' AND row_kind = 'reservation'")
+    box.ask(0, "home", confidence=0.9, call_id="second", reserved=False)
+    ledger.settle(box.root, "second", ended_at=NOW, outcome="answered", input_tokens=1, output_tokens=1)
+    box.run()
+    assert box.report()["in_no_stratum"] == {score.REPEAT: 1}
+    assert [c["confidence"] for c in box.report()["claims"] if not c["out"]] == [0.9, 0.7]      # the earlier call's
+
+
+def test_the_sample_is_in_the_order_of_the_fetch_home_before_away(box):
+    for n in (3, 0, 2, 1):
+        box.ask(n, "away", "home")
+    box.truth.answers[("2", "home")] = Answer(True, "ambiguous", None, RIGHT)
+    box.run()
+    rows = box.report()["claims"]
+    assert [(r["game"][-1], r["side"]) for r in rows] == [(str(n), side) for n in range(4) for side in ("home", "away")]
+    s = box.stratum()
+    assert (s["claims"], s["all"]["scored"], s["sample"]["scored"], s["sample"]["unscored"]) == (8, 7, 4, {})
+
+
+def test_a_claim_that_waits_stops_the_sample_and_not_the_count(box):
+    for n in range(4):
+        box.ask(n, "home", "away")
+    box.truth.answers[("0", "away")] = Answer(settled=False)
+    box.run()
+    s = box.stratum()
+    assert (s["not_settled"], s["sample"]["scored"], s["sample"]["reached"], s["all"]["scored"]) == (1, 1, False, 7)
+
+
+# ---- a sample is read once -----------------------------------------------------------------------------------------
+
+def test_a_finished_sample_is_carried_as_it_stood(box):
+    """634 item 4(d): "The verdict is read ONCE [...] Later claims are reported and never re-judged." The truth that
+    changes afterwards changes the count of all claims, and neither the sample nor its verdict."""
+    for n in range(4):
+        box.ask(n, "home", confidence=0.95)
+    box.run()
+    first = box.stratum()["sample"]
+    assert first["reached"] and first["read_on"] == "2027-03-01" and "| stated, LATE | PASS |" in box.said[-1]
+    for n in range(4):
+        box.truth.answers[(str(n), "home")] = Answer(True, None, WRONG, RIGHT, {"last": RIGHT})
+    box.ask(5, "home", confidence=0.95)
+    box.run(NOW + timedelta(days=1))
+    s = box.stratum(day="2027-03-02")
+    assert s["sample"] == first and (s["all"]["scored"], s["all"]["matches"]) == (5, 1)
+    assert "| stated, LATE | PASS |" in box.said[-1] and "complete on 2027-03-01, and is judged once" in box.said[-1]
+
+
+def test_an_unfinished_sample_is_read_again(box):
+    box.ask(0, "home")
+    box.truth.answers[("0", "home")] = Answer(settled=False)
+    box.run()
+    assert box.stratum()["sample"]["scored"] == 0
+    box.truth.answers.clear()
+    box.run(NOW + timedelta(days=1))
+    assert box.stratum(day="2027-03-02")["sample"]["scored"] == 1
+
+
+def test_a_written_gate_that_moved_stops_the_run(box):
+    box.ask(0, "home")
+    box.run()
+    box.declare({LINEAGE: DECLARED}, {**ENTRY, "margin": 0.05})
+    with pytest.raises(st.Refused, match="does not move"):
+        box.run(NOW + timedelta(days=1))
+    assert not (box.root / SOURCE / "reports" / ELEMENT / LINEAGE / "2027-03-02.json").exists()
+
+
+# ---- the game-sides offered, and the cost --------------------------------------------------------------------------
+
+def test_every_game_side_offered_is_counted_once_with_what_became_of_it(box):
+    def offer(n, start=None):
+        box.truth.games.append(Offered((f"api_hockey:{n}",), start or FIRST + timedelta(days=n)))
+    for n in range(8):
+        offer(n)
+    box.ask(0, "home", "away")
+    box.ask(1, "home")
+    box.ask(2, outcome="no_evidence")
+    box.ask(3, settled=False)
+    at = FIRST + timedelta(days=4)
+    box.receipt(1, games=[("api_hockey:4", at, "LATE", "no page read"), ("api_hockey:4", at, "MORNING", "answered")])
+    box.receipt(2, games=[("api_hockey:4", at, "LATE", "not asked: the provider was not answering")])
+    box.receipt(3, at=FIRST + timedelta(days=5, minutes=-60), left_out=[("api_hockey:5", FIRST + timedelta(days=5),
+                                                                       "sides unconfirmed"), (None, FIRST, "no id")])
+    offer(20, datetime(2027, 3, 1, 0, 0, tzinfo=UTC))                      # the backup's own day: its reads may be to come
+    offer(21, DECLARED + timedelta(minutes=44))                            # its late read had shut by the declared start
+    offer(22, DECLARED + timedelta(minutes=45))
+    box.run()
+    late = summary._sides(box.report())["LATE"]
+    assert late == {"with a claim": 3, "asked: answered": 1, "asked: no_evidence": 2, "asked: open": 2,
+                    "not asked: the provider was not answering": 2, "not asked: sides unconfirmed": 2,
+                    score.NO_RUN: 6}
+    assert late.total() == 2 * 9
+    assert box.report()["game_sides"]["LATE"]["2027-02-02"] == {"with a claim": 2}         # the evening's own date
+    assert "| LATE | 18 | 3 of 18 (0.167) |" in box.said[-1]
+
+
+def test_the_season_and_the_next_lineage_end_what_was_offered(box):
+    for n in range(6):
+        box.truth.games.append(Offered((f"api_hockey:{n}",), FIRST + timedelta(days=n)))
+    after = writer.lineage(ELEMENT, SOURCE, "example-model-2", PROMPT.sha256, BUILDER)
+    box.declare({LINEAGE: DECLARED, after: FIRST + timedelta(days=2, minutes=-60)})
+    box.truth.over = FIRST + timedelta(days=5)
+    box.run()
+    sides = {k: summary._sides(box.report(lineage=k)) for k in (LINEAGE, after)}
+    assert [sides[k]["LATE"].total() for k in (LINEAGE, after)] == [2 * 2, 2 * 3]
+    # game 2's morning read had shut before the second lineage started; its late one had not
+    assert [sides[k]["MORNING"].total() for k in (LINEAGE, after)] == [2 * 3, 2 * 2]
+
+
+def test_the_calls_and_tokens_are_this_lineages_by_read(box):
+    box.ask(0, "home", "away")
+    box.ask(1, tokens=None, outcome="failed")
+    box.ask(2, settled=False)
+    box.ask(3, "home", read="MORNING", tokens=(7, 3))
+    box.ask(4, "home", model="example-model-2")                             # another lineage's
+    box.ask(5, "home", builder=BUILDER + "x")
+    with st.opened(ps.LEDGER_SOURCE, box.root) as e, e.begin() as c:        # a store that was destroyed and made again
+        c.exec_driver_sql("INSERT INTO inferred_calls (call_id, row_kind, element, games, domain, provider, model, "
+                          "prompt_sha256, started_at, bound_tokens) SELECT 'of a store that is gone', row_kind, element, "
+                          "games, domain, provider, model, prompt_sha256, started_at, bound_tokens FROM inferred_calls "
+                          f"WHERE call_id = 'call-{SOURCE}-0-LATE' AND row_kind = 'reservation'")
+    box.run()
+    doc = box.report()
+    assert doc["cost"] == {
+        "LATE": {"calls": 3, "input_tokens": 1000, "output_tokens": 200, "at_their_bound": 2, "bound_tokens": 10000},
+        "MORNING": {"calls": 1, "input_tokens": 7, "output_tokens": 3, "at_their_bound": 0, "bound_tokens": 0}}
+    assert doc["calls_of_a_destroyed_store"] == 1 and doc["claims_stored"] == 3
+    assert "| LATE | 0 | 0 of 0 | 3 | 11200 | 1.50 | 5600 |" in box.said[-1]
+    assert "1 calls of the ledger have no row in this domain's store" in box.said[-1]
+
+
+# ---- the report and the summary ------------------------------------------------------------------------------------
+
+def test_the_reports_place_mode_copies_and_that_the_gate_reads_it_alone(box):
+    box.ask(0, "home")
+    box.run()
+    folder = box.root / SOURCE / "reports" / ELEMENT / LINEAGE
+    assert [p.name for p in folder.iterdir()] == ["2027-03-01.json"]
+    assert (folder / "2027-03-01.json").stat().st_mode & 0o777 == 0o600
+    assert {p.stat().st_mode & 0o777 for p in (folder, *folder.parents[:2])} == {0o700}
+    doc = box.report()
+    assert doc["copies"]["sports"] == {"path": "/copy.db", "sha256": "c" * 64} and doc["gate"] == ENTRY
+    for key, source in (("calls", ps.LEDGER_SOURCE), ("domain", SOURCE)):
+        path = box.backups / source / f"{source}_2027-03-01.db"
+        assert doc["copies"][key] == {"path": str(path), "sha256": st._sha256(path)}
+    box.register.unlink()
+    said = []
+    before = sorted(p for p in box.root.rglob("*"))
+    assert score.judge(ELEMENT, LINEAGE, root=box.root, say=said.append) == 0
+    assert said == [box.said[-1]] and sorted(p for p in box.root.rglob("*")) == before
+
+
+def test_the_summary_is_labelled_and_holds_no_row_no_name_and_no_id(box):
+    box.ask(987654, "home", "away")
+    box.run(datetime.fromisoformat("4731-06-01T15:00:00+00:00"))
+    path = box.exports / "inferred" / f"{ELEMENT}.md"
+    text = path.read_text(encoding="utf-8")
+    assert text == box.said[-1] and text.startswith(f"# {ELEMENT}: inferred, shadow, not a fact\n")
+    for private in (GOALIE, "Zebrowski", "Quillon", PAGE, "987654", str(RIGHT), str(WRONG), "example.test", "call-"):
+        assert private not in text, private
+    assert summary.WEAK in text and [p.name for p in path.parent.iterdir()] == [path.name]
+
+
+def test_a_day_has_one_report_and_the_first_one_stays(box):
+    box.ask(0, "home")
+    box.run()
+    before = box.report()
+    box.ask(1, "home")
+    with pytest.raises(st.Refused, match="never rewritten"):
+        box.run()
+    assert box.report() == before
+
+
+def test_two_domains_are_reported_side_by_side_and_never_pooled(tmp_path):
+    box = Box(tmp_path, SOURCE, OTHER)
+    box.declare({LINEAGE: DECLARED, SECOND: DECLARED})
+    for n in range(3):
+        box.ask(n, "home")
+        box.ask(n, "home", source=OTHER)
+    box.run()
+    assert [box.stratum(lineage=k, source=s)["sample"]["scored"] for k, s in ((LINEAGE, SOURCE), (SECOND, OTHER))] == [3, 3]
+    assert "| all of them | 6 | 6 | 6 | 6 |" in box.said[-1] and "never pooled" in box.said[-1]
+    assert box.said[-1].count("| stated, LATE | NOT YET | 3 of 4 |") == 2
+
+
+def test_the_destroy_names_the_reports_and_takes_them(box, monkeypatch):
+    box.ask(0, "home")
+    box.run()
+    inv = destroy.inventory(SOURCE, "inferred", box.root / SOURCE, box.backups)
+    assert inv["reports"]["files"] == 1 and inv["other"]["files"] == 0
+    lines = destroy._lines(SOURCE, "inferred", "a ruling", box.root / SOURCE, box.backups / SOURCE, inv)
+    assert any(line.startswith("  reports/: 1 files") for line in lines)
+
+
+# ---- what is refused -----------------------------------------------------------------------------------------------
+
+def test_no_declared_lineage_scores_nothing_and_writes_nothing(box, tmp_path):
+    for lineages in ({}, {LINEAGE: NOW + timedelta(days=1)}):
+        box.declare(lineages)
+        assert box.run() == 0 and "nothing to score" in box.said[-1]
+    assert not box.exports.exists() and not (box.root / SOURCE / "reports").exists()
+
+
+def test_the_copies_are_of_one_day_the_newest_they_share(box):
+    box.ask(0, "home")
+    box.back_up("2027-02-25")
+    box.back_up("2027-02-26", [SOURCE])
+    box.ask(1, "home")
+    box.back_up("2027-02-25", suffix="_091500")                            # the later copy of that day
+    box.run(back_up=False)
+    assert box.report()["backups_of"] == "2027-02-25" and box.report()["claims_stored"] == 2
+    assert box.report()["copies"]["domain"]["path"].endswith("_2027-02-25_091500.db")
+
+
+def test_copies_that_are_none_are_refused_before_anything_is_written(box):
+    box.ask(0, "home")
+    with pytest.raises(st.Refused, match="cannot be read"):
+        box.run(back_up=False)
+    box.back_up("2027-02-25", [SOURCE])
+    box.back_up("2027-02-26", [ps.LEDGER_SOURCE])
+    with pytest.raises(st.Refused, match="no day on which each of"):
+        box.run(back_up=False)
+    box.back_up("2027-02-26")
+    copy = box.backups / SOURCE / f"{SOURCE}_2027-02-26.db"
+    beside = copy.with_name(copy.name + "-journal")
+    beside.write_bytes(b"x")
+    with pytest.raises(st.Refused, match="it has a -journal file"):
+        box.run(back_up=False)
+    beside.unlink()
+    copy.write_bytes((box.backups / ps.LEDGER_SOURCE / f"{ps.LEDGER_SOURCE}_2027-02-26.db").read_bytes())
+    with pytest.raises(st.Refused, match="is not a copy of the store"):
+        box.run(back_up=False)
+    copy.write_bytes(b"no database at all, but long enough to be read as one" * 40)
+    with pytest.raises(st.Refused, match="cannot be read"):
+        box.run(back_up=False)
+    assert not (box.root / SOURCE / "reports").exists() and not box.exports.exists()
+
+
+def test_a_held_domain_lock_refuses_the_report(box):
+    box.ask(0, "home")
+    with st.source_lock(SOURCE, box.root), pytest.raises(st.Refused, match="held by another process"):
+        box.run()
+    assert not (box.root / SOURCE / "reports").exists()
+
+
+def test_the_copies_are_never_written(box):
+    box.ask(0, "home")
+    box.back_up()
+    def shas():
+        return {p: st._sha256(p) for p in box.backups.rglob("*") if p.is_file()}
+    before = shas()
+    box.run(back_up=False)
+    assert shas() == before
+
+
+def test_the_gate_refuses_a_lineage_with_no_report_and_a_report_that_is_none(box):
+    with pytest.raises(st.Refused, match="no report of this lineage yet"):
+        score.judge(ELEMENT, LINEAGE, root=box.root)
+    for lineage in ("no lineage", LINEAGE.replace(ELEMENT, "another_element")):
+        with pytest.raises(st.Refused, match="is no lineage of"):
+            score.judge(ELEMENT, lineage, root=box.root)
+    box.ask(0, "home")
+    box.run()
+    path = box.root / SOURCE / "reports" / ELEMENT / LINEAGE / "2027-03-01.json"
+    for body, why in (("{", "cannot be read"), (json.dumps({"kind": "x"}), "not one of this lineage")):
+        path.write_text(body)
+        with pytest.raises(st.Refused, match=why):
+            score.judge(ELEMENT, LINEAGE, root=box.root)
+
+
+# ---- the commands --------------------------------------------------------------------------------------------------
+
+def _commands(box, copy):
+    return (["inferred-score", "--element", ELEMENT, "--sports-copy", str(copy), "--private-backup-dir",
+             str(box.backups)], ["inferred-gate", "--element", ELEMENT, "--lineage", LINEAGE])
+
+
+def test_both_commands_refuse_off_the_host(box, tmp_path):
+    from cli import cli
+    for argv in _commands(box, tmp_path / "copy.db"):
+        r = CliRunner().invoke(cli, argv)
+        assert r.exit_code == 2 and "runs on the host only" in r.output, r.output
+    assert not (box.root / SOURCE / "reports").exists()
+
+
+def test_the_two_commands_over_a_sports_copy(box, tonight, tmp_path, monkeypatch):     # noqa: F811
+    """The whole way: a stored claim, its game's goalies in a copy of the sports database, the report, the gate."""
+    from cli import cli
+    from src.walters import desk_policy
+    monkeypatch.setattr(desk_policy, "not_host_reason", lambda: None)
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(box.root))
+    monkeypatch.setattr(register, "PATH", box.register)
+    monkeypatch.setitem(globals(), "GOALIE", NAMES[ONE])
+    box.ask(int(tonight.game_id), "home", start=FIRST)                      # the module's own START, in UTC
+    monkeypatch.setitem(globals(), "GOALIE", NAMES[THREE])
+    box.ask(int(tonight.game_id), "home", start=FIRST, read="MORNING", status="likely")
+    box.back_up(datetime.now(UTC).date().isoformat())
+    box.declare({LINEAGE: datetime(2026, 12, 1, tzinfo=UTC)})
+    monkeypatch.setattr(st, "REPO", tmp_path / "checkout")                  # whose exports/ the summary is written under
+    argv, judge = _commands(box, backup(tmp_path))
+    r = CliRunner().invoke(cli, argv)
+    assert r.exit_code == 0, r.output
+    doc = box.report(day=datetime.now(UTC).date().isoformat())
+    got = {c["read"]: (c["goalie_id"], c["truth_id"], c["cause"]) for c in doc["claims"]}
+    assert got == {"LATE": (ONE, ONE, None), "MORNING": (THREE, ONE, None)}
+    assert doc["claims"][0]["baselines"] == {"the starter of the club's last game": THREE,
+                                             "the landing page's projected starter": None}
+    assert not any(name.split(". ")[1] in r.output + json.dumps(doc) for name in NAMES.values())
+    g = CliRunner().invoke(cli, judge)
+    assert g.exit_code == 0 and g.output.strip() in r.output and "stated, LATE | NOT YET | 1 of 4" in g.output
+    kept = tmp_path / "checkout" / "exports" / "inferred" / f"{ELEMENT}.md"
+    assert kept.read_text(encoding="utf-8").strip() == g.output.strip()
+    again = CliRunner().invoke(cli, argv)
+    assert again.exit_code == 2 and "REFUSED: inferred-score: " in again.output
+
+
+def test_no_unit_timer_or_chain_names_the_score_or_the_gate():
+    """634 item 5 names no timer for it, and nothing starts it but a hand."""
+    hosting = st.REPO / "deploy" / "hosting"
+    for p in [*hosting.rglob("*.service"), *hosting.rglob("*.timer"), *hosting.glob("*.py")]:
+        assert not {"inferred-score", "inferred-gate"} & set(p.read_text(encoding="utf-8").split()), p

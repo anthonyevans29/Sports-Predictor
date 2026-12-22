@@ -51,6 +51,7 @@ KIND = "private-destroy"
 BENCH = "bench"
 PAYLOADS = "payloads"
 RECEIPTS = "receipts"
+REPORTS = "reports"
 
 # The templated unit PR 2 ships (spec 3); its instance name is the source's name.
 UNIT_PREFIX = "sp-inferred@"
@@ -269,15 +270,15 @@ def inventory(source: str, store_type: str, folder: Path, broot: Path) -> dict:
     """Everything the destroy will remove, read before it removes anything."""
     db = folder / st.STORE_FILE
     rows, lineages = _rows(db, store_type)
-    known = {st.STORE_FILE, PAYLOADS, BENCH, RECEIPTS}
+    known = {st.STORE_FILE, PAYLOADS, BENCH, RECEIPTS, REPORTS}
     parts = {}
-    for name in (PAYLOADS, BENCH, RECEIPTS):
+    for name in (PAYLOADS, BENCH, RECEIPTS, REPORTS):
         p = folder / name
         parts[name] = _tally(p) if p.is_dir() and not p.is_symlink() else {"files": 0, "bytes": 0, "names": []}
     other = {"files": 0, "bytes": 0, "names": []}
     for e in sorted(os.scandir(folder), key=lambda e: e.name):
         p = Path(e.path)
-        # a payloads/, bench/ or receipts/ that is not a real folder is printed with the rest, never skipped
+        # a payloads/, bench/, receipts/ or reports/ that is not a real folder is printed with the rest, never skipped
         if e.name in known and (e.name == st.STORE_FILE or (p.is_dir() and not p.is_symlink())):
             continue
         t = _entry_tally(p)
@@ -295,7 +296,7 @@ def inventory(source: str, store_type: str, folder: Path, broot: Path) -> dict:
         backups["names"].append(n)
     return {"store_sha256": st._sha256(db), "store_bytes": os.lstat(db).st_size, "rows": rows,
             "lineages": lineages, "payloads": parts[PAYLOADS], "bench": parts[BENCH], "receipts": parts[RECEIPTS],
-            "other": other, "backups": backups, "loose": loose}
+            "reports": parts[REPORTS], "other": other, "backups": backups, "loose": loose}
 
 
 def _counts(t: dict) -> dict:
@@ -313,7 +314,7 @@ def _lines(source: str, store_type: str, ruling: str, folder: Path, bdir: Path, 
                    + (", ".join(f"{lin} {n}" for lin, n in inv["lineages"].items()) or "none (no claim stored)"))
     t = inv["payloads"]
     out.append(f"  payloads/: {t['files']} files, {t['bytes']} bytes")
-    for name in (BENCH, RECEIPTS):
+    for name in (BENCH, RECEIPTS, REPORTS):
         t = inv[name]
         out.append(f"  {name}/: {t['files']} files, {t['bytes']} bytes" + (": " + ", ".join(t["names"])
                                                                            if t["names"] else ""))
@@ -408,7 +409,8 @@ def run(source: str, ruling: str, *, write_receipt, echo=print, runner=None, wan
             echo(f"  ✓ check: {folder} gone; {bdir} gone; no {source}_* backup, .sha256 or .partial under {broot}")
             rec = {"kind": KIND, "source": source, "type": store_type, "rows": inv["rows"],
                    "lineages": inv["lineages"], "payloads": _counts(inv["payloads"]), "bench": _counts(inv["bench"]),
-                   "receipts": _counts(inv["receipts"]), "backups": _counts(inv["backups"]), "ruling": ruling}
+                   "receipts": _counts(inv["receipts"]), "reports": _counts(inv["reports"]),
+                   "backups": _counts(inv["backups"]), "ruling": ruling}
             try:
                 write_receipt(rec)
             except OSError as e:

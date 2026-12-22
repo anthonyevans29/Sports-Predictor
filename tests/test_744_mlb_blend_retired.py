@@ -14,9 +14,10 @@
 Here: the record and its reader; the branch gone from the live function's code; the K6 fixture priced under stored
 configurations with the blend on at 0.5 and 1.0, the recorded run's and the blend off, each storing the OFF call to the
 float with the 744 record; no model_versions row written; v2's configuration as the live path builds it from the 13
-stored keys, field by field (addendum 749 item 2(e)); the actionable receipt's reading of the record; and the section F
-readers' printed words (4(g)). The parity on the LV fixture is tests/test_mlb_pitchers_v1.py's
-test_744_parity_*. Throwaway DB only (tests/conftest.py); nothing under data/, no network.
+stored keys, field by field (addendum 749 item 2(e)), and the three numbers beside it (753 item 5(a)); the actionable
+receipt's reading of the record; and the section F readers' printed words (4(g)). The parity on the LV fixture is
+tests/test_mlb_pitchers_v1.py's test_744_parity_*. Throwaway DB only (tests/conftest.py); nothing under data/, no
+network.
 """
 import dataclasses
 import hashlib
@@ -196,6 +197,93 @@ def test_v2s_configuration_is_pinned_field_by_field(monkeypatch):
         assert sorted(got) == sorted(pinned)
         moved = {k: (got[k], pinned[k]) for k in pinned if (type(got[k]), got[k]) != (type(pinned[k]), pinned[k])}
         assert not moved, f"v2's configuration moved, field: (built, pinned): {moved}"
+
+
+def test_the_three_numbers_beside_the_configuration_are_pinned(tmp_path, monkeypatch):
+    """ARCHITECT 2026-12-22, addendum 753 item 5(a): "THE FREEZE COVERS THEM. 744 item 5 freezes the reference arm, not
+    a list of fields: whatever prices a 2027 row is in it". The three that no configuration holds, each by value at what
+    the live path hands on: the 30 finished games below which earlier seasons are read, the 1,000 earlier rows (the
+    latest), and the middle total line (of an even count, the upper of the two in the middle). In its own database
+    file: over a thousand games stay out of the one the other tests share."""
+    from datetime import datetime, timedelta
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    import src.models.baseball as bb
+    from src.db import database
+    from src.db.schema import Base, Competition, Match, MatchStatus, Odds, Prediction, Sport, Team
+    from src.walters.training import _generate_predictions_mlb
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'numbers.db'}", future=True)
+    Base.metadata.create_all(eng)
+    monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=eng, autoflush=False, autocommit=False,
+                                                               future=True, expire_on_commit=False))
+    _versions({"k753-v2": V2_STORED})
+    opening, first_start = datetime(2094, 4, 1, 23, 0), datetime(2094, 7, 1, 23, 0)
+    # the lines each scheduled game holds, in the order stored, and the one the over is read against
+    lines = [([9.5, 7.5, 9.0, 8.0], 9.0), ([10.0, 7.0, 8.5], 8.5), ([7.5, 9.5], 9.5), ([], None)]
+
+    def handed_on(code, finished, earlier):
+        """One competition of `finished` games this season and `earlier` last season, one a day; returns the kickoffs
+        estimate_run_profiles was given, the total lines predict_game was given, and the stored lines."""
+        with database.session_scope() as s:
+            c = Competition(sport=Sport.MLB, code=code, name=code, area="US", type="LEAGUE")
+            teams = [Team(sport=Sport.MLB, name=f"{code} T{i}") for i in range(2)]
+            s.add_all([c, *teams])
+            s.flush()
+
+            def game(season, start, status, **scores):
+                m = Match(sport=Sport.MLB, competition_id=c.id, season=season, utc_date=start, status=status,
+                          home_team_id=teams[0].id, away_team_id=teams[1].id, **scores)
+                s.add(m)
+                return m
+            for d in range(earlier):                                       # stored oldest first
+                game("2093", opening - timedelta(days=earlier - d), MatchStatus.FINISHED, home_score=5, away_score=3)
+            for d in range(finished):
+                game("2094", opening + timedelta(days=d), MatchStatus.FINISHED, home_score=4, away_score=2)
+            for i, (held, _) in enumerate(lines):
+                m = game("2094", first_start + timedelta(days=i), MatchStatus.SCHEDULED)
+                s.flush()
+                for n, line in enumerate(held):
+                    s.add(Odds(match_id=m.id, bookmaker=f"bk{n}", market="TOTALS", selection="OVER", line=line,
+                               price_decimal=1.9, captured_at=first_start - timedelta(days=1), source="k753"))
+        kickoffs, totals = [], []
+        real_profiles, real_predict = bb.estimate_run_profiles, bb.predict_game
+
+        def profiles_spy(rows, **kw):
+            kickoffs.extend(r["utc_date"] for r in rows)
+            return real_profiles(rows, **kw)
+
+        def predict_spy(**kw):
+            totals.append(kw["market_total_line"])
+            return real_predict(**kw)
+        with monkeypatch.context() as mp:
+            mp.setattr(bb, "estimate_run_profiles", profiles_spy)
+            mp.setattr(bb, "predict_game", predict_spy)
+            _generate_predictions_mlb(code, "2094", model_version="k753-v2")
+        with database.session_scope() as s:
+            stored = [r.over_under_line for r in
+                      s.query(Prediction).join(Match, Match.id == Prediction.match_id)
+                      .join(Competition, Competition.id == Match.competition_id)
+                      .filter(Competition.code == code).order_by(Match.utc_date)]
+        return kickoffs, totals, stored
+
+    try:
+        # 30: at 30 finished games no earlier season is read; at 29 it is
+        at_30, totals, stored = handed_on("K753A", finished=30, earlier=5)
+        assert (len(at_30), min(at_30)) == (30, opening)
+        at_29, _, _ = handed_on("K753B", finished=29, earlier=5)
+        assert (len(at_29), min(at_29)) == (29 + 5, opening - timedelta(days=5))
+        # 1,000: of 1,002 earlier games the latest 1,000 are read, and the two oldest are not
+        capped, _, _ = handed_on("K753C", finished=29, earlier=1002)
+        earlier = [k for k in capped if k < opening]
+        assert (len(capped), len(earlier), min(earlier)) == (29 + 1000, 1000, opening - timedelta(days=1000))
+        # the middle line, handed to the price and stored on the row; with no line held, none is handed on
+        assert totals == [want for _, want in lines]
+        assert stored[:3] == [want for _, want in lines[:3]]
+    finally:
+        eng.dispose()
 
 
 def test_the_actionable_receipt_reads_the_744_record_as_model_alone():

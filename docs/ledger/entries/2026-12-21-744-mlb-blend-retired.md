@@ -46,6 +46,7 @@
   - 4(e) the stored home probability equals the OFF arm's one call and improve's replay form, to the float, on 2 games with a priced close and 3 without.
   - 4(f) 132 refused invocations, each leaving every row count, every model_versions row and the database dump unchanged, exit 2 and one line. Spies show nothing is called, and train --sport mlb is untouched.
   - Full suite with the test of 749 item 2(e) below: 11,096 passed, 24 skipped, 5 xfailed.
+  - Full suite with the test of 753 item 5(a) below: 11,095 passed, 26 skipped, 5 xfailed in a scratch clone; the two extra skips read old commits a clone lacks, and pass in the checkout.
 - **The readers (4(g)):**
   - K1 ("the model number is unblended without books") and K3 ("equal footing") are unchanged, by 744 item 2(e).
   - The actionable receipt reads the 744 record as "model alone", which is true.
@@ -56,6 +57,9 @@
   - Q2: no season guard in code. The architect's count was read on 2026-12-22 (749 item 3): no 2026 row is SCHEDULED on the laptop, two are on the host, where nothing prices MLB; what becomes of the two is ruled with 744 item 6.
 - **One test added at the architect's asking (ARCHITECT 2026-12-22 07:51 ET, addendum 749 item 2(e)), verbatim:** "SEVEN FIELDS ARE NOT STORED AND COME FROM THE CODE's DEFAULTS, as baseball.py reads at main 1eb62097: pitcher_anchor_mode, pitcher_damping, recal_lo 0.60, recal_hi 0.70, recal_target 0.555, market_blend_w 0.5, run_shrink_mean 4.4. A default that moved would change v2 with no row touched. THE FREEZE OF 744 item 4(f) COVERS THEM. DEV 4 — ONE TEST IN #1330, at my asking (747 item 1(c)): it pins, field by field, the configuration the live path builds from those 13 stored keys, the seven defaults among them, so that a moved default fails CI."
   - The test stores 749 item 2(b)'s 13 keys (canonical JSON 302 bytes, sha256 4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411), runs the live path and reads the configuration handed to predict_game. The row also carries an edit log, as production's does (749 item 2(a)); the log sets no field.
+- **A second test at the architect's asking (ARCHITECT 2026-12-22 09:53 ET, addendum 753 item 5(a)), verbatim:** "THE THREE NUMBERS (training.py: the 30 finished games below which earlier seasons are read, the 1,000 earlier rows, the middle total line): YES, THE FREEZE COVERS THEM. 744 item 5 freezes the reference arm, not a list of fields: whatever prices a 2027 row is in it, and a moved number there would change v2 as silently as a moved default (749 item 2(e)). One more test in #1330 pins the three by value where the live path reads them. #1330's head moves once for it; my read stays Fri 2027-01-22."
+  - The test runs the live path and reads what it hands on: at 30 finished games no earlier season is read and at 29 it is; of 1,002 earlier games the latest 1,000 are read; the line is the sorted lines' middle one, the upper of the two when the count is even. Each number moved in a copy, up and down, fails it.
+  - No line of code moved for it. The live function's other numbers round figures for the row's own record.
   - Each of the seven defaults, moved in turn, fails it; so does a field added to the dataclass. A moved default of a stored field does not: the row overrides it.
 - **Left as the order leaves them, on #1331:**
   - the stale blend and set-config texts in baseball.py, close.py and card.py (fenced);

@@ -13,10 +13,13 @@
 
 Here: the record and its reader; the branch gone from the live function's code; the K6 fixture priced under stored
 configurations with the blend on at 0.5 and 1.0, the recorded run's and the blend off, each storing the OFF call to the
-float with the 744 record; no model_versions row written; the actionable receipt's reading of the record; and the
-section F readers' printed words (4(g)). The parity on the LV fixture is tests/test_mlb_pitchers_v1.py's
+float with the 744 record; no model_versions row written; v2's configuration as the live path builds it from the 13
+stored keys, field by field (addendum 749 item 2(e)); the actionable receipt's reading of the record; and the section F
+readers' printed words (4(g)). The parity on the LV fixture is tests/test_mlb_pitchers_v1.py's
 test_744_parity_*. Throwaway DB only (tests/conftest.py); nothing under data/, no network.
 """
+import dataclasses
+import hashlib
 import inspect
 import json
 import re
@@ -38,6 +41,16 @@ K6_CONFIGS = {"k6-blend-on": {"market_blend_enabled": True, "market_blend_w": 0.
               "k744-w1": {"market_blend_enabled": True, "market_blend_w": 1.0},
               "k744-recorded": _RECORDED["baseball_config"],
               "k6-blend-off": {"market_blend_enabled": False, "market_blend_w": 0.5}}
+
+# v2's production row as stored on both machines (ARCHITECT 2026-12-22, addendum 749 item 2(b)): its 13 keys and values
+V2_STORED = {"default_total_line": 8.5, "dispersion_k": 4.0, "home_run_boost": 0.08, "league_era": 4.2,
+             "league_runs_per_game": 8.83, "market_blend_enabled": True, "max_runs": 20, "pyth_exponent": 1.83,
+             "recal_enabled": True, "run_shrink_enabled": True, "run_shrink_frac": 0.35,
+             "starter_eff_ip_enabled": True, "starter_ip_per_start": 7.0}
+V2_STORED_SHA256 = "4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411"   # of its canonical JSON
+# the seven fields the row does not store: "A default that moved would change v2 with no row touched" (749 item 2(e))
+V2_FROM_DEFAULTS = {"pitcher_anchor_mode": "team_ra", "pitcher_damping": 0.35, "recal_lo": 0.60, "recal_hi": 0.70,
+                    "recal_target": 0.555, "market_blend_w": 0.5, "run_shrink_mean": 4.4}
 
 
 def _versions(configs):
@@ -149,6 +162,35 @@ def test_no_model_versions_row_is_written():
     after = snap()
     assert before == after
     assert set(after[1].values()) == {F.V_ON}
+
+
+def test_v2s_configuration_is_pinned_field_by_field(monkeypatch):
+    """749 item 2(e): "THE FREEZE OF 744 item 4(f) COVERS THEM ... it pins, field by field, the configuration the live
+    path builds from those 13 stored keys, the seven defaults among them, so that a moved default fails CI." Read where
+    the live path hands it to predict_game, from a stored row holding the 13 keys alone."""
+    import mlb_blend_fixture as F
+    import src.models.baseball as bb
+
+    canon = json.dumps(V2_STORED, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    assert (len(V2_STORED), len(canon), hashlib.sha256(canon).hexdigest()) == (13, 302, V2_STORED_SHA256)
+    assert (len(V2_FROM_DEFAULTS), set(V2_STORED) & set(V2_FROM_DEFAULTS)) == (7, set())
+    F.build()
+    _versions({"k749-v2": V2_STORED})
+    seen, real = [], bb.predict_game
+
+    def spy(**kw):
+        seen.append(kw["config"])
+        return real(**kw)
+    monkeypatch.setattr(bb, "predict_game", spy)
+    F.run("k749-v2")
+    assert len(seen) == len(F.GAMES)
+    pinned = {**V2_STORED, **V2_FROM_DEFAULTS}
+    for cfg in seen:
+        got = {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)}
+        # a field added to the dataclass has a default v2's row does not store: it fails here too
+        assert sorted(got) == sorted(pinned)
+        moved = {k: (got[k], pinned[k]) for k in pinned if (type(got[k]), got[k]) != (type(pinned[k]), pinned[k])}
+        assert not moved, f"v2's configuration moved, field: (built, pinned): {moved}"
 
 
 def test_the_actionable_receipt_reads_the_744_record_as_model_alone():

@@ -9,4 +9,5 @@
   - 601 item 4(d)'s parity test moves to the stored figure, with and without stored book rows, under the blend-on and recorded configurations (4(e)).
   - New: tests/test_744_mlb_blend_retired.py and tests/test_refuse_mlb_config_744.py (132 refused runs, each writing nothing; train --sport mlb untouched).
   - The fixtures' consumers re-add their model_versions rows when missing.
+  - v2's configuration is pinned field by field, as the live path builds it from the 13 stored keys: the seven fields the row does not store come from the code's defaults, and a moved one fails CI (addendum 749 item 2(e)).
 - **Unchanged:** baseball.py, the Desk, the exports, every 2026 row, every bar and threshold. No walk was run. The follow-up is #1331.

@@ -59,7 +59,7 @@ class World:
         kind = "eventual_starter" if what == nl.BOXSCORE else "projected_starter"
         r = rec.write_observation(
             {"sport": "nhl", "source": nl.SOURCE, "endpoint": nl.game_url(nhl_id, what), "match_id": match_id,
-             "status": status, "fetched_at": at, "kickoff_at": kickoff, "poll_label": label, "scheduled_at": at,
+             "status": status, "fetched_at": None if status == "missed" else at, "kickoff_at": kickoff, "poll_label": label, "scheduled_at": at,
              "error": "no answer" if status == "failed" else None},
             [{"kind": kind, "source_player_id": str(goalie_id), "player_name": "D. Planted", "team_id": None,
               "source_team": "X", "match_id": match_id, "attrs": {"side": side, "source_match_id": str(nhl_id)}}
@@ -127,12 +127,17 @@ def test_a_club_without_an_abbreviation_is_its_own_cause(tonight):
     tonight.goalies(match_id, start, home={ONE: True, "abbrev": None})
     a = tonight.settle(game_id, start=start)
     assert (a.cause, a.truth_id, a.goalie_id) == (tr.NO_CLUB, ONE, None)
+    start += timedelta(days=1)
+    game_id, match_id = tonight.match(start)
+    nhl_id = tonight.goalies(match_id, start, home={ONE: True})
+    tonight.goalies(match_id, start, nhl_id, home={THREE: False, "abbrev": "BOS"})
+    assert tonight.settle(game_id, start=start).cause == tr.NO_CLUB       # or two of them
 
 
 # ---- the name ------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("name", ["A. Quillfeather", "a quillfeather", "Á.  QUILLFEATHER", "A.Quillfeather ",
-                                  "A-Quillfeather"])
+                                  "A-Quillfeather", "A. Quillfeather 35"])
 def test_a_name_is_matched_exactly_once_both_are_normalised(tonight, name):
     assert tonight.settle(tonight.game_id, name).goalie_id == ONE
 
@@ -191,10 +196,12 @@ def test_a_later_game_whose_goalies_are_not_stored_leaves_no_last_game(tonight):
         assert (a.cause, a.truth_id, a.baselines[tr.LAST_GAME]) == (None, ONE, None)
 
 
-def test_a_game_that_began_before_its_claim_is_neither_its_own_last_game_nor_its_pool(tonight):
-    """The league moved the start up, and the stored one was still the old one when the late read came."""
+@pytest.mark.parametrize("moved", [timedelta(0), timedelta(hours=2)])
+def test_a_game_that_began_before_its_claim_is_neither_its_own_last_game_nor_its_pool(tonight, moved):
+    """The league moved the start up, and the stored one was still the old one when the late read came; a later sync may
+    have moved the row since."""
     start = START + timedelta(days=5)
-    game_id, match_id = tonight.match(start)
+    game_id, match_id = tonight.match(start - moved)
     tonight.goalies(match_id, start - timedelta(hours=2), home={8470009: True}, away={TWO: True})
     a = tonight.settle(game_id, start=start)
     assert (a.cause, a.truth_id, a.baselines[tr.LAST_GAME]) == (None, 8470009, ONE)
@@ -217,6 +224,8 @@ def test_a_poll_that_did_not_read_the_page_says_nothing_and_an_empty_one_says_no
     nhl_id = tonight.nhl_id_tonight
     tonight.poll(nhl_id, "T-120", START - timedelta(minutes=120), home=[THREE])
     tonight.poll(nhl_id, "T-90", START - timedelta(minutes=95), status="failed")
+    assert tonight.settle(tonight.game_id).baselines[tr.LISTING] == THREE
+    tonight.poll(nhl_id + 1, "T-90", START - timedelta(minutes=92), home=[TWO])     # another game's, of the same evening
     assert tonight.settle(tonight.game_id).baselines[tr.LISTING] == THREE
     tonight.poll(nhl_id, "T-60", START - timedelta(minutes=91), status="empty")
     assert tonight.settle(tonight.game_id).baselines[tr.LISTING] is None
@@ -297,7 +306,22 @@ def test_a_partial_poll_is_read_and_one_made_for_another_start_is_not(tonight):
     tonight.poll(tonight.nhl_id_tonight, "T-120", old - timedelta(minutes=120), old, home=[TWO])
     assert tonight.settle(tonight.game_id).baselines[tr.LISTING] is None
     tonight.poll(tonight.nhl_id_tonight, "T-120", START - timedelta(minutes=120), home=[THREE], status="partial")
+    tonight.poll(tonight.nhl_id_tonight, "T-105", START - timedelta(minutes=99), status="missed")
     assert tonight.settle(tonight.game_id).baselines[tr.LISTING] == THREE
+
+
+def test_the_last_poll_is_by_its_fetch_time_whatever_order_they_were_written_in(tonight):
+    for minutes, goalie in ((100, THREE), (110, TWO)):
+        tonight.poll(tonight.nhl_id_tonight, f"T-{minutes}", START - timedelta(minutes=minutes), home=[goalie])
+    assert tonight.settle(tonight.game_id).baselines[tr.LISTING] == THREE
+
+
+def test_two_games_of_clubs_with_no_id_are_not_taken_for_one(world):
+    from src.db.schema import Sport, Team
+    a, b, c, d = (add(Team(sport=Sport.NHL, name=f"Club {n}", external_ids={})) for n in "abcd")
+    day = datetime(2027, 3, 1)
+    world.match(day, a, b), world.match(day, c, d)
+    assert len(world.copy().offered(day.replace(tzinfo=UTC), (day + timedelta(days=1)).replace(tzinfo=UTC))) == 2
 
 
 def test_the_same_two_clubs_two_days_later_are_another_game(world):
@@ -309,6 +333,7 @@ def test_the_same_two_clubs_two_days_later_are_another_game(world):
 # ---- the season and the games offered --------------------------------------------------------------------------------
 
 def test_the_regular_season_is_over_at_its_first_playoff_game(tonight):
+    tonight.goalies(None, datetime(2026, 9, 25, 23, 0), game_type=1, home={ONE: True})     # a preseason game ends nothing
     assert tonight.copy().season_over("2026-27") is None
     first = datetime(2027, 4, 17, 23, 0)
     for at in (first + timedelta(days=1), first):
@@ -368,10 +393,12 @@ def test_a_copy_that_is_none_is_refused(tonight, tmp_path, monkeypatch):
     with pytest.raises(st.Refused, match="copy.db-wal beside it"):
         tr.read_copy(path)
     (tmp_path / "copy.db-wal").unlink()
-    real = tr.Copy
-    monkeypatch.setattr(tr, "Copy", lambda s: (real(s), path.open("ab").write(b"x"))[0])
-    with pytest.raises(st.Refused, match="changed while it was read"):
-        tr.read_copy(path)
+    real, beside = tr.Copy, tmp_path / "copy.db-shm"
+    for meanwhile in (lambda: beside.write_bytes(b""), lambda: path.open("ab").write(b"x")):
+        monkeypatch.setattr(tr, "Copy", lambda s: (real(s), meanwhile())[0])
+        with pytest.raises(st.Refused, match="changed while it was read"):
+            tr.read_copy(path)
+        beside.unlink(missing_ok=True)
 
 
 def test_no_goalies_name_is_in_what_is_given_back(tonight):

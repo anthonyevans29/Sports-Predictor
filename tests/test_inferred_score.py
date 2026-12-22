@@ -153,14 +153,17 @@ def test_every_stored_claim_is_in_a_stratum_or_counted_by_its_cause(box):
     box.ask(2, "home", reserved=False)
     box.ask(3, "home", lead=timedelta(hours=3))                             # between the two reads
     box.ask(4, "home", start=DECLARED + timedelta(minutes=80))              # fetched ten minutes before the start
+    box.ask(6, "away", start=DECLARED + timedelta(minutes=90))              # fetched at the start itself: it counts
     box.ask(30, "home")
     box.truth.over = FIRST + timedelta(days=30)
     assert box.run() == 0
     doc = box.report()
-    assert doc["claims_stored"] == 8 and doc["in_no_stratum"] == {
+    assert doc["claims_stored"] == 9 and doc["in_no_stratum"] == {
         score.AFTER_SEASON: 1, score.NOT_IN_LEDGER: 1, score.OPEN_CALL: 1, score.NO_READ: 1, score.TOO_EARLY: 1}
     assert {(s["status_word"], s["read"]): s["claims"] for s in doc["strata"]} == {
-        ("likely", "MORNING"): 1, ("likely", "LATE"): 0, ("stated", "MORNING"): 0, ("stated", "LATE"): 2}
+        ("likely", "MORNING"): 1, ("likely", "LATE"): 0, ("stated", "MORNING"): 0, ("stated", "LATE"): 3}
+    assert "9 claims are stored; in no stratum: its call is not in the ledger's copy 1, its call never settled 1, made " \
+        "before the lineage's declared start 1, made in neither read 1, of a game after the regular season 1." in box.said[-1]
     assert len(doc["claims"]) == sum(doc["in_no_stratum"].values()) + sum(s["claims"] for s in doc["strata"])
 
 
@@ -263,7 +266,7 @@ def test_an_unfinished_sample_is_read_again(box):
     box.ask(0, "home")
     box.truth.answers[("0", "home")] = Answer(settled=False)
     box.run()
-    assert box.stratum()["sample"]["scored"] == 0
+    assert box.stratum()["sample"]["scored"] == 0 and "is judged once" not in box.said[-1]
     box.truth.answers.clear()
     box.run(NOW + timedelta(days=1))
     assert box.stratum(day="2027-03-02")["sample"]["scored"] == 1
@@ -335,6 +338,8 @@ def test_every_game_side_offered_is_counted_once_with_what_became_of_it(box):
     assert late.total() == 2 * 9
     assert box.report()["game_sides"]["LATE"]["2027-02-02"] == {"with a claim": 2}         # the evening's own date
     assert "| LATE | 18 | 3 of 18 (0.167) |" in box.said[-1]
+    assert "- LATE, the game-sides: asked: answered 1, asked: no_evidence 2, asked: open 2, not asked: sides " \
+        "unconfirmed 2, not asked: the provider was not answering 2, reached by no run 6, with a claim 3." in box.said[-1]
 
 
 def test_a_game_asked_by_a_call_that_is_not_this_lineages_is_said_to_be(box):
@@ -381,11 +386,12 @@ def test_the_season_and_the_next_lineage_end_what_was_offered(box):
     for n in range(6):
         box.truth.games.append(Offered((f"api_hockey:{n}",), FIRST + timedelta(days=n)))
     after = writer.lineage(ELEMENT, SOURCE, "example-model-2", PROMPT.sha256, BUILDER)
-    box.declare({LINEAGE: DECLARED, after: FIRST + timedelta(days=2, minutes=-60)})
+    third = writer.lineage(ELEMENT, SOURCE, "example-model-3", PROMPT.sha256, BUILDER)
+    box.declare({LINEAGE: DECLARED, after: FIRST + timedelta(days=2, minutes=-60), third: FIRST + timedelta(days=4)})
     box.truth.over = FIRST + timedelta(days=5)
     box.run()
-    sides = {k: summary._sides(box.report(lineage=k)) for k in (LINEAGE, after)}
-    assert [sides[k]["LATE"].total() for k in (LINEAGE, after)] == [2 * 2, 2 * 3]
+    sides = {k: summary._sides(box.report(lineage=k)) for k in (LINEAGE, after, third)}
+    assert [sides[k]["LATE"].total() for k in (LINEAGE, after, third)] == [2 * 2, 2 * 3, 0]       # game 5: the playoffs'
     # game 2's morning read had shut before the second lineage started; its late one had not
     assert [sides[k]["MORNING"].total() for k in (LINEAGE, after)] == [2 * 3, 2 * 2]
 
@@ -483,6 +489,19 @@ def test_the_summary_is_labelled_and_holds_no_row_no_name_and_no_id(box):
     for private in (GOALIE, "Zebrowski", "Quillon", PAGE, "987654", str(RIGHT), str(WRONG), "example.test", "call-"):
         assert private not in text, private
     assert summary.WEAK in text and [p.name for p in path.parent.iterdir()] == [path.name]
+    assert text.endswith("A PASS allows a declaration and nothing more (634 item 4(i)).\n")
+    assert "The domains together" not in text                               # there is one
+
+
+def test_a_summary_that_cannot_be_put_in_place_leaves_the_last_one_whole(box, monkeypatch):
+    box.ask(0, "home")
+    box.run()
+    def broken(*a):
+        raise OSError(5, "Input/output error")
+    monkeypatch.setattr(summary.os, "replace", broken)
+    with pytest.raises(OSError):
+        summary.write(ELEMENT, "another", box.exports)
+    assert (box.exports / "inferred" / f"{ELEMENT}.md").read_text(encoding="utf-8") == box.said[-1]
 
 
 def test_a_day_has_one_report_and_the_first_one_stays(box):
@@ -600,6 +619,11 @@ def test_copies_that_are_none_are_refused_before_anything_is_written(box):
         with pytest.raises(st.Refused, match=f"it has a {suffix} file"):
             box.run(back_up=False)
         beside.unlink()
+    aside = copy.rename(copy.with_name("aside.db"))
+    copy.symlink_to(aside)
+    with pytest.raises(st.Refused, match="is no finished backup copy"):
+        box.run(back_up=False)
+    copy.unlink()
     copy.write_bytes((box.backups / ps.LEDGER_SOURCE / f"{ps.LEDGER_SOURCE}_2027-02-26.db").read_bytes())
     with pytest.raises(st.Refused, match="is not a copy of the store"):
         box.run(back_up=False)
@@ -614,6 +638,18 @@ def test_a_held_domain_lock_refuses_the_report(box):
     with st.source_lock(SOURCE, box.root), pytest.raises(st.Refused, match="held by another process"):
         box.run()
     assert not (box.root / SOURCE / "reports").exists()
+
+
+@pytest.mark.parametrize("part", ["reports", f"reports/{ELEMENT}", f"reports/{ELEMENT}/{LINEAGE}"])
+def test_a_reports_folder_that_is_a_link_is_refused(box, tmp_path, part):
+    box.ask(0, "home")
+    link, elsewhere = box.root / SOURCE / part, box.root / SOURCE / "bench"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(elsewhere, target_is_directory=True)
+    elsewhere.mkdir()
+    with pytest.raises(st.Refused, match="symlink"):
+        box.run()
+    assert not list(elsewhere.iterdir())
 
 
 def test_the_copies_are_never_written(box, monkeypatch):
@@ -640,7 +676,9 @@ def test_the_gate_refuses_a_lineage_with_no_report_and_a_report_that_is_none(box
     box.ask(0, "home")
     box.run()
     path = box.root / SOURCE / "reports" / ELEMENT / LINEAGE / "2027-03-01.json"
-    for body, why in (("{", "cannot be read"), (json.dumps({"kind": "x"}), "not one of this lineage")):
+    doc = box.report()
+    for body, why in (("{", "cannot be read"), *((json.dumps({**doc, **other}), "not one of this lineage")
+                                                 for other in ({"kind": "x"}, {"version": 2}, {"lineage": SECOND}))):
         path.write_text(body)
         with pytest.raises(st.Refused, match=why):
             score.judge(ELEMENT, LINEAGE, root=box.root)
@@ -657,7 +695,7 @@ def test_both_commands_refuse_off_the_host(box, tmp_path):
     from cli import cli
     for argv in _commands(box, tmp_path / "copy.db"):
         r = CliRunner().invoke(cli, argv)
-        assert r.exit_code == 2 and "runs on the host only" in r.output, r.output
+        assert r.exit_code == 2 and "runs on the host only" in r.output and r.output.count("REFUSED") == 1, r.output
     assert not (box.root / SOURCE / "reports").exists()
 
 
@@ -686,6 +724,8 @@ def test_the_two_commands_over_a_sports_copy(box, tonight, tmp_path, monkeypatch
     assert not any(name.split(". ")[1] in r.output + json.dumps(doc) for name in NAMES.values())
     g = CliRunner().invoke(cli, judge)
     assert g.exit_code == 0 and g.output.strip() in r.output and "stated, LATE | NOT YET | 1 of 4" in g.output
+    none = CliRunner().invoke(cli, [*judge[:-1], SECOND])
+    assert none.exit_code == 2 and "REFUSED: inferred-gate: there is no report of this lineage yet" in none.output
     kept = tmp_path / "checkout" / "exports" / "inferred" / f"{ELEMENT}.md"
     assert kept.read_text(encoding="utf-8").strip() == g.output.strip()
     (kept.parent / kept.name).unlink()

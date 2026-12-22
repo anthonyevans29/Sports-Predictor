@@ -1658,6 +1658,28 @@ def test_the_inferred_summaries_are_the_second_kept_subtree_and_carry_md_alone(t
     assert "host/inferred/nhl_starting_goalie.md" in em._tracked(clone, "host/inferred")
 
 
+def test_the_inferred_folder_goes_nowhere_through_a_link_a_submodule_or_a_name_git_refuses(tmp_path):
+    """The bulletins' own rules, each receipted as this subtree's: exports/inferred itself a link into a private folder,
+    <role>/inferred a tracked submodule, and a path git will not carry."""
+    ex = _exports(tmp_path, [("fixtures_NHL_2026-10-03.json", TODAY, '{"a":1}')])
+    (ex / "inferred").symlink_to(_private_folder(tmp_path), target_is_directory=True)
+    remote = _seeded_remote(tmp_path, {"host/inferred": ("gitlink", GITLINK_SHA)})
+    r = em.push("host", ex, "t", remote, tmp_path / "clone", today=TODAY)
+    assert r["pushed"] and r["inferred_skipped"] == [("inferred", "symlink: not followed")] and "skipped" not in r, r
+    _no_private_bytes(*_tree(remote, tmp_path))
+    (ex / "inferred").unlink()
+    (ex / "inferred").mkdir()
+    (ex / "inferred" / "x.md").write_text("counts\n")
+    r = em.push("host", ex, "t", remote, tmp_path / "clone", today=TODAY)
+    assert r["inferred_skipped"] == [("inferred/x.md", "destination path has a submodule")] and "skipped" not in r, r
+    assert _gitlinks(remote) == ["host/inferred"]
+    (ex / "inferred" / "GIT~1").mkdir()
+    (ex / "inferred" / "GIT~1" / "x.md").write_text("counts\n")
+    r = em.push("laptop", ex, "t", remote, tmp_path / "clone", today=TODAY)
+    assert r["pushed"] and r["inferred_skipped"] == [("inferred/GIT~1/x.md", "git refused the path")], r
+    assert "skipped" not in r and em._tracked(tmp_path / "clone", "laptop/inferred") == ["laptop/inferred/x.md"]
+
+
 def test_a_top_level_link_is_never_followed_and_is_receipted(tmp_path, monkeypatch, capsys):
     """642 item 3 Q6: a link at the top of exports/ named as the rule would carry it (x.md, x.json) is never planned,
     never read and never pushed, wherever it points: into a (tmp) private folder, at a real export inside exports/,

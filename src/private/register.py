@@ -4,7 +4,7 @@ docs/specs/inferred-layer.md section 7.4). docs/inferred/register.json holds eac
 lineage's declared start. This is the smallest reader of it: what is asked before a claim is written, a timed call is
 made or a score is read.
 
-- element(): "`private-init` and the writer refuse an element with no written sample and margin, and the values do not
+- element(): "The reader and the writer refuse an element with no written sample and margin, and the values do not
   move." (section 7.4). Without the file every element is refused, so no claim can be stored.
 - lineages(): the declared lineages of one element, which the score reports on.
 - declared(): "THE DECLARED START of each lineage is written into the register by an addendum of mine, after the

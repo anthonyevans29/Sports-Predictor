@@ -72,6 +72,16 @@ def test_no_lineage_is_declared_and_no_domain_is_listed():
     assert json.loads(domains.PATH.read_text(encoding="utf-8"))["domains"] == []
 
 
+def test_the_declared_lineages_are_the_elements_own_with_a_start(tmp_path):
+    theirs = f"another_element|example_news|m|{'a' * 64}|1"
+    key = f"{ELEMENT}|example_news|m|{'a' * 64}|1"
+    path = tmp_path / "register.json"
+    path.write_text(json.dumps({"version": 1, "elements": {ELEMENT: ENTRY}, "lineages": {
+        theirs: {"declared_start": "2027-02-01T12:00:00+00:00"},
+        key.replace("|m|", "|n|"): {"declared_start": None}, key: {"declared_start": "2027-02-01T12:00:00+00:00"}}}))
+    assert register.lineages(ELEMENT, path) == ((key, "example_news", "2027-02-01T12:00:00Z"),)
+
+
 @pytest.mark.parametrize("name", [k for k in ENTRY if k != "ruling"])
 def test_a_missing_number_is_refused_and_has_no_default(name):
     with pytest.raises(st.Refused):
@@ -79,7 +89,7 @@ def test_a_missing_number_is_refused_and_has_no_default(name):
 
 
 @pytest.mark.parametrize("over", [
-    {"sample": 0}, {"sample": 300.0}, {"sample": True}, {"margin": 0}, {"margin": 1.5}, {"margin": float("nan")},
+    {"sample": 0}, {"sample": 300.0}, {"sample": True}, {"margin": 0}, {"margin": 1}, {"margin": float("nan")},
     {"margin": "0.1"}, {"band_claims": -1}, {"unscored_limit": 15}, {"band_edges": [0.6, 0.5]},
     {"band_edges": [0.5, 0.5]}, {"band_edges": []}, {"band_edges": [0, 0.5]}, {"band_edges": [0.5, 1.0]},
     {"reads": {"LATE": [45, 120]}}, {"reads": {"LATE": [120]}}, {"reads": {}}, {"status_words": []}, {"season": ""}])

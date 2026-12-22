@@ -42,7 +42,8 @@ K6_CONFIGS = {"k6-blend-on": {"market_blend_enabled": True, "market_blend_w": 0.
               "k744-recorded": _RECORDED["baseball_config"],
               "k6-blend-off": {"market_blend_enabled": False, "market_blend_w": 0.5}}
 
-# v2's production row as stored on both machines (ARCHITECT 2026-12-22, addendum 749 item 2(b)): its 13 keys and values
+# the baseball_config of v2's production row, as stored on both machines (ARCHITECT 2026-12-22, addendum 749 items 2(a)
+# and 2(b)): its 13 keys and values
 V2_STORED = {"default_total_line": 8.5, "dispersion_k": 4.0, "home_run_boost": 0.08, "league_era": 4.2,
              "league_runs_per_game": 8.83, "market_blend_enabled": True, "max_runs": 20, "pyth_exponent": 1.83,
              "recal_enabled": True, "run_shrink_enabled": True, "run_shrink_frac": 0.35,
@@ -53,8 +54,9 @@ V2_FROM_DEFAULTS = {"pitcher_anchor_mode": "team_ra", "pitcher_damping": 0.35, "
                     "recal_target": 0.555, "market_blend_w": 0.5, "run_shrink_mean": 4.4}
 
 
-def _versions(configs):
-    """Each version added if absent (another test may have removed MLB model_versions rows since the first build)."""
+def _versions(configs, **beside):
+    """Each version added if absent (another test may have removed MLB model_versions rows since the first build);
+    `beside`: what the row's parameters hold beside its baseball_config."""
     from src.db.database import session_scope
     from src.db.schema import ModelVersion, Sport
 
@@ -62,7 +64,7 @@ def _versions(configs):
         for v, c in configs.items():
             if s.query(ModelVersion).filter_by(version=v).one_or_none() is None:
                 s.add(ModelVersion(sport=Sport.MLB, model_family="mlb_pythag_negbin", version=v, status="candidate",
-                                   parameters={"baseball_config": c}))
+                                   parameters={"baseball_config": c, **beside}))
 
 
 # ================================================================================================== (d) ==
@@ -167,7 +169,9 @@ def test_no_model_versions_row_is_written():
 def test_v2s_configuration_is_pinned_field_by_field(monkeypatch):
     """749 item 2(e): "THE FREEZE OF 744 item 4(f) COVERS THEM ... it pins, field by field, the configuration the live
     path builds from those 13 stored keys, the seven defaults among them, so that a moved default fails CI." Read where
-    the live path hands it to predict_game, from a stored row holding the 13 keys alone."""
+    the live path hands it to predict_game, from a stored row whose configuration holds the 13 keys alone. The row also
+    carries what 749 item 2(a) says production's does, an edit log and a games count (both made up here): the log records
+    what was typed and never sets a field."""
     import mlb_blend_fixture as F
     import src.models.baseball as bb
 
@@ -175,7 +179,8 @@ def test_v2s_configuration_is_pinned_field_by_field(monkeypatch):
     assert (len(V2_STORED), len(canon), hashlib.sha256(canon).hexdigest()) == (13, 302, V2_STORED_SHA256)
     assert (len(V2_FROM_DEFAULTS), set(V2_STORED) & set(V2_FROM_DEFAULTS)) == (7, set())
     F.build()
-    _versions({"k749-v2": V2_STORED})
+    _versions({"k749-v2": V2_STORED}, trained_on_games=1,
+              manual_config_edits=[{"field": "recal_lo", "from": 0.60, "to": 0.61, "at": "2026-01-01T00:00:00"}])
     seen, real = [], bb.predict_game
 
     def spy(**kw):

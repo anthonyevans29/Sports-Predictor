@@ -45,17 +45,17 @@
   - 4(d) the record, exactly, in key order, a new dict per row.
   - 4(e) the stored home probability equals the OFF arm's one call and improve's replay form, to the float, on 2 games with a priced close and 3 without.
   - 4(f) 132 refused invocations, each leaving every row count, every model_versions row and the database dump unchanged, exit 2 and one line. Spies show nothing is called, and train --sport mlb is untouched.
-  - Full suite on 7f000207: 11,095 passed, 24 skipped, 5 xfailed. The test of 749 item 2(e) below adds one.
+  - Full suite with the test of 749 item 2(e) below: 11,096 passed, 24 skipped, 5 xfailed.
 - **The readers (4(g)):**
   - K1 ("the model number is unblended without books") and K3 ("equal footing") are unchanged, by 744 item 2(e).
   - The actionable receipt reads the 744 record as "model alone", which is true.
   - recheck, calibration-market, market-alignment and clv-report now say the blend priced 2026 rows only, and that the configuration is frozen.
   - Every other section F reader prints the stored figure and needs no change.
 - **Asked of the architect on #1092 (7918132726), built in form (a) and ruled as built (addendum 746 item 4):**
-  - Q1: the MLB diagnostics with open windows would pool 2026 and 2027 rows (5(d)). Only their words changed here; their scoping is #1331's, ordered by its own item (746 item 4(a)).
+  - Q1: the MLB diagnostics with open windows would pool 2026 and 2027 rows (5(d)). Only their words changed here; their scoping is #1331's, to be ordered by the architect's own item before 744 item 7(b)'s release (746 item 4(a)).
   - Q2: no season guard in code. The architect's count was read on 2026-12-22 (749 item 3): no 2026 row is SCHEDULED on the laptop, two are on the host, where nothing prices MLB; what becomes of the two is ruled with 744 item 6.
 - **One test added at the architect's asking (ARCHITECT 2026-12-22 07:51 ET, addendum 749 item 2(e)), verbatim:** "SEVEN FIELDS ARE NOT STORED AND COME FROM THE CODE's DEFAULTS, as baseball.py reads at main 1eb62097: pitcher_anchor_mode, pitcher_damping, recal_lo 0.60, recal_hi 0.70, recal_target 0.555, market_blend_w 0.5, run_shrink_mean 4.4. A default that moved would change v2 with no row touched. THE FREEZE OF 744 item 4(f) COVERS THEM. DEV 4 — ONE TEST IN #1330, at my asking (747 item 1(c)): it pins, field by field, the configuration the live path builds from those 13 stored keys, the seven defaults among them, so that a moved default fails CI."
-  - The test stores 749 item 2(b)'s 13 keys (canonical JSON 302 bytes, sha256 4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411), runs the live path and reads the configuration handed to predict_game.
+  - The test stores 749 item 2(b)'s 13 keys (canonical JSON 302 bytes, sha256 4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411), runs the live path and reads the configuration handed to predict_game. The row also carries an edit log, as production's does (749 item 2(a)); the log sets no field.
   - Each of the seven defaults, moved in turn, fails it; so does a field added to the dataclass. A moved default of a stored field does not: the row overrides it.
 - **Left as the order leaves them, on #1331:**
   - the stale blend and set-config texts in baseball.py, close.py and card.py (fenced);

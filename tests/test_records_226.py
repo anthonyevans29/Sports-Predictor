@@ -66,7 +66,7 @@ def test_226_the_file_validates():
 def test_226_lane_pd_the_record_step_and_earliest_live_moved_then_the_calendar_step_by_453():
     ln = _lane(_doc(), "pd")
     assert (ln["registry_id"], ln["competitions"], ln["state"]) == ("soccer-expansion-v1", ["PD"], "confirming")
-    cal, rec = ln["steps"]
+    cal, rec = ln["steps"][:2]     # addendum 752 item 4(c) appends two (tests/test_roadmap_752_pd_confirmation.py)
     # the calendar step stood at 2026-11-22 here; ARCHITECT 2026-11-23 08:54 ET, addendum 453 item 4 moved it to
     # 2026-11-27 (16257 re-dated, 16204 CANCELLED and replaced) by its own moved line, the third below; words unchanged
     assert (cal["what"], cal["owner"], cal["due"]) == (
@@ -76,9 +76,10 @@ def test_226_lane_pd_the_record_step_and_earliest_live_moved_then_the_calendar_s
     assert cal["done"]["date"] == "2026-11-27"
     assert all(w in cal["done"]["receipt"] for w in ("addendum 603", "16204", "16267", "FINISHED 60 of 60",
                                                      "not edited"))
-    assert (rec["what"], rec["due"], rec["done"]) == ("the confirmation record step, in the morning block",
-                                                      "2026-12-22", None)
-    assert ln["earliest_live"] == "2026-12-22"
+    # done on its day by addendum 752 items 1 and 2; earliest_live stood at 2026-12-22 here until 752 item 4(d)'s line
+    assert (rec["what"], rec["due"], rec["done"]["date"]) == ("the confirmation record step, in the morning block",
+                                                              "2026-12-22", "2026-12-22")
+    assert ln["earliest_live"] == "2027-02-09"
     # one line of the architect's moves two dates; the base check takes one moved line per move (Codex on #503: "one
     # line records one move"), so the line is entered once per date, its text verbatim in why each time
     assert [(m["moved_on"], m["which"], m["was"], m["now"], m["why"]) for m in ln["moved"][:2]] == [
@@ -86,7 +87,7 @@ def test_226_lane_pd_the_record_step_and_earliest_live_moved_then_the_calendar_s
         ("2026-11-03", "earliest_live", "2026-11-23", "2026-12-22", PD_LINE)]
     assert all(m["ruling"].startswith("ARCHITECT 2026-11-03 07:55 ET, addendum 226 item 3") for m in ln["moved"][:2])
     # addendum 453 item 4: one line appended (the head only appends, addendum 62 item 3)
-    assert [(m["moved_on"], m["which"], m["was"], m["now"]) for m in ln["moved"][2:]] == [
+    assert [(m["moved_on"], m["which"], m["was"], m["now"]) for m in ln["moved"][2:3]] == [
         ("2026-11-23", cal["what"], "2026-11-22", "2026-11-27")]
     assert ln["moved"][2]["ruling"].startswith("ARCHITECT 2026-11-23 08:54 ET, addendum 453 item 4")
 
@@ -107,10 +108,11 @@ def test_226_lane_leagues_pd_in_competitions_the_title_and_step_c_text():
     assert ln["title"] == "La Liga, Serie A, Bundesliga, Ligue 1, Championship"
     assert ln["competitions"] == ["PD", "SA", "BL1", "FL1", "ELC"]
     c = next(st for st in ln["steps"] if st["what"].startswith("step (c) (addendum 156 item 1)"))   # BL1's window
-    assert ln["steps"][-1]["what"].startswith("BL1's 60th qualifying close")   # step follows it (addendum 303 item 3)
+    # step follows it (addendum 303 item 3), then FL1's (addendum 746 item 6)
+    assert ln["steps"][-2]["what"].startswith("BL1's 60th qualifying close")
     # 226 item 2: it stood at 2026-12-06 with no moved line, until addendum 685 item 4(c) moved it to 2026-12-20, with
-    # its line (ELC's window read 12-09, PASS)
-    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-20", None)
+    # its line (ELC's window read 12-09, PASS); done on that day (addenda 746 item 6 and 750 item 5(a))
+    assert (c["owner"], c["due"], c["done"]["date"]) == ("calendar", "2026-12-20", "2026-12-20")
     assert c["what"].endswith(f'FL1\'s 60th corrected by 229 item 3: "{STEP_C}"; and 229 item 3\'s sentence, '
                               f'verbatim: "{CLOSE_SHARE}"')
     # addendum 229 items 1 and 3: the host-copy consoles cited, the laptop's earlier two named as the laptop's database;
@@ -138,8 +140,9 @@ def test_226_lane_pl_availability_the_two_moved_lines_and_the_count():
 def test_226_the_base_check_passes_from_main_and_names_a_missing_pd_line():
     """check_moves on the head against a base rebuilt as main held it (lane pd's dates 2026-11-23, no moved line; lane
     pl-availability's steps as the base worded and dated them): [] . With lane pd's two lines dropped from the head,
-    both of its moves are named."""
+    both of its moves are named. The head is the file with addendum 752 item 4(d)'s later line taken off lane pd."""
     head = _doc()
+    _lane(head, "pd")["earliest_live"], _lane(head, "pd")["moved"] = "2026-12-22", _lane(head, "pd")["moved"][:3]
     base = copy.deepcopy(head)
     pd = _lane(base, "pd")
     pd["steps"][1]["due"], pd["earliest_live"], pd["moved"] = "2026-11-23", "2026-11-23", []

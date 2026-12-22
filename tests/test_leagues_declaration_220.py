@@ -182,7 +182,7 @@ def test_220_the_leagues_lane_the_11_06_step_done_bl1_moved_and_step_c_recounted
     # step (c), found by its words: ELC's confirmation step (addendum 685 item 4(c)) and BL1's window step (addendum 303
     # item 3) follow it
     c = next(st for st in ln["steps"] if st["what"].startswith("step (c) (addendum 156 item 1)"))
-    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-20", None)
+    assert (c["owner"], c["due"], c["done"]["date"]) == ("calendar", "2026-12-20", "2026-12-20")   # 752 item 4(f)
     # addendum 226 item 2: step (c) STOOD at 2026-12-06, no moved line, until addendum 685 item 4(c) moved it to
     # 2026-12-20 with its line; its text carries the two consoles of 11-03
     # (tests/test_records_226.py pins the text verbatim)
@@ -193,7 +193,8 @@ def test_220_the_leagues_lane_the_11_06_step_done_bl1_moved_and_step_c_recounted
     assert len(ln["moved"]) == 2               # BL1's line and 685's for step (c): the recount moved no date
     assert ln["moved"][1]["which"] == c["what"] and (ln["moved"][1]["was"], ln["moved"][1]["now"]) == (
         "2026-12-06", "2026-12-20")
-    assert rm.next_step(ln)[1] is c            # BL1's declaration done (addendum 303): step (c) is next
+    # step (c) done (addendum 752 item 4(f)): ELC's confirmation, the step after it, is next
+    assert rm.next_step(ln)[1] is ln["steps"][ln["steps"].index(c) + 1]
     assert ln["earliest_live"] is None
 
 

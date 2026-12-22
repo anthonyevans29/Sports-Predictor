@@ -4,6 +4,7 @@ tmp dir BEFORE any project module is imported — importing src.db.database
 creates the DB's parent directory, and data/ must never be touched by tests.
 """
 import os
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -96,3 +97,26 @@ def nfl_market_only_off():
     from src.walters import desk_policy
     with desk_policy.nfl_market_only_rule_off():
         yield
+
+
+@pytest.fixture
+def crash_inside_a_commit():
+    """A function that leaves a SQLite file as a process killed inside a commit does: half written, its journal beside
+    it. SQLite rolls that back at the next opening that may write; a "ro" one cannot read past it, which is checked."""
+    def leave(db: Path) -> None:
+        journal = db.with_name(db.name + "-journal")
+        con = sqlite3.connect(db, isolation_level=None)
+        con.execute("PRAGMA cache_size = 1")                # so that the pages reach the file before the commit
+        con.execute("BEGIN")
+        con.execute("CREATE TABLE never_committed (x)")
+        con.executemany("INSERT INTO never_committed VALUES (?)", [("x" * 3_000,)] * 40)
+        left = {f: f.read_bytes() for f in (db, journal)}
+        con.execute("ROLLBACK")
+        con.close()
+        for f, was in left.items():
+            f.write_bytes(was)
+        con = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
+        with pytest.raises(sqlite3.OperationalError):
+            con.execute("SELECT * FROM sqlite_master").fetchall()
+        con.close()
+    return leave

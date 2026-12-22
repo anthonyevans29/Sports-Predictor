@@ -196,7 +196,7 @@ def test_a_time_is_handed_in_one_form_and_a_date_may_be_a_date():
     ({}, (rq.PageText(NAME, "yesterday"),), "page 1's time is not a time")])
 def test_what_cannot_be_handed_is_refused_and_not_repeated(prompt, facts, pages, why):
     with pytest.raises(store.Refused, match=why) as e:
-        rq.build(prompt, dataclasses.replace(FACTS, **facts), pages, MODEL)
+        rq.build(prompt, dataclasses.replace(FACTS, **facts), pages, MODEL, "claude")
     assert NAME not in "".join(traceback.format_exception(e.type, e.value, e.tb))
 
 
@@ -227,13 +227,13 @@ def test_the_schema_s_words_are_the_writer_s():
 # ---- the builder ----------------------------------------------------------------------------------------------------
 
 def test_the_bytes_hashed_are_the_bytes_built_and_the_bound_is_theirs(prompt):
-    got = rq.build(prompt, FACTS, PAGES, MODEL)
+    got = rq.build(prompt, FACTS, PAGES, MODEL, "claude")
     user = rq.user_message(FACTS, PAGES)
     assert got.body == provider_claude.body(prompt.system, user, rq.ANSWER_SCHEMA, 4096, "medium", MODEL)
     assert got.sha256 == hashlib.sha256(got.body).hexdigest()
     assert got.bound_tokens == len(got.body) + 1024 + 4096 and len(got.body) > len(got.body.decode())    # bytes
     assert (got.max_tokens, got.model, got.provider) == (4096, MODEL, "claude")
-    assert got.builder_version == rq.builder_version() and NAME not in repr(got)
+    assert got.builder_version == rq.builder_version("claude") and NAME not in repr(got)
     sent = json.loads(got.body)
     assert sent["system"] == prompt.system and sent["output_config"]["effort"] == prompt.effort
     order = sent["output_config"]["format"]["schema"]["properties"]["sides"]["items"]["properties"]
@@ -241,26 +241,29 @@ def test_the_bytes_hashed_are_the_bytes_built_and_the_bound_is_theirs(prompt):
 
 
 def test_the_same_input_gives_the_same_bytes_and_any_other_does_not(prompt):
-    one = rq.build(prompt, FACTS, PAGES, MODEL)
-    assert rq.build(prompt, FACTS, list(PAGES), MODEL) == one
-    others = [rq.build(prompt, FACTS, PAGES[::-1], MODEL), rq.build(prompt, FACTS, PAGES, "example-model-2"),
-              rq.build(prompt, dataclasses.replace(FACTS, home=AWAY, away=HOME), PAGES, MODEL),
-              rq.build(dataclasses.replace(prompt, max_tokens=64), FACTS, PAGES, MODEL),
-              rq.build(dataclasses.replace(prompt, effort="high"), FACTS, PAGES, MODEL),
-              rq.build(dataclasses.replace(prompt, system="Read."), FACTS, PAGES, MODEL)]
+    one = rq.build(prompt, FACTS, PAGES, MODEL, "claude")
+    assert rq.build(prompt, FACTS, list(PAGES), MODEL, "claude") == one
+    others = [rq.build(prompt, FACTS, PAGES[::-1], MODEL, "claude"),
+              rq.build(prompt, FACTS, PAGES, "example-model-2", "claude"),
+              rq.build(prompt, dataclasses.replace(FACTS, home=AWAY, away=HOME), PAGES, MODEL, "claude"),
+              rq.build(dataclasses.replace(prompt, max_tokens=64), FACTS, PAGES, MODEL, "claude"),
+              rq.build(dataclasses.replace(prompt, effort="high"), FACTS, PAGES, MODEL, "claude"),
+              rq.build(dataclasses.replace(prompt, system="Read."), FACTS, PAGES, MODEL, "claude")]
     assert len({r.sha256 for r in [one, *others]}) == 7
 
 
-def test_no_model_is_chosen_by_the_code_and_an_unknown_provider_is_refused(prompt):
-    assert inspect.signature(rq.build).parameters["model"].default is inspect.Parameter.empty
+def test_no_model_and_no_provider_is_chosen_by_the_code_and_an_unknown_provider_is_refused(prompt):
+    named = [inspect.signature(rq.build).parameters[p] for p in ("model", "provider")]
+    named.append(inspect.signature(rq.builder_version).parameters["provider"])
+    assert {p.default for p in named} == {inspect.Parameter.empty}
     with pytest.raises(store.Refused, match="the model must be named"):
-        rq.build(prompt, FACTS, PAGES, "")
+        rq.build(prompt, FACTS, PAGES, "", "claude")
     with pytest.raises(store.Refused, match="the plugs are claude"):
         rq.build(prompt, FACTS, PAGES, MODEL, provider="other")
 
 
 def test_the_version_has_its_form_and_fits_a_lineage():
-    version = rq.builder_version()
+    version = rq.builder_version("claude")
     assert re.fullmatch(rf"{rq.CODE_NUMBER}\.[0-9a-f]{{12}}\+{re.escape(inferred_text.text_version())}", version)
     assert writer.lineage("element", "example_news", MODEL, "d" * 64, version).count("|") == 4
 
@@ -268,12 +271,12 @@ def test_the_version_has_its_form_and_fits_a_lineage():
 def test_each_part_of_the_builder_moves_its_version(monkeypatch):
     """634 item 2(m): "A change to the system text, the schema or the builder starts a new lineage." The system text is
     in the prompt's sha256; each of the others moves the version by itself."""
-    seen = {rq.builder_version()}
+    seen = {rq.builder_version("claude")}
 
     def moved(target, name, value):
         with monkeypatch.context() as m:
             m.setattr(target, name, value)
-            seen.add(rq.builder_version())
+            seen.add(rq.builder_version("claude"))
 
     build_user = rq.user_message
     moved(rq, "ANSWER_SCHEMA", {**rq.ANSWER_SCHEMA, "description": "x"})
@@ -284,7 +287,7 @@ def test_each_part_of_the_builder_moves_its_version(monkeypatch):
     moved(provider_claude, "API_VERSION", "2099-01-01")
     moved(inferred_text, "text_version", lambda: "9.0123456789ab")
     assert len(seen) == 8
-    assert rq.builder_version() in seen
+    assert rq.builder_version("claude") in seen
 
 
 # ---- the answer -----------------------------------------------------------------------------------------------------
@@ -391,7 +394,7 @@ def test_an_answer_goes_through_the_writer(prompt, tmp_path, monkeypatch):
     store.init_store("example_news", "inferred", root=root)
     register = tmp_path / "register.json"
     register.write_text(json.dumps({"version": 1, "elements": {"example": {"sample": 30, "margin": 0.1}}}))
-    call = rq.build(prompt, FACTS, PAGES, MODEL)
+    call = rq.build(prompt, FACTS, PAGES, MODEL, "claude")
     engine = store.engine_for(root / "example_news" / "store.db")
     lineage = writer.lineage("example", "example_news", MODEL, prompt.sha256, call.builder_version)
     results = []

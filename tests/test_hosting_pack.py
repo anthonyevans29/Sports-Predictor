@@ -4942,6 +4942,16 @@ def test_a_second_private_backup_the_same_day_adds_hhmmss_and_never_overwrites(p
     assert all(pst.backup_re(r["source"]).match(r["file"]) for r in again)
 
 
+def test_a_store_left_by_a_crash_inside_a_commit_is_backed_up(private, crash_inside_a_commit):
+    """The copy opens its source read-only, and that opening cannot roll back what the crash left."""
+    root, broot = private
+    crash_inside_a_commit(root / "example_news" / "store.db")
+    assert [r["exit"] for r in sp_private.backup_all("daily")] == [0, 0]
+    con = sqlite3.connect(broot / "example_news" / "example_news_2026-12-03.db")
+    assert con.execute("SELECT count(*) FROM sqlite_master WHERE name = 'never_committed'").fetchone() == (0,)
+    con.close()
+
+
 def test_a_failed_private_backup_is_a_failing_receipt_and_the_unit_leaves_clean(private, monkeypatch):
     """642 item 3 Q2: "a failed private backup is (b): receipted as failing under a kind of its own while the unit
     leaves clean." The failing source's folder keeps no *.partial* (sp_backup's cleanup glob) and keeps its earlier

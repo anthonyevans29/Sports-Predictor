@@ -3,11 +3,12 @@ docs/specs/inferred-layer.md sections 1.3, 5 and 7.1). src/availability/inferred
 always read through readonly_scope() (mode=ro), as the reader reads the live one. The clubs are real names; every
 goalie, id and game is invented.
 
-Pins: what a Game holds; every cause a stored game is left out by, with its count; the refusals; the pool's two clubs,
-season, time and counts; the landing projection never read; SELECTs alone; and Stored, the plug the commands hand to the
-reader and the bench."""
+Pins: what a Game holds; every cause a stored game is left out by, and which game it was; the refusals; the pool's two
+clubs, season, time and counts; the landing projection never read; SELECTs alone; and Stored, the plug the commands
+hand to the reader and the bench."""
 import hashlib
 import json
+from collections import Counter
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
@@ -95,6 +96,16 @@ def between(first=FIRST, last=LAST):
         return inh.games_between(s, first, last)
 
 
+def stamp(start) -> str:
+    return f"{start:%Y-%m-%dT%H:%M:%SZ}"
+
+
+def counted(first=FIRST, last=LAST):
+    """(the games, how many are left out by cause)."""
+    games, left_out = between(first, last)
+    return games, Counter(g.cause for g in left_out)
+
+
 def by_id(game_id="501"):
     with db.readonly_scope() as s:
         return inh.game_by_id(s, game_id)
@@ -129,7 +140,7 @@ def test_a_game_holds_the_clubs_the_start_and_the_providers_ids(base):
     assert g.start == START.replace(tzinfo=UTC) and g.start.utcoffset() == timedelta(0)
     assert g.start_utc == "2027-01-14T00:00:00Z"
     assert g.provider_ids == {"api_hockey": "501"} and g.external_ids == {"api_hockey": "501", "kept": "as stored"}
-    assert between() == ((g,), {})
+    assert between() == ((g,), ())
     assert row_id not in vars(g).values()              # spec 1.3: never sports.db's own row id
 
 
@@ -181,7 +192,7 @@ def test_only_the_nhls_games_are_read(base):
               home_team_id=base[HOME], away_team_id=base[AWAY], external_ids={"api_hockey": "501"}))
     add(Match(sport=Sport.NHL, competition_id=cup, season="2026", utc_date=START, status=MatchStatus.SCHEDULED,
               home_team_id=base[HOME], away_team_id=base[AWAY], external_ids={"api_hockey": "502"}))
-    assert between() == ((), {})
+    assert between() == ((), ())
     game(base)                                         # another sport's row with this id does not make it ambiguous
     assert [g.key for g in between()[0]] == ["api_hockey:501"]
 
@@ -189,7 +200,7 @@ def test_only_the_nhls_games_are_read(base):
 def test_every_status_but_scheduled_is_left_out_and_counted(base):
     for n, status in enumerate(MatchStatus):
         game(base, str(n), status=status, home=club(n))
-    games, left_out = between()
+    games, left_out = counted()
     assert len(games) == 1
     assert left_out == {f"status {s.value}": 1 for s in MatchStatus if s is not MatchStatus.SCHEDULED}
 
@@ -204,7 +215,7 @@ def test_a_status_the_adapter_does_not_know_stays_in(base):
                                  '{"api_hockey": "501"}', ["501"]])
 def test_a_game_with_no_provider_id_is_left_out_and_counted(base, ids):
     game(base, ids=ids)
-    assert between() == ((), {inh.NO_GAME_ID: 1})
+    assert between() == ((), (inh.LeftOut(None, stamp(START), inh.NO_GAME_ID),))
 
 
 @pytest.mark.parametrize("ids", [None, '{"api_hockey": "9"}', ["9"], 9])
@@ -222,7 +233,7 @@ def test_a_game_whose_club_has_no_provider_id_or_no_row_is_left_out_and_counted(
     game(base, "1", home=bare)
     game(base, "2", away=bare)
     game(base, "3", home=987654)                       # no such team: an inner join would drop the game unseen
-    assert between() == ((), {inh.NO_CLUB_ID: 3})
+    assert counted() == ((), {inh.NO_CLUB_ID: 3})
     with pytest.raises(st.Refused, match=inh.NO_CLUB_ID):
         by_id("3")
 
@@ -231,7 +242,7 @@ def test_two_stored_rows_with_one_id_name_no_game(base):
     game(base, "501")
     game(base, "501", home=OTHER)
     game(base, "502", away=OTHER)
-    games, left_out = between()
+    games, left_out = counted()
     assert [g.key for g in games] == ["api_hockey:502"] and left_out == {inh.SHARED_ID: 2}
     with pytest.raises(st.Refused, match=inh.SHARED_ID):
         by_id("501")
@@ -241,7 +252,7 @@ def test_an_id_used_again_in_another_season_is_never_the_wrong_seasons_game(base
     """#902: a provider reused its ids across seasons. The other row is far outside the window and is still seen."""
     game(base, "501", start=datetime(2025, 3, 1), status=MatchStatus.FINISHED, season="2024")
     game(base, "501")                                  # the old row is the first found: its status is not the cause
-    assert between() == ((), {inh.SHARED_ID: 1})
+    assert counted() == ((), {inh.SHARED_ID: 1})
     with pytest.raises(st.Refused, match=inh.SHARED_ID):
         by_id("501")
 
@@ -252,7 +263,7 @@ def test_two_stored_rows_of_one_pair_at_one_time_are_one_game_and_neither_is_rea
     """match_dedupe.py's duplicate pair: a college resync that missed re-keyed ids left such pairs."""
     game(base, "501")
     game(base, "777", **{"start": START + timedelta(hours=12), **over})
-    games, left_out = between()
+    games, left_out = counted()
     assert games == () and left_out[inh.TWO_ROWS] >= 1
     with pytest.raises(st.Refused, match=inh.TWO_ROWS):
         by_id("501")
@@ -273,14 +284,24 @@ def test_a_pair_that_meets_again_or_whose_other_row_is_off_is_read(base):
 def test_a_game_the_provider_lists_with_other_sides_is_left_out_and_counted(base, mark):
     """The mark is written by the sync's own writer, so its key and its words are the real ones."""
     game(base, ids=with_orientation_key({"api_hockey": "501"}, mark))
-    assert between() == ((), {inh.SIDES_UNCONFIRMED: 1})
+    assert counted() == ((), {inh.SIDES_UNCONFIRMED: 1})
     with pytest.raises(st.Refused, match=inh.SIDES_UNCONFIRMED):
         by_id("501")
 
 
-def test_each_game_left_out_is_counted_once_by_the_first_cause(base):
+def test_each_game_left_out_is_named_once_by_the_first_cause(base):
     game(base, status=MatchStatus.POSTPONED, ids=with_orientation_key({}, MISMATCH), home=987654)
-    assert between() == ((), {"status postponed": 1})
+    assert between() == ((), (inh.LeftOut(None, stamp(START), "status postponed"),))
+
+
+def test_the_games_left_out_are_named_with_their_starts_in_start_order(base):
+    """The pilot's report counts the game-sides offered (634 item 4(h)): the status or the mark a game was left out for
+    may have changed by then, so the run says which game it was."""
+    game(base, "502", start=START + timedelta(hours=1), status=MatchStatus.LIVE, away=OTHER)
+    game(base, "501", ids=with_orientation_key({"api_hockey": "501"}, MISMATCH))
+    assert between()[1] == (
+        inh.LeftOut("api_hockey:501", stamp(START), inh.SIDES_UNCONFIRMED),
+        inh.LeftOut("api_hockey:502", stamp(START + timedelta(hours=1)), "status live"))
 
 
 def test_a_game_asked_for_by_id_is_refused_when_absent_or_not_to_be_played(base):
@@ -403,7 +424,7 @@ def test_everything_works_on_a_read_only_session_and_writes_nothing(base, tmp_pa
             s.rollback()
             seen.clear()
             g = inh.game_by_id(s, "501")
-            assert inh.games_between(s, FIRST, LAST) == ((g,), {})
+            assert inh.games_between(s, FIRST, LAST) == ((g,), ())
             assert inh.pool(s, g, NOW).names == ("A. Played",)
             assert not s.new and not s.dirty
     assert len(seen) == 3 and all(x.lstrip().upper().startswith("SELECT") for x in seen)

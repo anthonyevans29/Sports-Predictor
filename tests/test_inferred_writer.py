@@ -149,11 +149,11 @@ def test_an_absent_register_refuses_every_element_and_declares_no_start(tmp_path
     absent = tmp_path / "absent.json"
     with pytest.raises(st.Refused, match="no register yet"):
         rg.element(ELEMENT, absent)
-    assert rg.declared_start(LINEAGE, absent) is None
+    assert rg.declared(ELEMENT, SOURCE, PROMPT_SHA, BUILDER, absent) == ()
     monkeypatch.setattr(rg, "PATH", absent)                     # read at call time
     with pytest.raises(st.Refused, match="no register yet"):
         rg.element(ELEMENT)
-    assert rg.declared_start(LINEAGE) is None
+    assert rg.declared(ELEMENT, SOURCE, PROMPT_SHA, BUILDER) == ()
 
 
 @pytest.mark.parametrize("body", ["not json", "[]", "{}", '{"version": 2, "elements": {}}', '{"version": true}',
@@ -161,7 +161,7 @@ def test_an_absent_register_refuses_every_element_and_declares_no_start(tmp_path
 def test_a_register_that_cannot_be_read_or_is_of_another_shape_is_refused(tmp_path, body):
     p = tmp_path / "register.json"
     p.write_bytes(body.encode("utf-8", "surrogatepass"))
-    for call in (lambda: rg.element(ELEMENT, p), lambda: rg.declared_start(LINEAGE, p)):
+    for call in (lambda: rg.element(ELEMENT, p), lambda: rg.declared(ELEMENT, SOURCE, PROMPT_SHA, BUILDER, p)):
         with pytest.raises(st.Refused, match="register"):
             call()
 
@@ -189,8 +189,7 @@ def test_a_register_that_writes_a_key_twice_is_refused(tmp_path, body):
     """json keeps the last of two silently, and a sample, a margin or a start that was ruled does not move."""
     p = tmp_path / "register.json"
     p.write_text(body.replace("%s", "|".join((ELEMENT, SOURCE, MODEL, PROMPT_SHA, BUILDER))))
-    for call in (lambda: rg.element(ELEMENT, p), lambda: rg.declared_start(LINEAGE, p),
-                 lambda: rg.declared(ELEMENT, SOURCE, PROMPT_SHA, BUILDER, p)):
+    for call in (lambda: rg.element(ELEMENT, p), lambda: rg.declared(ELEMENT, SOURCE, PROMPT_SHA, BUILDER, p)):
         with pytest.raises(st.Refused, match="writes a key twice"):
             call()
 
@@ -201,23 +200,28 @@ def test_a_margin_wider_than_a_float_is_judged_not_an_error(tmp_path):
     assert rg.element(ELEMENT, p)["margin"] == 10**400
 
 
-def test_a_lineages_declared_start_is_utc_and_a_bad_one_is_refused(tmp_path):
-    p = tmp_path / "register.json"
+@pytest.mark.parametrize("text, want", [
+    ("2026-12-22T10:30:00-05:00", "2026-12-22T15:30:00Z"), ("2026-12-22T10:30:00-0500", "2026-12-22T15:30:00Z"),
+    ("2026-12-22T10:30:00-05", "2026-12-22T15:30:00Z"), ("2026-12-22T10:30:00.5-05:00", "2026-12-22T15:30:00Z"),
+    ("2026-12-22 15:30Z", "2026-12-22T15:30:00Z"), ("2026-12-22t15:30:00z", "2026-12-22T15:30:00Z"),
+    ("20261222T103000-0500", None), ("2026-W52-2T15:30:00Z", None), ("2026-12-22T15:30:00", None),
+    ("2026-12-22", None), ("2026-02-30T15:30:00Z", None), ("2026-12-22T15:30:00+24:00", None),
+    ("0001-01-01T00:00:00+01:00", None), (" 2026-12-22T15:30:00Z", None), ("2026-12-22T15:30:00Z\n", None)])
+def test_a_time_as_text_is_read_the_same_on_every_python(text, want):
+    """datetime.fromisoformat reads several of these on Python 3.11 and refuses them on 3.10."""
+    if want is not None:
+        assert rg.utc_stamp(text, "a time") == want
+        return
+    with pytest.raises(st.Refused, match="a time is not a time with its offset") as e:
+        rg.utc_stamp(text, "a time")
+    assert text not in str(e.value)
 
-    def put(lineages):
-        p.write_text(json.dumps({"version": 1, "lineages": lineages}))
-    put({LINEAGE: {"declared_start": "2027-02-01T12:00:00-05:00"}})
-    assert rg.declared_start(LINEAGE, p) == "2027-02-01T17:00:00Z"
-    assert rg.declared_start("another", p) is None
-    put({LINEAGE: {}})
-    assert rg.declared_start(LINEAGE, p) is None
-    for bad in ({"declared_start": "2027-02-01T12:00:00"}, {"declared_start": "soon"}, {"declared_start": 5}, "2027"):
-        put({LINEAGE: bad})
-        with pytest.raises(st.Refused, match="this lineage|the lineage"):
-            rg.declared_start(LINEAGE, p)
+
+def test_a_register_whose_lineages_are_no_object_is_refused(tmp_path):
+    p = tmp_path / "register.json"
     p.write_text('{"version": 1, "lineages": []}')
     with pytest.raises(st.Refused, match="lineages"):
-        rg.declared_start(LINEAGE, p)
+        rg.declared(ELEMENT, SOURCE, PROMPT_SHA, BUILDER, p)
 
 
 def test_the_declared_lineages_of_four_parts_give_their_model_and_start(tmp_path):
@@ -253,7 +257,8 @@ def test_the_declared_lineages_of_four_parts_give_their_model_and_start(tmp_path
     assert len(ask()) == 1, "another domain's bad entry is not this read's to judge"
 
 
-@pytest.mark.parametrize("entry", [{"declared_start": "2027-02-01T12:00:00"}, {"declared_start": "soon"}, "2027", []])
+@pytest.mark.parametrize("entry", [{"declared_start": "2027-02-01T12:00:00"}, {"declared_start": "soon"},
+                                   {"declared_start": 5}, "2027", [], None])
 def test_a_declared_lineage_whose_start_is_not_a_time_is_refused(tmp_path, monkeypatch, entry):
     p = tmp_path / "register.json"
     p.write_text(json.dumps({"version": 1, "lineages": {LINEAGE: entry}}))

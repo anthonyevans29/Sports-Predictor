@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 
-from src.private import call, domains, pages, reader, store, writer
+from src.private import call, domains, pages, store, writer
 from src.private import request as rq
 from src.private.register import utc_stamp
 
@@ -364,9 +364,7 @@ def run(source: str, inputs, *, provider: str, prompt_file: str, games, max_call
         domain = domains.get(source, domains_path)
         root = store.private_dir()
         with store.source_lock(source, root):
-            # Refused where it is not there or not migrated (spec 4). "rw" writes nothing here: what a crash inside a
-            # commit left is rolled back, which SQLite cannot do "ro".
-            with reader._opened(source, root, "rw"):
+            with store.opened(source, root):           # refused where it is not there or not migrated (spec 4)
                 pass
             at = now()
             planned = _games(inputs, ids, at)[:max_calls]

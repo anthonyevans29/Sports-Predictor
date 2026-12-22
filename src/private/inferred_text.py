@@ -1,7 +1,8 @@
 """
-THE READER'S TEXT: a page's paragraphs, the trim for one game, the market check, the page's own publication time, and
-the version of all of it (lane inferred-layer, PR 2; ARCHITECT 2026-12-03, addendum 634 items 2(d), 2(m) and 4(c);
-docs/specs/inferred-layer.md sections 1.1, 5 and 14). Pure functions: nothing here fetches, reads or writes a file.
+THE READER'S TEXT: a page's bytes as text, its paragraphs, the trim for one game, the market check, the page's own
+publication time, and the version of all of it (lane inferred-layer, PR 2; ARCHITECT 2026-12-03, addendum 634 items
+2(d), 2(m) and 4(c); docs/specs/inferred-layer.md sections 1.1, 5 and 14). Pure functions: nothing here fetches, reads
+or writes a file.
 
 - THE TRIM, 634 item 2(d): it "keeps a paragraph that names a goalie of either club's pool, or names both clubs and
   the date, or carries one of a fixed list of goalie words (the PR lists them: goalie, goaltender, netminder, starter,
@@ -23,22 +24,39 @@ dashes and apostrophes their plain form, for the comparison only.
 """
 from __future__ import annotations
 
+import codecs
 import hashlib
 import json
 import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 from html.parser import HTMLParser
 
 from src.private import store
 from src.private.domains import SHOWN_TIME_RULES
 from src.private.nhl_clubs import CLUBS, club_forms
+from src.private.register import INSTANT_RE, utc_stamp
 
 # The hand-kept number of the code below (not of its lists, which text_version hashes). It goes up when the same page
 # and the same lists give another output; tests/test_inferred_text.py's golden page says when.
 CODE_NUMBER = 1
+
+# ---------------------------------------------------------------------------
+# The page's bytes
+# ---------------------------------------------------------------------------
+
+# A page's encoding, in a browser's order: the mark it begins with, the charset its answer names, the one its first
+# META_BYTES name, else UTF-8, and where the bytes are not UTF-8, windows-1252. It is read here and not by the terms
+# phase's decoder, so that what the model reads is one module's, under one version.
+BYTE_MARKS = (("\u00ef\u00bb\u00bf", "utf-8"), ("\u00ff\u00fe", "utf-16-le"), ("\u00fe\u00ff", "utf-16-be"))
+CHARSET_RE = r"""charset\s*=\s*["']?\s*([A-Za-z0-9._:\-]+)"""
+META_CHARSET_RE = r"<meta\b[^>]*?" + CHARSET_RE
+META_BYTES = 1024
+# The labels a browser reads as windows-1252.
+AS_1252 = ("ascii", "cp1252", "cp819", "ibm819", "iso-8859-1", "iso8859-1", "iso_8859-1", "l1", "latin-1", "latin1",
+           "us-ascii", "windows-1252", "x-cp1252")
 
 # ---------------------------------------------------------------------------
 # The page's elements
@@ -159,11 +177,36 @@ SIGNED_PRICE = "signed price"
 # Why a page has no shown time. "unreadable": a value is there and it is not one this reader can state as an instant (an
 # impossible date or another format beside an offset, a JSON-LD block that does not parse, a value that is not text).
 NOT_SHOWN, NO_OFFSET, AMBIGUOUS, UNREADABLE = "not shown", "no offset", "ambiguous", "unreadable"
-INSTANT_RE = (r"([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:[.,][0-9]+)?)? ?"
-              r"(?:[Zz]|([+-])([0-9]{2})(?::?([0-5][0-9]))?)")
 # The run before the offset is bounded: unbounded, 40 kB of ":00:00..." in one attribute took seconds, and the time
 # grew with the square of its length.
 HAS_OFFSET_RE = r":[0-9]{2}[0-9:., ]{0,24}(?:[Zz]|[+-][0-9]{2}:?[0-9]{2})\Z"
+
+
+def decode(body: bytes, content_type: str = "") -> str:
+    """The page's bytes as text, in the encoding a browser would read it in (BYTE_MARKS says the order). A charset that
+    Python does not know, or that is no encoding of a page ("hex"), is passed over as one not given; a byte that the
+    encoding does not hold becomes the replacement mark."""
+    start = body[:META_BYTES].decode("latin-1")     # byte for byte
+    for mark, encoding in BYTE_MARKS:
+        if start.startswith(mark):
+            return body[len(mark):].decode(encoding, "replace")
+    for found, in_page in ((re.search(CHARSET_RE, content_type, re.I), False),
+                           (re.search(META_CHARSET_RE, start, re.I), True)):
+        try:
+            encoding = _encoding(found.group(1)) if found else None
+            if encoding is not None:
+                # A page that could be read far enough to find the word is not in UTF-16: HTML has it mean UTF-8.
+                return body.decode("utf-8" if in_page and encoding.startswith("utf-16") else encoding, "replace")
+        except (LookupError, UnicodeError):
+            pass
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        return body.decode("windows-1252", "replace")
+
+
+def _encoding(label: str) -> str:
+    return "windows-1252" if label.lower() in AS_1252 else codecs.lookup(label).name
 
 
 class _Page(HTMLParser):
@@ -341,7 +384,7 @@ class Trimmed:
     kept: int
     dropped_market: Counter     # kept by an arm, then dropped by the market check: how many, by market_word's answer
     dropped_other: int          # held by no arm of the trim, whatever else they say
-    arms: Counter               # the paragraphs of `kept`, by the first arm that held them
+    arms: Counter               # the paragraphs of `kept`, by the first arm that held them; read by the trim's tests
 
 
 def _day(game_date_et) -> date:
@@ -418,17 +461,12 @@ def _ld_dates(block: str) -> list[str | None]:
 
 def _instant(value: str | None) -> tuple[str | None, str | None]:
     """(UTC ISO, None) for a date and time with its offset, else (None, why)."""
-    m = re.fullmatch(INSTANT_RE, value or "")
-    if m is None:
+    if re.fullmatch(INSTANT_RE, value or "") is None:
         return None, NO_OFFSET if value is not None and not re.search(HAS_OFFSET_RE, value) else UNREADABLE
-    year, month, day, hour, minute, second, sign, off_h, off_m = m.groups()
     try:
-        offset = timedelta(hours=int(off_h or 0), minutes=int(off_m or 0)) * (-1 if sign == "-" else 1)
-        at = datetime(int(year), int(month), int(day), int(hour), int(minute), int(second or 0),
-                      tzinfo=timezone(offset)).astimezone(timezone.utc)
-    except (ValueError, OverflowError):
+        return utc_stamp(value, "the shown time"), None
+    except store.Refused:
         return None, UNREADABLE
-    return at.replace(tzinfo=None).isoformat(timespec="seconds") + "Z", None
 
 
 def shown_time(html: str, rule: str) -> tuple[str | None, str | None]:
@@ -461,11 +499,13 @@ def shown_time(html: str, rule: str) -> tuple[str | None, str | None]:
 def _lists() -> dict:
     """Every list and pattern that decides what the functions above give, by name. A test holds that no constant of this
     module is missing from it."""
-    return {"BLOCKS": BLOCKS, "BOOK_NAMES": BOOK_NAMES, "CLUBS": CLUBS, "DATE_NUMBERS": DATE_NUMBERS,
+    return {"AS_1252": AS_1252, "BLOCKS": BLOCKS, "BOOK_NAMES": BOOK_NAMES, "BYTE_MARKS": BYTE_MARKS,
+            "CHARSET_RE": CHARSET_RE, "CLUBS": CLUBS, "DATE_NUMBERS": DATE_NUMBERS,
             "DATE_WORDS": DATE_WORDS, "GOALIE_PLURALS": GOALIE_PLURALS, "GOALIE_WORDS": GOALIE_WORDS,
             "HAS_OFFSET_RE": HAS_OFFSET_RE, "HEAD_CONTENT": HEAD_CONTENT, "INSTANT_RE": INSTANT_RE,
             "INVISIBLE": INVISIBLE, "LD_JSON": LD_JSON, "LETTERS": LETTERS, "MARKET_FORMS": MARKET_FORMS,
-            "MARKET_WORDS": MARKET_WORDS, "MARKS": MARKS, "MONTHS": MONTHS, "ORDINARY_BOOKS": ORDINARY_BOOKS,
+            "MARKET_WORDS": MARKET_WORDS, "MARKS": MARKS, "META_BYTES": META_BYTES,
+            "META_CHARSET_RE": META_CHARSET_RE, "MONTHS": MONTHS, "ORDINARY_BOOKS": ORDINARY_BOOKS,
             "OTHER_DAY": OTHER_DAY, "OTHER_YEAR": OTHER_YEAR,
             "SHOWN_TIME_RULES": SHOWN_TIME_RULES, "SIGNED_PRICE_RE": SIGNED_PRICE_RE, "SKIPPED": SKIPPED,
             "SPACED": SPACED, "SPELLED": SPELLED, "WEEKDAYS": WEEKDAYS, "WHOLE": WHOLE}

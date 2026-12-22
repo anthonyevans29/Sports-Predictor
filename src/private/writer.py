@@ -355,11 +355,12 @@ def check_claims(claims, manifest) -> tuple[list[tuple[ClaimIn, tuple]], Counter
     return accepted, refused
 
 
-def _links_to_a_game(claim: ClaimIn) -> bool:
-    """Its provider ids are an object with an id under every name; its external ids are an object too, or None."""
-    ids = claim.provider_ids
+def links_to_a_game(it) -> bool:
+    """A row links to its game by provider ids alone (spec 1.3). `it` is a claim, or the game before its call is made
+    (call.hand): its provider ids are an object with an id under every name, its external ids an object too, or None."""
+    ids = it.provider_ids
     return (isinstance(ids, dict) and bool(ids) and all(v is not None and str(v).strip() for v in ids.values())
-            and (claim.external_ids is None or isinstance(claim.external_ids, dict)))
+            and (it.external_ids is None or isinstance(it.external_ids, dict)))
 
 
 def _call_manifest(conn, call_id: str) -> tuple[dict, str]:
@@ -390,7 +391,7 @@ def write_claims(engine, call_id: str, claims, *, element: str, provider: str, m
               "provider": check_text(provider, "the provider"), "model": check_text(model, "the model"),
               "prompt_file": check_text(prompt_file, "the prompt's file"),
               "prompt_sha256": check_sha256(prompt_sha256, "prompt_sha256"), "lineage": lineage}
-    if not all(_links_to_a_game(c) for c in claims):
+    if not all(links_to_a_game(c) for c in claims):
         raise store.Refused("a claim carries no provider ids, or ids that are not an object of ids: a row links to "
                             "its game by them alone (spec 1.3)")
     with begin(engine, "the call's claims") as conn:

@@ -58,7 +58,7 @@ class Page:
     """One page as it was read, whole."""
     url: str                                           # the list's own spelling of it, which is what was sent
     body: bytes = field(repr=False)
-    html: str = field(repr=False)                      # the body decoded as the terms phase decodes a page
+    html: str = field(repr=False)                      # the body as text (inferred_text.decode)
     sha256: str                                        # of body, as writer.write_payload will name it
     fetched_at: str                                    # UTC ISO, read right after the answer
     shown_published_at: str | None                     # the page's own publication time by the line's one rule
@@ -152,13 +152,13 @@ def _urllib3_silent():
         lg.handlers[:], lg.propagate = handlers, propagate
 
 
-def _page(get, url: str, rule: str, now, probe) -> tuple[Page | None, str | None]:
+def _page(get, url: str, rule: str, now) -> tuple[Page | None, str | None]:
     """One page asked for, decoded and its shown time read: (the page, None), or (None, the cause)."""
     body, headers, cause = _get(get, url)
     if cause:
         return None, cause
     fetched_at = register.utc_stamp(now(), "the time a page was fetched")
-    html = terms._decoded(probe, body, headers)[0]
+    html = inferred_text.decode(body, _header(headers, "content-type"))
     shown, why = inferred_text.shown_time(html, rule)
     return Page(url, body, html, hashlib.sha256(body).hexdigest(), fetched_at, shown, rule, why), None
 
@@ -172,7 +172,6 @@ def read(domain: domains.Domain, *, now, get=None, pause=None, max_pages=None) -
     `max_pages` nothing is asked for, and what is left is counted. store.Refused comes before any request, except for a
     `now` that gives no offset."""
     _check(domain, max_pages)
-    probe = terms._probe()                             # its decode(), and its refusal, before anything is fetched
     if get is None:
         with requests.Session() as session:
             session.trust_env = False
@@ -188,7 +187,7 @@ def read(domain: domains.Domain, *, now, get=None, pause=None, max_pages=None) -
                 pause(PAUSE_S)
             try:
                 with _within(PAGE_S):
-                    page, cause = _page(get, url, domain.shown_time_rule, now, probe)
+                    page, cause = _page(get, url, domain.shown_time_rule, now)
             except _Late:
                 page, cause = None, TOO_SLOW
             if cause:

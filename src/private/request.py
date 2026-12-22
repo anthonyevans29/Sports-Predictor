@@ -208,7 +208,7 @@ def _plug(provider: str):
     return plug
 
 
-def builder_version(provider: str = provider_claude.NAME) -> str:
+def builder_version(provider: str) -> str:
     """"<CODE_NUMBER>.<12 hex of what a call is made of>+<the trim's own version>": a part of the lineage (634 item
     2(m)). It holds no "|", which separates a lineage's parts."""
     plug = _plug(provider)
@@ -229,9 +229,9 @@ class Request:
     builder_version: str
 
 
-def build(prompt: Prompt, facts: GameFacts, pages, model: str, provider: str = provider_claude.NAME) -> Request:
-    """One call's request. Pure: the same input gives the same bytes. The model has no default (it is a part of the
-    lineage, and no code chooses it)."""
+def build(prompt: Prompt, facts: GameFacts, pages, model: str, provider: str) -> Request:
+    """One call's request. Pure: the same input gives the same bytes. Neither the model nor the provider has a
+    default: the one is a part of the lineage, the other of the builder's version, and no code here chooses them."""
     body = _plug(provider).body(prompt.system, user_message(facts, pages), ANSWER_SCHEMA, prompt.max_tokens,
                                 prompt.effort, model)
     return Request(body, hashlib.sha256(body).hexdigest(), len(body) + prompt.overhead_tokens + prompt.max_tokens,

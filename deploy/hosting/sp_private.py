@@ -123,6 +123,7 @@ def _copy_locked(source: str, root: Path, broot: Path, kind: str) -> dict:
     dest_dir = None
     try:
         store = st.require_store(source, root)          # under the lock: it must still be there (spec 4)
+        st.roll_back(store)                             # a crash inside a commit leaves what "ro" cannot read past
         dest_dir = st.backup_source_dir(source, broot)
         dest_dir.mkdir(mode=st.FOLDER_MODE, exist_ok=True)
         os.chmod(dest_dir, st.FOLDER_MODE)              # mkdir's mode is cut by the umask

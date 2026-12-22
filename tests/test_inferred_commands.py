@@ -203,7 +203,7 @@ def world(host, tmp_path, monkeypatch):
          "terms_ruling": "addendum 1 item 1", "terms_receipt_sha256": "a" * 64}]}))
     monkeypatch.setattr(domains, "PATH", listed)
     prompt = rq.load_prompt(inh.PROMPT_FILE)
-    lineage = writer.lineage(inh.ELEMENT, SOURCE, MODEL, prompt.sha256, rq.builder_version())
+    lineage = writer.lineage(inh.ELEMENT, SOURCE, MODEL, prompt.sha256, rq.builder_version("claude"))
     declared = tmp_path / "register.json"
     declared.write_text(json.dumps({"version": 1, "elements": {inh.ELEMENT: {"sample": 60, "margin": 0.05}},
                                     "lineages": {lineage: {"declared_start": "2026-12-01T00:00:00Z"}}}))

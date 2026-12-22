@@ -12001,7 +12001,7 @@ def inferred_bench_cmd(provider, source, prompt_file, games, max_calls, max_page
                    "robots.txt and is NEVER fetched.")
 @click.option("--out", "out", default=None, metavar="FILE",
               help="Write the whole read here as JSON (mode 0600): the receipt whose sha256 a list line carries. A "
-                   "file that exists is refused, and so is a path under data/.")
+                   "file that exists is refused, and so is a path under data/ or in a private folder.")
 def inferred_terms_cmd(terms_url, robots_url, page_urls, out):
     """THE INFERRED LAYER'S TERMS PHASE OF ONE CANDIDATE DOMAIN (ARCHITECT 2026-12-03, addendum 634 item 2(g);
     2026-12-22, addendum 753 item 6): fetches the terms page and its robots file, and the page addresses' own robots

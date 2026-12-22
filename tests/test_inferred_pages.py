@@ -158,14 +158,12 @@ def test_a_line_the_list_could_not_hold_or_a_bad_limit_is_refused_and_nothing_is
     assert fake.did == [] and "s3cret" not in str(e.value) and "example.test" not in str(e.value)
 
 
-def test_the_probe_that_decodes_is_loaded_before_anything_is_fetched(monkeypatch):
-    def gone():
-        raise store.Refused("not loadable")
-    monkeypatch.setattr(terms, "_probe", gone)
-    fake = Fake({u: ok() for u in URLS})
-    with pytest.raises(store.Refused, match="not loadable"):
-        pages.read(domain(), now=lambda: T0, get=fake, pause=fake.did.append)
-    assert fake.did == []
+def test_the_reader_needs_none_of_the_terms_phases_script(monkeypatch):
+    """634 item 2(m): what turns a page into what the model reads is a part of the builder's version, so it is the
+    reader's own, and no other lane's file is read while pages are."""
+    monkeypatch.setattr(terms, "_probe", lambda: pytest.fail("the terms phase's script was loaded"))
+    read, _fake = go({u: ok() for u in URLS})
+    assert len(read.pages) == len(URLS)
 
 
 # ---- a page is whole or it is a failure -----------------------------------------------------------------------------
@@ -231,7 +229,7 @@ def test_only_an_error_of_the_read_is_a_failed_page():
     ("<meta charset=windows-1252><p>S\u00f8nderg\u00e5rd\u2019s start</p>".encode("windows-1252"), "text/html"),
     ("<p>S\u00f8nderg\u00e5rd\u2019s start</p>".encode("windows-1252"), "text/html"),
     ("<p>S\u00f8nderg\u00e5rd\u2019s start</p>".encode(), "text/html; charset=hex")])
-def test_a_page_is_decoded_as_the_terms_phase_decodes_one(body, ctype):
+def test_a_page_is_decoded_by_what_its_answer_and_its_own_first_bytes_say(body, ctype):
     page = go({URLS[0]: ok(body, ctype)}, domain(URLS[0]))[0].pages[0]
     assert page.html.endswith("<p>S\u00f8nderg\u00e5rd\u2019s start</p>")
     assert page.body == body and page.sha256 == hashlib.sha256(body).hexdigest()

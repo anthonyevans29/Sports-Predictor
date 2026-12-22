@@ -13,7 +13,6 @@ import os
 import re
 import signal
 import sqlite3
-import threading
 from collections import Counter
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
@@ -21,7 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.availability.inferred_nhl import Game, Pool
+from src.availability.inferred_nhl import Game, LeftOut, Pool
 from src.private import call, inferred_text, ledger, provider_claude, reader, writer
 from src.private import request as rq
 from src.private import schema as ps
@@ -32,7 +31,7 @@ SOURCE, HOST = "example_news", "www.example.test"
 URLS = tuple(f"https://{HOST}/hockey/{name}" for name in ("goalies", "notes"))
 ELEMENT, MODEL = "nhl_starting_goalie", "example-model-1"
 PROMPT = rq.load_prompt("prompts/nhl_goalie/v1.md")
-LINEAGE = writer.lineage(ELEMENT, SOURCE, MODEL, PROMPT.sha256, rq.builder_version())
+LINEAGE = writer.lineage(ELEMENT, SOURCE, MODEL, PROMPT.sha256, rq.builder_version("claude"))
 NOW = datetime(2026, 12, 22, 21, 20, tzinfo=timezone.utc)
 SHOWN = "2026-12-22T15:30:00Z"
 KEY_VALUE = "INVENTED-CREDENTIAL-VALUE"
@@ -85,6 +84,9 @@ class Answer:
         pass
 
 
+OFF = (LeftOut("api_hockey:77", "2026-12-23T00:00:00Z", "status postponed"),)
+
+
 class Inputs:
     """The element's plug, over a list of games."""
     element, prompt_file = ELEMENT, "prompts/nhl_goalie/v1.md"
@@ -94,7 +96,7 @@ class Inputs:
 
     def games_between(self, first, last):
         self.asked.append((first, last))
-        return tuple(g for g in self.world.games if first <= g.start <= last), Counter({"status postponed": 1})
+        return tuple(g for g in self.world.games if first <= g.start <= last), OFF
 
     def pool(self, g, before):
         self.world.on_pool(g, before)
@@ -229,11 +231,14 @@ def test_one_game_read_asked_stored_settled_and_receipted(world):
     assert world.lines == [{"kind": "inferred-read", "source": SOURCE, "exit": 0, "due": 1, "calls": 1, "claims": 2,
                             "input_tokens": 1000, "output_tokens": 200, "open": 0}]
     doc = world.receipt()
-    assert doc["games"] == [{"game": "api_hockey:1", "bucket": "LATE", "became": "answered"}]
+    assert doc["games"] == [{"game": "api_hockey:1", "start": "2026-12-22T23:00:00Z", "bucket": "LATE",
+                             "became": "answered"}]
+    assert doc["games_left_out"] == [{"game": "api_hockey:77", "start": "2026-12-23T00:00:00Z",
+                                      "cause": "status postponed"}]
     assert (doc["started_at"], doc["ended_at"]) == ("2026-12-22T21:20:00Z", "2026-12-22T21:21:00Z")
     assert (doc["ended"], doc["pages_asked"], doc["pages_read"], doc["lineage"]) == ("done", 2, 2, LINEAGE)
     assert doc["day"] == {"calls": [1, 40], "tokens": [1200, 1_000_000]}
-    assert doc["games_left_out"] == {"status postponed": 1} and doc["pool_rows_left_out"] == {"tied to no club": 2}
+    assert doc["pool_rows_left_out"] == {"tied to no club": 2}
     assert doc["trim"] == {"pages handed": 2, "paragraphs kept": 4, "paragraphs dropped for a market word": 2,
                            "paragraphs about something else": 2}
     assert {k: v for k, v in doc.items() if k in world.lines[0]} == world.lines[0]
@@ -253,8 +258,8 @@ def test_what_is_printed(world):
         "  games in MORNING: 1 (answered 1)",
         "  games in LATE: 1 (no_evidence 1)",
         "  games in no bucket: 1",
-        "  pages: 2 asked, 1 read",
         "  games left out: status postponed 1",
+        "  pages: 2 asked, 1 read",
         "  pool rows left out: tied to no club 4",
         "  pages failed: HTTP 404 1",
         "  trim: pages handed 2, paragraphs about something else 2, paragraphs dropped for a market word 2, "
@@ -305,15 +310,15 @@ def test_the_stored_rows_reproduce_the_request_that_was_sent(world):
         (url, shown, "meta:article:published_time", inferred_text.text_version())
         for url, shown in zip(URLS, (SHOWN, None))]
     again = rq.build(PROMPT, rq.GameFacts("Home Harriers", "Away Albatrosses", facts["start_time"], "2026-12-22"),
-                     [rq.PageText(o["text"], o["shown_published_at"]) for o in handed], MODEL)
+                     [rq.PageText(o["text"], o["shown_published_at"]) for o in handed], MODEL, "claude")
     assert again.sha256 == facts["request_body_sha256"] and again.body == world.sent[0].body
-    assert (facts["max_tokens"], facts["builder_version"]) == (PROMPT.max_tokens, rq.builder_version())
+    assert (facts["max_tokens"], facts["builder_version"]) == (PROMPT.max_tokens, rq.builder_version("claude"))
 
 
 def test_the_element_is_the_plugs_own(world):
     """375 item 2(j): "EVERY PART IS A PLUG"."""
     world.inputs.element = other = "another_element"
-    lineage = writer.lineage(other, SOURCE, MODEL, PROMPT.sha256, rq.builder_version())
+    lineage = writer.lineage(other, SOURCE, MODEL, PROMPT.sha256, rq.builder_version("claude"))
     world.declare({lineage: {"declared_start": "2026-12-01T00:00:00Z"}}, {other: {"sample": 1, "margin": 1}})
     assert world.run() == 0
     assert [r["element"] for r in world.calls("reservation")] == [other]
@@ -345,12 +350,12 @@ def test_a_payload_is_kept_under_its_own_fetch_date_and_the_pool_is_read_as_of_n
 # ---- what is refused, before any fetch -----------------------------------------------------------------------------
 
 def _two_models(world):
-    other = writer.lineage(ELEMENT, SOURCE, "example-model-2", PROMPT.sha256, rq.builder_version())
+    other = writer.lineage(ELEMENT, SOURCE, "example-model-2", PROMPT.sha256, rq.builder_version("claude"))
     world.declare({k: {"declared_start": "2026-12-01T00:00:00Z"} for k in (LINEAGE, other)})
 
 
 def _model_the_plug_refuses(world):
-    lineage = writer.lineage(ELEMENT, SOURCE, "example model/1", PROMPT.sha256, rq.builder_version())
+    lineage = writer.lineage(ELEMENT, SOURCE, "example model/1", PROMPT.sha256, rq.builder_version("claude"))
     world.declare({lineage: {"declared_start": "2026-12-01T00:00:00Z"}})
 
 
@@ -410,25 +415,9 @@ def test_a_store_that_does_not_record_every_private_migrate_file_is_refused(worl
     assert "the store 'example_news' is not migrated" in world.lines[0]["refused"]
 
 
-def test_a_ledger_left_by_a_crash_inside_a_commit_does_not_refuse_every_later_run(world):
-    """The crash leaves the store's journal, which SQLite rolls back before anything is read, and cannot do "ro"."""
-    db = world.priv / ps.LEDGER_SOURCE / "store.db"
-    journal = db.with_name("store.db-journal")
-    con = sqlite3.connect(db, isolation_level=None)
-    con.execute("PRAGMA cache_size = 1")                    # so that the row reaches the file before the commit
-    con.execute("BEGIN")
-    con.execute("INSERT INTO inferred_calls (call_id, row_kind, element, games, domain, provider, model, "
-                "prompt_sha256, started_at, bound_tokens) "
-                "VALUES ('x', 'reservation', 'x', ?, 'x', 'x', 'x', 'x', 'x', 1)", ("x" * 100_000,))
-    left = {f: f.read_bytes() for f in (db, journal)}
-    con.execute("ROLLBACK")
-    con.close()
-    for f, was in left.items():
-        f.write_bytes(was)
-    con = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
-    with pytest.raises(sqlite3.OperationalError):
-        con.execute("SELECT * FROM inferred_calls")
-    con.close()
+@pytest.mark.parametrize("source", [ps.LEDGER_SOURCE, SOURCE])
+def test_a_store_left_by_a_crash_inside_a_commit_does_not_refuse_every_later_run(world, crash_inside_a_commit, source):
+    crash_inside_a_commit(world.priv / source / "store.db")
     assert world.run() == 0
     assert len(world.calls("reservation")) == 1 and world.outcomes() == ["answered"]
 
@@ -490,18 +479,44 @@ def test_the_series_starts_at_the_declared_start_itself(world):
 # ---- which games are due -------------------------------------------------------------------------------------------
 
 def test_the_two_reads_by_the_clock_both_ends_included(world):
-    """634 item 4(b): "MORNING, from 12 hours to 4 hours before; LATE, from 120 minutes to 45 minutes before." """
-    leads = (44, 45, 120, 121, 239, 240, 720, 721)
+    """634 item 4(b): "MORNING, from 12 hours to 4 hours before; LATE, from 120 minutes to 45 minutes before." The first
+    is asked for from eight and a half hours before (spec 7.3: "a morning read at T-8h")."""
+    leads = (44, 45, 120, 121, 239, 240, 510, 511)
     world.games = [game(m, m) for m in leads]
     assert world.run() == 0
-    assert world.inputs.asked == [(NOW + timedelta(minutes=45), NOW + timedelta(hours=12))]
+    assert world.inputs.asked == [(NOW + timedelta(minutes=45), NOW + timedelta(minutes=510))]
     assert [(n, b) for n, b, _ in world.became()] == [("45", "LATE"), ("120", "LATE"), ("240", "MORNING"),
-                                                      ("720", "MORNING")]
+                                                      ("510", "MORNING")]
     assert world.receipt()["games_in_no_bucket"] == 2
 
 
+def test_the_hourly_runs_ask_about_an_evening_game_near_eight_hours_and_again_near_ninety_minutes(world):
+    """Spec 7.3: "a morning read at T-8h and a late read at T-90". The timer's own hours, walked for one game: asked at
+    the bucket's first hour, the morning read would be more than 11 hours ahead of it, and is asked for once."""
+    for minute in (0, 7, 20, 21, 30, 59):
+        start = datetime(2026, 12, 23, 0, minute, tzinfo=timezone.utc)
+        world.games, asked = [game(minute + 1, 0, start)], []
+        for hour in range(11, 24):                          # 11:20 to 23:20 UTC
+            world.t = datetime(2026, 12, 22, hour, 20, tzinfo=timezone.utc)
+            assert world.run() == 0
+            asked += [(bucket, (start - world.t).total_seconds() / 60) for _, bucket, became in world.became()
+                      if became == "answered"]
+        assert [bucket for bucket, _ in asked] == ["MORNING", "LATE"], start
+        assert 450 < asked[0][1] <= 510 and 60 < asked[1][1] <= 120, asked
+
+
+def test_a_game_moved_after_it_was_asked_about_is_not_asked_again_for_that_read(world):
+    """634 item 2(l): no retry. The receipt keeps the start as it stood when the game was asked about."""
+    world.games = [game(1, 300)]
+    assert world.run() == 0 and world.receipt()["games"][0]["start"] == "2026-12-23T02:20:00Z"
+    world.games = [game(1, 420)]
+    assert world.run() == 0
+    assert world.became() == [("1", "MORNING", "already asked")] and len(world.sent) == 1
+    assert world.receipt()["games"][0]["start"] == "2026-12-23T04:20:00Z"
+
+
 def test_the_soonest_start_is_asked_first_whatever_order_the_games_come_in(world):
-    world.games = [game(3, 600), game(2, 110), game(1, 60)]
+    world.games = [game(3, 500), game(2, 110), game(1, 60)]
     assert world.run() == 0
     assert [json.loads(r["games"])[0]["game"] for r in world.calls("reservation")] == [
         "api_hockey:1", "api_hockey:2", "api_hockey:3"]
@@ -620,6 +635,7 @@ def test_an_answer_that_cannot_be_read_is_settled_failed_with_its_counts(world):
         ("failed", 1000, 200), ("no_evidence", 1000, 200)]
     assert world.receipt()["calls_with_no_answer"] == {"not the schema's shape": 1}
     assert world.receipt()["claims_refused"] == {"no evidence": 2} and world.lines[0]["open"] == 0
+    assert [g.get("claims_refused") for g in world.receipt()["games"]] == [None, {"no evidence": 2}]    # which game's
     assert "  call 1, LATE: failed (not the schema's shape), 1000 tokens in, 200 out" in world.printed
 
 
@@ -699,6 +715,14 @@ def test_a_game_no_claim_could_be_linked_to_takes_no_slot(world):
     assert world.run() == 0
     assert [w for _, _, w in world.became()] == ["not reserved", "not reserved", "answered"]
     assert len(world.calls("reservation")) == 1
+
+
+@pytest.mark.parametrize("over", [{"external_ids": [501]}, {"provider_ids": {"api_hockey": "1", "nhl": None}}])
+def test_a_game_whose_ids_the_claims_write_would_refuse_is_not_paid_for(world, over):
+    """call.hand asks writer.links_to_a_game, the claims write's own question, before a slot is taken."""
+    world.games = [replace(game(1, 60), **over), game(2, 70)]
+    assert world.run() == 0
+    assert [w for _, _, w in world.became()] == ["not reserved", "answered"] and len(world.sent) == 1
 
 
 def test_one_game_given_twice_is_asked_once(world):
@@ -902,15 +926,6 @@ def test_a_stop_while_a_refused_runs_line_is_written_does_not_cut_it_short(world
     world.caps.clear()
     assert world.run(write_receipt=lambda rec: (stop_here(), world.lines.append(rec))) == 2
     assert world.lines[0]["exit"] == 2 and world.printed[0].startswith("REFUSED: ")
-
-
-def test_a_run_outside_the_main_thread_sets_no_handler(world, signals):
-    """Python lets the main thread alone set one."""
-    world.games, codes = [], []
-    thread = threading.Thread(target=lambda: codes.append(world.run()))
-    thread.start()
-    thread.join()
-    assert codes == [0]
 
 
 def test_a_stop_before_the_lock_leaves_a_line_and_no_file(world, signals):

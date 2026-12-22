@@ -216,7 +216,7 @@ def test_a_calls_record_is_in_the_stores_own_shapes(world):
     assert world.go(reply(), urls=URLS) == 0
     (r,) = world.rows()["calls"]
     prompt = rq.load_prompt(PROMPT)
-    lineage = f"nhl_starting_goalie|{SOURCE}|{MODEL}|{prompt.sha256}|{rq.builder_version()}"
+    lineage = f"nhl_starting_goalie|{SOURCE}|{MODEL}|{prompt.sha256}|{rq.builder_version("claude")}"
     assert r["bench"] == bench.NOTE and r["lineage_would_be"] == lineage
     (claim,), observations = r["claims"], r["observations"]
     engine = create_engine("sqlite://")
@@ -260,7 +260,8 @@ def test_rows_json_says_what_the_run_was_and_what_it_read(world):
     pages, _ = rows.pop("pages"), rows.pop("calls")
     assert rows == {"bench": bench.NOTE, "source": SOURCE, "provider": "claude", "model": MODEL, "prompt_file": PROMPT,
                     "prompt_version": prompt.version, "prompt_sha256": prompt.sha256,
-                    "builder_version": rq.builder_version(), "max_calls": 3, "max_pages": 4, "games_asked": ["501"],
+                    "builder_version": rq.builder_version("claude"), "max_calls": 3, "max_pages": 4,
+                    "games_asked": ["501"],
                     "started_at": "2026-12-22T22:30:00Z", "ended_at": "2026-12-22T22:30:00Z"}
     assert "test rows" in bench.NOTE and (pages["asked"], pages["failed"], pages["not_asked"]) == (2, {}, 0)
     assert pages["read"][1] == {
@@ -335,7 +336,7 @@ def test_the_bounds_are_printed_before_anything_is_read(world, monkeypatch):
     assert lines[1:4] == [
         f"  source {SOURCE}, provider claude, model {MODEL}",
         "  games asked for: 3 (501, 502, 503); to be called 1, left out by --max-calls 2",
-        f"  prompt {PROMPT}, version 1, sha256 {prompt.sha256}; builder {rq.builder_version()}"]
+        f"  prompt {PROMPT}, version 1, sha256 {prompt.sha256}; builder {rq.builder_version("claude")}"]
     # and it stopped at both
     assert world.of("get") == [("get", URLS[0])] and len(world.of("send")) == 1
     assert "PAGES: asked for 1, read 1, failed 0; left out by --max-pages 1" in lines
@@ -573,8 +574,8 @@ def test_an_answer_that_cannot_be_kept_is_still_counted_and_ends_the_asking(worl
     monkeypatch.setattr(bench._Folder, "new", full)
     assert world.go(reply(), reply(), inputs=two(), games=["501", "502"]) == 1
     assert len(world.of("send")) == 1
-    assert f"CALL 1, game api_hockey:501, LATE read: answered, in 0 s\n  model {MODEL}; input tokens 900, output tokens 120" \
-        in world.said
+    assert (f"CALL 1, game api_hockey:501, LATE read: answered, in 0 s\n  model {MODEL}; input tokens 900, output "
+            "tokens 120") in world.said
     assert re.search(r"BROKE OFF, nothing more is sent: OSError at \S+:\d+ \(No space left on device\)", world.said)
     assert "TOTAL: 2 call(s) planned, 1 sent (answered: 1), not sent 0; not reached, or not known to have ended 1" \
         in world.said

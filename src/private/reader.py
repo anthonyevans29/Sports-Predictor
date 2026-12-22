@@ -19,9 +19,10 @@ sp-inferred@<source>.service runs. src/private/call.py makes each call.
   no settlement and stays "open", at its bound (spec 1.1). One whose answer has come was paid for, so its claims and its
   counts are stored first.
 - WHAT IS PRINTED AND RECEIPTED are counts and fixed words: no goalie's name, no page's text or address, no answer (375
-  item 1(ii)). The receipt's file, under <source>/receipts/, also names each game that stood in a bucket, by its
-  provider id: one that was offered and never asked leaves no row anywhere else, and the pilot's report owes "the
-  game-sides offered and the share with a claim" (634 item 4(h)).
+  item 1(ii)). The receipt's file, under <source>/receipts/, also names each game by its provider id, with its start as
+  it then stood: each that stood in a bucket and what became of it, and each that was left out and why. Neither leaves a
+  row anywhere else, and the pilot's report owes "the game-sides offered and the share with a claim" (634 item 4(h)):
+  the stored schedule says what was offered, the ledger what was asked, and this file why the rest was not.
 
 Exit 0: the run did its work, one with nothing due or stopped by a cap included. 2: refused, nothing fetched and nothing
 sent. 1: it could not do its work (no page read, no call answered, the provider no longer answering, stopped, broken
@@ -30,17 +31,15 @@ off), or a receipt was not written.
 from __future__ import annotations
 
 import signal
-import threading
 import traceback
 import uuid
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
 
 from src.private import call, domains, ledger, pages, register, store, writer
 from src.private import request as rq
@@ -50,6 +49,12 @@ from src.private.register import utc_stamp
 
 KIND = "inferred-read"                                 # the receipt's
 DONE, FAILED, REFUSED = 0, 1, 2                        # the exit codes
+
+# THE MORNING READ IS ASKED FOR FROM HERE ON, and not from the bucket's first hour. The design's two reads are "a
+# morning read at T-8h and a late read at T-90" (spec 7.3 and 10, which 634 item 1 leaves standing); 634 item 4(b)'s
+# bucket is what a claim's fetch time is judged by. A slot is asked once, so the first hourly run inside the bucket
+# would ask about an evening game more than 11 hours ahead, and nothing the domain said after it would be read.
+MORNING_FROM = timedelta(hours=8, minutes=30)
 
 # How a run ended, where no other word says it
 BEFORE_START, NOTHING_DUE = "before the declared start", "nothing due"
@@ -63,7 +68,7 @@ OPEN = "open"                                          # reserved, and never set
 UNANSWERED = "not asked: the provider was not answering"
 NOT_REACHED = "not reached"                            # the run was stopped, or broke off, before it
 # What is counted by its cause. The pool's rows and the trim's paragraphs are summed over the games.
-COUNTED = ("games_left_out", "pool_rows_left_out", "pages_failed", "trim", "calls_with_no_answer", "claims_refused")
+COUNTED = ("pool_rows_left_out", "pages_failed", "trim", "calls_with_no_answer", "claims_refused")
 
 
 class Stopped(BaseException):
@@ -93,31 +98,14 @@ class _Stop:
 
 @contextmanager
 def _stoppable():
-    """A _Stop as SIGTERM's handler; the old one is put back. Python lets the main thread alone set one."""
+    """A _Stop as SIGTERM's handler; the old one is put back. Python lets the main thread alone set one, so a run
+    anywhere else ends here, before anything is read."""
     stop = _Stop()
-    if threading.current_thread() is not threading.main_thread():
-        yield stop
-        return
     before = signal.signal(signal.SIGTERM, stop)
     try:
         yield stop
     finally:
         signal.signal(signal.SIGTERM, before)
-
-
-@contextmanager
-def _opened(source: str, root: Path, mode: str):
-    """The engine of a source's store. Spec 4: "every writer but `private-init` refuses if `<source>/` or a migrated
-    `store.db` is absent"."""
-    engine = store.engine_for(store.require_store(source, root), mode)
-    try:
-        with Session(engine) as session:
-            if not all(store.migrated(session, file) for file in store.migrate_files()):
-                raise store.Refused(f"the store {source!r} is not migrated: it lacks a table of its type, or does not "
-                                    "record one of the migrate_private_*.py files (spec 4)")
-        yield engine
-    finally:
-        engine.dispose()
 
 
 def _said(counts) -> str:
@@ -156,7 +144,9 @@ class _Run:
     fetching: bool = False                             # a page may have been asked for
     started_at: str | None = None
     lineage: str | None = None
-    games: list = field(default_factory=list)          # {"game", "bucket", "became"}, soonest start first
+    # {"game", "start", "bucket", "became"}, soonest start first, with "claims_refused" by cause where there were any
+    games: list = field(default_factory=list)
+    left_out: list = field(default_factory=list)       # {"game", "start", "cause"}, of the stored games not read about
     in_no_bucket: int = 0                              # stored games between the two reads
     pages_asked: int | None = 0                        # None: not known, the run ended while they were read
     pages_read: int | None = 0
@@ -172,9 +162,7 @@ class _Run:
     # ---- the work, under the domain's lock ----
 
     def work(self, domain: domains.Domain, caps: ledger.Caps, root: Path) -> None:
-        # The ledger is only read here, but opened "rw": a crash inside a commit leaves a journal that SQLite must roll
-        # back first, which it cannot do "ro", so every later run would be refused.
-        with _opened(self.source, root, "rw") as own, _opened(ps.LEDGER_SOURCE, root, "rw") as calls:
+        with store.opened(self.source, root) as own, store.opened(ps.LEDGER_SOURCE, root) as calls:
             register.element(self.inputs.element, self.register_path)
             prompt = rq.load_prompt(self.inputs.prompt_file)
             self.lineage, model, start = self.declared(prompt)
@@ -217,10 +205,10 @@ class _Run:
         return found[0]
 
     def due_games(self, at: datetime, conn) -> list:
-        """[(game, its entry)] of the games that stand in a bucket and were not asked about in it, soonest start
-        first."""
-        games, left_out = self.inputs.games_between(at + call.BUCKETS["LATE"][1], at + call.BUCKETS["MORNING"][0])
-        self.counts["games_left_out"].update(left_out)
+        """[(game, its entry)] of the games that are due one of the two reads and were not asked about in it, soonest
+        start first."""
+        games, left_out = self.inputs.games_between(at + call.BUCKETS["LATE"][1], at + MORNING_FROM)
+        self.left_out = [{"game": g.key, "start": g.start_utc, "cause": g.cause} for g in left_out]
         due = []
         for game in sorted(games, key=lambda g: g.start):
             bucket = call.bucket(at, game.start)
@@ -229,7 +217,8 @@ class _Run:
                 continue
             taken = ledger.slot_taken(conn, domain=self.source, element=self.inputs.element, game_key=game.key,
                                       bucket=bucket)
-            entry = {"game": game.key, "bucket": bucket, "became": ALREADY if taken else NOT_REACHED}
+            entry = {"game": game.key, "start": game.start_utc, "bucket": bucket,
+                     "became": ALREADY if taken else NOT_REACHED}
             self.games.append(entry)
             if not taken:
                 due.append((game, entry))
@@ -315,6 +304,8 @@ class _Run:
                 written = kept.written
                 self.claims += written
                 self.counts["claims_refused"].update(kept.refused)
+                if kept.refused:
+                    entry["claims_refused"] = dict(kept.refused)
             except Exception as e:                     # noqa: BLE001 - raised again once the call is settled
                 cause, error = "its claims could not be stored", e
         outcome = "failed" if error else answer.outcome(written)
@@ -359,7 +350,7 @@ class _Run:
     def keep(self, root: Path, caps: ledger.Caps) -> None:
         """The run's own file under <source>/receipts/, never over another. The domain's lock is held."""
         try:
-            with _opened(ps.LEDGER_SOURCE, root, "ro") as calls, calls.connect() as conn:
+            with store.opened(ps.LEDGER_SOURCE, root) as calls, calls.connect() as conn:
                 used = ledger.used_today(conn, self.now())
                 # A stop can come between a reservation's commit and make(): that call is open, and its slot is taken.
                 for entry in self.games:
@@ -374,7 +365,8 @@ class _Run:
         name = f"{KIND}_{ended_at.replace('-', '').replace(':', '')}_{uuid.uuid4().hex[:8]}.json"
         doc = {**self.line(), "started_at": self.started_at, "ended_at": ended_at, "ended": self.ended,
                "lineage": self.lineage, "games": self.games, "games_in_no_bucket": self.in_no_bucket,
-               "pages_asked": self.pages_asked, "pages_read": self.pages_read, **self.counts, "day": self.day}
+               "games_left_out": self.left_out, "pages_asked": self.pages_asked, "pages_read": self.pages_read,
+               **self.counts, "day": self.day}
         try:
             folder = store.source_dir(self.source, root)
             folder = store._contained(folder / "receipts", folder, "the receipts folder")
@@ -399,6 +391,7 @@ class _Run:
             became = Counter(entry["became"] for entry in self.games if entry["bucket"] == bucket)
             self.say(f"  games in {bucket}: {became.total()} ({_said(became)})")
         self.say(f"  games in no bucket: {self.in_no_bucket}")
+        self.say(f"  games left out: {_said(Counter(g['cause'] for g in self.left_out))}")
         self.say("  pages: " + ("not known, the run ended while they were read" if self.pages_asked is None else
                                 f"{self.pages_asked} asked, {self.pages_read} read"))
         for what, counts in self.counts.items():
@@ -414,9 +407,9 @@ def run(source: str, inputs, *, now=None, get=None, send=None, key=None, pause=N
     """One run for `source`; the exit code the module's docstring gives.
 
     `inputs` is the element's plug, given by the command because src/private reads no sports.db: .element,
-    .prompt_file, .games_between(first, last) -> (games, Counter) and .pool(game, before) -> an object with .names and
-    .left_out (src/availability/inferred_nhl.py). `now` is a callable that gives an aware time. `write_receipt` takes
-    the run's one receipt line. The others stand in for the real thing in a test."""
+    .prompt_file, .games_between(first, last) -> (games, those left out) and .pool(game, before) -> an object with
+    .names and .left_out (src/availability/inferred_nhl.py). `now` is a callable that gives an aware time.
+    `write_receipt` takes the run's one receipt line. The others stand in for the real thing in a test."""
     r = _Run(source, inputs, now or (lambda: datetime.now(timezone.utc)), get, send, key, pause,
              register_path, say)
     with _stoppable() as r.stop:

@@ -25,7 +25,7 @@ import sp_receipts  # noqa: E402
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from src.availability import record  # noqa: E402
-from src.private import destroy, ledger, provider_claude, store  # noqa: E402
+from src.private import destroy, ledger, provider_claude, reader, store  # noqa: E402
 
 SERVICE, TIMER = "sp-inferred@.service", "sp-inferred@.timer"
 KEY_FILE = "/etc/sports-predictor/anthropic-api-key"
@@ -71,7 +71,8 @@ def _minutes(text: str) -> int:
 LATE_START = _minutes(_value(TIMER, "AccuracySec")[0])             # systemd may start a run this much after its minute
 BOUND = _minutes(_value(SERVICE, "TimeoutStartSec")[0])             # and stops it after this long
 STOP = 2                                                            # then gives it 90 seconds to end (its default)
-MORNING, LATE = (12 * 60, 4 * 60), (120, 45)                        # 634 item 4(b), minutes before the start
+# minutes before the start: 634 item 4(b)'s buckets, the first asked for from reader.MORNING_FROM on (spec 7.3, T-8h)
+MORNING, LATE = (int(reader.MORNING_FROM.total_seconds()) // 60, 4 * 60), (120, 45)
 
 
 def _served(start: int, bucket, spare: int = 0) -> bool:
@@ -85,10 +86,12 @@ def _hhmm(m: int) -> str:
 
 
 def test_the_two_reads_the_hours_give():
-    """634 item 4(b): "MORNING, from 12 hours to 4 hours before; LATE, from 120 minutes to 45 minutes before"."""
+    """634 item 4(b): "MORNING, from 12 hours to 4 hours before; LATE, from 120 minutes to 45 minutes before"; spec 7.3:
+    "a morning read at T-8h and a late read at T-90"."""
+    assert MORNING == (510, 240)
     morning = {s for s in range(DAY) if _served(s, MORNING)}
     late = {s for s in range(DAY) if _served(s, LATE)}
-    assert set(range(DAY)) - morning == set(range(14 * 60 + 21, 15 * 60 + 20))     # after 14:20Z and before 15:20Z
+    assert set(range(DAY)) - morning == set(range(10 * 60 + 51, 15 * 60 + 20))     # after 10:50Z and before 15:20Z
     assert late == {s % DAY for s in range(12 * 60 + 5, DAY + 4 * 60 + 20 + 1)}
     slate = {s % DAY for s in range(16 * 60, DAY + 3 * 60 + 30 + 1)}               # 16:00Z to 03:30Z
     assert slate <= morning and slate <= late
@@ -99,16 +102,17 @@ def test_the_two_reads_the_hours_give():
     sure = next(s for s in range(15 * 60, DAY) if _served(s, MORNING, LATE_START + BOUND))
     spare = next(s for s in range(12 * 60, DAY) if _served(s, LATE, 15))
     text = _comment(TIMER)
-    assert "MORNING: every start from 15:20Z on, through the night and up to 14:20Z the next day" in text
-    assert "A start after 14:20Z and before 15:20Z gets NO MORNING read" in text
+    assert "MORNING: every start from 15:20Z on, through the night and up to 10:50Z the next day" in text
+    assert "A start after 10:50Z and before 15:20Z gets NO MORNING read" in text
     assert _hhmm(sure) == "15:51Z" and "from 15:51Z none can" in text
     assert "LATE: every start from 12:05Z to 04:20Z" in text
     assert _hhmm(spare) == "12:20Z" and "From 12:20Z on, a run is due with at least 15 minutes" in text
     assert "every start from 16:00Z to 03:30Z gets both" in text and "Sixteen runs a day" in text
     assert len(_runs()) == 16
     row = _schedule_row()
-    for words in ("every start from 15:20Z on, through the night to 14:20Z, gets a MORNING read",
-                  "a start after 14:20Z and before 15:20Z gets none",
+    for words in ("asked for from eight and a half hours before",
+                  "every start from 15:20Z on, through the night to 10:50Z, gets a MORNING read",
+                  "a start after 10:50Z and before 15:20Z gets none",
                   "every start from 12:05Z to 04:20Z gets a LATE one",
                   "every start from 16:00Z to 03:30Z gets both", "hourly at :20, hours 00-02 and 11-23 UTC"):
         assert words in row, words
@@ -247,8 +251,9 @@ def test_the_runbook_names_every_timer_that_makes_up_no_missed_run():
     """Section O's list of the Persistent=false timers, read from the shipped files."""
     off = {t for t in c.shipped_timers() if _value(t, "Persistent") != ["true"]}
     rb = RUNBOOK.read_text(encoding="utf-8")
-    i = rb.index("        - Of the 27 timers the pack ships")
-    para = rb[i:rb.index("Read the unit under", i)]
+    at = re.search(r"^        - Of the \d+ timers the pack ships", rb, re.M)
+    assert at, "section O's line that counts the timers the pack ships was reworded: point this test at it"
+    para = rb[at.start():rb.index("Read the unit under", at.start())]
     assert TIMER in off and not {t for t in off if f"`{t}`" not in para}
 
 

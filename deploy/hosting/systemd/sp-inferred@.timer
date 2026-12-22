@@ -3,11 +3,14 @@
 # 11:20 to 02:20 UTC.
 #
 # WHICH STARTS GET WHICH READ. 634 item 4(b): "MORNING, from 12 hours to 4 hours before; LATE, from 120 minutes to 45
-# minutes before", by the claim's fetch time against the stored start. From the hours below:
-# - MORNING: every start from 15:20Z on, through the night and up to 14:20Z the next day. 15:20Z is the earliest start
-#   the day's first run (11:20Z) reaches four hours ahead. A start after 14:20Z and before 15:20Z gets NO MORNING read:
-#   the night's last run (02:20Z) is more than 12 hours before it. A page is fetched a little after its run starts, so a
-#   start within minutes of 15:20Z can miss too; from 15:51Z none can (a run is stopped after 30 minutes).
+# minutes before", by the claim's fetch time against the stored start. The reader asks for the MORNING read from eight
+# and a half hours before (reader.MORNING_FROM; the design's section 7.3: "a morning read at T-8h"), so an evening
+# start is read between 7 h 31 min and 8 h 30 min ahead. From the hours below:
+# - MORNING: every start from 15:20Z on, through the night and up to 10:50Z the next day. 15:20Z is the earliest start
+#   the day's first run (11:20Z) reaches four hours ahead. A start after 10:50Z and before 15:20Z gets NO MORNING read:
+#   the night's last run (02:20Z) is more than eight and a half hours before it. A page is fetched a little after its
+#   run starts, so a start within minutes of 15:20Z can miss too; from 15:51Z none can (a run is stopped after 30
+#   minutes).
 # - LATE: every start from 12:05Z to 04:20Z. From 12:20Z on, a run is due with at least 15 minutes of the start's LATE
 #   window left. A start after 04:20Z and before 12:05Z gets no LATE read.
 # So every start from 16:00Z to 03:30Z gets both.

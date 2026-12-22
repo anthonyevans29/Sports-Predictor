@@ -161,6 +161,24 @@ def test_a_receipt_that_reaches_a_data_folder_by_a_link_is_refused(tmp_path):
     assert list((tmp_path / "data").iterdir()) == []
 
 
+def test_a_receipt_in_a_private_folder_is_refused_and_no_folder_is_made(tmp_path, monkeypatch):
+    """A source's folder is made by private-init alone (spec 4), which refuses one that is there already: the terms
+    phase comes before a domain is listed, so before its store."""
+    ruled, copies, named = (tmp_path / n for n in ("ruled", "copies", "named"))
+    named.mkdir()
+    monkeypatch.setattr(store, "RULED_PRIVATE_DIR", str(ruled))
+    monkeypatch.setattr(store, "PRIVATE_BACKUP_DIR", str(copies))
+    monkeypatch.setattr(store, "setting_value", lambda: str(named))
+    (tmp_path / "by-a-link").symlink_to(named)
+    for out in (named / "example_news" / "receipts" / "r.json", ruled / "r.json", copies / "example_news" / "r.json",
+                tmp_path / "elsewhere" / ".." / "named" / "r.json", tmp_path / "by-a-link" / "new" / "r.json"):
+        code, lines, fake = go(site(), TERMS, out=out)
+        assert code == 2 and fake.asked == [] and "is in a private folder" in lines[0], out
+    assert list(named.iterdir()) == [] and not ruled.exists() and not copies.exists()
+    monkeypatch.setattr(store, "setting_value", lambda: None)
+    assert go(site(), TERMS, out=tmp_path / "named-not" / "r.json")[0] == 0
+
+
 @pytest.mark.parametrize("out", ["~nobody-has-this-name/r.json", "a\0b"])
 def test_a_receipt_path_that_cannot_be_used_is_refused_not_raised(out):
     code, lines, fake = go(site(), TERMS, out=out)

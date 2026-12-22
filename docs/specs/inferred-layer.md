@@ -1,6 +1,6 @@
 # The inferred data layer and the host-only store — the design
 
-**Status: RULED by addendum 634.**
+**Status: RULED by addendum 634.** The body is the proposal as it was ruled on. Where it differs from §14 or a later addendum, those govern, among them on the key's place (§3.3), the market check and the naming of domains (§5), the destroy's graph step and its `--also` list (§4), and the lineage's five parts (§7.5).
 
 It is the proposal Dev 2 posted on #992 on 2026-11-14 (issuecomment-6877950027), done-marked by addendum 385 item 3(c) as "the design proposal to the architect". It is written as addenda 375 and 376 declared the layer (addendum 496 item 4(d)). Each fact it cites about the repository is re-read on main `822ff041`, and §13 lists what changed since the proposal.
 
@@ -107,7 +107,7 @@ The governing texts: 375 item 1(ii), 368 item 3(a), and 368 item 5(ii).
   - the store, `store.db`;
   - the payloads, `payloads/<date>/`;
   - the bench files, `bench/` (§6);
-  - the receipts of the source's probe phases, `receipts/`.
+  - the receipts of the source's probe phases, `receipts/`. The terms phase of a candidate domain is not one of them: it is read before the domain is listed, so before the folder is made, and `inferred-terms` refuses an `--out` in a private folder.
 
   Destroying a source is removing one folder (§4). The source name `sports` is reserved and refused, so no private file can ever match the backup pull's pattern (§2).
 - **Who makes the folders: the architect's enabling block.**
@@ -303,6 +303,7 @@ A row links to a game by provider ids: the league's own ids, and the stored matc
 
 - **The command:** `cli.py inferred-bench --provider claude --source <domain> --prompt prompts/nhl_goalie/v1.md --games "<ids…>" --max-calls N --max-pages M --model X`. One domain per run (§3.2). The model has no default.
   - It runs on the host only, by hand, by the architect's block (376 item 2(a)). It is never on a chain or a timer: a test pins that no unit file, timer or chain names it. It does not refuse under systemd, because the block starts it as a by-hand systemd run (§14, 634 item 2(l)).
+  - It holds the domain's lock for its whole run and has no time limit of its own. The daily private backup, at 09:30 UTC, does not wait for a lock, so a bench run is started clear of that minute.
 - **What it prints.** First the two bounds, at which it stops (376 item 2(b)). Then, per call and in total, the input and output tokens and the model name (376 item 2(c)). No dollar figure is printed or written.
 - **Where its output goes:**
   - its inputs, outputs and rows go to `<source>/bench/<ts>/` under the private folder, with each call's record and input manifest in the ledger's and manifest's own shapes. The scoring report never reads them, and §4 destroys them with the source (376 item 2(d));
@@ -370,9 +371,9 @@ The report gives, by status word, by lead time and by day:
 - the share of claims whose named goalie matches the truth;
 - the calibration of the stated confidence, in bands;
 - the same share for each baseline that exists at that lead time;
-- coverage counts, by source and day.
+- coverage counts, by source and day. The game-sides offered (634 item 4(h)) are counted from the sports copy's own schedule, from the lineage's declared start on; the calls ledger says which were asked about, and the reader's receipts say, by provider id, why each of the others was not.
 
-The lead times are the reads the reader makes (§10: a morning read at T-8h and a late read at T-90). The proposal of 11-14 listed four buckets (T-12h, T-6h, T-90 and T-30), which two reads a game could never fill. The buckets, and the confidence bands, are written with the gate (§12(k)).
+The lead times are the reads the reader makes (§10: a morning read at T-8h and a late read at T-90). The timed reader asks for the morning read from eight and a half hours before the start, not from the 12th hour, where 634 item 4(b)'s bucket opens: a game is asked about once in a bucket, so the first hourly run would otherwise ask about an evening game more than 11 hours ahead. The proposal of 11-14 listed four buckets (T-12h, T-6h, T-90 and T-30), which two reads a game could never fill. The buckets, and the confidence bands, are written with the gate (§12(k)).
 
 ### 7.4 The fixed point and the gate
 
@@ -387,7 +388,7 @@ The lead times are the reads the reader makes (§10: a morning read at T-8h and 
 
 ### 7.5 Lineage (375 item 2(h))
 
-- A lineage is the element, plus the domain (§3.2), plus the provider's model, plus the prompt's sha256. A new model, a new prompt or a new domain starts a new lineage, and no row is ever regenerated. So a claim's successor (§9) is always the same source's later claim, a change of mind (375 item 2(b)), never another domain's.
+- A lineage is the element, plus the domain (§3.2), plus the provider's model, plus the prompt's sha256, plus the request builder's version (634 items 2(m) and 4(c)). A new model, a new prompt, a new builder or a new domain starts a new lineage, and no row is ever regenerated. So a claim's successor (§9) is always the same source's later claim, a change of mind (375 item 2(b)), never another domain's.
 - A destroyed source's rows leave their lineage. The report prints that as a count, so a lineage is never silently rescored.
 - The 11-14 proposal called this a "series". It is renamed here because `nhl_landing.py` already uses "series" for its polls (`SERIES_SCOPE`, addendum 343 item 1).
 

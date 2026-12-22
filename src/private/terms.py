@@ -391,6 +391,16 @@ def _target(out: Path) -> Path:
     return out.parent.resolve() / out.name
 
 
+def _in_a_private_folder(out: Path | None) -> str | None:
+    """Why the receipt may not go there, or None. The terms phase comes before a domain is listed, so before its store
+    is made: a <source>/ made here would keep private-init from making it (spec 4: no other writer makes the folder)."""
+    folders = (store.RULED_PRIVATE_DIR, store.PRIVATE_BACKUP_DIR, store.setting_value())
+    if out is not None and any(f and store.inside(_target(out), f) for f in folders):
+        return (f"--out {out} is in a private folder, where only private-init makes a source's folder (spec 4); name a "
+                "path outside it")
+    return None
+
+
 def _write_receipt(probe, out: Path, receipt: dict) -> str:
     """The receipt written whole, mode 0600; its sha256, read back from the file."""
     target = _target(out)
@@ -419,7 +429,7 @@ def run(terms_url, robots_url=None, page_urls=(), out=None, get=None, say=None) 
     try:
         files = _plan(probe, terms_url, robots_url, page_urls)
         try:
-            why = probe.refuse_out(out)              # it makes the receipt's folder, so it comes after the addresses
+            why = _in_a_private_folder(out) or probe.refuse_out(out)       # the second makes the receipt's folder
             if not why and out is not None and os.path.lexists(_target(out)):
                 why = (f"--out {out} already exists: a list line may name that receipt by its sha256, so it is not "
                        "written over; name a new file")

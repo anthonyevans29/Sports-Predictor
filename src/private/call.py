@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from src.private import inferred_text, store
 from src.private import request as rq
 from src.private.register import utc_stamp
-from src.private.writer import ClaimIn, FactsIn, ObservationIn
+from src.private.writer import ClaimIn, FactsIn, ObservationIn, links_to_a_game
 
 # 634 item 4(b), verbatim: "MORNING, from 12 hours to 4 hours before; LATE, from 120 minutes to 45 minutes before." Both
 # ends count.
@@ -70,7 +70,7 @@ def hand(prompt: rq.Prompt, game, pages, names, model: str, provider: str) -> tu
     """(this game's call, what the trim kept and left out). None where no page has a paragraph left. `game` is an
     inferred_nhl.Game, `pages` what split() gave, `names` the pool's names, which only the trim sees. The ids a claim is
     linked by are the game's own, checked here, before a slot is taken or a call is paid for."""
-    if not game.provider_ids or not all(str(v or "").strip() for v in game.provider_ids.values()):
+    if not links_to_a_game(game):
         raise store.Refused("the game carries no provider ids, so no claim could be linked to it (spec 1.3)")
     kept, counts = [], Counter()
     for page, paragraphs in pages:

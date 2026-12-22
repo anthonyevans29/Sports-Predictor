@@ -321,7 +321,9 @@ These are in #1122's list but are not data sources.
 
 - The Odds API: its key is loaded (config.py) and nothing else reads it.
 - FlashScore: a stub that raises (src/adapters/flashscore.py). It says "scraping it violates their ToS".
-- The Anthropic API: no line in src/, cli.py, scripts/, deploy/ or tools/ names it.
+- The Anthropic API: src/private/provider_claude.py names it, for the inferred layer's timed reader and its bench
+  (cli.py inferred-read and inferred-bench). No news domain is listed (src/private/domains.json; ARCHITECT 2026-12-22,
+  addendum 753 item 6), so every run of either is refused before anything is sent.
 
 ## The laptop's launchd jobs
 

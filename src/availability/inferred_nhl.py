@@ -73,6 +73,15 @@ class Game:
 
 
 @dataclass(frozen=True)
+class LeftOut:
+    """One stored NHL game that no read is made for, so that it can be told from another one later: the mark or the
+    status it was left out for may have changed by then."""
+    key: str | None                                    # None where the row holds no api_hockey id
+    start_utc: str
+    cause: str
+
+
+@dataclass(frozen=True)
 class Pool:
     """The goalies who have a stored game for either club this season."""
     names: tuple[str, ...] = field(repr=False)         # as stored, each once, sorted
@@ -132,31 +141,40 @@ def _why_not(row, stored: list) -> str | None:
     return None
 
 
-def _game(row) -> Game:
+def _key(row) -> str | None:
     game_id = _provider_id(row.external_ids)
+    return None if game_id is None else f"{PROVIDER}:{game_id}"
+
+
+def _start(row) -> str:
+    return utc_stamp(row.utc_date.replace(tzinfo=timezone.utc), "the stored start")
+
+
+def _game(row) -> Game:
     start = row.utc_date.replace(tzinfo=timezone.utc)
-    return Game(key=f"{PROVIDER}:{game_id}", home=row.home, away=row.away,
+    return Game(key=_key(row), home=row.home, away=row.away,
                 home_provider_id=_provider_id(row.home_ids), away_provider_id=_provider_id(row.away_ids),
-                start=start, start_utc=utc_stamp(start, "the stored start"), date_et=start.astimezone(ET).date(),
-                provider_ids={PROVIDER: game_id}, external_ids=dict(row.external_ids))
+                start=start, start_utc=_start(row), date_et=start.astimezone(ET).date(),
+                provider_ids={PROVIDER: _provider_id(row.external_ids)}, external_ids=dict(row.external_ids))
 
 
-def games_between(session, first: datetime, last: datetime) -> tuple[tuple[Game, ...], Counter]:
-    """(the NHL games whose stored start is from `first` to `last`, both included, in start order; how many stored games
-    of that window are left out, by cause). The status decides whether a game is still to play, not the clock: a caller
-    who wants no started game gives a `first` that has not passed."""
+def games_between(session, first: datetime, last: datetime) -> tuple[tuple[Game, ...], tuple[LeftOut, ...]]:
+    """(the NHL games whose stored start is from `first` to `last`, both included; the stored games of that window that
+    are left out), each in start order. The status decides whether a game is still to play, not the clock: a caller who
+    wants no started game gives a `first` that has not passed."""
     first, last = _naive_utc(first), _naive_utc(last)
     stored = _stored_games(session)
-    games, left_out = [], Counter()
+    games, left_out = [], []
     for r in stored:
         if not first <= r.utc_date <= last:
             continue
         why = _why_not(r, stored)
         if why:
-            left_out[why] += 1
+            left_out.append(LeftOut(_key(r), _start(r), why))
         else:
             games.append(_game(r))
-    return tuple(sorted(games, key=lambda g: (g.start, g.key))), left_out
+    return (tuple(sorted(games, key=lambda g: (g.start, g.key))),
+            tuple(sorted(left_out, key=lambda g: (g.start_utc, g.key or "", g.cause))))
 
 
 def game_by_id(session, api_hockey_id) -> Game:
@@ -222,7 +240,7 @@ class Stored:
         except ReadOnlyRefused as e:
             raise store.Refused(str(e).removeprefix("REFUSED: ")) from None
 
-    def games_between(self, first: datetime, last: datetime) -> tuple[tuple[Game, ...], Counter]:
+    def games_between(self, first: datetime, last: datetime) -> tuple[tuple[Game, ...], tuple[LeftOut, ...]]:
         return self._ask(games_between, first, last)
 
     def game_by_id(self, api_hockey_id) -> Game:

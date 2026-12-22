@@ -444,7 +444,8 @@ def test_the_version_s_shape_and_that_a_changed_list_changes_it(monkeypatch):
     assert it.text_version() == first
     seen = {first}
     for name, value in it._lists().items():
-        changed = {**value, "x": "y"} if isinstance(value, dict) else value + type(value)("x")
+        changed = {**value, "x": "y"} if isinstance(value, dict) else value + (
+            1 if isinstance(value, int) else type(value)("x"))
         with monkeypatch.context() as m:
             m.setattr(it, name, changed)
             seen.add(it.text_version())
@@ -453,6 +454,28 @@ def test_the_version_s_shape_and_that_a_changed_list_changes_it(monkeypatch):
         m.setitem(it.CLUBS["Utah Mammoth"], "also", ("Tusks",))
         assert it.text_version() not in seen
     assert it.text_version() == first
+
+
+NAME = "S\u00f8nderg\u00e5rd\u2019s start"
+
+
+@pytest.mark.parametrize("body, content_type, want", [
+    (NAME.encode(), "", NAME), (NAME.encode("windows-1252"), "", NAME),
+    (b"\xef\xbb\xbf" + NAME.encode(), "text/html; charset=iso-8859-1", NAME),
+    (b"\xff\xfe" + NAME.encode("utf-16-le"), "", NAME), (b"\xfe\xff" + NAME.encode("utf-16-be"), "", NAME),
+    (NAME.encode("windows-1252"), "text/html; charset=ISO-8859-1", NAME),
+    ("\u0416".encode("koi8-r"), 'text/html;Charset = "koi8-r"', "\u0416"),
+    (b'<meta charset="koi8-r">' + "\u0416".encode("koi8-r"), "text/html", '<meta charset="koi8-r">\u0416'),
+    (b"<META http-equiv=x content='text/html; charset=koi8-r'>\xf6", "", "<META http-equiv=x content='text/html; "
+                                                                          "charset=koi8-r'>\u0416"),
+    (b"<meta charset=koi8-r>\xe9", "text/html; charset=latin1", "<meta charset=koi8-r>\u00e9"),    # the answer first
+    (b"<meta charset=utf-16>" + NAME.encode(), "", "<meta charset=utf-16>" + NAME),
+    (b" " * 1024 + b"<meta charset=koi8-r>\xe9", "", " " * 1024 + "<meta charset=koi8-r>\u00e9"),      # too far in
+    (NAME.encode(), "text/html; charset=hex", NAME), (NAME.encode(), "text/html; charset=no-such", NAME),
+    (b"<meta charset=koi8-r>\xf6", "text/html; charset=no-such", "<meta charset=koi8-r>\u0416"),
+    (b"a\xffb", "text/html; charset=utf-8", "a\ufffdb"), (b"a\x81b", "", "a\ufffdb"), (b"", "", "")])
+def test_a_pages_bytes_are_read_as_a_browser_reads_them(body, content_type, want):
+    assert it.decode(body, content_type) == want
 
 
 GOLDEN_PAGE = """<!doctype html><html><head><title>Skate notes</title>
@@ -464,8 +487,12 @@ GOLDEN_PAGE = """<!doctype html><html><head><title>Skate notes</title>
 <p>Marrowby is &minus;135 at the window.</p><p>The goalie market: prop bets are up.</p>
 <table><tr><td>MTL</td><td>O. S&oslash;nderg&aring;rd</td><td>Expected</td></tr></table>
 <script>var odds = "-150";</script></article><footer><p>All rights reserved, 2025-26.</p></footer></body></html>"""
-# {the code's number: the sha256 of what it makes of GOLDEN_PAGE}. A row is added, never changed.
-GOLDEN = {1: "483b114ded0a93c893f431be032eb2e8b4abe75e37d0e877bd856a9bcfefd445"}
+# The bytes of one line in each way that decode() finds an encoding.
+GOLDEN_BYTES = ((NAME.encode(), ""), (NAME.encode("windows-1252"), ""), (b"\xff\xfe" + NAME.encode("utf-16-le"), ""),
+                (NAME.encode("windows-1252"), "text/html; charset=latin1"), (b"<meta charset=koi8-r>\xf6", ""),
+                (NAME.encode(), "text/html; charset=hex"))
+# {the code's number: the sha256 of what it makes of GOLDEN_PAGE and GOLDEN_BYTES}. A row is added, never changed.
+GOLDEN = {1: "18b42061626d4b0fe56cf3e7dbc93ee3b11958a72e5fa4a4451652418addc4b7"}
 
 
 def test_the_golden_page():
@@ -474,7 +501,8 @@ def test_the_golden_page():
     assert t.dropped_market == Counter({"signed price": 1, "prop bet": 1})
     assert t.arms == Counter({"pool": 2, "goalie_word": 1, "clubs_and_date": 1})
     out = json.dumps([it.paragraphs(GOLDEN_PAGE), t.text, t.kept, t.dropped_market, t.dropped_other, t.arms,
-                      it.shown_time(GOLDEN_PAGE, "meta:article:published_time")], sort_keys=True)
+                      it.shown_time(GOLDEN_PAGE, "meta:article:published_time"),
+                      [it.decode(*page) for page in GOLDEN_BYTES]], sort_keys=True)
     got = hashlib.sha256(out.encode("utf-8")).hexdigest()
     assert GOLDEN.get(it.CODE_NUMBER) == got, (
         f"the golden page gives another output ({got}). If the CODE changed it, bump inferred_text.CODE_NUMBER and add "

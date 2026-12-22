@@ -6,25 +6,24 @@ things PR 2 must ask before it writes a claim or makes a timed call.
 
 - element(): "`private-init` and the writer refuse an element with no written sample and margin, and the values do not
   move." (section 7.4). While the file is absent every element is refused, so no claim can be stored.
-- declared_start(): "THE DECLARED START of each lineage is written into the register by an addendum of mine, after the
+- declared(): "THE DECLARED START of each lineage is written into the register by an addendum of mine, after the
   controlled tests and the operator's cap, at least a day ahead. The timer refuses a game before it." (634 item 4(i)).
-  None means none is written; the caller then refuses the game.
-- declared(): the lineages made of the caller's own element, domain, prompt and builder whose start is written, each
-  with its model. The timed read takes its model from here: no model is a default in the code, so the one that is
-  called is the one the architect's addendum put in the register.
+  It gives the lineages made of the caller's own element, domain, prompt and builder whose start is written, each with
+  its model. The timed read takes its model from here: no model is a default in the code, so the one that is called is
+  the one the architect's addendum put in the register.
 
 The shape read; nothing more of the file is judged here:
 {"version": 1,
  "elements": {name: {"sample": int, "margin": number, ...}},
  "lineages": {lineage: {"declared_start": iso}}}
 
-utc_stamp() lives here because this is the lowest of the three modules that need it (writer.py and ledger.py import it).
+utc_stamp() lives here because this is the lowest of the modules that need it.
 """
 from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from src.private import store
@@ -33,22 +32,32 @@ from src.private import store
 PATH = store.REPO / "docs" / "inferred" / "register.json"
 VERSION = 1
 
+# An instant as text: a date, a time and an offset. datetime.fromisoformat is not asked, because it reads more forms on
+# Python 3.11 and later than on 3.10.
+INSTANT_RE = (r"([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:[.,][0-9]+)?)? ?"
+              r"(?:[Zz]|([+-])([0-9]{2})(?::?([0-5][0-9]))?)")
+
 
 def utc_stamp(value, what: str) -> str:
-    """A time as "YYYY-MM-DDTHH:MM:SSZ", from an aware datetime or an ISO text with its own offset (or Z). A time with
-    no offset is Refused, never read as UTC (law 4). The message names `what` and never the value."""
-    d = value
-    if isinstance(value, str):
-        try:
-            d = datetime.fromisoformat(re.sub(r"[zZ]\Z", "+00:00", value))      # Python 3.10's reads no "Z"
-        except ValueError:
-            d = None
+    """A time as "YYYY-MM-DDTHH:MM:SSZ", from an aware datetime or a text of INSTANT_RE's form; a part of a second is
+    left out. A time with no offset is Refused, never read as UTC (law 4). The message names `what` and never the
+    value."""
     try:
+        d = _read_instant(value) if isinstance(value, str) else value
         if isinstance(d, datetime) and d.utcoffset() is not None:
             return store._utc_iso(d)
-    except OverflowError:                           # an offset that leads out of the calendar
+    except (ValueError, OverflowError):             # no such day or offset, or one that leads out of the calendar
         pass
     raise store.Refused(f"{what} is not a time with its offset (UTC ISO)")
+
+
+def _read_instant(value: str) -> datetime | None:
+    m = re.fullmatch(INSTANT_RE, value)
+    if m is None:
+        return None
+    year, month, day, hour, minute, second, sign, off_h, off_m = m.groups()
+    offset = timedelta(hours=int(off_h or 0), minutes=int(off_m or 0)) * (-1 if sign == "-" else 1)
+    return datetime(int(year), int(month), int(day), int(hour), int(minute), int(second or 0), tzinfo=timezone(offset))
 
 
 def _once(pairs) -> dict:
@@ -105,17 +114,8 @@ def element(name: str, path=None) -> dict:
     return dict(entry)
 
 
-def declared_start(lineage: str, path=None) -> str | None:
-    """The lineage's declared start as "YYYY-MM-DDTHH:MM:SSZ", or None where none is written (the register absent, the
-    lineage not in it, or its start not yet given). A start that is written and is not a time is Refused."""
-    reg = _read(path)
-    return None if reg is None else _start(_part(reg, "lineages").get(lineage))
-
-
 def _start(entry) -> str | None:
     """The declared start of one lineage's entry, or None where none is written."""
-    if entry is None:
-        return None
     if not isinstance(entry, dict):
         raise store.Refused("the register's entry for this lineage is not an object")
     start = entry.get("declared_start")

@@ -301,8 +301,8 @@ A row links to a game by provider ids: the league's own ids, and the stored matc
 
 ## 6. The bench for the controlled tests (376 item 2; 376 item 3)
 
-- **The command:** `cli.py inferred-bench --provider claude --source <domain> --prompt prompts/nhl_goalie/v1.md --games <ids…> --max-calls N --max-pages M`. One domain per run (§3.2).
-  - It runs on the host only, by hand, by the architect's block (376 item 2(a)). It refuses under systemd (an `INVOCATION_ID` check) and is never on a chain or a timer.
+- **The command:** `cli.py inferred-bench --provider claude --source <domain> --prompt prompts/nhl_goalie/v1.md --games "<ids…>" --max-calls N --max-pages M --model X`. One domain per run (§3.2). The model has no default.
+  - It runs on the host only, by hand, by the architect's block (376 item 2(a)). It is never on a chain or a timer: a test pins that no unit file, timer or chain names it. It does not refuse under systemd, because the block starts it as a by-hand systemd run (§14, 634 item 2(l)).
 - **What it prints.** First the two bounds, at which it stops (376 item 2(b)). Then, per call and in total, the input and output tokens and the model name (376 item 2(c)). No dollar figure is printed or written.
 - **Where its output goes:**
   - its inputs, outputs and rows go to `<source>/bench/<ts>/` under the private folder, with each call's record and input manifest in the ledger's and manifest's own shapes. The scoring report never reads them, and §4 destroys them with the source (376 item 2(d));

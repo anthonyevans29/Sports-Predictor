@@ -4,7 +4,8 @@ always read through readonly_scope() (mode=ro), as the reader reads the live one
 goalie, id and game is invented.
 
 Pins: what a Game holds; every cause a stored game is left out by, with its count; the refusals; the pool's two clubs,
-season, time and counts; the landing projection never read; SELECTs alone."""
+season, time and counts; the landing projection never read; SELECTs alone; and Stored, the plug the commands hand to the
+reader and the bench."""
 import hashlib
 import json
 from contextlib import contextmanager
@@ -419,3 +420,46 @@ def test_the_trim_takes_a_game_and_its_pool_as_they_are(base):
             "The Bruins visit Toronto on January 14.", "The rink has new boards."]
     kept = it.trim(page, g.home, g.away, goalies.names, g.date_et)
     assert kept.arms == {"pool": 1, "clubs_and_date": 1} and kept.dropped_other == 2
+
+
+# --- The plug the commands hand to the reader and the bench ------------------
+
+def test_the_plug_asks_the_same_questions_each_on_a_read_only_session_of_its_own(base, monkeypatch):
+    game(base)
+    played(base, "home", "A. Played")
+    played(base, "away", "B. Later", datetime(2027, 1, 13, 18, 0), home=OTHER)    # after NOW, and before the game
+    real, opened = db.readonly_scope, []
+
+    @contextmanager
+    def counted():
+        opened.append("open")
+        with real() as s:
+            yield s
+        opened.append("closed")
+    monkeypatch.setattr(inh, "readonly_scope", counted)
+    stored = inh.Stored()
+    g = stored.game_by_id("501")
+    assert g == by_id() and stored.games_between(FIRST, LAST) == between() and stored.pool(g, NOW) == pool()
+    assert pool().names == ("A. Played",)
+    assert opened == ["open", "closed"] * 3            # none is left open while a page is fetched or a call is made
+
+
+def test_the_plugs_element_and_prompt_are_the_pilots():
+    """634 item 4(a) names the element; the prompt is the one the repo ships, and it loads."""
+    from src.private import request as rq
+    assert inh.Stored.element == "nhl_starting_goalie"
+    assert rq.load_prompt(inh.Stored.prompt_file).version == "1"
+
+
+def test_the_plug_refuses_a_missing_database_and_makes_none(tmp_path, monkeypatch):
+    path = tmp_path / "none" / "sports.db"
+    engine = create_engine(f"sqlite:///{path}", future=True)
+    monkeypatch.setattr(db, "SessionLocal", sessionmaker(bind=engine))
+    with pytest.raises(st.Refused, match="^no DB file at"):
+        inh.Stored().game_by_id("501")
+    assert not path.parent.exists()
+
+
+def test_a_refusal_of_the_plug_is_the_modules_own(base):
+    with pytest.raises(st.Refused, match="no stored NHL game holds the api_hockey id '501'"):
+        inh.Stored().game_by_id("501")

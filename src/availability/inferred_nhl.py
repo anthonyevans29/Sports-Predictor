@@ -5,7 +5,8 @@ two clubs' goalie pool, by which the trim keeps a paragraph. It lives beside the
 (tests/test_private_store.py) keeps src.db out of src/private.
 
 - READ ONLY, ON THE CALLER'S SESSION. The caller opens src.db.database.readonly_scope() (mode=ro) and hands its
-  session in. Every statement here is a SELECT, and nothing is committed.
+  session in. Every statement here is a SELECT, and nothing is committed. Stored, at the end, is that caller for the
+  timed reader and the bench: it is what the commands hand to them.
 - A GAME IS NAMED BY THE PROVIDER'S ID. Spec 1.3: "A row links to a game by provider ids: the league's own ids, and
   the stored match's `external_ids`. It never links by sports.db's own row ids, which are machine-local." So no row id
   leaves this module, and Game.key is the id the calls ledger keeps.
@@ -28,12 +29,16 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
+from src.db.database import ReadOnlyRefused, readonly_scope
 from src.db.schema import Competition, Match, MatchStatus, NHLGoalieAppearance, Sport, Team
 from src.ingestion.match_dedupe import WINDOW_H
 from src.ingestion.nhl_goalies import season_label
 from src.ingestion.score_orientation import provider_mismatch, provider_reversed
 from src.private import store
 from src.private.register import utc_stamp
+
+ELEMENT = "nhl_starting_goalie"                        # 634 item 4(a)
+PROMPT_FILE = "prompts/nhl_goalie/v1.md"               # the timed reader's; a bench run names its own
 
 PROVIDER = "api_hockey"                                # the key api_hockey.py's ids are stored under in external_ids
 ET = ZoneInfo("America/New_York")
@@ -199,3 +204,29 @@ def pool(session, game: Game, before: datetime) -> Pool:
         else:
             names.add(r.goalie_name)
     return Pool(tuple(sorted(names)), left_out)
+
+
+class Stored:
+    """The element's plug: what the reader and the bench ask of sports.db (375 item 2(j)). They live in src/private,
+    which imports nothing of src.db, so the command hands them this. Each question opens a read-only session of its own
+    and closes it, so none is held while pages are fetched and calls are made. Where the database cannot be opened
+    read-only the question is store.Refused, as a run's other refusals are."""
+    element = ELEMENT
+    prompt_file = PROMPT_FILE
+
+    @staticmethod
+    def _ask(question, *args):
+        try:
+            with readonly_scope() as session:
+                return question(session, *args)
+        except ReadOnlyRefused as e:
+            raise store.Refused(str(e).removeprefix("REFUSED: ")) from None
+
+    def games_between(self, first: datetime, last: datetime) -> tuple[tuple[Game, ...], Counter]:
+        return self._ask(games_between, first, last)
+
+    def game_by_id(self, api_hockey_id) -> Game:
+        return self._ask(game_by_id, api_hockey_id)
+
+    def pool(self, game: Game, before: datetime) -> Pool:
+        return self._ask(pool, game, before)

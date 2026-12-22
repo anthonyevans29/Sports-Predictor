@@ -135,9 +135,14 @@ created".
   registry carries a lane."): `lane` "mlb-retire (#746): the live MLB model's record (ARCHITECT 2026-12-21, addendum
   744 item 3): a model live before the registry existed, entered so certification_of reads it; not a declaration",
   `model_family` `mlb_pythag_negbin` (`training.MODEL_FAMILIES[Sport.MLB]`, the string the model table's rows carry),
-  `competitions` `["MLB"]`. Its `candidate` text (the stored configuration's sha256 and hand edits, 744 item 3(e))
-  is added when the architect's console of 744 item 5(c) is in hand (746 item 2(e): "THE CANDIDATE TEXT waits for 744
-  item 5(c)'s console").
+  `competitions` `["MLB"]`. Its `candidate` text (744 item 3(e), from 744 item 5(c)'s console as addendum 749 item 2
+  gives it, ARCHITECT 2026-12-22 07:51 ET) sits after `lane`, as v22's does. It names the stored configuration by the
+  sha256 of its canonical JSON (one object, keys sorted, separators a comma and a colon with no space, ASCII; 302
+  bytes; `4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411`, one and the same on both machines). It
+  says which fields are stored (the 13 keys of the row's `baseball_config`) and which are the code's defaults (7
+  fields of `BaseballConfig`, src/models/baseball.py; 749 item 2(e)). It lists the row's seven hand edits by date and
+  field, oldest first (749 item 2(c)-(d)). A test builds the canonical JSON from 749's 13 lines and checks its sha256,
+  and another checks that the two field lists together are exactly `BaseballConfig`'s fields.
 - **The graded records' header** (`registry.certification_header`, addendum 483 item 5(a)): for an uncertified entry
   whose date is read (the `certification_note` stamp, when its addendum is the one `certification` cites), the line ends
   `, since <stamp>; a game called before then was called while it stood certified` (nfl_elo_v1, which did stand

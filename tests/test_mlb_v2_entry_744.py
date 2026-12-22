@@ -18,11 +18,21 @@ competitions, as the live soccer model's entry does; every entry on the registry
 MATCH ON A BARE VERSION: pass the family, in #1333, with a test. A version string is not unique across families, and
 this entry is what makes "v2" a registry key. [...] (e) THE CANDIDATE TEXT waits for 744 item 5(c)'s console".
 
+744 item 3(e), verbatim in part: "Its candidate text names the stored configuration by the sha256 of its canonical JSON
+and lists its hand edits by date and field, from the console of item 5(c)". 749 item 2 (ARCHITECT 2026-12-22 07:51 ET),
+verbatim in part: "(b) THE 13 STORED KEYS [...] THE CANONICAL JSON: one object, keys sorted, separators a comma and a
+colon with no space, ASCII; 302 bytes; sha256 4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411, the
+same on both machines. DEV 2: build it from these lines and check that sha256 before it enters #1333's candidate text
+(744 item 3(e)). [...] (d) [...] the entry's candidate text lists the seven edits by date and field [...] (e) [...]
+DEV 2: the entry's candidate text says which fields are stored and which are the code's."
+
 The tracked registry is read, never written; every other state is a fixture file under tmp_path or a dict in memory.
 """
 from __future__ import annotations
 
+import dataclasses
 import hashlib
+import inspect
 import json
 import sys
 from datetime import date
@@ -38,7 +48,9 @@ import coverage_map as cm  # noqa: E402
 import sp_common as c  # noqa: E402
 
 from src.db.schema import Sport  # noqa: E402
+from src.models.baseball import BaseballConfig  # noqa: E402
 from src.walters import registry as reg  # noqa: E402
+from src.walters import training  # noqa: E402
 from src.walters import window  # noqa: E402
 from src.walters.training import MODEL_FAMILIES  # noqa: E402
 
@@ -66,6 +78,33 @@ NFL_HEADER = ("nfl_elo_v1 — UNCERTIFIED — shadow, confirmation window (adden
 LANE_746 = """mlb-retire (#746): the live MLB model's record
        (ARCHITECT 2026-12-21, addendum 744 item 3): a model live before the registry existed, entered so
        certification_of reads it; not a declaration"""
+# 749 item 2(b)'s 13 stored keys, each with its value as the addendum prints it ("each with its value as the JSON
+# holds it"), and the sha256 it gives for their canonical JSON
+STORED_749 = """default_total_line: 8.5
+         dispersion_k: 4.0
+         home_run_boost: 0.08
+         league_era: 4.2
+         league_runs_per_game: 8.83
+         market_blend_enabled: true
+         max_runs: 20
+         pyth_exponent: 1.83
+         recal_enabled: true
+         run_shrink_enabled: true
+         run_shrink_frac: 0.35
+         starter_eff_ip_enabled: true
+         starter_ip_per_start: 7.0"""
+SHA_749 = "4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411"
+# 749 item 2(c)'s seven hand edits as the addendum prints them, oldest first; the entry lists them by date and field
+EDITS_749 = """2026-06-06: home_run_boost, 0.15 to 0.08
+         2026-06-14: recal_enabled, unset to true
+         2026-06-18: market_blend_enabled, unset to true
+         2026-06-23: run_shrink_enabled, unset to true
+         2026-07-20: run_shrink_frac, unset to 0.35
+         2026-08-14: starter_ip_per_start, unset to 7.0
+         2026-08-14: starter_eff_ip_enabled, unset to true"""
+# 749 item 2(e): "SEVEN FIELDS ARE NOT STORED AND COME FROM THE CODE's DEFAULTS", in the addendum's order
+CODE_749 = ("pitcher_anchor_mode", "pitcher_damping", "recal_lo", "recal_hi", "recal_target", "market_blend_w",
+            "run_shrink_mean")
 # the coverage tile's day (a fixed date: no season gate moves under the test) and the production rows it resolves
 DAY = date(2026, 12, 21)
 PROD = {("mlb", "mlb_pythag_negbin"): ["v2"], ("soccer", "soccer_elo_poisson"): ["v22"]}
@@ -118,16 +157,16 @@ def test_the_entry_holds_601s_fields_and_744s_text():
     assert keys.index("never_certified") == keys.index("certification_note") + 1
     assert e["declared_at_note"].startswith("not on record: MLB v2's production row")
     assert "never reconstructed (law 4)" in e["declared_at_note"]
-    # 601 4(i): no history, no record_commit (none on record); `candidate` waits for 744 item 5(c)'s console (744 3(e);
-    # 746 item 2(e): "THE CANDIDATE TEXT waits for 744 item 5(c)'s console, which is in Tuesday's morning block")
-    for k in ("history", "record_commit", "candidate"):
+    # 601 4(i): no history, no record_commit (none on record). `candidate` came with 744 item 5(c)'s console
+    # (749 item 2)
+    for k in ("history", "record_commit"):
         assert k not in e, k
 
 
 def test_the_entry_carries_lane_model_family_and_competitions_as_v22s_does():
     """746 item 2(a): lane verbatim (the addendum's line breaks as single spaces), model_family the model table's own
-    string, competitions ["MLB"]; each where v22's entry has it. Of v22's keys only the three 601 item 4(i) and 746 item
-    2(e) leave out are missing."""
+    string, competitions ["MLB"]; each where v22's entry has it. Of v22's keys only the two 601 item 4(i) leaves out are
+    missing (746 item 2(e)'s candidate came with 749 item 2)."""
     e, v22 = _entry(), _entries()[0]
     assert e["lane"] == _fold(LANE_746)
     assert e["lane"] == ("mlb-retire (#746): the live MLB model's record (ARCHITECT 2026-12-21, addendum 744 item 3): a "
@@ -140,7 +179,7 @@ def test_the_entry_carries_lane_model_family_and_competitions_as_v22s_does():
     assert keys[keys.index("model_version"):keys.index("model_version") + 3] == ["model_version", "model_family",
                                                                                   "competitions"]
     assert keys.index("certification") == keys.index("competitions") + 1
-    assert [k for k in v22 if k not in e] == ["candidate", "record_commit", "history"]
+    assert [k for k in v22 if k not in e] == ["record_commit", "history"]
     # v22's own two, the form copied
     assert (v22["model_family"], v22["competitions"]) == ("soccer_elo_poisson", ["PL"])
 
@@ -159,6 +198,99 @@ def test_the_key_order_follows_v22s_where_shared():
     shared = [k for k in v22 if k in e]
     assert [k for k in e if k in v22] == shared
     assert list(e)[-1] == "never_certified"
+
+
+# ---- (1b) the candidate text: 744 item 3(e) from 749 item 2's console ---------------------------------------------
+
+def _stored() -> dict:
+    """749 item 2(b)'s 13 lines as a dict, each value read as JSON reads it (8.5 a float, 20 an int, true a bool)."""
+    out = {}
+    for line in STORED_749.split("\n"):
+        k, v = line.strip().split(": ", 1)
+        out[k] = json.loads(v)
+    return out
+
+
+def _edits() -> list[tuple[str, str]]:
+    """749 item 2(c)'s seven edits as (date, field), oldest first, as the addendum prints them."""
+    return [(ln.strip().split(": ", 1)[0], ln.strip().split(": ", 1)[1].split(",", 1)[0])
+            for ln in EDITS_749.split("\n")]
+
+
+def test_the_candidate_sits_after_lane_where_v22s_does():
+    e, v22 = _entry(), _entries()[0]
+    assert list(v22).index("candidate") == list(v22).index("lane") + 1
+    assert list(e).index("candidate") == list(e).index("lane") + 1
+    assert isinstance(e["candidate"], str) and "\n" not in e["candidate"] and e["candidate"].isascii()
+    assert e["candidate"].startswith("mlb_pythag_negbin v2: the model_versions row of model_family mlb_pythag_negbin ")
+
+
+def test_749s_lines_build_its_canonical_json_and_its_sha256():
+    """749 item 2(b): "DEV 2: build it from these lines and check that sha256 before it enters #1333's candidate
+    text". One object, keys sorted, separators a comma and a colon with no space, ASCII; 302 bytes."""
+    stored = _stored()
+    assert len(stored) == 13
+    canon = json.dumps(stored, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    assert len(canon) == 302
+    assert hashlib.sha256(canon).hexdigest() == SHA_749
+
+
+def test_the_candidate_names_the_stored_configuration_by_that_sha256():
+    """744 item 3(e): "names the stored configuration by the sha256 of its canonical JSON". The object hashed is
+    baseball_config (749 item 2(b)), by 2(b)'s canonical rule; where the read was made and what the row holds, 2(a)."""
+    cand = _entry()["candidate"]
+    assert cand.count(SHA_749) == 1
+    assert ("baseball_config's canonical JSON (one object, keys sorted, separators a comma and a colon with no space, "
+            "ASCII) is 302 bytes, sha256 " + SHA_749 + ". ") in cand
+    assert ("(ARCHITECT 2026-12-22 07:51 ET, addendum 749 item 2, read on the laptop's file and on the host's copy of "
+            "2026-12-21 09:30Z) is one and the same on both machines") in cand
+    assert "baseball_config (13 keys), manual_config_edits (7 entries) and trained_on_games" in cand
+    assert "at status production, made 2026-05-18" in cand                              # 744 3(b); 749 2(a)
+
+
+def test_the_candidates_code_cites_hold():
+    """The text's two cites into the code, read where they live: the version string is minted at runtime, and the live
+    path builds BaseballConfig from the stored keys alone, so an unstored field takes the code's default (749 2(e))."""
+    cand = _entry()["candidate"]
+    assert "minted at runtime (training._next_version_string)" in cand
+    assert callable(training._next_version_string)
+    assert ("the live path builds BaseballConfig(**baseball_config) (src/walters/training.py "
+            "_generate_predictions_mlb)") in cand
+    live = inspect.getsource(training._generate_predictions_mlb)
+    assert 'BaseballConfig(**params.get("baseball_config", {}))' in live
+    assert "(src/walters/training.py MODEL_FAMILIES) at status production" in cand
+
+
+def test_the_candidate_says_which_fields_are_stored_and_which_are_the_codes():
+    """749 item 2(e). The two lists are 749's and together are BaseballConfig's fields, each once: a field added to the
+    code would be a default the text does not name, and fails here."""
+    cand = _entry()["candidate"]
+    stored = sorted(_stored())
+    fields = [f.name for f in dataclasses.fields(BaseballConfig)]
+    assert sorted(stored + list(CODE_749)) == sorted(fields) == sorted(BaseballConfig().as_dict())
+    assert not set(stored) & set(CODE_749)
+    assert "Stored, the 13 keys: " + ", ".join(stored) + ". " in cand
+    assert ("Not stored, the code's defaults (BaseballConfig, src/models/baseball.py), 7 fields: "
+            + ", ".join(CODE_749) + "; ") in cand
+    assert ("a default that moved would change v2 with no row touched, and the freeze of 744 item 4(f) covers them "
+            "(749 item 2(e))") in cand
+
+
+def test_the_candidate_lists_the_seven_hand_edits_by_date_and_field_oldest_first():
+    """744 item 3(e) and 749 item 2(d): by date and field, as the row records them, oldest first. Their fields are
+    stored keys, each set by hand."""
+    cand = _entry()["candidate"]
+    edits = _edits()
+    assert len(edits) == 7 and [d for d, _ in edits] == sorted(d for d, _ in edits)
+    assert {f for _, f in edits} <= set(_stored())
+    assert "; ".join(f"{d} {f}" for d, f in edits) + ". " in cand
+    assert "each by set-config or set-home-boost (749 item 2(c))" in cand
+    assert ("priced under eight configurations, and none of the seven changes went through a gate (749 item 2(d))"
+            in cand)
+    # 749 item 2(d): "744 item 5(d) stands and gains this: [...] no page, tally or receipt calls the 2026 record one
+    # model's. Nothing is re-priced, re-graded or relabelled."
+    assert cand.endswith("no page, tally or receipt calls the 2026 record one model's (749 item 2(d), which 744 item "
+                         "5(d) gains), and no 2026 row is re-priced, re-graded or relabelled (744 item 5(d)).")
 
 
 def test_the_file_keeps_its_format():

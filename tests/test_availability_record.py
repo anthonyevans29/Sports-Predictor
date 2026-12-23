@@ -1451,6 +1451,7 @@ def _random_history(seed):
     import random
     rnd = random.Random(seed)
     ids = random.Random(seed * 31)                       # the id changes draw apart: the history's shape is rnd's
+    inj = random.Random(seed * 53)                       # and so does the soccer injuries source's list (762 item 3)
     _migrate()
     _match_row(501, datetime(2026, 10, 20, 0, 0))
     _match_row(502, datetime(2026, 10, 9, 0, 0))
@@ -1527,6 +1528,14 @@ def _random_history(seed):
             obs = {"sport": "nfl", "source": "sportsdataio_goalies", "endpoint": "https://example.invalid/goalies",
                    "status": "complete", "fetched_at": at}
         rec.write_observation(obs, rows)
+        if inj.random() < 0.4:                                          # 762 item 3: keyed by name, entries dropping
+            listed = inj.sample(range(8), inj.randint(0, 4))            # off with nothing closing them
+            rec.write_observation(
+                {"sport": "nfl", "source": "api_football_injuries", "endpoint": "https://example.invalid/injuries?team=1",
+                 "status": "complete" if listed else "empty", "fetched_at": at + timedelta(minutes=1)},
+                [{"kind": "injury_status", "player_name": f"Syn BAL {i}", "source_team": "BAL", "team_id": tid["BAL"],
+                  "attrs": {"type": inj.choice(["Missing Fixture", "Questionable"]), "entry_fixture_id": "9"}}
+                 for i in listed])
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3, 4])

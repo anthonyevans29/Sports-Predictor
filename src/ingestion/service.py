@@ -1787,7 +1787,7 @@ class IngestionService:
         from datetime import datetime
         from src.db.schema import CompetitionTeam, Injury
 
-        result = SyncResult()
+        result, reads = SyncResult(), []
         with session_scope() as s:
             comp = self._get_competition(s, competition_code)
             if not comp:
@@ -1808,8 +1808,9 @@ class IngestionService:
 
             now = utc_now_naive()
             for team in teams:
-                self._sync_injuries_for_team(s, team, season, now, result)
+                self._sync_injuries_for_team(s, team, season, now, result, reads)
 
+        self._record_injuries(reads)             # after the commit, never fatal (addendum 762 item 3(g))
         log.info("sync_injuries(%s): %s", competition_code, result)
         return result
 
@@ -1824,7 +1825,7 @@ class IngestionService:
         playing, hitting the API for all 20 PL teams is wasteful.
         """
         from datetime import datetime
-        result = SyncResult()
+        result, reads = SyncResult(), []
         if not team_ids:
             return result
         with session_scope() as s:
@@ -1835,12 +1836,41 @@ class IngestionService:
                 result.failed_reads.append(f"team {tid}: not in DB, no read made")
             now = utc_now_naive()
             for team in teams:
-                self._sync_injuries_for_team(s, team, season, now, result)
+                self._sync_injuries_for_team(s, team, season, now, result, reads)
+        self._record_injuries(reads)             # after the commit, never fatal (addendum 762 item 3(g))
         log.info("sync_injuries_for_teams(%s): %s", team_ids, result)
         return result
 
+    def _note_injuries_read(self, reads, team, source_id, status: str, entries=(), error=None) -> None:
+        """One team's read for the availability record (addendum 762 item 3): only the soccer adapter keeps its raw
+        answer (api_football.RawAnswer), so no other sport's read is noted. It never raises."""
+        answer = getattr(self.adapter, "last_injuries_answer", None)
+        if reads is None or self.source != "api_football" or answer is None:
+            return
+        try:
+            from src.availability.soccer_injuries import TeamRead
+            reads.append(TeamRead(team_id=team.id, source_team=str(source_id), answer=answer, status=status,
+                                  entries=[dict(e) for e in entries], at=utc_now_naive(),
+                                  error=f"{type(error).__name__}: {error}" if error is not None else None))
+        except Exception as e:  # noqa: BLE001 - the sync's rows and exit never depend on the record
+            log.warning("availability record: team %s not noted: %s", getattr(team, "id", None), type(e).__name__)
+
+    def _record_injuries(self, reads) -> None:
+        """THE HOOK (ARCHITECT 2026-12-23, addendum 762 item 3(g)), verbatim: "after the sync's commit, non-fatal, no
+        provider call added, the sync's exit and --strict as they are." One plain line, printed before the command's
+        own summary; whatever goes wrong here is that line's to say, never the sync's."""
+        if not reads:
+            return
+        try:
+            from src.availability import soccer_injuries
+            print(soccer_injuries.record_reads(reads).line(), flush=True)
+        except Exception as e:  # noqa: BLE001 - non-fatal, by the ruling
+            log.warning("availability record: the injuries hook failed: %s", type(e).__name__)
+            print(f"  availability record (api_football_injuries): NOT RECORDED, the hook failed "
+                  f"({type(e).__name__}); the injuries sync stands", flush=True)
+
     def _sync_injuries_for_team(
-        self, s, team, season: str, now, result: SyncResult,
+        self, s, team, season: str, now, result: SyncResult, reads: list | None = None,
     ) -> None:
         """Fetch and write injuries for a single team. Mutates `result`.
 
@@ -1867,6 +1897,7 @@ class IngestionService:
             log.warning("Injury fetch failed for team %d: %s", team.id, e)
             result.skipped += 1
             result.failed_reads.append(f"team {team.id} ({team.name}): fetch failed: {type(e).__name__}")
+            self._note_injuries_read(reads, team, source_id, "failed", error=e)
             return
         if not injuries:              # addendum 40 item 4: the provider answered, with no entry (named, not failed)
             result.empty_answers.append(team.name)
@@ -1899,6 +1930,7 @@ class IngestionService:
         s.query(Injury).filter(Injury.team_id == team.id).delete()
         kept = 0
         player_ids: list = []         # #458: (row, provider player id), written after the flush
+        stored: list = []             # the entries the table is given, as the adapter returned them (762 item 3(a))
         for inj in injuries:
             pname = inj.get("player_name")
             if not pname or not str(pname).strip():
@@ -1935,8 +1967,10 @@ class IngestionService:
             s.add(row)
             if inj.get("player_source_id") is not None:
                 player_ids.append((row, inj["player_source_id"]))
+            stored.append(inj)
             result.created += 1
             kept += 1
+        self._note_injuries_read(reads, team, source_id, "complete" if injuries else "empty", stored)
         # THE PROVIDER PLAYER ID (ARCHITECT 2026-10-17, addendum 112 item 10, #458): "key by provider player id,
         # name as display only". The column is unmapped (the ORDER LINE note): stored by guarded Core SQL after the
         # flush, a no-op until migrate_injury_player_source_id.py has run.

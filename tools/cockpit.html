@@ -620,7 +620,12 @@ function passKindTag(k){
     // price": the gate's or the final order's exec edge (addendum 309 item 1; desk_policy pass kind exec_non_positive;
     // the reason, naming the figure that failed, its all-in cost and the model's price, is rendered from the file).
     // The Cockpit computes no exec PASS itself.
-    :k==="exec_non_positive"?'<span class="passkind">exec ≤ 0</span>':"";
+    :k==="exec_non_positive"?'<span class="passkind">exec ≤ 0</span>'
+    // addendum 650 item 1 (ARCHITECT 2026-12-04): a soccer PLAY or LADDER on the books' reference whose close holds
+    // fewer than four complete books is PASS, "no call on a thin reference" (desk_policy pass kind thin_close, one of
+    // NO_CALL_KINDS: no order, exec block or value shadow; the reason, naming the count, is rendered from the file).
+    // The tag is 650 item 1(f)'s second small PR (767 item 6). The Cockpit counts no books itself.
+    :k==="thin_close"?'<span class="passkind">thin close</span>':"";
 }
 // Q3 K3: the file's kalshi_only_hold — what the 2026-10-01 rule would have done, FOR THE RECORD ONLY. Never a call:
 // nothing here is counted, logged or staked.
@@ -732,14 +737,17 @@ function fileVenue(r){ const v=r.fileDesk.venue||{};
     held:!!v.quote_age_hold}; }
 
 // The summary's PASS breakdown: each kind counted once, "other" the rest (addendum 214 added market-only, NFL;
-// addendum 305 added exec <= 0, counted on its own, never under "other").
+// addendum 305 added exec <= 0, counted on its own, never under "other"; addendum 650 item 1(f) added the thin close,
+// counted on its own the same way).
 function passSummary(n){
   if(!n.passes) return "";
-  const other=n.passes-n.passNoRef-n.passFloor-n.passStarted-n.passShadow-n.passKoSusp-n.passMktOnly-(n.passExecNonPos||0);
+  const other=n.passes-n.passNoRef-n.passFloor-n.passStarted-n.passShadow-n.passKoSusp-n.passMktOnly-(n.passExecNonPos||0)
+    -(n.passThinClose||0);
   return ` (${n.passNoRef} no reference · ${n.passFloor} below floor${n.passStarted?` · ${n.passStarted} started`:""}`
     +`${n.passShadow?` · ${n.passShadow} shadow league`:""}${n.passKoSusp?` · ${n.passKoSusp} kalshi-only suspended (MLB)`:""}`
     +`${n.passMktOnly?` · ${n.passMktOnly} market-only (NFL, uncertified)`:""}`
-    +`${n.passExecNonPos?` · ${n.passExecNonPos} exec ≤ 0`:""}${other?` · ${other} other`:""})`;
+    +`${n.passExecNonPos?` · ${n.passExecNonPos} exec ≤ 0`:""}${n.passThinClose?` · ${n.passThinClose} thin close`:""}`
+    +`${other?` · ${other} other`:""})`;
 }
 // 647 2(9): does the slate hold a row that is not withheld? A withheld row is on the Desk table only, so a slate of
 // withheld rows alone sends no audit or ask to Claude and enables no Audit or Log control (as before, when such a file
@@ -747,7 +755,7 @@ function passSummary(n){
 function hasUnwithheldRows(){ return rows.some(r=>!r.withheld); }
 function policy(){
   renderProgress();
-  let plays=0,ladders=0,passes=0,passNoRef=0,passFloor=0,passStarted=0,passShadow=0,passKoSusp=0,passMktOnly=0,passExecNonPos=0;
+  let plays=0,ladders=0,passes=0,passNoRef=0,passFloor=0,passStarted=0,passShadow=0,passKoSusp=0,passMktOnly=0,passExecNonPos=0,passThinClose=0;
   const tb=$("slate").querySelector("tbody"); tb.innerHTML="";
   deskCalls=[]; deskValue=[];
   for(const r of rows){
@@ -757,7 +765,7 @@ function policy(){
     if(!r.withheld)   // 647 2(9): a withheld row is on the table and in the PASS count, never in a claim, audit or log
       deskCalls.push({r,call,units,edge,tags:tags.slice(),reasons:reasons.slice(),cls,shadowUnits,passKind,mktRef,kalOnly});
     const vs=fileValue(r); if(vs) deskValue.push({r,v:vs});
-    if(call==="PASS"){passes++; if(passKind==="noref")passNoRef++; else if(passKind==="floor")passFloor++; else if(passKind==="started")passStarted++; else if(passKind==="shadow_league")passShadow++; else if(passKind==="kalshi_only_suspended")passKoSusp++; else if(passKind==="market_only")passMktOnly++; else if(passKind==="exec_non_positive")passExecNonPos++;}
+    if(call==="PASS"){passes++; if(passKind==="noref")passNoRef++; else if(passKind==="floor")passFloor++; else if(passKind==="started")passStarted++; else if(passKind==="shadow_league")passShadow++; else if(passKind==="kalshi_only_suspended")passKoSusp++; else if(passKind==="market_only")passMktOnly++; else if(passKind==="exec_non_positive")passExecNonPos++; else if(passKind==="thin_close")passThinClose++;}
     else if(call==="LADDER")ladders++; else plays++;
     const tr=document.createElement("tr");
     if(r.withheld) tr.dataset.withheld="1";   // 647 2(9): the slate audit's table text skips it
@@ -789,7 +797,7 @@ function policy(){
     }});
   const corr=Object.entries(teamCount).filter(([t,n])=>n>1).map(([t,n])=>`${t}×${n}`);
   $("summary").textContent=`${sportLabel} · ${rows.length} rows → ${plays} play · ${ladders} ladder · ${passes} pass`
-    +passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos})
+    +passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos,passThinClose})
     +(deskValue.length?` · ${deskValue.length} value shadow (not staked)`:"")
     +(corr.length?` · ⚠ correlated exposure: ${corr.join(", ")}`:"")
     +deskSourceNote();
@@ -843,7 +851,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1272 · 2026-12-08";
+const COCKPIT_BUILD="0000 · 2026-12-23";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):

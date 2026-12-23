@@ -130,3 +130,20 @@ Code's record of it (law 1):
   It prints the 60th's kickoff UTC date beside the roadmap's 12-20 step, with the distance in days. It reads
   fixtures and kickoffs only, through a mode=ro&immutable=1 copy. Code has no database, so the count follows on the
   operator's receipt. The 12-20/12-21 projection stands as the record has it until then.
+
+## 5. The rule retired: the price and the score end, the counts stay (ARCHITECT 2026-12-23 09:38 ET, addendum 762 item 2), verbatim
+
+> (b) RULED: THE PRICE AND THE SCORE END; THE COUNT STAYS. From the next tag the host's predict pass prices no candidate, and the exports print no candidate probability and no candidate score for a game outside the window's 60, whatever a stored row holds: those fields are null, each with one reason that cites 719 and this item. The keys stay, so no reader's shape changes, and no page already exported is rewritten. The two counts for each side stay on every Premier League row as they are: they are the only stored trace, as of the game, of how many entries named the game's own fixture (198 item 2). They stay until the feed of item 3 has run on the host for one whole Premier League round and I say so.
+
+Code's record of it (law 1):
+- The verdict was REJECT (addendum 719; docs/registry/experiments.json). Sections 2(c), 2(d) and 2(e) describe the arm
+  as it was priced, stored and exported until the tag that carries this item.
+- The predict pass stores `{version, base_version, missing}` under the key: the counts, and no probability
+  (`counts_block`). Rows stored before it keep the price they hold; nothing rewrites them.
+- "The window's 60" are the ids the registry's run record names (docs/registry/ids/pl-availability-v1.txt), checked
+  against the sha256 recorded beside them, on a game of 2026/27. The read was made on the host's copy, so they are the
+  host's ids, and the keys exist on the host only. Where the record cannot be read, no game counts as one of the 60.
+- On every other PL row `candidate_probabilities`, and the results row's `probabilities`, `log_loss` and `brier_score`,
+  are null, and `candidate_reason` / `reason` is `RETIRED_TEXT`. Where the counts are null too, the reason goes on to
+  say why (no v22 prediction, no stored arm, a failure on the host). A row withheld for its venue (addendum 642 item
+  2(a)) keeps that reason first.

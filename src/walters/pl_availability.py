@@ -3,6 +3,14 @@ pl-availability-v1: THE PL AVAILABILITY CANDIDATE (ARCHITECT 2026-11-01 10:05 ET
 pl-availability, finding #754). The ruling is verbatim in docs/specs/pl-availability-v1.md; the quotes below are cut
 from it word for word (tests/test_pl_availability.py pins each one against that file).
 
+RETIRED (REJECT, ARCHITECT 2026-12-15, addendum 719). Since addendum 762 item 2(b) (ARCHITECT 2026-12-23), verbatim:
+"THE PRICE AND THE SCORE END; THE COUNT STAYS. From the next tag the host's predict pass prices no candidate, and the
+exports print no candidate probability and no candidate score for a game outside the window's 60, whatever a stored row
+holds: those fields are null, each with one reason that cites 719 and this item. The keys stay, so no reader's shape
+changes, and no page already exported is rewritten. The two counts for each side stay on every Premier League row as they
+are". So THE ARM below describes the rows stored before that tag, the window's 60 among them (window_ids: the ids the
+registry's run records); every row since holds the counts alone (counts_block, missing_of).
+
 Item 1, the rule, verbatim: "an injury entry counts as a player missing a fixture only if its type is exactly
 "Missing Fixture" AND its fixture_source_id is THAT fixture's (this fixture only — not a later one: a later entry
 carries the European-squad class the receipt exposed, and the feed publishes this-fixture entries before the slate).
@@ -20,16 +28,17 @@ position weights, the 25% cap, the ingest's 14-day keep and the Desk's one-sided
   the position weights and the 25% cap are the model's own (never copied here).
 - THE ARM (item 2: "every PL slate and closing row carries a second probability set computed by the same model on the
   same inputs with the rule applied (candidate_probabilities, candidate_version, the candidate's missing counts beside
-  the model's)"): training._generate_predictions_soccer prices it IN THE SAME PASS as v22, for PL only and on the host
+  the model's)"): training._generate_predictions_soccer priced it IN THE SAME PASS as v22, for PL only and on the host
   only (`arm_off_reason`: desk_policy.not_host_reason, the leagues export switch's own gate, addendum 178 R6): the same
   Elo, strengths, lineup and XI factors, the same predict_match, with the injury factor rebuilt from the filtered
-  lists. It is stored beside v22 in the Prediction row's factor_breakdown under FB_KEY, so both arms are graded from
+  lists. It was stored beside v22 in the Prediction row's factor_breakdown under FB_KEY, so both arms are graded from
   one row at one close on one outcome. v22's probabilities and every other factor_breakdown key are unchanged (the
   arm adds one key, on the host only); off the host nothing is computed or stored.
 - THE ROWS (`export_fields`): on the host, every PL slate and closing row (export.export_predictions, which the
   closing run's export-predictions step also writes) carries candidate_version, candidate_probabilities
-  {home_win, draw, away_win} (4 places, as prediction.probabilities), candidate_missing {home, away: {model,
-  candidate}} and candidate_reason (null, or why the arm is missing: then the probabilities and counts are null).
+  {home_win, draw, away_win} (4 places, as prediction.probabilities; one of the window's 60 alone, null elsewhere),
+  candidate_missing {home, away: {model, candidate}} as stored, and candidate_reason (null on a priced row, else
+  RETIRED_TEXT, with why the counts are null where they are).
   Off the host the four keys are ABSENT (the leagues switch's pattern: off the host nothing exists, no file, no
   field). FB_KEY is removed from every exported factor_breakdown, on every machine, so the arm reaches the page only
   through these keys. The Desk never reads them (desk_policy.normalize reads named fields only; the test compares
@@ -37,7 +46,8 @@ position weights, the 25% cap, the ingest's 14-day keep and the Desk's one-sided
 - THE GRADER'S SECOND ARM (`result_arm`): export.result_row, on the host and for PL, adds `candidate` beside
   `predicted` and `graded` (both unchanged): the arm scored by evaluation.score_1x2 (v22's own scorer) on the outcome
   v22's PredictionOutcome holds, the close being the row's own graded close. On a window game before the verdict it
-  carries only {version, fenced}: THE FENCE withholds the arm's probabilities and scores.
+  carries only {version, fenced}: THE FENCE withholds the arm's probabilities and scores. Only the window's 60 are
+  scored; every other game keeps the keys and the counts, with the price and both scores null (RETIRED_TEXT).
 - THE WINDOW (item 3, verbatim): "the window opens at the first PL kickoff strictly after the shadow's FIRST HOST PAGE
   (the entry records declared_at = this addendum's instant and window_opens_at = that kickoff, written by Code's PR
   when the deploy receipt is in hand), and holds the first 60 FINISHED PL games with a three-way close from it,
@@ -73,7 +83,7 @@ position weights, the 25% cap, the ingest's 14-day keep and the Desk's one-sided
   architect, docs/specs/pl-availability-v1.md section 2): v22's production grading (evaluate, export-results'
   `predicted` / `graded`, results-tally, the value-side cohort's read), which item 4 keeps live.
 
-Read-only everywhere except the training pass's one extra factor_breakdown key on the host.
+Read-only everywhere except the training pass's one extra factor_breakdown key on the host (the counts).
 """
 from __future__ import annotations
 
@@ -122,6 +132,10 @@ FENCE_TEXT = ("One read; the fence: no other read of either arm on the window un
               "pattern).")
 VERDICT_TEXT = ("A PASS makes the rule v23 by a ruling and a version bump (no other change rides it); a REJECT "
                 "retires the rule and the finding closes with a written no.")
+
+# 762 item 2(b): the one reason the candidate's price and score are null on a game outside the window's 60
+RETIRED_TEXT = ("the candidate is retired (REJECT, ARCHITECT 2026-12-15, addendum 719): no price and no score of it "
+                "outside its window's 60 games (addendum 762 item 2)")
 
 READER = "scripts/pl_availability_window.py"
 RESERVATION = None                      # None = docs/registry/<EID>.started.json beside the ledger (tests: a tmp path)
@@ -180,18 +194,19 @@ def arm_off_reason(competition_code: str | None) -> str | None:
     return None if why is None else f"{EID} runs on the host only: {why}"
 
 
-def arm_block(pred, home_c: list, away_c: list, home_m: list, away_m: list, model_version: str) -> dict:
-    """The arm as the Prediction row stores it (FB_KEY): unrounded probabilities and both sides' counts."""
+def counts_block(home_c: list, away_c: list, home_m: list, away_m: list, model_version: str) -> dict:
+    """What the Prediction row stores under FB_KEY since the rule was retired (762 item 2(b)): both sides' counts, the
+    model's and the rule's, and no probability. Rows written before it hold p_home / p_draw / p_away too (arm_of)."""
     return {"version": EID, "base_version": model_version,
-            "p_home": pred.p_home, "p_draw": pred.p_draw, "p_away": pred.p_away,
             "missing": {"home": {"model": len(home_m), "candidate": len(home_c)},
                         "away": {"model": len(away_m), "candidate": len(away_c)}}}
 
 
 def failed_block(model_version: str, err: BaseException) -> dict:
-    """The marker the training pass stores under FB_KEY when the candidate could not be priced for a fixture (v22's
-    row is written as always): no probabilities, so arm_of reads it as no arm, but the cause is kept, never lost to a
-    log line. Exported nowhere (strip_arm); the rows, the grader's arm and the window name it."""
+    """The marker the training pass stores under FB_KEY when a fixture's counts could not be made (before the rule was
+    retired: when the candidate could not be priced); v22's row is written as always. No probabilities and no counts,
+    but the cause is kept, never lost to a log line. Exported nowhere (strip_arm); the rows, the grader's arm and the
+    window name it."""
     return {"version": EID, "base_version": model_version, "error": f"{type(err).__name__}: {err}"[:200]}
 
 
@@ -216,6 +231,14 @@ def arm_of(pred) -> dict | None:
     return a
 
 
+def missing_of(pred) -> dict | None:
+    """The two counts for each side as stored, priced arm or counts alone; None when the row holds none."""
+    fb = getattr(pred, "factor_breakdown", None) if pred is not None else None
+    a = fb.get(FB_KEY) if isinstance(fb, dict) else None
+    got = a.get("missing") if isinstance(a, dict) and a.get("version") == EID else None
+    return got if isinstance(got, dict) else None
+
+
 def strip_arm(fb) -> dict:
     """factor_breakdown as exported: the arm's key removed (a new dict; the stored one is never mutated)."""
     return {k: v for k, v in (fb or {}).items() if k != FB_KEY}
@@ -223,11 +246,51 @@ def strip_arm(fb) -> dict:
 
 # -------------------------------------------------------------------------------------------- the rows --
 
+def window_ids() -> frozenset[int]:
+    """The 60 games of the one read, by the registry's own record of the run: the ids file, checked against the sha256
+    the entry records. Empty where the run, the file or the match of the two is missing (law 4: a game not shown to be
+    one of the 60 is outside them). The read was made on the host's copy, so the ids are the host's own; the keys that
+    ask this exist on the host only."""
+    reg = _reg()
+    try:
+        e = _entry()
+        ids = reg._ids_of(e, reg.IDS_DIR) if e else None
+        if not ids or reg._ids_sha(sorted(ids)) != e["run"].get("ids_sha256"):
+            return frozenset()
+    except (WindowRefused, OSError, ValueError):
+        return frozenset()
+    return frozenset(ids)
+
+
+def in_window(m) -> bool:
+    """One of the window's 60: a game of the run's record, of 2026/27 (an id alone is never the game)."""
+    return m is not None and str(getattr(m, "season", "")) == SEASON and getattr(m, "id", None) in window_ids()
+
+
+def _no_counts(pred) -> str | None:
+    """Why the row holds no counts, None when it holds them."""
+    if pred is None:
+        return "no v22 prediction is stored for this fixture"
+    if missing_of(pred) is not None:
+        return None
+    err = arm_error(pred)
+    return (f"the candidate failed on the host for this fixture ({err}); v22's row was written as always" if err else
+            "the stored prediction carries no candidate arm (written before the shadow, or by a predict run off the "
+            "host)")
+
+
+def _retired(pred) -> str:
+    """The one reason the price and the score are null outside the window's 60, and why the counts are where they are."""
+    why = _no_counts(pred)
+    return RETIRED_TEXT + (f"; no counts: {why}" if why else "")
+
+
 def export_fields(pred, competition: str | None, m=None) -> dict | None:
     """The PL row's candidate keys on the host; None (the keys are absent) for another competition or off the host.
-    THE FENCE on the rows: a FINISHED window game (`m` given; fenced) carries no candidate figures before the verdict,
-    since its row carries the result beside them (result_arm withholds the same game's arm); the slate and closing
-    rows of a game not yet finished carry the arm as item 2 orders."""
+    THE CANDIDATE IS RETIRED (762 item 2(b)): the two counts for each side ride every row as stored; the probabilities
+    are printed for one of the window's 60 alone (`m` given; in_window), and are null with RETIRED_TEXT on every other
+    row, whatever the stored row holds. THE FENCE, while no verdict is recorded: a FINISHED window game carries neither,
+    since its row carries the result beside them (result_arm withholds the same game's arm)."""
     if arm_off_reason(competition) is not None:
         return None
     out = {"candidate_version": EID, "candidate_probabilities": None, "candidate_missing": None,
@@ -235,20 +298,13 @@ def export_fields(pred, competition: str | None, m=None) -> dict | None:
     if m is not None and _status(m) == "finished" and fenced(fence_cutoff(getattr(m, "season", None)), m):
         out["candidate_reason"] = f"withheld: {_fence_note()}"
         return out
-    if pred is None:
-        out["candidate_reason"] = "no v22 prediction is stored for this fixture"
-        return out
-    a = arm_of(pred)
+    out["candidate_missing"] = missing_of(pred)
+    a = arm_of(pred) if in_window(m) else None
     if a is None:
-        err = arm_error(pred)
-        out["candidate_reason"] = (f"the candidate failed on the host for this fixture ({err}); v22's row was written "
-                                   "as always" if err else
-                                   "the stored prediction carries no candidate arm (written before the shadow, or by "
-                                   "a predict run off the host)")
+        out["candidate_reason"] = _retired(pred)
         return out
     out["candidate_probabilities"] = {"home_win": round(a["p_home"], 4), "draw": round(a["p_draw"], 4),
                                       "away_win": round(a["p_away"], 4)}
-    out["candidate_missing"] = a.get("missing")
     return out
 
 
@@ -345,18 +401,18 @@ def _fence_note() -> str:
 def result_arm(s, pred, oc, m) -> dict | None:
     """The results row's `candidate` (export.result_row), on the host for a PL game; None (absent) elsewhere. Scored
     by v22's own scorer (evaluation.score_1x2) on the outcome v22's graded row holds; the close is the row's own
-    graded close. A fenced game carries only {version, fenced}: no probability and no score before the verdict."""
+    graded close. A fenced game carries only {version, fenced}: no probability and no score before the verdict. THE
+    CANDIDATE IS RETIRED (762 item 2(b)): only one of the window's 60 is scored; on every other game the keys stay, the
+    counts as stored and the probabilities and both scores null with RETIRED_TEXT, whatever the stored row holds."""
     comp = getattr(getattr(m, "competition", None), "code", None)
     if arm_off_reason(comp) is not None:
         return None
     if fenced(fence_cutoff(m.season), m):
         return {"version": EID, "fenced": _fence_note()}
-    a = arm_of(pred)
+    a = arm_of(pred) if in_window(m) else None
     if a is None:
-        err = arm_error(pred)
-        return {"version": EID, "probabilities": None, "missing": None, "log_loss": None, "brier_score": None,
-                "reason": (f"the candidate failed on the host for this fixture ({err})" if err else
-                           "the graded prediction carries no candidate arm")}
+        return {"version": EID, "probabilities": None, "missing": missing_of(pred), "log_loss": None,
+                "brier_score": None, "reason": _retired(pred)}
     out = {"version": EID, "probabilities": {"home_win": a["p_home"], "draw": a["p_draw"], "away_win": a["p_away"]},
            "missing": a.get("missing"), "log_loss": None, "brier_score": None, "reason": None}
     actual = getattr(getattr(oc, "actual_result", None), "value", None)

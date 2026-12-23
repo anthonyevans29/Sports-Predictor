@@ -44,8 +44,11 @@ log = logging.getLogger(__name__)
 # flag persists ALL season). Keyed "COMP:SEASON" so it EXPIRES AUTOMATICALLY
 # when the season string rolls over — the removal mechanism is the calendar.
 # Maintenance: each August, add the new season's promoted set here.
+# PL 2026/27 holds the three clubs promoted into it (ARCHITECT 2026-12-23, addendum 758 item 3(d): the field means
+# what its name says, promoted into this competition for this season). Typed with two on 2026-08-27, it came up one
+# club short until 758 item 3(f).
 PROMOTED_THIS_SEASON: dict[str, set[str]] = {
-    "PL:2026/27": {"Coventry", "Hull City"},
+    "PL:2026/27": {"Coventry", "Hull City", "Ipswich"},
 }
 
 

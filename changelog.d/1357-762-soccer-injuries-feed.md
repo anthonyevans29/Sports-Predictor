@@ -1,0 +1,11 @@
+## 2026-12-23 (#1357: 762-soccer-injuries-feed — the soccer injuries sync's list goes into the availability record (addendum 762 item 3; #1052))
+- **After its commit, the soccer injuries sync writes one observation per team read** (source `api_football_injuries`): the entries it just stored, as `injury_status` assertions, and the provider's raw answer under logs/availability/ with its sha256.
+  - The hook is non-fatal and adds no provider call. The sync's rows, exit and `--strict` are unchanged; it prints one new line, with the files and bytes written.
+  - A 200 the adapter could not read is a failed observation that keeps its answer.
+  - An answer whose bytes equal the team's last kept one names that file and writes none.
+- **`soccer_injuries.list_at`** gives the list a team had at an instant: its latest complete or empty observation, read through `history()`. `as_of`'s open intervals are not a list for this source.
+- **`migrate_availability_record.py` gains the step `SOURCE-VOCABULARY-GUARD`:** the observations' insert guard is replaced in one transaction with the four source words. The new file **`migrate_availability_source_words.py`** runs it, so that the deploy lists it (354 item 2(a)). Until it has run on a machine, the sync runs as before there and says its reads were not recorded.
+- `cli.py availability` prints one more line when this source is among the facts shown: its open intervals are not a team's list.
+- docs/specs/availability-record.md gains section 12. soccer-v23's reader keeps its refusal.
+- **Tests:** tests/test_1052_soccer_injuries_feed.py, 32 tests.
+- No prediction changes; no bar and no held timer moves. Refs #1052, #830.

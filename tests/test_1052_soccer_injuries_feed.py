@@ -253,7 +253,7 @@ def test_an_entry_that_dropped_is_absent_from_the_list_and_still_open_under_as_o
     """762 item 3(b): "a test pins an entry that dropped, absent from the list at a later instant and still open under
     as_of". A failed fetch is passed over; an empty answer is a list of none; an entry that returns is on it again."""
     from src.db.database import readonly_scope
-    ids = teams(42, 4)
+    ids = teams(4, 42)                                                      # 42 is read last: the newest "team=4..."
     a, b = ("Ay Stays", 9, SOON), ("Bee Drops", 9, SOON)
     adapter.answers["4"] = answer("4", ("Other Club", 9, SOON))
     at = []
@@ -274,6 +274,10 @@ def test_an_entry_that_dropped_is_absent_from_the_list_and_still_open_under_as_o
     with readonly_scope() as s:                                             # NOT a list: every entry ever seen is open
         open_ = {f.interval.last.player_name for f in rec.as_of(s, "soccer", at[3], team="42")}
     assert open_ == {"Ay Stays", "Bee Drops"}
+    import cli as cli_mod                                                   # the one command that prints them says so
+    out = CliRunner().invoke(cli_mod.cli, ["availability", "--sport", "soccer", "--team", "42", "--as-of",
+                                           at[3].isoformat() + "Z"]).output
+    assert "2 fact(s) in force" in out and "open intervals, not a team's list" in out
     assert si.SOURCE not in rec.SNAPSHOT_SOURCES and si.SOURCE not in rec.SOURCE_MATCH_IDS
     assert rec.SOURCES[si.SOURCE] is None and rec.attributions([si.SOURCE]) == []                # 3(d)
 
@@ -330,7 +334,36 @@ def test_an_answer_the_record_refuses_is_a_failed_row_that_names_its_file(store,
     assert "(complete 1, failed 1)" in capsys.readouterr().out
 
 
+def test_a_200_the_adapter_could_not_read_is_a_failed_row_that_keeps_its_answer(store, adapter):
+    """762 item 3(a), "THE RAW ANSWER is kept": the bytes of an answer that arrived and could not be read are the only
+    evidence of what was served. A status that is not 200 keeps none. Both are passed over by the list."""
+    teams(1, 2)
+    adapter.answers = {"1": answer("1", ("Ben Synth", 9, SOON)), "2": answer("2", ("Cy Synth", 9, SOON))}
+    sync(adapter)
+    adapter.answers = {"1": Resp(b"<html>maintenance</html>"), "2": Resp(b"no", 404)}
+    sync(adapter)
+    bad, refused = observations()[2:]
+    assert (bad.status, bad.http_status) == ("failed", 200) and bad.error
+    assert (store / bad.payload_path).read_bytes() == b"<html>maintenance</html>"
+    assert (refused.status, refused.http_status, refused.payload_path) == ("failed", 404, None)
+    assert names(the_list("1", adapter.clock.at)) == ["Ben Synth"] and names(the_list("2", adapter.clock.at)) == [
+        "Cy Synth"]
+
+
 # ---- 3(g): the hook never touches the sync ---------------------------------------------------------------------------
+
+def _games(*pairs) -> str:
+    """A scheduled PL match per pair of our team ids: their ids, as the closing names them to --match-ids."""
+    from src.db.database import session_scope
+    from src.db.schema import Competition, Match, MatchStatus, Sport
+    with session_scope() as s:
+        c = s.query(Competition).filter_by(code="PL").one()
+        out = [Match(sport=Sport.SOCCER, competition_id=c.id, season=SEASON, utc_date=SOON,
+                     status=MatchStatus.SCHEDULED, home_team_id=h, away_team_id=a) for h, a in pairs]
+        s.add_all(out)
+        s.flush()
+        return ",".join(str(m.id) for m in out)
+
 
 def _command(monkeypatch, adapter, *more):
     """`sync-injuries` as a chain runs it: (exit code, its lines without the record's own, the injuries rows)."""
@@ -373,8 +406,11 @@ def _locked(monkeypatch):
     from sqlalchemy.exc import OperationalError
 
     def boom(*a, **k):
+        boom.waits += 1
         raise OperationalError("INSERT", {}, Exception("database is locked"))
+    boom.waits = 0
     monkeypatch.setattr(rec, "write_observation", boom)
+    return boom
 
 
 @pytest.mark.parametrize("breaks,said", [
@@ -382,26 +418,46 @@ def _locked(monkeypatch):
     (_unmigrate, "3 read(s) NOT RECORDED: migrate_availability_record.py has not run on this store"),
     (_old_guard, "3 read(s) NOT RECORDED: the store's source guard does not name this source"),
     (_locked, "3 read(s) NOT RECORDED: the database refused the write (Exception)")])
-@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("form", ["plain", "strict", "closing"])
 def test_the_syncs_exit_rows_and_lines_are_the_same_when_the_hook_cannot_write(store, adapter, monkeypatch, breaks,
-                                                                              said, strict):
+                                                                              said, form):
     """762 item 3(g): "One test for each of these, showing the sync's exit and its rows unchanged: the hook raising; a
     store not migrated; a store whose guard is still the old one." With a failed read, so --strict exits 1 both times;
-    and a locked database, which costs one wait and not one per team."""
-    teams(1, 2, 3)
+    and a locked database, which costs one wait and not one per team. `closing` is the closing chain's own form, the
+    covered games by id (chains.py, _CLOSING_ADD): the service's other method, with its own hook."""
+    ids = teams(1, 2, 3)
     adapter.answers = {"1": answer("1", ("Ben Synth", 9, SOON)), "2": answer("2"), "3": ConnectionError("no route")}
-    more = ["--strict"] if strict else []
+    more = {"plain": [], "strict": ["--strict"],
+            "closing": ["--match-ids", _games((ids["1"], ids["2"]), (ids["3"], ids["1"])), "--strict"]}[form]
     want = _command(monkeypatch, adapter, *more)
-    assert want[0] == (1 if strict else 0) and "3 observation(s)" in want[3][0]
+    assert want[0] == (0 if form == "plain" else 1) and "3 observation(s)" in want[3][0]
     n, files = len(observations()), len(list(store.rglob("*.json")))
     adapter.answers["1"] = Resp(json.dumps(adapter.answers["1"], indent=2).encode())  # new bytes: a file would be kept
     asked = len(adapter.asked)
-    breaks(monkeypatch)
+    lock = breaks(monkeypatch)
     got = _command(monkeypatch, adapter, *more)
+    assert breaks is not _locked or lock.waits == 1
     assert got[:3] == want[:3] and [r[1] for r in got[2]] == ["Ben Synth"]             # the exit, the lines, the rows
     assert len(adapter.asked) - asked == 3                                             # one read a team, as before
     assert len(got[3]) == 1 and said in got[3][0]
     assert len(observations()) == n and len(list(store.rglob("*.json"))) == files      # nothing half written
+
+
+def test_a_stream_that_cannot_be_written_is_not_the_syncs_failure(store, adapter, monkeypatch):
+    """The web paths printed nothing before this hook: its one line on a dead stdout must not fail a stored sync."""
+    import sys
+
+    class Dead:
+        def write(self, *a):
+            raise OSError(5, "Input/output error")
+
+        flush = write
+    teams(1)
+    adapter.answers = {"1": answer("1", ("Ben Synth", 9, SOON))}
+    with monkeypatch.context() as m:
+        m.setattr(sys, "stdout", Dead())
+        r = sync(adapter)
+    assert r.created == 1 and [x[1] for x in table()] == ["Ben Synth"] and len(observations()) == 1
 
 
 def test_the_closings_tail_and_key_line_still_read_the_commands_last_lines(store, adapter, monkeypatch):
@@ -478,6 +534,16 @@ def test_a_step_that_fails_between_the_drop_and_the_create_leaves_the_old_guard(
     assert mig.source_vocabulary_guard(database._engine) is False
     assert _stored() == before                                                         # the DROP was rolled back
     assert "rolled back" in capsys.readouterr().out
+    monkeypatch.setattr(mig, "source_vocabulary_guard", lambda engine: False)
+    monkeypatch.setattr(mig, "AVAILABILITY_TRIGGERS", schema.AVAILABILITY_TRIGGERS)
+    assert mig.main() == 1                                                             # a failed step is the exit's
+
+
+def test_the_deploy_lists_a_new_file_that_runs_the_same_migration():
+    """Addendum 354 item 2(a) (#950): a change to the stored schema ships with a NEW migrate_<what>.py, which "may do no
+    more than call the idempotent migration"."""
+    import migrate_availability_source_words as words
+    assert words.main is mig.main
 
 
 def test_the_new_guard_still_refuses_an_unknown_word(store):
@@ -499,10 +565,22 @@ def _fact(at):
                                          "fixture_source_id": "9", "fixture_date": None}, 1, "42")])
 
 
+def _run(store, steps, page):
+    """Each step's exit and output, and the page the last one wrote without its clocks."""
+    import cli as cli_mod
+    from src.walters import soccer_v23_shadow as sh
+    sh.take_receipts()
+    out = [(r.exit_code, r.output) for r in (CliRunner().invoke(cli_mod.cli, list(x)) for x in steps)]
+    got = json.loads((store / page).read_text())
+    got.pop("exported_at", None)
+    for r in got.get("predictions", ()):
+        (r.get("prediction") or {}).pop("computed_at", None)
+    return out, got
+
+
 def test_a_soccer_injury_fact_moves_no_soccer_steps_exit_page_or_line(store, monkeypatch):
     """762 item 3(e): "on a store that holds a soccer injury fact, that no chain step's exit changes, the dormant v23
-    shadow export's among them", and v23's own record reader still refuses it."""
-    import cli as cli_mod
+    shadow export's among them", and v23's own record reader still refuses it. The steps before the kickoff."""
     from src.db.database import readonly_scope
     from src.walters import soccer_v23 as sv
     from src.walters import soccer_v23_shadow as sh
@@ -512,24 +590,41 @@ def test_a_soccer_injury_fact_moves_no_soccer_steps_exit_page_or_line(store, mon
     monkeypatch.setattr(sh, "env_now", lambda: KICK - timedelta(hours=20))
     steps = (["predict", "--sport", "soccer", "--competition", "PL", "--season", SEASON],
              ["evaluate", "--sport", "soccer"],
-             ["export-predictions", "--sport", "soccer", "--competition", "PL", "--start", "2026-11-07", "--end",
-              "2026-11-09", "--out", "page.json"],
-             ["export-results", "--sport", "soccer", "--competition", "PL", "--out", "results.json"])
-
-    def run():
-        sh.take_receipts()
-        out = [(r.exit_code, r.output) for r in (CliRunner().invoke(cli_mod.cli, list(x)) for x in steps)]
-        page = json.loads((store / "page.json").read_text())
-        for r in page["predictions"]:
-            (r.get("prediction") or {}).pop("computed_at", None)
-        page.pop("exported_at", None)
-        return out, page
-    want = run()
+             ["export-predictions", "--sport", "soccer", "--competition", "PL", "--status", "scheduled",
+              "--start", "2026-11-07", "--end", "2026-11-09", "--out", "page.json"])
+    want = _run(store, steps, "page.json")
     _fact(KICK - timedelta(days=2))
-    got = run()
-    assert [c for c, _ in want[0]] == [0, 0, 0, 0] == [c for c, _ in got[0]], want[0]
-    assert got[0] == want[0] and got[1] == want[1]
+    got = _run(store, steps, "page.json")
+    assert [c for c, _ in want[0]] == [0, 0, 0], want[0]
+    assert got == want and len(got[1]["predictions"]) == 1
     assert sum("dormant (" in o for _, o in got[0]) == 2  # the shadow's line, in both steps
     with readonly_scope() as s, pytest.raises(sv.GateRefused, match="api_football_injuries injury_status 1"):
         sv.StoreRecord(s).at(KICK)
     assert sv.SOCCER_SOURCES == ()  # no mapping is ruled with this PR
+
+
+def test_the_graded_page_and_the_records_own_chain_step_are_the_same_beside_a_soccer_fact(store):
+    """3(e) again: the steps after the game, with a graded row on the page, and `availability-nflverse`, the one chain
+    step that reads and writes this record: it is scoped to its own source."""
+    from src.db.database import session_scope
+    from src.db.schema import Match, MatchStatus, Result
+    from tests import test_availability_nflverse as nfl
+    from tests.test_pl_availability import KICK, MIXED, _predict, _world
+    mid = _world(MIXED)
+    _predict()
+    with session_scope() as s:
+        m = s.get(Match, mid)
+        m.status, m.home_score, m.away_score = MatchStatus.FINISHED, 2, 1
+        m.full_time_result = Result.HOME
+    steps = (["evaluate", "--sport", "soccer"],
+             ["export-results", "--sport", "soccer", "--competition", "PL", "--date", "2026-11-08", "--out", "r.json"])
+    assert _run(store, steps, "r.json")[0][0][0] == 0                                  # graded, once
+    want = _run(store, steps, "r.json")
+    _fact(KICK - timedelta(days=2))
+    got = _run(store, steps, "r.json")
+    assert [c for c, _ in want[0]] == [0, 0] and got == want and got[1]["count"] == 1, want
+    nfl._teams("BAL")
+    chart = str(nfl._write(store / "depth_charts_2026.csv", nfl._chart(nfl.D1, "BAL", 6)))
+    r = CliRunner().invoke(nfl._cli(), ["availability-nflverse", "--file", chart])
+    assert r.exit_code == 0, r.output
+    assert sorted(o.source for o in observations()) == [si.SOURCE, "nflverse_depth_charts"]

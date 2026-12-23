@@ -12,8 +12,9 @@ ONE OBSERVATION PER TEAM READ, made by the hook the soccer injuries sync calls a
 (src/ingestion/service.py, _record_injuries); no provider call is made here (3(g)). Its status:
   - complete: the provider answered with entries. The entries inside the keep are asserted, none when all are older.
   - empty: the provider answered with no entry (the sync's own EMPTY-ANSWER, addendum 40 item 4).
-  - failed: the read raised, and the sync kept the team's old rows. Its error is kept, no payload.
-    A read whose answer the record refuses is `failed` too, with the reason and its payload (nhl_landing's precedent).
+  - failed: the read raised, and the sync kept the team's old rows. Its error is kept. An HTTP 200 the adapter could
+    not read keeps its payload (3(a); nhl_landing's precedent); any other failed read has none.
+    A read whose answer the record refuses is `failed` too, with the reason and its payload.
   A team with no provider id is never asked, so it has no observation.
 
 WHERE AN OBSERVATION NAMES ITS TEAM (3(b): "by the provider's id, so that an empty answer is found"): in `endpoint`, the
@@ -183,9 +184,9 @@ def _write(r: TeamRead, tally: Tally) -> None:
     if why:
         raise rec.Refused(why)
     created = None
-    if r.status != "failed":
-        if a.body is None:
-            raise rec.Refused("REFUSED: the answer's bytes were not kept by the fetch")
+    if r.status != "failed" and a.body is None:
+        raise rec.Refused("REFUSED: the answer's bytes were not kept by the fetch")
+    if a.body is not None and (r.status != "failed" or a.http_status == 200):
         sha = hashlib.sha256(a.body).hexdigest()
         with readonly_scope() as s:
             rel = last_kept(s, r.source_team, sha)

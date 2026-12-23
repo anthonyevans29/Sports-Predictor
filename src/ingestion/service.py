@@ -1858,16 +1858,20 @@ class IngestionService:
     def _record_injuries(self, reads) -> None:
         """THE HOOK (ARCHITECT 2026-12-23, addendum 762 item 3(g)), verbatim: "after the sync's commit, non-fatal, no
         provider call added, the sync's exit and --strict as they are." One plain line, printed before the command's
-        own summary; whatever goes wrong here is that line's to say, never the sync's."""
+        own summary; whatever goes wrong here is that line's and the log's to say, never the sync's."""
         if not reads:
             return
         try:
             from src.availability import soccer_injuries
-            print(soccer_injuries.record_reads(reads).line(), flush=True)
+            line = soccer_injuries.record_reads(reads).line()
         except Exception as e:  # noqa: BLE001 - non-fatal, by the ruling
             log.warning("availability record: the injuries hook failed: %s", type(e).__name__)
-            print(f"  availability record (api_football_injuries): NOT RECORDED, the hook failed "
-                  f"({type(e).__name__}); the injuries sync stands", flush=True)
+            line = (f"  availability record (api_football_injuries): NOT RECORDED, the hook failed "
+                    f"({type(e).__name__}); the injuries sync stands")
+        try:
+            print(line, flush=True)
+        except Exception as e:  # noqa: BLE001 - a stream that cannot be written is not the sync's failure
+            log.warning("availability record: its line could not be printed: %s", type(e).__name__)
 
     def _sync_injuries_for_team(
         self, s, team, season: str, now, result: SyncResult, reads: list | None = None,

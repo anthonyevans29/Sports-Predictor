@@ -80,7 +80,8 @@ source's text). The insert trigger refuses:
 ### Vocabularies
 
 - **Sources (item 3; addendum 762 item 3(d)):** `nflverse_depth_charts`, `nhl_api_landing`, `sportsdataio_goalies`,
-  `api_football_injuries`. The third word is used only if the operator names that feed on 11-13. Each word carries its attribution. Item 3(a): "any output that
+  `api_football_injuries`. The third word is used only if the operator names that feed on 11-13. Each
+  word carries its attribution, or none. Item 3(a): "any output that
   uses the facts (a bulletin, a page) prints "Depth charts: nflverse (CC BY 4.0)"".
 - **Statuses:** the five below.
 - **Kinds:** the seven above.
@@ -1098,8 +1099,9 @@ The fixture's keys are never `source_match_id` or `match_id`: the record's match
   answer has no assertion, so this is how it is found.
 - `complete`: the provider answered with entries. Those inside the keep are asserted; 0 rows when all are older.
 - `empty`: the provider answered with none. Its payload is kept too.
-- `failed`: the read raised and the sync kept the team's old rows; the error is kept, redacted, with no payload. An
-  answer the writer refuses (a name past 128 characters) is `failed` too, with the reason and its payload.
+- `failed`: the read raised and the sync kept the team's old rows; the error is kept, redacted. An HTTP 200 the adapter
+  could not read keeps its payload; any other failed read has none. An answer the writer refuses (a name past 128
+  characters) is `failed` too, with the reason and its payload.
 - A team with no provider id is never asked, so it has no observation.
 
 ### The list at an instant
@@ -1110,7 +1112,8 @@ failed fetch is passed over, as the sync itself keeps the old rows after one. It
 path."
 
 **`as_of`'s open intervals are NOT this source's list.** It is not a snapshot source, so an entry that drops off the
-provider's list closes nothing and stays open under `as_of`. None means the record knows no list for the team, which is
+provider's list closes nothing and stays open under `as_of`. `cli.py availability` prints those intervals and says so
+on a line of its own when this source is among them. None means the record knows no list for the team, which is
 not an empty list.
 
 ### Payloads
@@ -1122,8 +1125,9 @@ file still holds those bytes, and writes none.
 ### The hook
 
 Item 3(g): "after the sync's commit, non-fatal, no provider call added, the sync's exit and --strict as they are". It
-prints one line before the command's own summary, with the files and bytes written. A store that is not migrated, a guard
-without this source's word, a locked database or an error of its own is said on that line and nowhere else.
+prints one line before the command's own summary, with the files and bytes written. A store that is not migrated, a
+guard without this source's word, a locked database or an error of its own is said on that line, never in the sync's
+exit or summary; the log names the error's type.
 
 It covers every soccer injuries sync that already runs, the Premier League's by `chains.py`, and no other (3(i)).
 
@@ -1131,7 +1135,9 @@ It covers every soccer injuries sync that already runs, the Premier League's by 
 
 `migrate_availability_record.py`, step `SOURCE-VOCABULARY-GUARD` (3(f)): the observations' insert guard is dropped and
 recreated with every source word in one transaction, its SQL printed before and after, every other trigger compared and
-named. A failure inside it leaves the old guard. It runs by the architect's block, never by a session.
+named. A failure inside it leaves the old guard. It runs by the architect's block, never by a session, as
+`python migrate_availability_source_words.py` (no arguments): a new file that runs the record's migration and nothing
+more, so that the deploy lists it (354 item 2(a)).
 
 ### What this feed does NOT do
 

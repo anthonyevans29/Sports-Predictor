@@ -37,7 +37,9 @@ is kept.
 "It runs by my OPERATOR ONLY block on each machine, after the .backup, after the tag that carries it."
 
 RUN ORDER: take the daily .backup first (law 5); on the host, sp_deploy prints the exact `--run-migrations` command
-(backup + this, under one lock). Addendum 252 item 7: "Thursday's migration tag does not carry any of it."
+(backup + this, under one lock). For the step above it lists migrate_availability_source_words.py, which runs this
+file: a changed migration is never listed to run, a new one is (addendum 354 item 2(a)). Addendum 252 item 7:
+"Thursday's migration tag does not carry any of it."
 
 Usage:
     python migrate_availability_record.py

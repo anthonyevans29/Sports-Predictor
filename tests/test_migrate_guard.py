@@ -28,7 +28,7 @@ def _refusal(path):
 
 
 def test_every_migration_is_found():
-    assert len(MIGRATIONS) >= 21 and "migrate_kalshi_settled_markets.py" in MIGRATIONS
+    assert len(MIGRATIONS) >= 17 and "migrate_kalshi_settled_markets.py" in MIGRATIONS  # 768 item 4(b): 28 less 11
 
 
 @pytest.mark.parametrize("script", MIGRATIONS)

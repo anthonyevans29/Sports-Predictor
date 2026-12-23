@@ -1,0 +1,5 @@
+## 2026-12-23 (#1348: 758-pl-promoted — the Premier League's 2026/27 promoted set names its three clubs (ARCHITECT 2026-12-23, addendum 758 items 3(d) and 3(f)))
+- **src/walters/export.py:** `PROMOTED_THIS_SEASON` for `PL:2026/27` holds Coventry, Hull City and Ipswich; typed with two on 2026-08-27, it was one club short, so every exported row of an Ipswich game read `promoted_this_season: false` for it (758 item 3(b)). The field means promoted into this competition for this season (758 item 3(d)).
+- **tests/test_pl_promoted_758.py (new)** pins the three names and, through export_predictions on synthetic rows, that each promoted side reads true, a side outside the set reads false and the same clubs in another season read false.
+- **docs/pl_weekly_routine.md** names all three.
+- No code reads the field; no prediction, probability or call changes; new_to_league is untouched; no page already exported is rewritten, and the host's pages keep the old value until the next tag. 758 item 3(g) is answered on the Issue. Refs #1347.

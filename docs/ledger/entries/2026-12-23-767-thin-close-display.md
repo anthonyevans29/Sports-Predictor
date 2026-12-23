@@ -1,4 +1,4 @@
-**2026-12-23 — The thin-close rule's display, 650 item 1(f)'s second small PR: the Cockpit tags a PASS of kind `thin_close` "thin close" and counts it on its own in the Desk summary, and the window card's pager prints it "PASS thin-close" (ARCHITECT 2026-12-04 09:36 ET, addendum 650 item 1(f); dated by 2026-12-23 addendum 767 item 6). PR #0000. DEV 2 (Lane B).**
+**2026-12-23 — The thin-close rule's display, 650 item 1(f)'s second small PR: the Cockpit tags a PASS of kind `thin_close` "thin close" and counts it on its own in the Desk summary, and the window card's pager prints it "PASS thin-close" (ARCHITECT 2026-12-04 09:36 ET, addendum 650 item 1(f); dated by 2026-12-23 addendum 767 item 6). PR #1364. DEV 2 (Lane B).**
 - **The order, verbatim:**
 
   > 650 item 1(f): "THE PR IS THE RULE ALONE (the stop rule's item 5): its switch OFF in base_v11, the golden

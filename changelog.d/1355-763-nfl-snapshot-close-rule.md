@@ -1,0 +1,11 @@
+## 2026-12-23 (#1355: 763-nfl-snapshot-close-rule — the NFL and college 1X2 snapshot is written under the close's own rule (addenda 731 item 2 and 763; #1141))
+- **`sync_odds_nfl`** (the `sync-odds-football` command, NFL and college) writes its 1X2 session with `close.close_1x2` over the fetch's Odds rows as stored:
+  - A session is written only where at least one book quotes both sides, each above 1.0. Each such book is de-vigged on its own and the books are averaged. `n_books` counts those books, and one book's two bets count once. There is no books floor.
+  - No session is written from a fetch stamped at or after our kickoff.
+  - In both cases the Odds rows are replaced as before. One progress line names the competition and the teams, never a book, and the ids come back under `no_session`.
+  - The session's source time is the oldest over the rows the close priced.
+- **One change of behaviour beyond the session:** a price of zero in one game no longer rolls back the whole run. That game's row is stored as served and its book reads as incomplete; the other games are written.
+- **A record line corrected.** The 2026-10-02 entry "MLB odds history" says: "A pre-game sync replaces the current board and APPENDS one book-consensus `OddsSnapshot` (1X2, `api_baseball`, `n_books` = complete books, #207 contract), as NFL's sync does." The last four words were not true. From 2026-10-02 until the tag that carries this PR, the NFL and college sync pooled every 1X2 offer of a fetch, a one-sided book's among them, and normalised once. Its `n_books` counted the offers on the fuller side. A fetch that priced one side alone was stored as that side at 1.0. From that tag the line is true.
+- **The cut:** sessions stored before that tag stay as they are, under the same source string and with no marker. There is no backfill. From the tag, a one-sided fetch no longer becomes the value side's anchor, and it no longer raises a false late-news flag in the line-move alarm.
+- **Tests:** tests/test_nfl_snapshot_close_rule.py, 23 tests. On the old writer, given an empty `no_session` key, 22 of them fail.
+- No bar and no held timer moves; no prediction changes. Refs #1141.

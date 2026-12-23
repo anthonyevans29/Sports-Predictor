@@ -344,7 +344,7 @@ def test_a_fetch_stamped_at_or_after_kickoff_writes_no_session(world, before_ko,
     world.serve(mid, _two(A, 1.80, 2.10), lag=timedelta(minutes=5) - before_ko)
     r, msgs = world.run()
     assert len(_board(mid)) == 2 and {x[4] for x in _board(mid)} == {KO - before_ko}
-    assert len(_sessions(mid)) == int(written)
+    assert [x["at"] for x in _sessions(mid)] == ([KO - before_ko] if written else [])  # the fetch's instant
     assert r["no_session"] == ({} if written else {"fetched at or after kickoff": [mid]})
     assert sum("(fetched at or after kickoff; its odds rows are stored)" in x for x in msgs) == int(not written)
 

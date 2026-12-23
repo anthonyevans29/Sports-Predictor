@@ -17,7 +17,7 @@
   >    each other (731 item 2(b)). The fragment and the release record name the cut; the release record names
   >    the deploy's instant.
 
-- **What changes:** `sync_odds_nfl` (src/ingestion/service.py) calls `close.close_1x2` over the fetch's Odds rows as stored, strictly before our kickoff, as `sync_odds` and the MLB writer already call it. A session is written only where a complete book stands; n_books counts complete books; one book's two bets count once.
-- **THE CUT:** every football session stored before the tag that carries this PR is the old writer's (every 1X2 offer pooled) and stays as stored. Both kinds sit under one source string with no marker. There is no backfill.
+- **What changes:** `sync_odds_nfl` (src/ingestion/service.py) calls `close.close_1x2` over the fetch's Odds rows as stored, as `sync_odds` and the MLB writer already do. It alone passes our kickoff as the cutoff, strictly before. A session is written only where a complete book stands; n_books counts complete books; one book's two bets count once.
+- **THE CUT:** every session `sync_odds_nfl` stored before the tag that carries this PR is pooled (every 1X2 offer, normalised once) and stays as stored. Both kinds sit under one source string with no marker. A hand-run `sync-odds --competition NFL` or `NCAA` already stored its sessions by the close's rule under the same string, and no column tells them apart. There is no backfill.
 - **A finding, not changed here:** `sync_odds`, the general writer, passes no cutoff. A game whose fetch lands after its kickoff inside a run gets a session stamped after kickoff. The MLB writer refuses such a game whole. 763 item 2 point 1 gives the Issue to DEV 1.
 - No bar, no date and no held timer moves; no prediction changes. close.py is imported, not edited. Refs #1141.

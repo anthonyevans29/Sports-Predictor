@@ -139,7 +139,13 @@ Code's record of it (law 1):
 - The verdict was REJECT (addendum 719; docs/registry/experiments.json). Sections 2(c), 2(d) and 2(e) describe the arm
   as it was priced, stored and exported until the tag that carries this item.
 - The predict pass stores `{version, base_version, missing}` under the key: the counts, and no probability
-  (`counts_block`). Rows stored before it keep the price they hold; nothing rewrites them.
+  (`counts_block`). A finished game's row stored before it keeps the price it holds: nothing writes it again. A game
+  still to play is predicted again by the first pass after the tag, and its row then holds the counts alone.
+- PAGES ALREADY EXPORTED: this change writes none. The host's routine does write some again: soccer-morning-after and
+  pl-midweek-grade run `export-results --days 7` (addendum 294 item D(ii); 669 item 3), which writes each of the seven
+  slate days ending yesterday again under its own name. So the first of those runs after the tag writes the last seven
+  days' Premier League results again, and a game outside the window's 60 loses the candidate's probabilities and scores
+  on those pages. No other field of those rows is touched by this change. Put to the architect on the PR.
 - "The window's 60" are the ids the registry's run record names (docs/registry/ids/pl-availability-v1.txt), checked
   against the sha256 recorded beside them, on a game of 2026/27. The read was made on the host's copy, so they are the
   host's ids, and the keys exist on the host only. Where the record cannot be read, no game counts as one of the 60.

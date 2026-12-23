@@ -24,8 +24,9 @@ position weights, the 25% cap, the ingest's 14-day keep and the Desk's one-sided
   re-key) is NOT that fixture's id here: the feed is synced wipe-and-replace per team and names the provider's
   current fixture id at the sync; the rule reads "THAT fixture's (this fixture only)" and law 4 keeps an unknown out
   (Code's reading, docs/specs/pl-availability-v1.md section 2). A match with no provider id counts nothing. The
-  candidate's injury lists are the model's lists FILTERED; factors.injury_adjustment is called on them unchanged, so
-  the position weights and the 25% cap are the model's own (never copied here).
+  candidate's injury lists are the model's lists FILTERED. While the candidate was priced, factors.injury_adjustment
+  was called on them unchanged, so the position weights and the 25% cap were the model's own (never copied here); since
+  the retirement the lists are only counted (counts_block).
 - THE ARM (item 2: "every PL slate and closing row carries a second probability set computed by the same model on the
   same inputs with the rule applied (candidate_probabilities, candidate_version, the candidate's missing counts beside
   the model's)"): training._generate_predictions_soccer priced it IN THE SAME PASS as v22, for PL only and on the host
@@ -185,7 +186,7 @@ def rule_filter(injuries, match) -> list:
 
 
 def arm_off_reason(competition_code: str | None) -> str | None:
-    """None when the training pass computes the candidate's arm (PL on the host); else why not. The host is decided
+    """None when the training pass stores the candidate's block (PL on the host); else why not. The host is decided
     by desk_policy.not_host_reason, the gate of the leagues' export switch (addendum 178 R6)."""
     if (competition_code or "").strip().upper() != COMPETITION:
         return f"{EID} runs on {COMPETITION} only"
@@ -249,17 +250,18 @@ def strip_arm(fb) -> dict:
 def window_ids() -> frozenset[int]:
     """The 60 games of the one read, by the registry's own record of the run: the ids file, checked against the sha256
     the entry records. Empty where the run, the file or the match of the two is missing (law 4: a game not shown to be
-    one of the 60 is outside them). The read was made on the host's copy, so the ids are the host's own; the keys that
-    ask this exist on the host only."""
-    reg = _reg()
+    one of the 60 is outside them). NEVER RAISES: every Premier League row of the host asks this, a game still to play
+    too, and a registry of a wrong shape may not stop v22's page (as soccer_v23_shadow.read_gate). The read was made on
+    the host's copy, so the ids are the host's own; the keys that ask this exist on the host only."""
     try:
+        reg = _reg()
         e = _entry()
         ids = reg._ids_of(e, reg.IDS_DIR) if e else None
         if not ids or reg._ids_sha(sorted(ids)) != e["run"].get("ids_sha256"):
             return frozenset()
-    except (WindowRefused, OSError, ValueError):
+        return frozenset(ids)
+    except Exception:       # noqa: BLE001 — any failure of the record's read: no game is shown to be one of the 60
         return frozenset()
-    return frozenset(ids)
 
 
 def in_window(m) -> bool:

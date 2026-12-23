@@ -200,6 +200,23 @@ def test_a_game_not_shown_to_be_one_of_the_sixty_is_outside_them(iso_db, monkeyp
     assert not pa.in_window(N(id=2, season="2026/27")) and not pa.in_window(None)
 
 
+@pytest.mark.parametrize("text", ["null", "5", '{"a": 1}', "[1]", '["s"]', "[{}]", '[{"x": 1}]',
+                                  '[{"id": "pl-availability-v1", "run": "a string"}]',
+                                  '[{"id": "pl-availability-v1", "run": {"ids_file": 7, "ids_sha256": "x"}}]',
+                                  '[{"id": "pl-availability-v1", "run": ["a list"]}]'])
+def test_a_registry_of_a_wrong_shape_never_stops_v22s_slate(iso_db, monkeypatch, record, tmp_path, text):  # noqa: F811
+    """Every PL row of the host asks window_ids, a game still to play too. On main a scheduled row never read the
+    registry, so a file that parses and is no list of entries may not stop the page now."""
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
+    _world(MIXED)
+    _predict()
+    (tmp_path / "experiments.json").write_text(text)
+    assert pa.window_ids() == frozenset()
+    (row,) = _export()["predictions"]
+    assert row["prediction"]["probabilities"] and row["candidate_probabilities"] is None
+    assert row["candidate_reason"] == pa.RETIRED_TEXT and row["candidate_missing"] is not None
+
+
 def test_the_real_record_holds_the_sixty_of_the_one_read():
     ids = pa.window_ids()
     assert len(ids) == pa.WINDOW_GAMES == 60 and {9247, 9312, 9316} <= ids                   # addendum 719 item 3(e)

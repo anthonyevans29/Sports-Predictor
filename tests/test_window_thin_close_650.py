@@ -89,7 +89,7 @@ def test_the_window_card_carries_the_turned_call_and_the_pager_labels_it(tmp_pat
     assert (desk["call"], desk["units"], desk["pass_kind"]) == ("PASS", 0, dp.THIN_CLOSE_KIND)   # copied, not decided
     assert (g["call"], g["pass_kind"]) == ("PASS", dp.THIN_CLOSE_KIND)
     assert "PASS thin-close" in text and "PLAY" not in text
-    assert len(text) <= 100                                                  # the phone's line width (docstring)
+    assert len(text) <= 100                  # near 100 for the phone (docstring; as tests/test_card_page.py:53)
 
 
 def test_with_the_switch_off_the_pager_prints_the_files_play(tmp_path, monkeypatch):

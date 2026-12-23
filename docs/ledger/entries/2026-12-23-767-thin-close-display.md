@@ -10,7 +10,7 @@
   > does not wait for it: until it lands a turned row reads as a PASS, which it is."
 
 - **What changed:**
-  - `tools/cockpit.html`: `passKindTag` labels `thin_close` "thin close"; `passSummary` counts it on its own and subtracts it from "other"; `policy()` counts the file's kind into `passThinClose` and passes it to the summary. The pattern is 305's (309 item 5(b): "`passKindTag` labels `exec_non_positive` ("exec ≤ 0"); `passSummary` counts the kind on its own"). A turned row carries no order, exec block or value shadow, so its edge and units read "—" and it is never claimed. It is not greyed, as exec ≤ 0 is not. `COCKPIT_BUILD` is this PR's.
+  - `tools/cockpit.html`: `passKindTag` labels `thin_close` "thin close"; `passSummary` counts it on its own and subtracts it from "other"; `policy()` counts the file's kind into `passThinClose` and passes it to the summary. The pattern is 305's (309 item 5(b): "`passKindTag` labels `exec_non_positive` ("exec ≤ 0"); `passSummary` counts the kind on its own"). A turned row is a no-call (`_no_call`: edge null, units 0, no order, exec block or value shadow), so its edge and units read "—" and it is never claimed. It is not greyed, as exec ≤ 0 is not. `COCKPIT_BUILD` is this PR's.
   - `deploy/hosting/sp_window_page.py`: `_call_text` maps `thin_close` to "PASS thin-close", beside "PASS no-ref", "PASS floor" and "PASS market-only". Every call text goes through it: the row, the delta, the digest. The docstring has a THE THIN CLOSE paragraph.
   - Tests: two new files, both arms of the switch set by the test (never its shipped value, which #1358 changes); two summary-call pins updated.
 - **Code's readings, put to the architect in the PR body:**

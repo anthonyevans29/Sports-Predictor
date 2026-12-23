@@ -736,10 +736,9 @@ def _generate_predictions_soccer(
         def _rating_source(team_id: int) -> str:
             return "model" if team_id in elo_league.ratings else "default"
 
-        # pl-availability-v1 (addendum 198 item 2; pl_availability.py) and soccer-v23's PASS shadow (436 item 7;
-        # soccer_v23_shadow.py, dormant unless the registry records its PASS): each stored beside v22 on the host as one
-        # extra factor_breakdown key, never touching v22's figures; the report-only mode computes neither. The first is
-        # retired and is counted, never priced (addendum 719; 762 item 2(b)); the second is priced once it passes.
+        # pl-availability-v1 (198 item 2; retired, so counted and never priced: 762 item 2(b)) and soccer-v23's PASS
+        # shadow (436 item 7; soccer_v23_shadow.py, dormant unless the registry records its PASS): each stored beside
+        # v22 on the host as one factor_breakdown key, never touching its figures; the report-only mode computes neither.
         v23_arms = _soccer_v23_shadow(s, mv, upcoming, competition_code, include_finished)   # {match id: {key: arm}}
         from src.walters import pl_availability as _pla
         arm_off = "report-only" if include_finished else _pla.arm_off_reason(competition_code)

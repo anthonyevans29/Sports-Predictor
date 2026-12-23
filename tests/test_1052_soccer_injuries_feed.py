@@ -566,10 +566,13 @@ def _fact(at):
 
 
 def _run(store, steps, page):
-    """Each step's exit and output, and the page the last one wrote without its clocks."""
+    """Each step's exit and output, and the page the last one wrote without its clocks. The receipts another test left
+    in this process are drained first: a chain's step is a process of its own."""
     import cli as cli_mod
     from src.walters import soccer_v23_shadow as sh
+    from src.walters.training import take_orientation_receipts
     sh.take_receipts()
+    take_orientation_receipts()
     out = [(r.exit_code, r.output) for r in (CliRunner().invoke(cli_mod.cli, list(x)) for x in steps)]
     got = json.loads((store / page).read_text())
     got.pop("exported_at", None)

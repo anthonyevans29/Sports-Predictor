@@ -504,7 +504,10 @@ def _mlb_store_odds(s, match, rows) -> tuple[int, bool] | None:
         APPENDED (market 1X2, source api_baseball, n_books = complete books),
         de-vigged under the #207 contract — the history the close falls back
         to (src/walters/close.py grading_close), as sync-odds-football does
-        for NFL. An incomplete board (no book with both sides) appends nothing.
+        for NFL and college from #1141's PR on (addendum 763). Before it that
+        sync pooled every 1X2 offer, a one-sided book's among them, and its
+        n_books counted the offers on the fuller side, not complete books.
+        An incomplete board (no book with both sides) appends nothing.
     Returns (odds rows written, snapshot appended)."""
     from src.db.schema import Odds, OddsSnapshot
     from src.walters.close import BINARY, close_1x2, priced
@@ -3070,8 +3073,17 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     Each sync also APPENDS the de-vigged 1X2 book consensus to odds_snapshots
     (architect 2026-09-29, value-side grading): the Odds rows are replaced
     every sync, so without this NFL kept no call-time book market to anchor
-    a value side against. Same shape as the MLB capture-odds path; every
-    Kalshi reader filters source == "kalshi", so these rows never mix in.
+    a value side against. Every Kalshi reader filters source == "kalshi", so
+    these rows never mix in.
+
+    THE SESSION IS THE CLOSE'S OWN RULE (ARCHITECT 2026-12-18, addendum 731 item 2; 2026-12-23, addendum 763; #1141):
+    close_1x2 over the fetch's Odds rows as stored, the rule sync_odds and _mlb_store_odds already write under and the
+    page's close reads. Each complete book (HOME and AWAY, each above 1.0) is de-vigged on its own and the books are
+    averaged; n_books counts those books; one book's two bets count once; no books floor. The session's source time is
+    the oldest over the rows the close priced. NO SESSION is written where no book is complete, or where the fetch is
+    stamped at or after our kickoff ("An in-game price is never a close"): the Odds rows are replaced all the same, one
+    progress line names the competition and the teams and never a book, and the ids are returned under "no_session" by
+    cause. Sessions stored before this rule pooled every offer (average, then normalise) and stay as they are.
 
     THE PRICE BELONGS TO THE TEAM (ARCHITECT 2026-11-08, addendum 295 item 5(b), #885): on a row whose
     external_ids["provider_orientation"] is "reversed" (the upsert's record, item 5(a)) the provider's HOME selection
@@ -3092,7 +3104,7 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     from src.db.database import session_scope
     from src.db.schema import Match, MatchStatus, Odds, OddsSnapshot, Sport
     from src.ingestion.score_orientation import provider_mismatch, provider_reversed, selection_by_team
-    from src.walters.value import MarketSnapshot
+    from src.walters.close import close_1x2, outcomes_for, priced
 
     def report(msg):
         if progress:
@@ -3119,6 +3131,9 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     mismatch_unpriced: list[int] = []   # addendum 297 C(ii): the ids refused (key "mismatch"), never fetched
     # addendum 502 Q7: reason -> [stored match ids] of every game the run left unpriced, counted (no exit change)
     not_priced: dict[str, list] = {}
+    # addendum 763 item 2 points 1 and 2: reason -> [stored match ids] of every game whose rows were stored and whose
+    # fetch wrote no 1X2 session (such a game is priced, so it is never in not_priced)
+    no_session: dict[str, list] = {}
     created = games = snapshots = 0
     deferred_total = recovered = 0
     games_by_comp: dict[str, int] = {}
@@ -3198,54 +3213,42 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
             s.query(Odds).filter(Odds.match_id == m.id,
                                  Odds.source == ad.source_name).delete()
             # THE PRICE BELONGS TO THE TEAM (addendum 295 item 5(b), #885): on a row the upsert lists as reversed the
-            # provider's HOME price is OUR AWAY selection (and the mirror); the stored selection is used for the rows
-            # AND the 1X2 devig below, so the snapshot follows the stored orientation
+            # provider's HOME price is OUR AWAY selection (and the mirror); the close below reads the rows as stored,
+            # so the snapshot follows the stored orientation
             swap = provider_reversed(m.external_ids)
             if swap:
                 swapped.append(m.id)
-            sel_of = {id(ow): selection_by_team(ow.selection, swap) for ow in rows}
-            src_pairs = []          # (row, the provider's own time) — addendum 32 item 4; None = unknown
+            fresh = []
             for ow in rows:
                 o = Odds(match_id=m.id, market=ow.market,
-                         selection=sel_of[id(ow)], bookmaker=ow.bookmaker,
+                         selection=selection_by_team(ow.selection, swap), bookmaker=ow.bookmaker,
                          price_decimal=ow.price_decimal, line=ow.line,
                          source=ad.source_name,
                          captured_at=fetched_at)
+                o.source_updated_at = ow.source_updated_at   # the provider's own time (addendum 32 item 4)
                 s.add(o)
-                src_pairs.append((o, ow.source_updated_at))
+                fresh.append(o)
                 created += 1
             games += 1
             games_by_comp[comp_of(m)] = games_by_comp.get(comp_of(m), 0) + 1
-            by_sel: dict[str, list[tuple[str, float]]] = {}
-            used = []
-            for ow in rows:
-                if ow.market == "1X2":
-                    by_sel.setdefault(sel_of[id(ow)], []).append((ow.bookmaker, ow.price_decimal))
-                    used.append(ow)
-            implied = MarketSnapshot(market="1X2", by_selection=by_sel).average_implied() if by_sel else {}
-            over = sum(implied.values())
-            if over > 0:
-                stamp = fetched_at
-                n_books = max(len(v) for v in by_sel.values())
-                from src.timeutil import oldest_source_time
-                src_upd = oldest_source_time(used)
-                snap_rows = []
-                for sel, prob in implied.items():
+            # THE CLOSE'S OWN RULE (addendum 763; #1141), strictly before our kickoff as the page's close reads
+            # (nfl_predict): a rate-limited game is fetched again in the same run, so a fetch can come after it
+            cl = close_1x2(fresh, m.utc_date, outcomes_for(m.sport))
+            snap_rows = []
+            if priced(cl):
+                for sel, prob in cl["fair"].items():
                     sn = OddsSnapshot(match_id=m.id, market="1X2", selection=sel,
-                                      devig_prob=prob / over, line=None, n_books=n_books,
-                                      captured_at=stamp, source=ad.source_name)
+                                      devig_prob=prob, line=None, n_books=cl["books"],
+                                      captured_at=cl["captured_at"], source=ad.source_name)
                     s.add(sn)
                     snap_rows.append(sn)
                     snapshots += 1
             else:
-                src_upd, snap_rows = None, []
-            # SOURCE TIME by guarded Core SQL after the flush (addendum 35 item 2): the columns are unmapped, so a
-            # database that has not run migrate_odds_source_updated_at.py writes its rows and snapshots and
-            # nothing to the field
-            from src.db.database import write_source_times
-            s.flush()
-            write_source_times(s, "odds", [(o.id, t) for o, t in src_pairs])
-            write_source_times(s, "odds_snapshots", [(sn.id, src_upd) for sn in snap_rows])
+                why = "fetched at or after kickoff" if fetched_at >= m.utc_date else "no complete book"
+                no_session.setdefault(why, []).append(m.id)
+                report(f"    · {comp_of(m)}: no 1X2 session for {m.away_team.name} @ {m.home_team.name} "
+                       f"({why}; its odds rows are stored)")
+            _write_book_source_times(s, fresh, snap_rows, cl)
     if deferred_total:
         report(f"  rate limit: {deferred_total} game(s) deferred ({deferred_label}) · {recovered} recovered after the "
                f"window" + (f" ({recovered_label})" if recovered else ""))
@@ -3259,4 +3262,6 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
             # addendum 297 C(ii): every row refused because its key reads "mismatch" (not fetched, not priced)
             "orientation_mismatch_unpriced": mismatch_unpriced,
             # addendum 502 Q7: every game left unpriced, by cause (football_not_priced_line)
-            "not_priced": not_priced}
+            "not_priced": not_priced,
+            # addendum 763: every game whose rows were stored and whose fetch wrote no 1X2 session, by cause
+            "no_session": no_session}

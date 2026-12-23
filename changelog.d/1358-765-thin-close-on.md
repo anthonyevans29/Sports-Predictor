@@ -1,0 +1,9 @@
+## 2026-12-23 (#1358: 765-thin-close-on — the thin-close rule's switch is ON (ARCHITECT 2026-12-23, addendum 765 item 1(d) to (f); addendum 766, the operator's yes))
+- **src/walters/desk_policy.py:** `THIN_CLOSE_RULE` reads `{"on": True}`. A soccer PLAY or LADDER on the books' reference whose close holds fewer than four complete books is PASS `thin_close` (650 item 1, as #1261 shipped it), and every `--desk` file's `desk_meta.thin_close_rule` reads true. It reads false only where the Desk is held off (`base_v11()`, `thin_close_rule_off()`).
+- **Tests:**
+  - tests/test_650_thin_close_rule.py: the shipped switch is pinned on. A new pin covers the held-off arm. The rescore tests build a published page with the switch held off (765 item 1(f)). The golden is read held off and on.
+  - tests/test_1186_books_line.py: 590 item 7(c)'s pin reads the model chain blind to the count with the rule held off, and PASS `thin_close` on one to three books with it on.
+  - tests/test_desk_exec_non_positive.py: 305's battery pin holds the thin close off. A new pin reads the two rules meeting only on thin soccer rows.
+  - tests/test_soccer_injuries_one_sided.py: the guard receipt's two pins hold it off (two-book synthetic games).
+- **Unchanged:** the golden (`base_v11()` holds the switch off). The close, the grading close, the export's market block and the results rows. No published call, ledger line or results row is rewritten. The floors, the sizes, the one-sided guard, and the stale-price rule, which stays off (766 item 3).
+- **Still to come:** 650 item 1(f)'s second small PR, the Cockpit's tag and count and the window card's label. The rule reaches the host with the next tag; the laptop tracks main, so its Desk reads (rescore, receipts) run with it on from the merge, and no page is published there. Two receipts that re-run the Desk (the injury factor receipt and the capture read) are put to the architect. Refs #1186.

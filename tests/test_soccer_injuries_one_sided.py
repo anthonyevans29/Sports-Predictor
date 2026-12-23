@@ -361,7 +361,7 @@ def test_437_3_a_side_at_the_xg_floor_with_a_cut_is_left_out_under_its_own_reaso
     assert rc.one_x_two(0.05 / (1 - rc.reduction(9)), 1.4, -0.10, 10)["HOME"] != p["HOME"]   # the bogus take-back
 
 
-def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_changed():
+def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_changed(monkeypatch):
     """Addendum 74 item 3 (#425): for each case the Desk's call with the one-sided-list guard on and with its own switch
     off, as of the prediction's computed_at against the book reference an export built then read; the receipt counts
     the cases where only the guard changed the call. Ten graded cases on the receipt's own shape (stored xG 0.76 /
@@ -379,6 +379,9 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
     7  0/3 books 0.560: held; PLAY AWAY off: changed, a home win: lost
     8  0/3 odds rows only at 1h, no snapshot: the session read at computed_at may have been replaced: not evaluated
     9  0/3 no odds and no snapshot at all: no reference; held; PASS noref off: not changed"""
+    monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", False)   # the guard's pin on two-book rows, as written before the
+    # thin-close switch went on (765 item 1(d), 766): placed last, the rule would turn the guard-off arm's call
+    # on two complete books into PASS thin_close. What the receipt reads on stored rows is put to the architect.
     import scripts.soccer_injury_factor_receipt as rc
     init_db()
     hxg, axg = 0.76, 1.822
@@ -540,11 +543,14 @@ def test_the_guard_block_reads_only_rows_that_carry_both_calls_and_grades_by_the
         "prediction"]["probabilities"] == {"home_win": 0.54, "draw": None, "away_win": 0.2}      # the export's 4dp
 
 
-def test_537_a_changed_call_is_graded_on_the_desks_own_pick_from_the_rounded_1x2():
+def test_537_a_changed_call_is_graded_on_the_desks_own_pick_from_the_rounded_1x2(monkeypatch):
     """#537 FIXED (addendum 79 item 1): the Desk picks from the export's 4-decimal probabilities, walking HOME, DRAW,
     AWAY and moving only on a strictly greater one (desk_policy.normalize). AWAY 0.50001 and DRAW 0.49997 sit within
     0.0001 of each other and both round to 0.5000: the Desk picks DRAW, while the unrounded pick (rows()'s, the edge
     lines') is AWAY. A draw: the guard's changed call, a PLAY with it off, is graded on the Desk's DRAW, a win."""
+    monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", False)   # the guard's pin on two-book rows, as written before the
+    # thin-close switch went on (765 item 1(d), 766): placed last, the rule would turn the guard-off arm's call
+    # on two complete books into PASS thin_close. What the receipt reads on stored rows is put to the architect.
     from types import SimpleNamespace as N
     import scripts.soccer_injury_factor_receipt as rc
     stored = {"HOME": 0.00002, "DRAW": 0.49997, "AWAY": 0.50001}

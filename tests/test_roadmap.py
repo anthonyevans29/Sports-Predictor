@@ -1348,3 +1348,33 @@ def test_the_real_roadmap_marks_the_mlb_feasibility_read_done_on_its_comment():
     lines, _ = rm.report(date(2026, 12, 20))
     assert ("  next: the architect's ruling on the feasibility read of #1231 (addendum 695 item 2) · architect · due "
             "2027-01-05 · in 16 days") in lines
+
+
+def test_the_real_roadmap_marks_the_mlb_settings_read_done_on_749_item_2():
+    """ARCHITECT 2026-12-23 08:06 ET, addendum 758 item 4, in part, verbatim: "DEV 4: one roadmap-only PR today. That
+    step is done, its date 2026-12-22, its receipt 749 item 2. No date moves and no moved line is written." Lane
+    mlb-retire's read of the MLB production row's configuration (owner architect, due 2026-12-23) is done 2026-12-22.
+    The registry entry mlb-v2, due 2026-12-29, is the lane's next step."""
+    doc = _real()
+    ln = _lane(doc, "mlb-retire")
+    st = ln["steps"][2]
+    assert st["what"] == ("the read-only read of the MLB production row's configuration, on the laptop and on the newest "
+                          "host copy (addendum 744 item 5(c))")
+    assert st["owner"] == "architect" and st["due"] == "2026-12-23"
+    assert st["done"] == {"date": "2026-12-22", "receipt": (
+        "addendum 749 item 2 (ARCHITECT 2026-12-22 07:51 ET, #1092 comment 7951562668): the architect's block read the "
+        "MLB production row's configuration \"on the laptop's file and on the host's copy of 2026-12-21 09:30Z, each "
+        "opened read-only\", and found it \"ONE AND THE SAME ON BOTH MACHINES\" (item 2(a)). Done-marked by ARCHITECT "
+        "2026-12-23 08:06 ET, addendum 758 item 4 (#1092 comment 7993688111), verbatim: \"4. THE MLB SETTINGS READ's "
+        "STEP (lane mlb-retire, due today) was done on 2026-12-22 (749 item 2), and the roadmap still prints it open. "
+        "DEV 4: one roadmap-only PR today. That step is done, its date 2026-12-22, its receipt 749 item 2. No date moves "
+        "and no moved line is written. I read it when its CI is in.\"")}   # item 4 whole, its wraps joined
+    assert rm.next_step(ln) == (4, ln["steps"][3]) and ln["steps"][3]["done"] is None
+    assert ln["steps"][3]["what"].startswith("the registry entry mlb-v2,") and ln["steps"][3]["due"] == "2026-12-29"
+    assert len(ln["steps"]) == 13 and ln["moved"] == []
+    assert ln["state"] == "declared" and ln["earliest_live"] is None and ln["competitions"] == ["MLB"]
+    assert rm.validate(doc) == []
+    lines, _ = rm.report(date(2026, 12, 23))
+    mine = [x for x in lines if "the MLB production row's configuration" in x]
+    nxt = [x for x in lines if x.startswith("  next: the registry entry mlb-v2,")]
+    assert mine == [] and len(nxt) == 1 and nxt[0].endswith(" · code · due 2026-12-29 · in 6 days")

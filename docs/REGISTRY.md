@@ -135,8 +135,9 @@ its test season."
 | NHL 2025 (2025-26 regular season; nhl_backtest TEST_SEASON, train 2024) | 7 before v8 (v1–v5 seeds, v6, v7); v8 is the 8th | `nhl-v8` | NHL 2026-27 regular season, as it accrues (≥ 600 games) |
 | NCAA FBS 2025 regular season (CFBD both-FBS labels; warm-up 2024) | `ncaa-elo-v1r`, once (ARCHITECT 2026-10-09, addendum 24) | `ncaa-elo-v1r` | the NCAA FBS 2027 regular season as it accrues (2024-2026 training; declared in the off-season with its spread pre-check) (addendum 24 named the 2026 season, retired since by addendum 302; pointed on to 2027 by addendum 358 item 6(1)) |
 | NCAA FBS 2026 regular season as it accrues (CFBD both-FBS labels; training and warm-up 2024 and 2025) | `ncaa-elo-v2`, once (ARCHITECT 2026-11-09, addendum 302) | `ncaa-elo-v2` | the NCAA FBS 2027 regular season as it accrues (2024-2026 training; declared in the off-season with its spread pre-check) |
-| NFL 2025 regular season + postseason (nfl-backtest's scored window; warm-up 2024, preseason excluded) | v1's gate run and its re-runs, and the four R-track variants (ARCHITECT 2026-11-23, addendum 465 item 4(b)) | `nfl-elo-v1` | the NFL test season that the gate-class addendum of 465 item 4(a) rules (by Friday 2026-12-18; no season is named here before it) |
+| NFL 2025 regular season + postseason (nfl-backtest's scored window; warm-up 2024, preseason excluded) | v1's gate run and its re-runs, and the four R-track variants (ARCHITECT 2026-11-23, addendum 465 item 4(b)) | `nfl-elo-v1` | the NFL 2027 season as it accrues: regular season and postseason, preseason out, every game that kicks off after the declaration's stamp (addendum 731 item 1(a)) |
 | NFL 2025 regular season + postseason (285 games on the corrected stream, #775; warm-up 2024 complete, 285; preseason excluded) | v2's run, once (ARCHITECT 2026-11-23, addendum 465 item 4(b)) | `nfl-elo-v2` | the same |
+| NFL 2026 regular season + postseason (spent as a test season for every candidate, addendum 731 item 1(c)) | none by a gate: seen, v1 live on it since week 3, its totals printed on every run of the grader, the results export and the tally (ARCHITECT 2026-12-18, addendum 731 item 1(b)-(c); the key's words and its last candidate by addendum 732 item 4 Q1) | `nfl-elo-v1` | the NFL 2027 season as it accrues: regular season and postseason, preseason out, every game that kicks off after the declaration's stamp (addendum 731 item 1(a)) |
 | MLB 2026 regular season: the games with both sides reconstructed on a live path, 1553 on the 10-31 console, frozen by id before the run (ids/mlb-pitchers-v1.cohort.txt); 2025 excluded (190 item 6) | mlb-pitchers-v1's one run, once (the REJECT, addendum 266; retired by ARCHITECT 2026-11-24, addendum 499 Q4) | `mlb-pitchers-v1` | the MLB 2027 regular season as it accrues |
 
 - **The college sets.** Addendum 24 item 2(b) retired 2025 with ncaa-elo-v1r's FAIL. Addendum 302 retired 2026 with
@@ -147,8 +148,19 @@ its test season."
   by v1's gate run and its re-runs, the four R-track variants and v2's run; 215 item 2 said it is read once ... it is
   keyed into registry.RETIRED_TEST_SETS under BOTH stored test_set strings, v1's and v2's ... 2024 is not retired: it
   was never a test set, and it stays training data."). One season, two stored strings, so two keys, each with its own
-  entry as the last candidate. The refusal names no season to declare instead (`registry.NFL_INSTEAD`): 465 item 4(a)
-  rules the candidate's test season by a gate-class addendum by Friday 2026-12-18, and no season is named before it.
+  entry as the last candidate. 465 item 4(a) left the candidate's test season to a gate-class addendum, which ruled
+  it (ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(a), verbatim: "Q2. THE 2027 CANDIDATE's TEST SEASON IS THE
+  2027 SEASON AS IT ACCRUES: regular season and postseason, preseason out, every game that kicks off after the
+  declaration's stamp. It is not 2026."). The refusal names it (`registry.NFL_INSTEAD`; addendum 732 item 4 Q2,
+  verbatim: "YES, in this PR, for 2025 and for 2026: NFL_INSTEAD takes 731 item 1(a)'s season").
+- **NFL 2026** (ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(c), verbatim: "Q5. 2026 IS SPENT AS A TEST SEASON,
+  for every candidate. It stays what v1's forward window reads once on 2027-02-09 (215 item 1), and it is data when
+  the season is complete."). No entry stores a test_set for 2026, so the key is the string the architect ruled
+  (addendum 732 item 4 Q1, verbatim: "YOUR STRING, EXACTLY AS YOU WROTE IT, is the key, and nfl-elo-v1 is its last
+  candidate. No entry stores a string for 2026, so no stored string exists to key; v1's forward window and its one
+  read of 2027-02-09 are untouched. A 2026 NFL test set in other words still cannot be declared: a declaration is my
+  ruling (358 item 6(2))."). Retired as a test set is not barred as data: for the 2027 candidate 2025 and 2026 are
+  warm-up (731 item 1(h) Q5).
 - **The MLB set** (ARCHITECT 2026-11-24 10:06 ET, addendum 499 Q4, verbatim: "MLB 2026 IS RETIRED AS A TEST SEASON,
   WHOLE: no 2026 game is a test for any MLB candidate. DEV 2: key mlb-pitchers-v1's stored test_set string into
   registry.RETIRED_TEST_SETS, exactly, as #1095 did for the NFL, with a test that a declaration naming it refuses; what

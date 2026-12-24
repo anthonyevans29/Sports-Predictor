@@ -988,15 +988,16 @@ def test_the_injury_factor_receipt_leaves_fenced_pl_games_out(iso_db, ledger):
     rc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rc)
     t = _pl()
-    _graded(1, OPENS - timedelta(hours=3), t[:2])                            # before the cut: read (then skipped)
+    _graded(1, rc.pot_cut() - timedelta(hours=3), t[:2])                     # before the pot's cut: read (then skipped)
     _graded(2, OPENS + timedelta(hours=3), t[2:4])                           # a window game: fenced, counted
+    _graded(3, OPENS - timedelta(hours=3), t[4:6])                           # between the two: the pot's cut alone
     with session_scope() as s:
         rs, skipped = rc.rows(s, "PL")
-    assert rs == [] and skipped[rc.FENCED] == 1 and skipped["no expected goals"] == 1
-    ledger(verdict={"verdict": "REJECT"})                                    # the verdict lifts it
+    assert rs == [] and skipped == {"no injury counts": 0, "no expected goals": 1, rc.PAST_CUT: 1, rc.FENCED: 1}
+    ledger(verdict={"verdict": "REJECT"})                                    # the verdict lifts the fence, not the cut
     with session_scope() as s:
-        _, skipped = rc.rows(s, "PL")
-    assert rc.FENCED not in skipped and skipped["no expected goals"] == 2
+        rs, skipped = rc.rows(s, "PL")
+    assert rs == [] and skipped == {"no injury counts": 0, "no expected goals": 1, rc.PAST_CUT: 2}
 
 
 # ================================================== --project: the count from the stored schedule (addendum 220 item 6) --

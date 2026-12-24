@@ -263,10 +263,21 @@ RUN_START_UNREADABLE = object()                    # run_start_reading's answer 
 #   (f) "THE PR IS THE RULE ALONE [...]: its switch OFF in base_v11, the golden unmoved, its own desk_meta flag, its
 #       rescore verdict and counter, its tests."
 #   (g) "I TURN IT ON by an addendum that names the tag, after the merge and after I have read desk-rescore over this
-#       season's published soccer closings with the switch on". So the switch ships off, as the stale-price rule's did.
+#       season's published soccer closings with the switch on". So the switch shipped off (#1261), as the stale-price
+#       rule's did.
+# THE SWITCH IS ON (#1186; ARCHITECT 2026-12-23 09:53 ET, addendum 765 item 1, and 09:57 ET, addendum 766). Verbatim:
+#   765 item 1(d): "THE READ OF 650 item 1(g) IS MADE, and it is what I expected, one or none. THE RULE GOES ON AT THE
+#       NEXT TAG, ON ONE CONDITION: THE OPERATOR's YES". 766 item 1: "THE OPERATOR's DECISION, today at 09:56 ET [...]
+#       YES. The thin-close rule of 650 item 1 goes on at the next tag." 765 item 1(e): "one small PR, money-path. The
+#       switch's line on; the files' flag reading on; the golden and the rule's tests as the switch needs them."
+#   765 item 1(f): "a rescore reads every file under the Desk of the day it runs [...] The page as published stands: no
+#       published call, ledger line or results row is rewritten (650 item 1(e)). The day from which a new page is read
+#       under the rule is the tag's deploy, and the addendum that names the tag says it." 766 item 3: the floors, the
+#       sizes, the one-sided guard and the stale-price rule, which stays off (650 item 2), are as they were.
+#   base_v11() still holds it off, so the golden is unmoved; thin_close_rule_off() is the comparison arm.
 # TWO COUNTS STAND SIDE BY SIDE (650 item 1(b)): THIN_CLOSE["minBooks"] (four) turns a staked soccer call into a
 # no-call; PASSCLASS["minBooks"] (three) only RELABELS a floor PASS as noref, "what it is"; neither reads the other.
-THIN_CLOSE_RULE = {"on": False}
+THIN_CLOSE_RULE = {"on": True}
 THIN_CLOSE_KIND = "thin_close"
 THIN_CLOSE = {"minBooks": 4, "sports": ("SOCCER",)}
 THIN_CLOSE_REASON = ("PASS: {} complete bookmaker(s) at the close, fewer than four; no call on a thin reference "
@@ -925,7 +936,7 @@ def stale_price_rule_off():
 @contextmanager
 def thin_close_rule_off():
     """The Desk without the thin-close rule (addendum 650 item 1), for comparing a file with and without it. The switch
-    ships off (650 item 1(g)), so today this changes nothing; it holds once an addendum turns the rule on."""
+    is on (addenda 765 item 1(d) and 766), so this is the Desk as it was before the rule: a file as published then."""
     was = THIN_CLOSE_RULE["on"]
     THIN_CLOSE_RULE["on"] = False
     try:
@@ -2588,7 +2599,8 @@ def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = No
                         # start); the switch ships off (addendum 555 item 1(a)), so every file reads "off" today
                         "stale_price_rule": stale_price_meta(doc),
                         # addendum 650 item 1(f): a soccer PLAY or LADDER on fewer than four complete books is PASS
-                        # thin_close; the switch ships off (item 1(g)), so every file reads false today
+                        # thin_close; the switch is on (addenda 765 item 1(d) and 766), so a file reads true, and
+                        # false only where the Desk ran with it held off (base_v11, thin_close_rule_off)
                         "thin_close_rule": THIN_CLOSE_RULE["on"],
                         # addendum 37 item 3 (2026-10-10): legs of two events are never a pair (read in the export)
                         "kalshi_leg_guard": _kalshi_leg_guard_on(),

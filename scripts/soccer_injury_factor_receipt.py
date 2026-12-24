@@ -74,6 +74,16 @@ the cases where only the guard changed the call. Measurement only; no rule, thre
   gate) and never the call; and the EPL tickers (KXEPLGAME-26SEP27ARSCHE-ARS) carry no clock, so the kickoff-clock
   rule would read nothing from them. Both runs read alike, which is what isolates the guard.
 
+THE POT'S CUT (ARCHITECT 2026-12-23, addendum 762 item 4(c)): "scripts/soccer_injury_factor_receipt.py leaves out every
+game that kicks off at or after the pot's cut, as soccer_v23.py holds it, counted under its own reason and never priced,
+in both of its blocks, the guard's isolation block too. No argument lifts it. pl-availability-v1's fence in the same
+file, lifted by the verdict, stays as built."
+- The cut is read from soccer_v23.RECOMMENDED["cut"] (pot_cut), never copied here; a value that is no UTC instant
+  refuses the run. Every competition, every season: a game kicking off AT the cut is left out too.
+- The skip stands before anything is read of the row or priced: its 1X2, its close, its odds and its two Desk calls
+  are never built, and the count alone is printed. A game the fence also covers is counted by the fence, which is
+  asked first, as before; once the verdict is recorded the cut holds it.
+
 Opens the live file (the app's configured database) mode=ro (URI), else the plain path with PRAGMA query_only = ON
 (#421, the live file's fallback alone), and says which; any other --db is a copy, opened mode=ro&immutable=1 with no
 fallback, refused before any open (exit 2, nothing read) under data/, with a -wal/-shm/-journal sidecar beside it, or
@@ -244,6 +254,18 @@ def left_out(x: dict) -> list[str]:
 
 
 FENCED = "fenced (the pl-availability-v1 window, until its verdict)"
+PAST_CUT = "kicking off at or after the pot's cut (addendum 762 item 4(c))"
+
+
+def pot_cut():
+    """The pot's cut as soccer_v23.py holds it, naive UTC (the matches table's clock): games kicking off at or after it
+    are never priced here (addendum 762 item 4(c))."""
+    from src.walters import soccer_v23 as v23
+    held = v23.RECOMMENDED["cut"]
+    cut = v23.parse_instant(held)
+    if cut is None:
+        raise SystemExit(f"REFUSED: soccer_v23.RECOMMENDED['cut'] is {held!r}, not a UTC instant: nothing is priced")
+    return cut
 
 
 def rows(s, competition: str) -> tuple[list[dict], dict]:
@@ -263,7 +285,8 @@ def rows(s, competition: str) -> tuple[list[dict], dict]:
     params: dict = {}
     closes: dict = {}
     odds: dict = {}
-    out, skipped = [], {"no injury counts": 0, "no expected goals": 0}
+    past = pot_cut()
+    out, skipped = [], {"no injury counts": 0, "no expected goals": 0, PAST_CUT: 0}
     # pl-availability-v1's fence (ARCHITECT 2026-11-01 10:05 ET, addendum 198 item 3: "no other read of either arm on
     # the window until the verdict"): this receipt re-prices v22 by its injury lists, the candidate's own question, so
     # a fenced PL game is left out and counted, never read (src/walters/pl_availability.fenced)
@@ -278,6 +301,9 @@ def rows(s, competition: str) -> tuple[list[dict], dict]:
         seen.add(pred.id)
         if pla.fenced(cut, m):
             skipped[FENCED] += 1
+            continue
+        if m.utc_date >= past:                   # 762 item 4(c): before anything of the row is read or priced
+            skipped[PAST_CUT] += 1
             continue
         fb = pred.factor_breakdown or {}
         hc, ac = fb.get("home_injuries_count"), fb.get("away_injuries_count")
@@ -476,6 +502,8 @@ def report(rs: list[dict], skipped: dict, competition: str, listing: bool, echo=
     sm = summary(rs)
     echo(f"{competition}: graded predictions with injury counts {len(rs)} · distinct games "
          f"{len({x['match_id'] for x in rs})} · left out: " + ", ".join(f"{k} {v}" for k, v in skipped.items()))
+    echo(f"  the pot's cut, as src/walters/soccer_v23.py holds it: {pot_cut():%Y-%m-%dT%H:%M:%SZ} · a game kicking off at "
+         "or after it is counted above and never priced, in either block; no argument lifts it")
     echo(f"  stored 1X2 rebuilt from the stored expected goals to 3 decimals: {sm['reproduce_3dp']}/{len(rs)}"
          f" · factor notes disagreeing with the default 3% weight: {sm['note_mismatch']}"
          f" · model version parameters not found (PoissonConfig defaults): {sm['model_params_missing']}"

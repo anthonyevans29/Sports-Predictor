@@ -78,7 +78,7 @@ def test_policy_counts_the_files_exec_non_positive_kind_into_its_own_count():
     pol = _fn(_cockpit(), "policy")
     assert 'else if(passKind==="exec_non_positive")passExecNonPos++;' in pol
     assert "passExecNonPos=0" in pol
-    assert "passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos})" in pol
+    assert "passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos,passThinClose})" in pol
 
 
 @NODE

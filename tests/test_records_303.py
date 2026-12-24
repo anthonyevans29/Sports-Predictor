@@ -111,7 +111,7 @@ def test_303_the_leagues_lane_bl1_done_and_its_window_step():
     ln = _leagues()
     bl1 = next(st for st in ln["steps"] if st["what"].startswith("BL1's declaration"))
     assert bl1["done"] == {"date": "2026-11-09", "receipt": "#322 comment 6742654029"}
-    w = ln["steps"][-1]
+    w = ln["steps"][-2]                 # FL1's step follows it (addendum 746 item 6)
     assert (w["owner"], w["due"], w["done"]) == ("calendar", "2027-01-13", None)
     assert w["what"].startswith("BL1's 60th qualifying close (ARCHITECT 2026-11-09 09:45 ET, addendum 303 items 1-3; "
                                 "the lane reads \"declared (5 of 5)\"")
@@ -130,7 +130,7 @@ def test_303_the_leagues_lane_bl1_done_and_its_window_step():
     # 303 moved no date; step (c)'s one line is addendum 685 item 4(c)'s (2026-12-06 to 2026-12-20)
     assert ln["state"] == "declared" and ln["earliest_live"] is None and len(ln["moved"]) == 2
     c = next(st for st in ln["steps"] if st["what"].startswith("step (c) (addendum 156 item 1)"))
-    assert c["due"] == "2026-12-20" and rm.next_step(ln)[1] is c
+    assert c["due"] == "2026-12-20" and rm.next_step(ln)[1] is ln["steps"][ln["steps"].index(c) + 1]   # 752 item 4(f)
 
 
 def test_303_claude_md_soccer_paragraph_gains_the_sentence():

@@ -59,7 +59,9 @@ Notes:
   Freshness stamp: injuries_synced_at now ships in input_quality (added
   2026-08-25).
   (3b) promoted_this_season (added 2026-08-27): season-long cohort flag for
-  Coventry/Hull that SURVIVES their graduation off the prior —
+  the clubs promoted into the competition that season (PL 2026/27: Coventry,
+  Hull City and Ipswich, the third added by addendum 758 item 3(f)) that
+  SURVIVES their graduation off the prior —
   new_to_league reflects only the current strengths source and went false
   after MW1. Consumers keep promoted-club caution keyed on
   promoted_this_season. Registry is season-keyed in export.py and expires

@@ -381,7 +381,7 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
     9  0/3 no odds and no snapshot at all: no reference; held; PASS noref off: not changed"""
     monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", False)   # the guard's pin on two-book rows, as written before the
     # thin-close switch went on (765 item 1(d), 766): placed last, the rule would turn the guard-off arm's call
-    # on two complete books into PASS thin_close. What the receipt reads on stored rows is put to the architect.
+    # on two complete books into PASS thin_close. With the rule on: ruled by addendum 777 item 2, pinned below.
     import scripts.soccer_injury_factor_receipt as rc
     init_db()
     hxg, axg = 0.76, 1.822
@@ -493,6 +493,73 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
             '"snapshot": 1}, "changed_call": 2') in out[-1]
 
 
+def test_a_held_game_on_a_thin_close_reads_pass_thin_close_with_the_guard_off_and_is_no_changed_call():
+    """Addendum 777 item 2(a), (b), (d) (#425): the receipt reads the Desk as it stands, the thin-close rule on. Two
+    games the guard holds (8 names and none), each a LADDER on Newcastle by the Desk's own steps with the guard off: one
+    on two complete books, one on four. The thin one's guard-off arm reads PASS thin_close, is listed under that label
+    and is no changed call; the other is the one changed call. The changed calls plus that label's count are the
+    changed calls of the Desk before the rule, read here with the rule held off."""
+    import scripts.soccer_injury_factor_receipt as rc
+    assert dp.THIN_CLOSE_RULE["on"] is True and dp.THIN_CLOSE["minBooks"] == 4
+    init_db()
+    hxg, axg = 0.76, 1.822
+    p = rc.one_x_two(hxg, axg, -0.10, 10)
+    with session_scope() as s:
+        comp = Competition(sport=Sport.SOCCER, code="RTC", name="Thin Close League", area="X", type="LEAGUE")
+        s.add(comp)
+        s.add(ModelVersion(sport=Sport.SOCCER, model_family="soccer_elo_poisson", version="v-rtc", status="retired",
+                           parameters={"poisson": {"dixon_coles_rho": -0.10, "max_goals": 10}}))
+        s.flush()
+        pids = {}
+        for n_books in (2, 4):
+            h, a = Team(sport=Sport.SOCCER, name=f"RTC H{n_books}"), Team(sport=Sport.SOCCER, name=f"RTC A{n_books}")
+            s.add_all([h, a])
+            s.flush()
+            ko = datetime(1991, 10, 13 + n_books, 19, 0)
+            m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="1991/92", utc_date=ko,
+                      status=MatchStatus.FINISHED, home_team_id=h.id, away_team_id=a.id, home_score=1, away_score=1)
+            s.add(m)
+            s.flush()
+            pr = Prediction(match_id=m.id, model_version="v-rtc", home_win_prob=p["HOME"], draw_prob=p["DRAW"],
+                            away_win_prob=p["AWAY"], expected_home_score=hxg, expected_away_score=axg,
+                            computed_at=ko - timedelta(hours=3),
+                            factor_breakdown={"home_injuries_count": 8, "away_injuries_count": 0,
+                                              "factor_notes": ["home missing 8 (-24% xG)"]})
+            s.add(pr)
+            s.flush()
+            pids[n_books] = pr.id
+            s.add(PredictionOutcome(prediction_id=pr.id))
+            for k in range(n_books):
+                for sel, f in {"HOME": 0.300, "DRAW": 0.252, "AWAY": 0.448}.items():
+                    s.add(Odds(match_id=m.id, bookmaker=f"b{k}", market="1X2", selection=sel, price_decimal=1 / f,
+                               captured_at=ko - timedelta(hours=4), source="t"))
+
+    def read():
+        with session_scope() as s:
+            rs, skipped = rc.rows(s, "RTC")
+        out = []
+        rc.report(rs, skipped, "RTC", True, echo=out.append)
+        return {x["prediction_id"]: x for x in rs}, rc.summary(rs)["guard"], out
+    by, g, out = read()
+    thin, full = by[pids[2]], by[pids[4]]
+    assert (thin["desk_ref"]["books"], full["desk_ref"]["books"]) == (2, 4)
+    held = {"call": "PASS", "units": 0, "pass_kind": "injuries_one_sided"}
+    assert thin["desk_on"] == full["desk_on"] == held
+    assert thin["desk_off"] == {"call": "PASS", "units": 0, "pass_kind": "thin_close"}
+    assert full["desk_off"]["call"] == "LADDER"
+    assert (g["n"], g["one_sided"], g["held"]) == (2, 2, 2)
+    assert g["held_off"] == {"LADDER": 1, "PASS thin_close": 1}
+    assert g["changed_call"] == 1 and g["changed_ids"] == [pids[4]] and g["changed_graded"] == {"LADDER X2 won": 1}
+    assert "  the guard held (PASS injuries_one_sided) 2 · with it off those read: LADDER 1 · PASS thin_close 1" in out
+    assert any(o.startswith("  cases where only the guard changed the call: 1/2 ") for o in out)
+    assert any(o.startswith(f"  {pids[2]} ·") and "PASS injuries_one_sided / PASS thin_close" in o for o in out)
+    with dp.thin_close_rule_off():
+        before = read()[1]
+    assert before["held_off"] == {"LADDER": 2}
+    assert before["changed_call"] == g["changed_call"] + g["held_off"]["PASS thin_close"] == 2
+    assert dp.THIN_CLOSE_RULE["on"] is True and dp.INJURIES_ONE_SIDED_RULE["on"] is True   # the switches are untouched
+
+
 def test_the_as_of_reference_reads_the_session_the_export_read_then():
     """The later session wins across the two tables (the odds table on a tie); an unpriced odds-table session read then
     is no reference even with an older snapshot; a later odds session alone is unknown; nothing at all is none."""
@@ -550,7 +617,7 @@ def test_537_a_changed_call_is_graded_on_the_desks_own_pick_from_the_rounded_1x2
     lines') is AWAY. A draw: the guard's changed call, a PLAY with it off, is graded on the Desk's DRAW, a win."""
     monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", False)   # the guard's pin on two-book rows, as written before the
     # thin-close switch went on (765 item 1(d), 766): placed last, the rule would turn the guard-off arm's call
-    # on two complete books into PASS thin_close. What the receipt reads on stored rows is put to the architect.
+    # on two complete books into PASS thin_close. With the rule on: ruled by addendum 777 item 2, pinned below.
     from types import SimpleNamespace as N
     import scripts.soccer_injury_factor_receipt as rc
     stored = {"HOME": 0.00002, "DRAW": 0.49997, "AWAY": 0.50001}

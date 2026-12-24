@@ -221,8 +221,8 @@ def test_the_receipt_reprices_without_the_cut_and_reads_log_loss_both_ways(tmp_p
         h, a = Team(sport=Sport.SOCCER, name="RIF Coventry"), Team(sport=Sport.SOCCER, name="RIF Newcastle")
         s.add_all([h, a])
         s.flush()
-        ko = datetime(2091, 10, 13, 19, 0)
-        m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="2091/92", utc_date=ko,
+        ko = datetime(1991, 10, 13, 19, 0)
+        m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="1991/92", utc_date=ko,
                   status=MatchStatus.FINISHED, home_team_id=h.id, away_team_id=a.id, home_score=0, away_score=2)
         s.add(m)
         s.add(ModelVersion(sport=Sport.SOCCER, model_family="soccer_elo_poisson", version="v-rif", status="retired",
@@ -279,13 +279,13 @@ def test_codex_rho_is_read_as_of_the_prediction_and_only_from_the_soccer_model_r
     before every later audited edit."""
     import scripts.soccer_injury_factor_receipt as rc
     params = {"poisson": {"dixon_coles_rho": -0.10, "max_goals": 10},
-              "manual_config_edits": [{"ts": "2091-09-01T00:00:00", "field": "poisson.dixon_coles_rho",
+              "manual_config_edits": [{"ts": "1991-09-01T00:00:00", "field": "poisson.dixon_coles_rho",
                                        "from": "(default)", "to": -0.05},
-                                      {"ts": "2091-09-20T00:00:00", "field": "poisson.dixon_coles_rho",
+                                      {"ts": "1991-09-20T00:00:00", "field": "poisson.dixon_coles_rho",
                                        "from": -0.05, "to": -0.10}]}
-    assert rc.poisson_as_of(params, datetime(2091, 10, 1)) == (-0.10, 10)
-    assert rc.poisson_as_of(params, datetime(2091, 9, 10)) == (-0.05, 10)
-    assert rc.poisson_as_of(params, datetime(2091, 8, 1)) == (0.0, 10)                 # before both: the default
+    assert rc.poisson_as_of(params, datetime(1991, 10, 1)) == (-0.10, 10)
+    assert rc.poisson_as_of(params, datetime(1991, 9, 10)) == (-0.05, 10)
+    assert rc.poisson_as_of(params, datetime(1991, 8, 1)) == (0.0, 10)                 # before both: the default
     init_db()
     with session_scope() as s:
         s.add(ModelVersion(sport=Sport.MLB, model_family="mlb_poisson", version="v-shared", status="production",
@@ -297,14 +297,14 @@ def test_codex_rho_is_read_as_of_the_prediction_and_only_from_the_soccer_model_r
         h, a = Team(sport=Sport.SOCCER, name="RSV H"), Team(sport=Sport.SOCCER, name="RSV A")
         s.add_all([h, a])
         s.flush()
-        m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="2091/92", utc_date=datetime(2091, 10, 1, 15),
+        m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="1991/92", utc_date=datetime(1991, 10, 1, 15),
                   status=MatchStatus.FINISHED, home_team_id=h.id, away_team_id=a.id, home_score=1, away_score=1)
         s.add(m)
         s.flush()
         p = rc.one_x_two(1.3, 1.1, -0.10, 10)
         pr = Prediction(match_id=m.id, model_version="v-shared", home_win_prob=p["HOME"], draw_prob=p["DRAW"],
                         away_win_prob=p["AWAY"], expected_home_score=1.3, expected_away_score=1.1,
-                        computed_at=datetime(2091, 9, 30), factor_breakdown={"home_injuries_count": 2,
+                        computed_at=datetime(1991, 9, 30), factor_breakdown={"home_injuries_count": 2,
                                                                              "away_injuries_count": 2})
         s.add(pr)
         s.flush()
@@ -411,8 +411,8 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
             h, a = Team(sport=Sport.SOCCER, name=f"RIG H{i}"), Team(sport=Sport.SOCCER, name=f"RIG A{i}")
             s.add_all([h, a])
             s.flush()
-            ko = datetime(2091, 10, 13 + i, 19, 0)
-            m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="2091/92", utc_date=ko,
+            ko = datetime(1991, 10, 13 + i, 19, 0)
+            m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="1991/92", utc_date=ko,
                       status=MatchStatus.FINISHED, home_team_id=h.id, away_team_id=a.id, home_score=hs, away_score=as_)
             s.add(m)
             s.flush()
@@ -444,7 +444,7 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
     by = {x["prediction_id"]: x for x in rs}
     held = {"call": "PASS", "units": 0, "pass_kind": "injuries_one_sided"}
     assert by[pids[0]]["desk_on"] == held and by[pids[0]]["desk_off"]["call"] == "LADDER"
-    assert by[pids[0]]["desk_ref"] == {"books": 2, "captured_at": "2091-10-13T15:00:00", "from": "snapshot"}
+    assert by[pids[0]]["desk_ref"] == {"books": 2, "captured_at": "1991-10-13T15:00:00", "from": "snapshot"}
     assert by[pids[0]]["edge_pp"] == pytest.approx((p["AWAY"] - 0.600) * 100)                  # the grading close
     assert by[pids[1]]["desk_on"] == by[pids[1]]["desk_off"] and by[pids[1]]["desk_on"]["call"] == "LADDER"
     assert by[pids[1]]["desk_ref"]["from"] == "odds"                                            # a tie: the odds table
@@ -485,7 +485,7 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
     assert (f"  cases where only the guard changed the call: 2/8 · their reference read from: odds 1 · snapshot 1 · "
             f"graded by the instrument: LADDER X2 won 1 · PLAY AWAY lost 1 · predictions {pids[0]}, {pids[7]}") in out
     assert any(o.startswith(f"  {pids[0]} ·") and o.endswith("PASS injuries_one_sided / LADDER · ref 2 books at "
-                                                             "2091-10-13T15:00:00 (snapshot)") for o in out)
+                                                             "1991-10-13T15:00:00 (snapshot)") for o in out)
     assert any(o.startswith(f"  {pids[8]} ·") and o.endswith(f"not evaluated: {rc.UNKNOWN_REF}") for o in out)
     assert any(o.startswith(f"  {pids[9]} ·") and o.endswith("PASS injuries_one_sided / PASS noref · ref none")
                for o in out)

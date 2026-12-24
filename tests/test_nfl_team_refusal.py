@@ -15,6 +15,7 @@ import json
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
+import pytest
 from click.testing import CliRunner
 from sqlalchemy import event, select, text
 
@@ -371,20 +372,20 @@ def test_the_cli_prints_no_count_line_at_zero(monkeypatch):
     assert "nfl_team_refused" not in out
 
 
-def test_the_admin_sync_job_carries_the_count_line(monkeypatch):
+def test_the_admin_refuses_the_college_competition_and_the_count_line_keeps_its_text(monkeypatch):
+    """#1152 RULED (ARCHITECT 2026-11-25 18:46 ET, addendum 555 item 3): the admin page refuses the college competition
+    before any adapter, so this line cannot reach the admin's sync-matches summary; 555 item 3(b), verbatim: "The same
+    answer covers #1123's admin line." The summary's own text (_collisions) is pinned directly."""
     from src.web.routes import admin
 
-    (nfl_t, nfl_pid), = _teams(1, nfl_member=True)
-    (col, col_pid), (col2, col2_pid) = _teams(2, nfl_member=False)
+    monkeypatch.delenv("SP_SYNC_HOLD", raising=False)
+    monkeypatch.setattr(admin, "_adapter_for_competition", lambda c: pytest.fail("the admin built an adapter for NCAA"))
+    out = admin._job_sync_matches(competition_code="NCAA", season=SEASON, seasons=0)
+    assert out == ("REFUSED: the admin page has no adapter for NCAA; nothing written. The sync is the CLI's: "
+                   f"python cli.py sync-matches --competition NCAA --season {SEASON}"), out
     sid = _gid()
-    monkeypatch.setattr(admin, "_adapter_for_competition",
-                        lambda c: Listing([_nm("NCAA", sid, nfl_pid, col_pid, status=MatchStatus.SCHEDULED)]))
-    out = admin._job_sync_matches(competition_code="NCAA", season=SEASON, seasons=0)
-    assert f" · nfl_team_refused 1: {sid}" in out, out
-    monkeypatch.setattr(admin, "_adapter_for_competition",
-                        lambda c: Listing([_nm("NCAA", _gid(), col_pid, col2_pid, status=MatchStatus.SCHEDULED)]))
-    out = admin._job_sync_matches(competition_code="NCAA", season=SEASON, seasons=0)
-    assert "nfl_team_refused" not in out, out
+    assert admin._collisions(SyncResult(nfl_team_refused=[sid])) == f" · nfl_team_refused 1: {sid}"
+    assert "nfl_team_refused" not in admin._collisions(SyncResult())
 
 
 class _Refusing:
@@ -408,13 +409,15 @@ def test_the_cli_seasons_loop_prints_the_count_line_per_season(monkeypatch):
     assert sum(1 for ln in res.output.splitlines() if ln.startswith("nfl_team_refused 1: r-")) == 2, res.output
 
 
-def test_the_admin_seasons_job_adds_the_count_over_every_season(monkeypatch):
+def test_the_admin_seasons_job_refuses_the_college_competition_too(monkeypatch):
+    """#1152 RULED (addendum 555 item 3): the seasons form refuses as the single-season one does, naming --seasons,
+    and builds no service."""
     from src.web.routes import admin
 
-    monkeypatch.setattr(admin, "IngestionService", _Refusing)
-    monkeypatch.setattr(admin, "_adapter_for_competition", lambda c: Listing())
+    monkeypatch.delenv("SP_SYNC_HOLD", raising=False)
+    monkeypatch.setattr(admin, "IngestionService", lambda *a, **k: pytest.fail("the admin built a service for NCAA"))
     out = admin._job_sync_matches(competition_code="NCAA", season=None, seasons=2)
-    assert " · nfl_team_refused 2: r-" in out, out
+    assert out.endswith(" python cli.py sync-matches --competition NCAA --seasons 2"), out
 
 
 def test_strict_reports_a_row_refused_by_q9_as_refused_never_as_absent(monkeypatch):
@@ -533,15 +536,21 @@ def test_the_cli_line_names_the_stored_match_beside_the_listing_id(monkeypatch):
     assert f"nfl_team_refused 2: {stored_sid} (match {mid}), {new_sid}" in out.splitlines(), out
 
 
-def test_the_admin_job_line_names_the_stored_match_and_the_seasons_job_keeps_each_beside_its_listing(monkeypatch):
+def test_the_admin_summary_text_names_the_stored_match_beside_its_listing():
+    """The admin's summary text for the stored-match form (527 item 1 (3)), pinned on _collisions directly: the admin
+    refuses the college competition (#1152, addendum 555 item 3), so its jobs no longer reach this line for it; its
+    seasons loop's pairing of each listing with its match is pinned on a code it routes in the next test."""
     from src.web.routes import admin
 
-    (a, ap), (b, bp) = _teams(2, nfl_member=True)
-    sid = _gid()
-    mid = _stored(sid, a, b)
-    monkeypatch.setattr(admin, "_adapter_for_competition", lambda c: Listing([_nm("NCAA", sid, ap, bp)]))
-    out = admin._job_sync_matches(competition_code="NCAA", season=SEASON, seasons=0)
-    assert f" · nfl_team_refused 1: {sid} (match {mid})" in out, out
+    out = admin._collisions(SyncResult(nfl_team_refused=["first", "second"], nfl_team_refused_match=[None, 42]))
+    assert out == " · nfl_team_refused 2: first, second (match 42)", out
+
+
+def test_the_admin_seasons_loop_keeps_each_match_beside_its_listing_on_a_code_it_routes(monkeypatch):
+    """The admin's seasons loop pads each season's match list to its own count (527 item 1 (3)), so a short list never
+    shifts the next season's match ids onto the wrong listing ids. The college competition is refused (#1152), so the
+    loop is driven on a code the admin routes, with a stand-in service; the pairing is the loop's own."""
+    from src.web.routes import admin
 
     class Uneven:
         """Season one returns no match list at all (a stand-in), season two one stored row: the pairing holds."""
@@ -556,12 +565,13 @@ def test_the_admin_job_line_names_the_stored_match_and_the_seasons_job_keeps_eac
                 return SyncResult(skipped=1, nfl_team_refused=["first"])
             return SyncResult(skipped=1, nfl_team_refused=["second"], nfl_team_refused_match=[42])
 
+    monkeypatch.delenv("SP_SYNC_HOLD", raising=False)
     monkeypatch.setattr(admin, "IngestionService", Uneven)
     monkeypatch.setattr(admin, "_adapter_for_competition", lambda c: Listing())
-    out = admin._job_sync_matches(competition_code="NCAA", season=None, seasons=2)
+    out = admin._job_sync_matches(competition_code="PL", season=None, seasons=2)
+    assert len(Uneven.calls) == 2, Uneven.calls
     assert " · nfl_team_refused 2: " in out, out
-    line = out.split(" · nfl_team_refused 2: ")[1]
-    first, second = line.split(", ")[:2]
+    first, second = out.split(" · nfl_team_refused 2: ")[1].split(", ")[:2]
     assert "(match" not in first and second.endswith("(match 42)"), out
 
 

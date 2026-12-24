@@ -182,12 +182,14 @@ def test_736_l_venue_price_read_across_captures():
     """6(l). FLAGGED, 5(c), Issue #1312 (finding: the venue's price read across captures); item 4(e)3:
     this case turns from its pinned value to no price in whichever of item 4's PR and item 6's merges
     second. kalshi_home_prob, three-way: legs 0.42, 0.29 and 0.29 at 120 minutes before the start and
-    home 0.48 and away 0.26 at 60 give home 0.466019. A change to this pinned value is deliberate."""
+    home 0.48 and away 0.26 at 60 gave home 0.466019, each leg read from its newest row across the two
+    captures. Item 4's PR (#1328, venue.ONE_CAPTURE_RULE on), the second of the two to merge, reads the
+    board's capture alone, the one at 60, which lacks the draw: no price. The change is deliberate (item
+    4(e)3); the rule's off arm, 0.466019, stays pinned in tests/test_736_one_capture.py."""
     snaps = [_kalshi("HOME", 0.42, 120), _kalshi("DRAW", 0.29, 120), _kalshi("AWAY", 0.29, 120),
              _kalshi("HOME", 0.48, 60), _kalshi("AWAY", 0.26, 60)]
     out = kalshi_home_prob(snaps, KO, three_way=True)
-    assert out is not None
-    assert round(out["home"], 6) == 0.466019
+    assert out is None
 
 
 # ---------------------------------------------------------------------------

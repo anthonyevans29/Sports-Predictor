@@ -49,8 +49,14 @@ def _reservation(monkeypatch, tmp_path):
 def test_registry_declares_it_with_an_executable_plan():
     e = reg.get(sx.EID)
     # ARCHITECT 2026-10-09, addendum 20: the one run is recorded (spliced from 35135c4) and the verdict is PASS,
-    # surviving set PD; the entry is confirming, the declaration below unchanged
-    assert e and e["status"] == "confirming" and e["run"]["n_scored"] == 3445 and e["run"]["prior_read_count"] == 0
+    # surviving set PD; the declaration below unchanged. Its confirmation on the frozen La Liga cohort of 60 is
+    # recorded (ARCHITECT 2026-12-22, addendum 752 items 1(b) and 2): CONFIRMED, pooled 0.964108 against the reference
+    # 1.074830 and the bar 1.0986; the registry reads production for the entry, and that word makes no league live
+    assert e and e["status"] == "production" and e["run"]["n_scored"] == 3445 and e["run"]["prior_read_count"] == 0
+    c = e["confirmation"]
+    assert (c["outcome"], c["at"], c["n_scored"]) == ("CONFIRMED", "2026-12-22T13:23:44Z", 60)
+    assert (c["result"]["log_loss"], c["result"]["reference_log_loss"]) == (0.9641077528853473, 1.0748304285547863)
+    assert c["plan"] == e["confirmation_plan"]
     assert e["verdict"]["verdict"] == "PASS" and e["run"]["result"]["surviving"] == ["PD"]
     assert e["declaration"] == "docs/specs/soccer-expansion-v1.md"
     assert reg.check_plan(e["confirmation_plan"]) == {"n_games": 60, "metric": "log_loss", "bar": 1.0986,
@@ -227,9 +233,11 @@ def league():
 
 def test_shadow_label_a_dropped_league_ends_at_its_own_outcome():
     """ARCHITECT addendum 24 item 5 (#391): a dropped league's row ends at its own outcome; the experiment's verdict
-    and the open confirmation are the surviving league's. Pinned on the registry's own recorded run."""
+    and the open confirmation are the surviving league's. Pinned on the registry's own recorded run. The confirmation
+    is recorded CONFIRMED (ARCHITECT 2026-12-22, addendum 752 item 2), the entry at production: PD's row no longer reads
+    the confirmation open."""
     e = reg.get(sx.EID)
-    assert sx._status_label(e, "PD") == "PASS · verdict PASS · confirmation open"
+    assert sx._status_label(e, "PD") == "PASS · verdict PASS"
     for code in ("SA", "BL1", "FL1", "ELC"):
         assert sx._status_label(e, code) == "DROPPED — calibration"
 
@@ -241,6 +249,8 @@ def test_shadow_label_a_league_dropped_before_the_run_names_its_recorded_reason(
     e["run"]["result"]["dropped_before_run"] = {"ELC": "no complete stored baseline"}
     e["run"]["result"]["per_league"].pop("ELC", None)
     assert sx._status_label(e, "ELC") == "DROPPED before the run — no complete stored baseline"
+    assert sx._status_label(e, "PD") == "PASS · verdict PASS"        # production since 12-22 (addendum 752 item 2)
+    e["status"] = "confirming"                                        # the state before the confirmation's record
     assert sx._status_label(e, "PD") == "PASS · verdict PASS · confirmation open"
 
 

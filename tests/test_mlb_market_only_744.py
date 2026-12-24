@@ -535,8 +535,8 @@ def test_the_cockpit_shows_mlb_as_it_shows_the_nfl():
     assert re.search(r"<b>NFL</b> — PASS all <span[^>]*>\(market-only since 2026-11-02, addendum 214: nfl_elo_v1 "
                      r"uncertified until the confirmation read\)</span>", html)                 # the NFL's, unchanged
     assert "mktOnlyBy[r.sport]=(mktOnlyBy[r.sport]||0)+1" in html
-    assert "passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos}," \
-           "mktOnlyBy)" in html
+    assert "passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos," \
+           "passThinClose},mktOnlyBy)" in html     # addendum 650 item 1(f) (#1364): the thin close's own count too
 
 
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="node not installed")

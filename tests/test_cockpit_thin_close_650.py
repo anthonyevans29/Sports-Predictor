@@ -75,7 +75,7 @@ def test_policy_counts_the_files_thin_close_kind_into_its_own_count():
     assert 'else if(passKind==="thin_close")passThinClose++;' in pol
     assert "passThinClose=0" in pol
     assert ("passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos,"
-            "passThinClose})") in pol
+            "passThinClose},mktOnlyBy)") in pol   # addendum 744 item 2 (#1332): the market-only count by sport beside it
 
 
 def _row(monkeypatch, on):

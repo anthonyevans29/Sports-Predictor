@@ -136,6 +136,8 @@ def test_no_executable_quote_stays_half_units(chain):
     assert (c["call"], c["units"]) == ("PLAY", 0.5) and "exec unknown half units" in c["tags"]
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_mlb_reads_the_same_rule(chain):
     row, p = at_exec("Mets", -0.01, comp="MLB")
     r, c = calls(row, sport="mlb")["Mets"]
@@ -177,6 +179,8 @@ def test_the_desk_block_is_a_pass_with_no_order_and_keeps_its_exec_block_as_the_
         assert _annotate("nfl", [row])["desk_meta"]["exec_non_positive_rule"] is False
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_the_closing_page_row_reads_the_pass(chain):
     import deploy.hosting.closing as closing
     a, _ = at_exec("Mets", -0.002, comp="MLB", match_id=1)

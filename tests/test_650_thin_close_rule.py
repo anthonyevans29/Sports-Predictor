@@ -176,6 +176,8 @@ def test_a_pass_keeps_its_own_kind(on):
     assert (got[2]["call"], got[2]["pass_kind"]) == ("PASS", dp.INJURIES_BOTH_EMPTY_KIND)
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_another_sport_is_never_turned(on):
     """650 item 1(d): "Not MLB (K1 stands as it is) and not the NFL (market-only)." An MLB PLAY on one book stays a
     PLAY; an NFL row on one book stays PASS market_only; the same rows read as soccer would turn (the guard is the

@@ -18,6 +18,10 @@ import pytest
 from src.ingestion.kalshi_match import MAX_TICK_DRIFT
 from src.walters import desk_policy as dp
 
+# addendum 744 item 2: this module pins the Desk chain on MLB rows (sizing, holds, orders, pages), which still runs
+# under MLB market-only; it runs with the rule off, as main ran it (tests/test_mlb_market_only_744.py pins it on).
+pytestmark = pytest.mark.usefixtures("mlb_market_only_off")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOW = datetime(2026, 10, 15, 16, 25, tzinfo=timezone.utc)          # 12:25pm ET, the closing run of the morning
 NOW_MS = float((NOW - datetime(1970, 1, 1, tzinfo=timezone.utc)) // timedelta(milliseconds=1))

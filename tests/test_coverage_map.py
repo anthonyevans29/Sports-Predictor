@@ -646,7 +646,9 @@ RULED = {   # addendum 111 item 2's examples, on the tracked roadmap and registr
     # NFL: ARCHITECT 2026-11-02 10:15 ET, addendum 214 item 2 ("NFL goes MARKET-ONLY") and item 4(b) (the registry entry
     # nfl-elo-v1, UNCERTIFIED); addendum 217 item 5: "the tile reads the registry". Its shadow is the confirming lane
     # nfl-confirm on the confirming entry (214 item 3: "as a SHADOW").
-    "MLB": ("LIVE", "LIVE"), "PL": ("LIVE", "LIVE"), "NFL": ("MARKET-ONLY", "MARKET-ONLY · shadow v1"),
+    # MLB: ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3: the registry entry mlb-v2, UNCERTIFIED; item 3(d): "With
+    # the entry, MLB reads uncertified wherever the registry is read: [...] the coverage tile". LIVE until then.
+    "MLB": ("MARKET-ONLY", "MARKET-ONLY"), "PL": ("LIVE", "LIVE"), "NFL": ("MARKET-ONLY", "MARKET-ONLY · shadow v1"),
     "NHL": ("MARKET-ONLY", "MARKET-ONLY · shadow v7"), "UNL": ("MARKET-ONLY", "MARKET-ONLY · shadow v2"),
     "NCAA": ("MARKET-ONLY", "MARKET-ONLY"),
     **{c: ("MARKET-ONLY", "MARKET-ONLY") for c in ("CL", "EFL", "UEL")},
@@ -680,7 +682,13 @@ def test_the_real_files_and_code_derive_the_ruled_statuses(tmp_path, monkeypatch
     got = {code: cm.model_status(code, lanes, entries, prod, day=NOW.date()) for code in RULED}
     assert {code: (s["status"], s["label"]) for code, s in got.items()} == RULED, got
     assert got["PL"]["from"] == "closing family SOCCER; production soccer_elo_poisson v22"
-    assert got["MLB"]["from"] == "closing family MLB; production mlb_pythag_negbin v2"
+    # addendum 744 item 3: the tile names the withholding entry and its text (was "closing family MLB; production
+    # mlb_pythag_negbin v2"); the roadmap's own MLB lanes follow it, by their state on the tracked file
+    assert got["MLB"]["held"] == "mlb-v2"
+    assert got["MLB"]["from"].startswith(
+        "closing family MLB, but production mlb_pythag_negbin v2, and registry mlb-v2 reads it UNCERTIFIED — "
+        "market-only, the reference arm; no gate of its own (addendum 744); registry mlb-v2: v2 uncertified, "
+        "market-only; "), got["MLB"]["from"]
     for code in ("EL1", "SCO", "NED", "CZE", "AUT", "SUI"):            # addendum 731 item 4(b): the export's entry
         assert got[code]["from"] == f"export._MARKET_ONLY_REASON; no roadmap lane names {code}", got[code]["from"]
     for code in ("POR", "TUR", "GRE", "EL2", "BEL"):                   # held out: unknown, which is true of them

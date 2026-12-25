@@ -213,6 +213,8 @@ results-tally NFL section's first line) open with one certification header
 read from the registry (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a);
 `registry.certification_header("NFL", nfl_predict.MODEL_VERSION)`), today:
 `nfl_elo_v1 — UNCERTIFIED — shadow, confirmation window (addendum 214 item 3) (registry nfl-elo-v1), since 2026-11-02 10:15 ET; a game called before then was called while it stood certified`.
+An entry carrying `never_certified: true` ends instead `…; no certification of it is on record before then`
+(ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3(c); only `mlb-v2`, which no graded record's header reads today).
 
 > **DOCTRINE (architect, 2026-09-29): the game-day T-60 closing freshen is
 > MANDATORY for model sports (NFL, MLB, soccer) on the laptop while it is

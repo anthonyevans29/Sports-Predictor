@@ -49,6 +49,13 @@ words it (law 4: never judged certified); "certified" prints
 the row as before 473. A Desk PASS of pass_kind market_only reads "PASS
 market-only". window.py reads the certification from the registry; this page only
 prints it, never decides it (473 item 3(a)).
+THE THIN CLOSE (ARCHITECT 2026-12-04, addendum 650 item 1(f); 767 item 6): a Desk PASS
+of pass_kind thin_close (desk_policy.THIN_CLOSE_KIND; a test pins the two) reads "PASS
+thin-close", the window card's label for a row the rule turned, and a turned call's
+delta reads "call changed: PLAY 1u -> PASS thin-close". The card carries the kind, not
+the reason, so the count of books is not printed. The Desk decides the PASS (650 item
+1(a)); this page only names it. Every other PASS kind prints as before. The closing
+run's phone page is not this page and is unchanged (650 item 1(h)).
 Quiet hours are 00:00-07:00 America/New_York: everything except the
 quarantine-class deltas (quarantine flips and line moves, ruling 2026-09-29) is
 suppressed there, and still receipted. Plus ONE fixed daily digest
@@ -367,7 +374,8 @@ def _call_text(g) -> str | None:
         return None
     if g["call"] == "PASS":
         return "PASS" + {"noref": " no-ref", "floor": " floor",
-                         "market_only": " market-only"}.get(g.get("pass_kind") or "", "")   # 473 item 3(c)
+                         "market_only": " market-only",                       # 473 item 3(c)
+                         "thin_close": " thin-close"}.get(g.get("pass_kind") or "", "")   # 650 1(f); 767 item 6
     u = g.get("units")
     return f"{g['call']} {u:g}u" if isinstance(u, (int, float)) else g["call"]
 

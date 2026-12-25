@@ -1,0 +1,3 @@
+## 2026-12-24 (#1370: 784-readme-tool-count — scripts/README.md's count line is set to its sections (ARCHITECT 2026-12-24 16:23 ET, addendum 784 item 1(d)))
+- **scripts/README.md, the count line alone:** 121 scripts indexed (was 120) and TOOL 73 (was 72); LIVE 10, ONE-OFF 26 and UNDETERMINED 12 stand, each recounted from its section on main at e2572e0e. #1290 added `scripts/pl_no_side_shadow_receipt.py` to the TOOL section at its first commit and left the line. The line's own note names this recount and reads `git ls-files scripts` at 125 at this PR's head: the index, the 121, and the three it already names as not yet indexed. The sections are the truth (784 item 1(d)): no line of them moves.
+- Docs only: no code, no test, nothing under data/. Refs #1290.

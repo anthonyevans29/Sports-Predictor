@@ -911,7 +911,8 @@ def _schema_refusal(e):
 @click.option("--orphans", is_flag=True,
               help="ARCHITECT 2026-10-03: resolve stale/twinned SCHEDULED rows' ids at the provider — NOT FOUND + a "
                    "live twin within 48h -> merge; NOT FOUND + no twin -> relink to the provider's live id for the "
-                   "pair (±2d) or mark STALE_ORPHAN (never deleted). Dry-run unless --apply.")
+                   "pair (±2d) or mark STALE_ORPHAN (never deleted). A row with the provider's placeholder team on a "
+                   "side is refused before any search and stays SCHEDULED (#1108). Dry-run unless --apply.")
 def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orphans):
     """ARCHITECT 2026-10-03 (priority): duplicate fixtures from a resync that
     missed re-keyed provider ids. Pairs = same competition, same home AND away
@@ -920,7 +921,9 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
     odds and snapshots reference): fresh status/scores/kickoff, new id (old
     kept as <source>_prev), every referencing row re-pointed, then the empty
     newer row deleted. Clusters of 3+, swapped pairs and unique-table
-    conflicts are reported, never merged. Every run (the pair path and
+    conflicts are reported, never merged; so are a pair with the provider's
+    placeholder team on a side and a pair whose two scores differ (the twin
+    guard, #1108, addendum 533 item 1). Every run (the pair path and
     --orphans) prints one record line (addendum 254 item 2(4)): "record
     rows on retired match ids: N", or n/a with its reason; a SELECT only.
     Then its outcome lines, last (addendum 497 step (1), _dedupe_outcome):

@@ -295,17 +295,22 @@ def test_the_golden_battery_is_unchanged_with_the_addendum_off_and_with_the_swit
 def test_the_current_desk_battery_changes_only_half_unit_plays_at_exec_non_positive():
     """Fewer calls, never more: on the seeded battery under the CURRENT Desk, every call 305 changes was a half-unit
     PLAY (the exec < 4pp tag) and is now PASS exec_non_positive with units 0 (an NFL row: its held chain call, under
-    market-only); every value shadow, venue row and other call is byte-identical."""
+    market-only); every value shadow, venue row and other call is byte-identical.
+
+    The thin-close rule (650 item 1; ON since addenda 765 item 1(d) and 766) is held off in both arms here, so the pin
+    reads 305 alone. Placed last, it turns the off arm's half-unit PLAY on a thin soccer row into PASS thin_close, which
+    holds nothing, while 305's PASS keeps its own kind (650 item 1(d)). That interaction is pinned in the next test."""
     b = _battery()
     changed = 0
     for _, seed, counts, rev in b.SCENARIOS:
         docs = list(b.scenario_docs(seed, b.GOLDEN_NOW, rev).values())
         now_ms = b.now_ms(b.GOLDEN_NOW)
-        on_calls = [gate_only(c) for d in docs for _, c in dp.evaluate(d, now_ms, counts)["calls"]]
-        on = b.py_extract(docs, now_ms, counts)
-        with _off():
-            off_calls = [c for d in docs for _, c in dp.evaluate(d, now_ms, counts)["calls"]]
-            off = b.py_extract(docs, now_ms, counts)
+        with dp.thin_close_rule_off():
+            on_calls = [gate_only(c) for d in docs for _, c in dp.evaluate(d, now_ms, counts)["calls"]]
+            on = b.py_extract(docs, now_ms, counts)
+            with _off():
+                off_calls = [c for d in docs for _, c in dp.evaluate(d, now_ms, counts)["calls"]]
+                off = b.py_extract(docs, now_ms, counts)
         assert b.same(on["values"], off["values"]) and b.same(on["venue"], off["venue"])
         for x, y in zip(off_calls, on_calls):
             if b.same(x, y):
@@ -318,6 +323,35 @@ def test_the_current_desk_battery_changes_only_half_unit_plays_at_exec_non_posit
             assert (now["call"], now["units"], now_kind) == ("PASS", 0, KIND)
             assert "exec < 4pp half units" in x["tags"] and "exec ≤ 0 pass" in y["tags"]
     assert changed > 0                                     # the battery holds rows the rule turns PASS
+
+
+def test_with_the_thin_close_on_305_and_the_thin_close_meet_only_on_thin_soccer_rows():
+    """The battery under the CURRENT Desk, the thin-close rule on as shipped (addenda 765 item 1(d) and 766): every
+    call that differs between 305's arms is 305's own (a half-unit PLAY now PASS exec_non_positive), or a SOCCER row on
+    fewer than four complete books that reads PASS thin_close with 305 off and PASS exec_non_positive with it on (650
+    item 1(d): the rule is placed last and a PASS keeps its own kind). The battery holds rows of the second sort."""
+    b = _battery()
+    met = 0
+    for _, seed, counts, rev in b.SCENARIOS:
+        docs = list(b.scenario_docs(seed, b.GOLDEN_NOW, rev).values())
+        now_ms = b.now_ms(b.GOLDEN_NOW)
+        on_calls = [(r, gate_only(c)) for d in docs for r, c in dp.evaluate(d, now_ms, counts)["calls"]]
+        with _off():
+            off_calls = [c for d in docs for _, c in dp.evaluate(d, now_ms, counts)["calls"]]
+        for (r, y), x in zip(on_calls, off_calls):
+            if b.same(x, y):
+                continue
+            was, now = x.get("mktOnlyHold") or x, y.get("mktOnlyHold") or y
+            was_kind = was.get("pass_kind", was.get("passKind"))
+            now_kind = now.get("pass_kind", now.get("passKind"))
+            assert (now["call"], now["units"], now_kind) == ("PASS", 0, KIND)
+            if was_kind == dp.THIN_CLOSE_KIND:
+                met += 1
+                assert r["sport"] == "SOCCER" and dp.thin_close_count(r) < dp.THIN_CLOSE["minBooks"]
+                assert (was["call"], was["units"]) == ("PASS", 0)
+            else:
+                assert (was["call"], was["units"], was_kind) == ("PLAY", 0.5, None)
+    assert met > 0
 
 
 # ------------------------------------------------------------------------------ the arm's settlement (283) --

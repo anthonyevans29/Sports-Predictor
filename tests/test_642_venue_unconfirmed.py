@@ -244,7 +244,8 @@ def test_b_pins_the_desks_literals_to_the_marks_own_readers_and_its_stdlib_impor
 def test_a_the_pl_candidate_and_v23_keys_say_withheld_never_none_stored(iso, monkeypatch):
     """On the host the PL row carries the candidate keys (pl_availability.export_fields) and, were soccer-v23's
     shadow on, its v23_* keys. Off the host both are absent, so both are stood in here with their own shapes: on a
-    withheld row the figures are null and the reason is "withheld: <the reason>", never "no v22 prediction is stored";
+    withheld row the figures are null and the reason is "withheld: <the reason>", never "no v22 prediction is stored"
+    (the retired candidate's goes on to say why no price is printed at all, addendum 762 item 2(b));
     an unmarked row keeps what the two functions return."""
     from src.db.database import session_scope
     from src.walters import export as ex
@@ -267,7 +268,7 @@ def test_a_the_pl_candidate_and_v23_keys_say_withheld_never_none_stored(iso, mon
     _, rows = _export()
     why = f"withheld: {dp.VENUE_UNCONFIRMED_REASON}"
     assert (rows[w]["candidate_version"], rows[w]["candidate_probabilities"], rows[w]["candidate_missing"],
-            rows[w]["candidate_reason"]) == ("pl-availability-v1", None, None, why)
+            rows[w]["candidate_reason"]) == ("pl-availability-v1", None, None, f"{why}; {pla.RETIRED_TEXT}")
     assert (rows[w]["v23_version"], rows[w]["v23_probabilities"], rows[w]["v23_reason"]) == ("soccer-v23", None, why)
     assert rows[u]["candidate_probabilities"] == figs and rows[u]["candidate_reason"] is None
     assert rows[u]["v23_probabilities"] == figs and rows[u]["v23_reason"] is None

@@ -1,0 +1,5 @@
+## 2026-12-23 (#1353: 762-receipt-cut — the soccer injury factor receipt prices no game at or after the pot's cut (ARCHITECT 2026-12-23, addendum 762 item 4(c)))
+- **scripts/soccer_injury_factor_receipt.py:** `pot_cut()` reads the cut `src/walters/soccer_v23.py` holds (2026-10-30T15:00:00Z), never a copy of it, and refuses a value that is no UTC instant. A game kicking off at or after it is counted under its own reason and never priced, in both blocks, the guard's isolation block too, for every competition and season. No argument lifts it. pl-availability-v1's fence in the same file stays as built.
+- **tests/test_762_receipt_pot_cut.py (new).** tests/test_pl_availability.py's fence test has a game on each side of the cut; tests/test_soccer_injuries_one_sided.py's three fixtures are dated 1991 instead of 2091, which is after the cut.
+- **docs/CLI.md, scripts/README.md:** one sentence each.
+- Read-only: no model, gate, export or stored row changes. The receipt was not run on any database. Refs #425, #656.

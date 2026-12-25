@@ -745,7 +745,7 @@
       "reference": "pooled naive (each surviving league's frozen 2023/24 H/D/A frequencies) on the same 60 games, minus 0.010"
     },
     "declared_at": "2026-10-07T15:17:38Z",
-    "status": "confirming",
+    "status": "production",
     "run": {
       "run_at": "2026-10-09T12:24:56Z",
       "n_scored": 3445,
@@ -1419,6 +1419,50 @@
           "at": "2026-11-23T17:24:56Z"
         }
       ]
+    },
+    "confirmation": {
+      "outcome": "CONFIRMED",
+      "ruling": "ARCHITECT 2026-12-22, addendum 751 item 5(b): record the confirmation of soccer-expansion-v1 on its frozen La Liga cohort of 60, in the order of addendum 447 C2, after the verdict of leagues-pd-v1 is recorded. The outcome is the one the registry computes from the plan of the entry and no word of mine: the pooled log-loss at or below the bar and strictly below the reference, a tie failing. Neither outcome makes La Liga live by itself: the live needs are the union (223 item 2(a)); NOT_CONFIRMED keeps La Liga shadow through 2026/27, and CONFIRMED still waits for the confirmation of 60 more on the leagues path. The bar did not move.",
+      "at": "2026-12-22T13:23:44Z",
+      "n_scored": 60,
+      "ids_sha256": "c86986ef17272ff753c7eb389a83a006a8f2ff412eb03478396646e8f8ae1bcb",
+      "ids_file": "docs/registry/ids/soccer-expansion-v1.confirm.txt",
+      "result": {
+        "log_loss": 0.9641077528853473,
+        "reference_log_loss": 1.0748304285547863,
+        "naive_log_loss": 1.0848304285547863,
+        "first_game_at": "2026-10-09T19:00:00Z",
+        "per_league": {
+          "PD": {
+            "n": 60,
+            "ll_model": 0.9641077528853473,
+            "ll_naive": 1.0848304285547863
+          }
+        },
+        "naive": {
+          "PD": {
+            "H": 0.4394736842105263,
+            "D": 0.28157894736842104,
+            "A": 0.2789473684210526
+          }
+        },
+        "naive_source": {
+          "PD": "run record (per_league.naive_freq, the gate's frozen 2023/24 H/D/A)"
+        },
+        "params": {
+          "production_version": "v22",
+          "rho": -0.1,
+          "elo_goal_coeff": 0.0008
+        },
+        "min_prior": 40
+      },
+      "plan": {
+        "n_games": 60,
+        "metric": "log_loss",
+        "bar": 1.0986,
+        "must_beat_reference": true,
+        "reference": "pooled naive (each surviving league's frozen 2023/24 H/D/A frequencies) on the same 60 games, minus 0.010"
+      }
     }
   },
   {
@@ -2655,9 +2699,140 @@
     },
     "confirmation_plan_note": "registry.check_plan holds one metric against a fixed number; this bar is the close's log-loss on the same 60 games, so no executable plan is written and record_confirmation refuses this entry. The one read is the cohort reader's scoring path (leagues_window.score; addendum 178 R1, PR ORDER item 5). PD is on the four's code path at the same stamp (ARCHITECT 2026-11-02 16:35 ET, addendum 222 item 4(b), verbatim: \"PD gets the window reader and the fence in the SAME PR, on the same code path and the same stamp (its declaration stands at 18:10Z; the reader is read-only machinery and the fence must exist before any PD figure can be read \u2014 nothing reads one until it does).\"): leagues_window.DECLARATION_IDS holds this id, so the cohort reader reads PD's window and guards_backtest's fence covers PD's 2026/27 games after 2026-11-02T18:10:00Z until this verdict is recorded. A window game with no stored prospective row is EXCLUDED BY CAUSE, \"no prospective row under the entry: the entry was not on the host's tag\", named and counted, consuming no slot (addendum 222 item 4(a), the text as ARCHITECT 2026-11-02 18:05 ET, addendum 223 item 2(c) amends it: one cause, one count, one line; a row under another entry's label, such as PD's rows under soccer-expansion-v1's, is never read). The soccer-expansion-v1 confirmation walks PD only through the cut and leaves its cohort's fixtures after it pending as fenced, never scored there: RULED, ARCHITECT 2026-11-02 18:05 ET, addendum 223 item 2(a), the confirmation WAITS and is recorded THE SAME MORNING as this entry's verdict, after the leagues read: the day after PD's 60th window game. Superseded in two places (ARCHITECT 2026-11-22, addendum 447 item 3, C2 and C3(a)): this entry now holds its executable plan, check_plan admitting a reference-only bar, so this note's first sentence no longer describes it; and after a PASS the fence does not lift but stands from the 60th member's kickoff until the confirmation is recorded. A PASS enters the confirmation of 60 more qualifying games at the same bar of addendum 158 item 2(a) (ARCHITECT 2026-11-02 18:05 ET, addendum 223 item 2(d), verbatim: \"220 item 3's PASS clause reads as \"the WINDOW step of the live needs is met\": the confirmation follows, and the Desk's calls are ruled in by their own addendum only after it.\").",
     "declared_at": "2026-11-02T18:10:00Z",
-    "status": "declared",
-    "run": null,
-    "verdict": null,
+    "status": "confirming",
+    "run": {
+      "run_at": "2026-12-22T13:14:12Z",
+      "n_scored": 60,
+      "ids_sha256": "59ab4c3d21ebb0fa8bf9ca374f3891ad6cae3491b156f5fbeae0f679dd84ef03",
+      "ids_file": "docs/registry/ids/leagues-pd-v1.txt",
+      "result": {
+        "command": "leagues-window-read",
+        "code": "PD",
+        "n": 60,
+        "ll_candidate": 0.9235691233850344,
+        "ll_close": 0.9296742182615392,
+        "verdict": "PASS",
+        "members_in_order": [
+          16248,
+          16247,
+          16250,
+          16252,
+          16245,
+          16253,
+          16251,
+          16246,
+          16249,
+          16244,
+          16255,
+          16259,
+          16262,
+          16256,
+          16258,
+          16254,
+          16263,
+          16261,
+          16260,
+          16257,
+          16267,
+          16270,
+          16265,
+          16273,
+          16269,
+          16264,
+          16271,
+          16266,
+          16272,
+          16268,
+          16362,
+          16354,
+          16279,
+          16283,
+          16282,
+          16277,
+          16274,
+          16281,
+          16276,
+          16280,
+          16275,
+          16278,
+          16204,
+          16293,
+          16287,
+          16285,
+          16286,
+          16290,
+          16284,
+          16291,
+          16292,
+          16289,
+          16288,
+          16297,
+          16296,
+          16302,
+          16294,
+          16303,
+          16298,
+          16299
+        ],
+        "confirmation_opens_after": {
+          "kickoff": "2026-12-20T17:30:00Z",
+          "match_id": 16299
+        },
+        "took_no_slot": [
+          {
+            "match_id": 16239,
+            "kickoff": "2026-11-02T20:00:00Z",
+            "cause": "no_prospective_row"
+          }
+        ],
+        "audit": {
+          "present": 60,
+          "missing": 0,
+          "findings": [],
+          "expected": [],
+          "unreadable": [],
+          "superseded": 0,
+          "no_prospective_row": [
+            [
+              16239,
+              "2026-11-02T20:00:00Z"
+            ]
+          ]
+        },
+        "audit_lines": [
+          "  - PD \u00b7 stored prospective rows: present 60 \u00b7 differ from the recompute 0 (R1: never resolved either way) \u00b7 superseded 0 (the members' other stored rows: earlier ones and any tied on exported_at; the row audited is the last one exported before the kickoff, addendum 188 item 4)",
+          "  - PD \u00b7 FINDINGS 0: differences on rows with pending_before = 0, or with no pending_before on the row (addendum 185 D4)",
+          "  - PD \u00b7 EXPECTED 0: differences on rows with pending_before > 0 (exported before an earlier game was final; addendum 185 D4)",
+          "  - PD \u00b7 excluded by cause (no slot): no prospective row under the entry: the entry was not on the host's tag 1 (ARCHITECT 2026-11-02, addendum 222 item 4(a), the text as addendum 223 item 2(c) amends it; a window game with no stored prospective row under the entry in the read's export directory, none or one under another entry's label only, kicking off before the first page there whose binding carried the entry, or with no such page)",
+          "    - match 16239 \u00b7 kickoff 2026-11-02T20:00:00Z"
+        ],
+        "frozen_constants": {
+          "production_version": "v22",
+          "rho": -0.1,
+          "elo_goal_coeff": 0.0008
+        },
+        "ruled_exclusions": [],
+        "copy_sha256": "1d3386483bc427ddaec0bb1fe0d11b491faa250258db0ffa1e589e2c2126620f",
+        "pages": {
+          "digest": "9846af93d4f17f823872a5cab0a56e12d32ccee717040d5ddba1254ad4f7641a",
+          "pages": 38,
+          "first": "soccer_expansion_shadow_2026-10-09_1601.json",
+          "last": "soccer_expansion_shadow_2026-12-22_095307.json"
+        },
+        "architect_word": "ARCHITECT 2026-12-22, addendum 750 item 2: read the window of leagues-pd-v1 once, on the preflight of 2026-12-22T13:08:40Z (the copy 1d338648, the pages 9846af93, 60 members).",
+        "window_fingerprint": "e536b1aee63eed51dda5aedd04c83247c70bcbadcb391a2b3f0f2a2573f0a539",
+        "read_clock": "2026-12-22T13:14:04Z",
+        "first_allowed_date": "2026-12-21",
+        "reservation": "docs/registry/leagues-pd-v1.started.json"
+      },
+      "prior_reads": [],
+      "prior_read_count": 0
+    },
+    "verdict": {
+      "verdict": "PASS",
+      "ruling": "PASS (ARCHITECT 2026-12-22, addendum 751). leagues-pd-v1, the one read of its window: 60 games, the candidate at a mean three-way log-loss of 0.9235691233850344, the close at 0.9296742182615392 on the same 60, the candidate below by 0.006105. The bar as declared: below the close, a tie a rejection. The WINDOW step of the live needs is met and nothing more: the confirmation of 60 more qualifying games at the same bar follows, from the place after match 16299 in the order of the window, and the calls of the Desk are ruled in by their own addendum only after it. The live needs of La Liga are the union (223 item 2(a)): the confirmation of soccer-expansion-v1 on its frozen cohort is recorded beside this, whatever it says. The bar did not move.",
+      "at": "2026-12-22T13:23:35Z"
+    },
     "competition": "PD",
     "frozen_constants": {
       "production_version": "v22",
@@ -2690,9 +2865,140 @@
     },
     "confirmation_plan_note": "registry.check_plan holds one metric against a fixed number; this bar is the close's log-loss on the same 60 games, so no executable plan is written and record_confirmation refuses this entry. The one read is the cohort reader's scoring path (leagues_window.score; addendum 178 R1, PR ORDER item 5). Superseded in two places (ARCHITECT 2026-11-22, addendum 447 item 3, C2 and C3(a)): this entry now holds its executable plan, check_plan admitting a reference-only bar, so this note's first sentence no longer describes it; and after a PASS the fence does not lift but stands from the 60th member's kickoff until the confirmation is recorded. A PASS enters the confirmation of 60 more qualifying games at the same bar of addendum 158 item 2(a) (ARCHITECT 2026-11-02 18:05 ET, addendum 223 item 2(d), verbatim: \"220 item 3's PASS clause reads as \"the WINDOW step of the live needs is met\": the confirmation follows, and the Desk's calls are ruled in by their own addendum only after it.\").",
     "declared_at": "2026-11-02T18:10:00Z",
-    "status": "declared",
-    "run": null,
-    "verdict": null,
+    "status": "closed",
+    "run": {
+      "run_at": "2026-12-22T13:14:22Z",
+      "n_scored": 60,
+      "ids_sha256": "b618217813dc5c8c533be1fd946e3631fbf6db7dbe2334d41fb2040d00836e9b",
+      "ids_file": "docs/registry/ids/leagues-sa-v1.txt",
+      "result": {
+        "command": "leagues-window-read",
+        "code": "SA",
+        "n": 60,
+        "ll_candidate": 1.0035274469652724,
+        "ll_close": 0.9882867770751881,
+        "verdict": "REJECT",
+        "members_in_order": [
+          17374,
+          17375,
+          17376,
+          17377,
+          17378,
+          17379,
+          17380,
+          17381,
+          17382,
+          17383,
+          17384,
+          17385,
+          17386,
+          17387,
+          17393,
+          17388,
+          17390,
+          17389,
+          17391,
+          17392,
+          17401,
+          17400,
+          17398,
+          17399,
+          17396,
+          17394,
+          17397,
+          17403,
+          17402,
+          17395,
+          17409,
+          17413,
+          17411,
+          17406,
+          17407,
+          17404,
+          17408,
+          17405,
+          17412,
+          17410,
+          17417,
+          17415,
+          17422,
+          17423,
+          17414,
+          17420,
+          17421,
+          17416,
+          17419,
+          17418,
+          17431,
+          17433,
+          17424,
+          17425,
+          17427,
+          17429,
+          17430,
+          17432,
+          17426,
+          17428
+        ],
+        "confirmation_opens_after": {
+          "kickoff": "2026-12-20T19:45:00Z",
+          "match_id": 17428
+        },
+        "took_no_slot": [
+          {
+            "match_id": 17373,
+            "kickoff": "2026-11-02T19:45:00Z",
+            "cause": "no_prospective_row"
+          }
+        ],
+        "audit": {
+          "present": 60,
+          "missing": 0,
+          "findings": [],
+          "expected": [],
+          "unreadable": [],
+          "superseded": 6,
+          "no_prospective_row": [
+            [
+              17373,
+              "2026-11-02T19:45:00Z"
+            ]
+          ]
+        },
+        "audit_lines": [
+          "  - SA \u00b7 stored prospective rows: present 60 \u00b7 differ from the recompute 0 (R1: never resolved either way) \u00b7 superseded 6 (the members' other stored rows: earlier ones and any tied on exported_at; the row audited is the last one exported before the kickoff, addendum 188 item 4)",
+          "  - SA \u00b7 FINDINGS 0: differences on rows with pending_before = 0, or with no pending_before on the row (addendum 185 D4)",
+          "  - SA \u00b7 EXPECTED 0: differences on rows with pending_before > 0 (exported before an earlier game was final; addendum 185 D4)",
+          "  - SA \u00b7 excluded by cause (no slot): no prospective row under the entry: the entry was not on the host's tag 1 (ARCHITECT 2026-11-02, addendum 222 item 4(a), the text as addendum 223 item 2(c) amends it; a window game with no stored prospective row under the entry in the read's export directory, none or one under another entry's label only, kicking off before the first page there whose binding carried the entry, or with no such page)",
+          "    - match 17373 \u00b7 kickoff 2026-11-02T19:45:00Z"
+        ],
+        "frozen_constants": {
+          "production_version": "v22",
+          "rho": -0.1,
+          "elo_goal_coeff": 0.0008
+        },
+        "ruled_exclusions": [],
+        "copy_sha256": "1d3386483bc427ddaec0bb1fe0d11b491faa250258db0ffa1e589e2c2126620f",
+        "pages": {
+          "digest": "9846af93d4f17f823872a5cab0a56e12d32ccee717040d5ddba1254ad4f7641a",
+          "pages": 38,
+          "first": "soccer_expansion_shadow_2026-10-09_1601.json",
+          "last": "soccer_expansion_shadow_2026-12-22_095307.json"
+        },
+        "architect_word": "ARCHITECT 2026-12-22, addendum 750 item 3: read the window of leagues-sa-v1 once, on the preflight of 2026-12-22T13:08:45Z (the copy 1d338648, the pages 9846af93, 60 members).",
+        "window_fingerprint": "e94d0c9e11a37488350626a54ee99a9092453a946c226d044d9717e6b426ca0e",
+        "read_clock": "2026-12-22T13:14:14Z",
+        "first_allowed_date": "2026-12-21",
+        "reservation": "docs/registry/leagues-sa-v1.started.json"
+      },
+      "prior_reads": [],
+      "prior_read_count": 0
+    },
+    "verdict": {
+      "verdict": "REJECT",
+      "ruling": "REJECT (ARCHITECT 2026-12-22, addendum 751). leagues-sa-v1, the one read of its window: 60 games, the candidate at a mean three-way log-loss of 1.0035274469652724, the close at 0.9882867770751881 on the same 60, the candidate above by 0.015241. The bar as declared: below the close, a tie a rejection. It is not below. By the FAIL clause of addendum 220 item 3, Serie A stays SHADOW through 2026/27 and the successor lane (#656) carries it. No second read and no second window. The bar did not move.",
+      "at": "2026-12-22T13:23:36Z"
+    },
     "competition": "SA",
     "frozen_constants": {
       "production_version": "v22",

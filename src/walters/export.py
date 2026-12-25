@@ -44,8 +44,11 @@ log = logging.getLogger(__name__)
 # flag persists ALL season). Keyed "COMP:SEASON" so it EXPIRES AUTOMATICALLY
 # when the season string rolls over — the removal mechanism is the calendar.
 # Maintenance: each August, add the new season's promoted set here.
+# PL 2026/27 holds the three clubs promoted into it (ARCHITECT 2026-12-23, addendum 758 item 3(d): the field means
+# what its name says, promoted into this competition for this season). Typed with two on 2026-08-27, it came up one
+# club short until 758 item 3(f).
 PROMOTED_THIS_SEASON: dict[str, set[str]] = {
-    "PL:2026/27": {"Coventry", "Hull City"},
+    "PL:2026/27": {"Coventry", "Hull City", "Ipswich"},
 }
 
 
@@ -725,18 +728,19 @@ def _build_row(
             "book_odds": mkt_iq.get("bookmaker_count") or 0,
             "kalshi": kal_status,
         }
-        # pl-availability-v1 (ARCHITECT 2026-11-01 10:05 ET, addendum 198 item 2): on the host, every PL row carries the
-        # candidate's second probability set and its missing counts beside the model's; never a call, never a Desk
-        # input. Off the host, and on every other competition, the keys are absent. A FINISHED window game's row
-        # withholds the figures until the verdict (the fence, item 3: the row carries the result beside them).
-        from src.walters.pl_availability import export_fields
+        # pl-availability-v1 (addendum 198 item 2), RETIRED (addendum 719): on the host every PL row keeps the
+        # candidate's keys, its missing counts beside the model's; its probabilities are printed for the window's 60
+        # alone and are null with the one reason on every other row (762 item 2(b)). Never a call, never a Desk input.
+        # Off the host, and on every other competition, the keys are absent.
+        from src.walters.pl_availability import RETIRED_TEXT, export_fields, in_window
         cand = export_fields(pred, row["competition"], m)
         if withheld and cand and "candidate_version" in cand:
             # 642 item 2(a): a prediction IS stored and withheld; export_fields(None, ...) would say none is stored. The
             # fence's own "withheld: <note>" form, the figures null (no candidate figure rides a disputed-sides row)
             from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
             cand = {**cand, "candidate_probabilities": None, "candidate_missing": None,
-                    "candidate_reason": f"withheld: {VENUE_UNCONFIRMED_REASON}"}
+                    "candidate_reason": f"withheld: {VENUE_UNCONFIRMED_REASON}"
+                                        + ("" if in_window(m) else f"; {RETIRED_TEXT}")}   # 762 item 2(b)
         v23 = _v23_fields(s, pred, row["competition"], m)
         if withheld and "v23_version" in v23:
             # the same for soccer-v23's dormant shadow, were it on: no figure, the withheld reason, never "none stored"
@@ -1121,7 +1125,8 @@ def result_row(s, pred, oc, m) -> dict:
         },
     }
     # pl-availability-v1 (addendum 198 items 2-3): the grader's second arm, on the host for a PL game, beside
-    # `predicted` and `graded` (unchanged); fenced on a window game until the verdict (pl_availability.result_arm)
+    # `predicted` and `graded` (unchanged); fenced on a window game until the verdict, and since the rule was retired
+    # scored for the window's 60 alone: elsewhere its counts, no price and no score (762 item 2(b); result_arm)
     from src.walters.pl_availability import RESULT_KEY, result_arm
     arm = result_arm(s, pred, oc, m)
     if arm is not None:
@@ -1724,7 +1729,11 @@ def results_tally(days: int = 30, out_path: str = "RESULTS.md", report=None, exp
                     + f" · pushes {r['pushes']} (ties: outside the hit denominator)\n"
                     # ARCHITECT 2026-10-13 (addendum 63 item 3): beside the win rate, always
                     + f"- {_vs_line(r.get('vs_close'))}\n"
-                    + (f"- Mean log-loss: {r['logloss']:.4f}\n" if r.get("logloss") is not None else "")
+                    # its n and its convention said on the line (ARCHITECT 2026-12-22, addendum 752 item 7(a), #1335);
+                    # the number is as it was: grade_nfl's mean over every live graded game, a tie read as a home loss
+                    + (f"- Mean log-loss: {r['logloss']:.4f} (n={r['games']}: every graded game; a tie scored as a "
+                       "home loss, the gate's convention; the vs-close line leaves ties out)\n"
+                       if r.get("logloss") is not None else "")
                     + (f"- Mean model-close divergence (pick): {r['mean_clv_pp']:+.2f}pp\n"
                        if r.get("mean_clv_pp") is not None else "")
                     # #687 (ARCHITECT 2026-10-26 11:55 ET): "results-tally names which value-shadow definition its

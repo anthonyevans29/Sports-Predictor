@@ -198,8 +198,9 @@ become MORE binding under an income goal, never less."
   the relevant backtest/gate and including its verdict.
 
 ## Current production state (maintained; last 2026-11-07)
-- **MLB**: model v2 live; ~57% sides over 400+ graded; candidate
-  `improve` rejections are routine and CORRECT (bar: 0.0050 log-loss).
+- **MLB**: model v2 live; ~57% sides over 400+ graded (the 2026 form:
+  with the pitcher layer and the blend); candidate `improve` rejections
+  are routine and CORRECT (bar: 0.0050 log-loss).
   Predictions are a LAPTOP duty (PHASE B negative, 2026-09-29); the host
   keeps MLB history from the api-sports fallback (PHASE A).
   mlb-pitchers-v1 (the as-of pitcher layer) ran once 11-06 and was
@@ -227,10 +228,23 @@ become MORE binding under an income goal, never less."
   "its line named MLB alone at 16:39Z, on v1.6.14, by the operator's read;
   the deploy writes no setting. I read the line on v1.6.15 at Monday's
   sitting."
+  MLB 2027 (addendum 744): MARKET-ONLY, no Desk call from v2, by a typed
+  Desk rule in the NFL's form (its PR's head 2027-01-08). v2 is the frozen
+  reference arm a successor is measured against: pitcher-less (601) and,
+  from the 2027 season, unblended (its PR's head 2027-01-19); UNCERTIFIED
+  in the registry (the entry's head 2026-12-29); no candidate, no
+  confirmation window. set-config and set-home-boost are not run for MLB.
+  Where MLB runs in 2027 is ruled by 2027-02-12 and is the laptop until
+  then. The league locked out its players on 2026-12-02: the plan's
+  renewal (2027-03-15), the season constant's merge and the blocks that
+  load the capture jobs and lift the host's hold (2027-03-19) wait on a
+  season with a date, read again on 2027-03-01. The bar did not move.
 - **Soccer**: soccer_elo_poisson **v22** on the 16,546-match / 24-comp
-  pot; PL predictions live; positive-edge cohort (>=+5pp vs market) is
-  6/16 — big anti-market edges are ANTI-PREDICTIVE; n=30 pre-committed
-  read pending.
+  pot; PL predictions live; the positive-edge cohort (top pick >=+5pp over
+  the book close) was read at n=60 on 2026-12-21 on the host's record: 21
+  hits (35.0%), where the close implied 32.7% and the model 45.4%; it hits
+  at the market's rate, not the model's (addendum 745); no policy change;
+  the next read is pre-registered at n=120.
   soccer-v23 (the joint log-linear successor, declared by addendum 449) ran
   ONCE through its UNCHANGED gate on 11-27 and was REJECTED: +0.005817 against
   v22 re-walked on 14,887 matches, which held, and +0.002675 and +0.000689
@@ -247,6 +261,18 @@ become MORE binding under an income goal, never less."
   by 0.000410 (1.060230 against the close's 1.060640 on the same 60 games;
   addendum 685); ELC is CONFIRMING on 60 more at the same bar and stays
   market-only on the Desk until its own addendum.
+  leagues-pd-v1's window was read ONCE on 12-22 and PASSED its unchanged
+  bar by 0.006105 (0.923569 against the close's 0.929674 on the same 60
+  games; addendum 751); PD is CONFIRMING on 60 more at the same bar and
+  stays market-only on the Desk until its own addendum. leagues-sa-v1's
+  window was read ONCE on 12-22 and was REJECTED (1.003527 against the
+  close's 0.988287 on the same 60 games, above by 0.015241; addendum 751);
+  SA stays shadow through 2026/27 and the successor lane (#656) carries
+  it. soccer-expansion-v1's confirmation on its frozen PD cohort of 60 was
+  recorded on 12-22: CONFIRMED (pooled log-loss 0.964108 against the
+  reference 1.074830 and the bar 1.0986; addendum 752); the registry reads
+  production for that entry and that word makes no league live: PD's live
+  needs are the union (223 item 2(a)).
   pl-availability-v1 (v22 with one rule, an injury entry counting only for
   its own fixture; addendum 198) was read ONCE on 12-15 and REJECTED: v22
   1.052661 and the candidate 1.051012 on the 60 games of its window, the

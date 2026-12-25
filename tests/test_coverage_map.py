@@ -683,12 +683,20 @@ def test_the_real_files_and_code_derive_the_ruled_statuses(tmp_path, monkeypatch
         "market-only, the reference arm; no gate of its own (addendum 744); registry mlb-v2: v2 uncertified, "
         "market-only; "), got["MLB"]["from"]
     assert got["UNL"]["from"].endswith("roadmap lane unl: confirming; registry intl-elo-v2: confirming")
-    # addendum 223 item 2(f) Q2: PD under the leagues lane's state, the pd confirmation named on the same tile
+    # addendum 223 item 2(f) Q2: PD under the leagues lane's state, the pd confirmation named on the same tile while
+    # its entry is confirming. soccer-expansion-v1's confirmation is recorded CONFIRMED (ARCHITECT 2026-12-22, addendum
+    # 752 item 2: "THE REGISTRY NOW READS status production FOR THAT ENTRY"), so the pd lane (still confirming, 752
+    # item 4(c)) and its entry disagree and yield no hit: the tile reads the leagues lane alone, the label unchanged.
     expansion = "SHADOW_VENUE_COMPS (_refuse_shadow_league), chains.EXPANSION_CODES, chains.KALSHI_CAPTURE_ONLY"
+    assert entries["soccer-expansion-v1"]["status"] == "production"
     assert got["PD"]["from"] == (
         f"{expansion}; roadmap lane leagues: declared; chain soccer-prematch runs export-soccer-expansion-shadow "
-        "(soccer-expansion-v1), its PD rows under registry leagues-pd-v1; beside it, the confirmation: roadmap lane pd: "
-        "confirming; registry soccer-expansion-v1: confirming"), got["PD"]["from"]
+        "(soccer-expansion-v1), its PD rows under registry leagues-pd-v1"), got["PD"]["from"]
+    pd_lane = [ln for ln in lanes if ln["lane"] == "pd"]
+    alone = cm.model_status("PD", pd_lane, entries, prod, day=NOW.date())
+    assert alone["label"] == "MARKET-ONLY" and alone["from"].endswith(
+        "roadmap lane pd: confirming; registry soccer-expansion-v1: production "
+        "(the lane and the registry disagree)"), alone
     for code in ("SA", "FL1", "ELC"):
         assert got[code]["from"] == (
             f"{expansion}; roadmap lane leagues: declared; chain soccer-prematch runs export-soccer-expansion-shadow "

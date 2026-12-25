@@ -219,6 +219,8 @@ def test_the_rulings_arithmetic_three_half_unit_misses_are_minus_one_and_a_half(
     assert f"- MLB · {CLEAN}: PLAY 3 · W-L-P 0-3-0 · -1.50u · open 0 · void 0\n" in _section(tmp_path / "exports")
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_the_desks_own_annotated_row_is_read(tmp_path):
     """A row the Desk annotated (mil_lad: a PLAY, exec edge 4.2pp at the taker cost 0.568, 0.5u): a LAD win is a hit at
     the exec cost, +0.5 x (1/0.568 - 1) = +0.38u, in exec >= 4."""

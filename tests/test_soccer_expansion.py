@@ -320,7 +320,9 @@ def test_expansion_chains_are_data_only():
 
 def test_expansion_kalshi_series_are_pinned_as_ruled():
     """ARCHITECT 2026-10-07 (addendum 2, from the operator's kalshi-probe receipt): five pinned, three recorded
-    and not wired. Pinned means resolved without discovery; never a sibling series."""
+    and not wired. Of the three, EL1 and CZE are pinned with the second wave (ARCHITECT 2026-12-18, addendum 731
+    item 4, on addendum 678 item 1's six series), so EFL alone stays recorded and not wired. Pinned means resolved
+    without discovery; never a sibling series."""
     from src.adapters.kalshi import KalshiAdapter
     a = KalshiAdapter.__new__(KalshiAdapter)
     a._get = lambda path, params=None: (_ for _ in ()).throw(AssertionError("no discovery for a pinned code"))
@@ -329,9 +331,16 @@ def test_expansion_kalshi_series_are_pinned_as_ruled():
     for code, ticker in pins.items():
         assert a.resolve_soccer_series(code) == (ticker, "mapped")
     assert set(pins) == set(sx.LEAGUES)
-    for code, ticker in {"EL1": "KXEFLL1GAME", "EFL": "KXEFLCUPGAME", "CZE": "KXCZEFLGAME"}.items():
+    wave = {"EL1": "KXEFLL1GAME", "SCO": "KXSCOTTISHPREMGAME", "NED": "KXEREDIVISIEGAME", "CZE": "KXCZEFLGAME",
+            "AUT": "KXAUTBUNDESGAME", "SUI": "KXSWISSLEAGUEGAME"}          # addendum 678 item 1's series
+    for code, ticker in wave.items():
+        assert a.resolve_soccer_series(code) == (ticker, "mapped")
+    assert not set(wave) & set(pins)                                       # the wave is never the five
+    for code, ticker in {"EFL": "KXEFLCUPGAME"}.items():
         t, how = a.resolve_soccer_series(code)
         assert t is None and ticker in how and "recorded, not wired" in how
+    assert not {"EL1", "CZE"} & set(KalshiAdapter.SOCCER_SERIES_RESERVED)
+    assert not {"EL1", "CZE"} & set(KalshiAdapter.SOCCER_SERIES_RESERVED_RULING)
 
 
 def test_every_backtest_path_is_refused_on_these_leagues_while_unrun(monkeypatch):

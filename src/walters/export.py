@@ -728,18 +728,19 @@ def _build_row(
             "book_odds": mkt_iq.get("bookmaker_count") or 0,
             "kalshi": kal_status,
         }
-        # pl-availability-v1 (ARCHITECT 2026-11-01 10:05 ET, addendum 198 item 2): on the host, every PL row carries the
-        # candidate's second probability set and its missing counts beside the model's; never a call, never a Desk
-        # input. Off the host, and on every other competition, the keys are absent. A FINISHED window game's row
-        # withholds the figures until the verdict (the fence, item 3: the row carries the result beside them).
-        from src.walters.pl_availability import export_fields
+        # pl-availability-v1 (addendum 198 item 2), RETIRED (addendum 719): on the host every PL row keeps the
+        # candidate's keys, its missing counts beside the model's; its probabilities are printed for the window's 60
+        # alone and are null with the one reason on every other row (762 item 2(b)). Never a call, never a Desk input.
+        # Off the host, and on every other competition, the keys are absent.
+        from src.walters.pl_availability import RETIRED_TEXT, export_fields, in_window
         cand = export_fields(pred, row["competition"], m)
         if withheld and cand and "candidate_version" in cand:
             # 642 item 2(a): a prediction IS stored and withheld; export_fields(None, ...) would say none is stored. The
             # fence's own "withheld: <note>" form, the figures null (no candidate figure rides a disputed-sides row)
             from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
             cand = {**cand, "candidate_probabilities": None, "candidate_missing": None,
-                    "candidate_reason": f"withheld: {VENUE_UNCONFIRMED_REASON}"}
+                    "candidate_reason": f"withheld: {VENUE_UNCONFIRMED_REASON}"
+                                        + ("" if in_window(m) else f"; {RETIRED_TEXT}")}   # 762 item 2(b)
         v23 = _v23_fields(s, pred, row["competition"], m)
         if withheld and "v23_version" in v23:
             # the same for soccer-v23's dormant shadow, were it on: no figure, the withheld reason, never "none stored"
@@ -1124,7 +1125,8 @@ def result_row(s, pred, oc, m) -> dict:
         },
     }
     # pl-availability-v1 (addendum 198 items 2-3): the grader's second arm, on the host for a PL game, beside
-    # `predicted` and `graded` (unchanged); fenced on a window game until the verdict (pl_availability.result_arm)
+    # `predicted` and `graded` (unchanged); fenced on a window game until the verdict, and since the rule was retired
+    # scored for the window's 60 alone: elsewhere its counts, no price and no score (762 item 2(b); result_arm)
     from src.walters.pl_availability import RESULT_KEY, result_arm
     arm = result_arm(s, pred, oc, m)
     if arm is not None:
@@ -1272,6 +1274,24 @@ _MARKET_ONLY_REASON = {
     # NONE DECLARED". As NBA's line above: coverage's MARKET-ONLY status and PAPER lines, export-fixtures' note.
     "ATP": "ATP tennis is market-only (addendum 261 item 4): no model declared, no call; the record is PAPER.",
     "WTA": "WTA tennis is market-only (addendum 261 item 4): no model declared, no call; the record is PAPER.",
+    # THE SECOND WAVE (ARCHITECT 2026-12-08, addendum 678 item 2, verbatim in part: "MARKET-ONLY CAPTURE AND NOTHING
+    # ELSE: [...] no model, no gate, no venue call, no Desk call (the CL's template)."; ARCHITECT 2026-12-18, addendum
+    # 731 item 4(b), verbatim: "With the export's entry the six read MARKET-ONLY."). As NBA's line above: coverage's
+    # MARKET-ONLY status and PAPER lines, export-fixtures' note. Unlike NBA's and tennis's, a soccer code here also
+    # joins paper.three_way_comps (the market-only sets less CLOSE_RECORD_COMPS), so results-tally's close record scores
+    # its three-way close once a finished game of its window holds a stored Kalshi 1X2 leg.
+    "EL1": ("League One (England) is market-only (addendum 678 item 2): no model declared, no call; the record is "
+            "PAPER."),
+    "SCO": ("The Premiership (Scotland) is market-only (addendum 678 item 2): no model declared, no call; the record "
+            "is PAPER."),
+    "NED": ("The Eredivisie (Netherlands) is market-only (addendum 678 item 2): no model declared, no call; the record "
+            "is PAPER."),
+    "CZE": ("The Fortuna Liga (Czechia) is market-only (addendum 678 item 2): no model declared, no call; the record "
+            "is PAPER."),
+    "AUT": ("The Bundesliga (Austria) is market-only (addendum 678 item 2): no model declared, no call; the record is "
+            "PAPER."),
+    "SUI": ("The Super League (Switzerland) is market-only (addendum 678 item 2): no model declared, no call; the "
+            "record is PAPER."),
 }
 _CUP_REASON = ("Cup model track SUSPENDED 2026-09-25 (rotation information "
                "floor) — market-only for the season.")

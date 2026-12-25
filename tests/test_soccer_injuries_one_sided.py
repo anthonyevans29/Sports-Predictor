@@ -221,8 +221,8 @@ def test_the_receipt_reprices_without_the_cut_and_reads_log_loss_both_ways(tmp_p
         h, a = Team(sport=Sport.SOCCER, name="RIF Coventry"), Team(sport=Sport.SOCCER, name="RIF Newcastle")
         s.add_all([h, a])
         s.flush()
-        ko = datetime(2091, 10, 13, 19, 0)
-        m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="2091/92", utc_date=ko,
+        ko = datetime(1991, 10, 13, 19, 0)
+        m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="1991/92", utc_date=ko,
                   status=MatchStatus.FINISHED, home_team_id=h.id, away_team_id=a.id, home_score=0, away_score=2)
         s.add(m)
         s.add(ModelVersion(sport=Sport.SOCCER, model_family="soccer_elo_poisson", version="v-rif", status="retired",
@@ -279,13 +279,13 @@ def test_codex_rho_is_read_as_of_the_prediction_and_only_from_the_soccer_model_r
     before every later audited edit."""
     import scripts.soccer_injury_factor_receipt as rc
     params = {"poisson": {"dixon_coles_rho": -0.10, "max_goals": 10},
-              "manual_config_edits": [{"ts": "2091-09-01T00:00:00", "field": "poisson.dixon_coles_rho",
+              "manual_config_edits": [{"ts": "1991-09-01T00:00:00", "field": "poisson.dixon_coles_rho",
                                        "from": "(default)", "to": -0.05},
-                                      {"ts": "2091-09-20T00:00:00", "field": "poisson.dixon_coles_rho",
+                                      {"ts": "1991-09-20T00:00:00", "field": "poisson.dixon_coles_rho",
                                        "from": -0.05, "to": -0.10}]}
-    assert rc.poisson_as_of(params, datetime(2091, 10, 1)) == (-0.10, 10)
-    assert rc.poisson_as_of(params, datetime(2091, 9, 10)) == (-0.05, 10)
-    assert rc.poisson_as_of(params, datetime(2091, 8, 1)) == (0.0, 10)                 # before both: the default
+    assert rc.poisson_as_of(params, datetime(1991, 10, 1)) == (-0.10, 10)
+    assert rc.poisson_as_of(params, datetime(1991, 9, 10)) == (-0.05, 10)
+    assert rc.poisson_as_of(params, datetime(1991, 8, 1)) == (0.0, 10)                 # before both: the default
     init_db()
     with session_scope() as s:
         s.add(ModelVersion(sport=Sport.MLB, model_family="mlb_poisson", version="v-shared", status="production",
@@ -297,14 +297,14 @@ def test_codex_rho_is_read_as_of_the_prediction_and_only_from_the_soccer_model_r
         h, a = Team(sport=Sport.SOCCER, name="RSV H"), Team(sport=Sport.SOCCER, name="RSV A")
         s.add_all([h, a])
         s.flush()
-        m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="2091/92", utc_date=datetime(2091, 10, 1, 15),
+        m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="1991/92", utc_date=datetime(1991, 10, 1, 15),
                   status=MatchStatus.FINISHED, home_team_id=h.id, away_team_id=a.id, home_score=1, away_score=1)
         s.add(m)
         s.flush()
         p = rc.one_x_two(1.3, 1.1, -0.10, 10)
         pr = Prediction(match_id=m.id, model_version="v-shared", home_win_prob=p["HOME"], draw_prob=p["DRAW"],
                         away_win_prob=p["AWAY"], expected_home_score=1.3, expected_away_score=1.1,
-                        computed_at=datetime(2091, 9, 30), factor_breakdown={"home_injuries_count": 2,
+                        computed_at=datetime(1991, 9, 30), factor_breakdown={"home_injuries_count": 2,
                                                                              "away_injuries_count": 2})
         s.add(pr)
         s.flush()
@@ -361,7 +361,7 @@ def test_437_3_a_side_at_the_xg_floor_with_a_cut_is_left_out_under_its_own_reaso
     assert rc.one_x_two(0.05 / (1 - rc.reduction(9)), 1.4, -0.10, 10)["HOME"] != p["HOME"]   # the bogus take-back
 
 
-def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_changed():
+def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_changed(monkeypatch):
     """Addendum 74 item 3 (#425): for each case the Desk's call with the one-sided-list guard on and with its own switch
     off, as of the prediction's computed_at against the book reference an export built then read; the receipt counts
     the cases where only the guard changed the call. Ten graded cases on the receipt's own shape (stored xG 0.76 /
@@ -379,6 +379,9 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
     7  0/3 books 0.560: held; PLAY AWAY off: changed, a home win: lost
     8  0/3 odds rows only at 1h, no snapshot: the session read at computed_at may have been replaced: not evaluated
     9  0/3 no odds and no snapshot at all: no reference; held; PASS noref off: not changed"""
+    monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", False)   # the guard's pin on two-book rows, as written before the
+    # thin-close switch went on (765 item 1(d), 766): placed last, the rule would turn the guard-off arm's call
+    # on two complete books into PASS thin_close. With the rule on: ruled by addendum 777 item 2, pinned below.
     import scripts.soccer_injury_factor_receipt as rc
     init_db()
     hxg, axg = 0.76, 1.822
@@ -408,8 +411,8 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
             h, a = Team(sport=Sport.SOCCER, name=f"RIG H{i}"), Team(sport=Sport.SOCCER, name=f"RIG A{i}")
             s.add_all([h, a])
             s.flush()
-            ko = datetime(2091, 10, 13 + i, 19, 0)
-            m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="2091/92", utc_date=ko,
+            ko = datetime(1991, 10, 13 + i, 19, 0)
+            m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="1991/92", utc_date=ko,
                       status=MatchStatus.FINISHED, home_team_id=h.id, away_team_id=a.id, home_score=hs, away_score=as_)
             s.add(m)
             s.flush()
@@ -441,7 +444,7 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
     by = {x["prediction_id"]: x for x in rs}
     held = {"call": "PASS", "units": 0, "pass_kind": "injuries_one_sided"}
     assert by[pids[0]]["desk_on"] == held and by[pids[0]]["desk_off"]["call"] == "LADDER"
-    assert by[pids[0]]["desk_ref"] == {"books": 2, "captured_at": "2091-10-13T15:00:00", "from": "snapshot"}
+    assert by[pids[0]]["desk_ref"] == {"books": 2, "captured_at": "1991-10-13T15:00:00", "from": "snapshot"}
     assert by[pids[0]]["edge_pp"] == pytest.approx((p["AWAY"] - 0.600) * 100)                  # the grading close
     assert by[pids[1]]["desk_on"] == by[pids[1]]["desk_off"] and by[pids[1]]["desk_on"]["call"] == "LADDER"
     assert by[pids[1]]["desk_ref"]["from"] == "odds"                                            # a tie: the odds table
@@ -482,12 +485,79 @@ def test_the_receipt_isolates_the_guard_per_case_and_counts_the_calls_only_it_ch
     assert (f"  cases where only the guard changed the call: 2/8 · their reference read from: odds 1 · snapshot 1 · "
             f"graded by the instrument: LADDER X2 won 1 · PLAY AWAY lost 1 · predictions {pids[0]}, {pids[7]}") in out
     assert any(o.startswith(f"  {pids[0]} ·") and o.endswith("PASS injuries_one_sided / LADDER · ref 2 books at "
-                                                             "2091-10-13T15:00:00 (snapshot)") for o in out)
+                                                             "1991-10-13T15:00:00 (snapshot)") for o in out)
     assert any(o.startswith(f"  {pids[8]} ·") and o.endswith(f"not evaluated: {rc.UNKNOWN_REF}") for o in out)
     assert any(o.startswith(f"  {pids[9]} ·") and o.endswith("PASS injuries_one_sided / PASS noref · ref none")
                for o in out)
     assert ('"guard": {"both_empty_held": 0, "both_empty_held_off": {}, "changed_by_reference": {"odds": 1, '
             '"snapshot": 1}, "changed_call": 2') in out[-1]
+
+
+def test_a_held_game_on_a_thin_close_reads_pass_thin_close_with_the_guard_off_and_is_no_changed_call():
+    """Addendum 777 item 2(a), (b), (d) (#425): the receipt reads the Desk as it stands, the thin-close rule on. Two
+    games the guard holds (8 names and none), each a LADDER on Newcastle by the Desk's own steps with the guard off: one
+    on two complete books, one on four. The thin one's guard-off arm reads PASS thin_close, is listed under that label
+    and is no changed call; the other is the one changed call. The changed calls plus that label's count are the
+    changed calls of the Desk before the rule, read here with the rule held off."""
+    import scripts.soccer_injury_factor_receipt as rc
+    assert dp.THIN_CLOSE_RULE["on"] is True and dp.THIN_CLOSE["minBooks"] == 4
+    init_db()
+    hxg, axg = 0.76, 1.822
+    p = rc.one_x_two(hxg, axg, -0.10, 10)
+    with session_scope() as s:
+        comp = Competition(sport=Sport.SOCCER, code="RTC", name="Thin Close League", area="X", type="LEAGUE")
+        s.add(comp)
+        s.add(ModelVersion(sport=Sport.SOCCER, model_family="soccer_elo_poisson", version="v-rtc", status="retired",
+                           parameters={"poisson": {"dixon_coles_rho": -0.10, "max_goals": 10}}))
+        s.flush()
+        pids = {}
+        for n_books in (2, 4):
+            h, a = Team(sport=Sport.SOCCER, name=f"RTC H{n_books}"), Team(sport=Sport.SOCCER, name=f"RTC A{n_books}")
+            s.add_all([h, a])
+            s.flush()
+            ko = datetime(1991, 10, 13 + n_books, 19, 0)
+            m = Match(sport=Sport.SOCCER, competition_id=comp.id, season="1991/92", utc_date=ko,
+                      status=MatchStatus.FINISHED, home_team_id=h.id, away_team_id=a.id, home_score=1, away_score=1)
+            s.add(m)
+            s.flush()
+            pr = Prediction(match_id=m.id, model_version="v-rtc", home_win_prob=p["HOME"], draw_prob=p["DRAW"],
+                            away_win_prob=p["AWAY"], expected_home_score=hxg, expected_away_score=axg,
+                            computed_at=ko - timedelta(hours=3),
+                            factor_breakdown={"home_injuries_count": 8, "away_injuries_count": 0,
+                                              "factor_notes": ["home missing 8 (-24% xG)"]})
+            s.add(pr)
+            s.flush()
+            pids[n_books] = pr.id
+            s.add(PredictionOutcome(prediction_id=pr.id))
+            for k in range(n_books):
+                for sel, f in {"HOME": 0.300, "DRAW": 0.252, "AWAY": 0.448}.items():
+                    s.add(Odds(match_id=m.id, bookmaker=f"b{k}", market="1X2", selection=sel, price_decimal=1 / f,
+                               captured_at=ko - timedelta(hours=4), source="t"))
+
+    def read():
+        with session_scope() as s:
+            rs, skipped = rc.rows(s, "RTC")
+        out = []
+        rc.report(rs, skipped, "RTC", True, echo=out.append)
+        return {x["prediction_id"]: x for x in rs}, rc.summary(rs)["guard"], out
+    by, g, out = read()
+    thin, full = by[pids[2]], by[pids[4]]
+    assert (thin["desk_ref"]["books"], full["desk_ref"]["books"]) == (2, 4)
+    held = {"call": "PASS", "units": 0, "pass_kind": "injuries_one_sided"}
+    assert thin["desk_on"] == full["desk_on"] == held
+    assert thin["desk_off"] == {"call": "PASS", "units": 0, "pass_kind": "thin_close"}
+    assert full["desk_off"]["call"] == "LADDER"
+    assert (g["n"], g["one_sided"], g["held"]) == (2, 2, 2)
+    assert g["held_off"] == {"LADDER": 1, "PASS thin_close": 1}
+    assert g["changed_call"] == 1 and g["changed_ids"] == [pids[4]] and g["changed_graded"] == {"LADDER X2 won": 1}
+    assert "  the guard held (PASS injuries_one_sided) 2 · with it off those read: LADDER 1 · PASS thin_close 1" in out
+    assert any(o.startswith("  cases where only the guard changed the call: 1/2 ") for o in out)
+    assert any(o.startswith(f"  {pids[2]} ·") and "PASS injuries_one_sided / PASS thin_close" in o for o in out)
+    with dp.thin_close_rule_off():
+        before = read()[1]
+    assert before["held_off"] == {"LADDER": 2}
+    assert before["changed_call"] == g["changed_call"] + g["held_off"]["PASS thin_close"] == 2
+    assert dp.THIN_CLOSE_RULE["on"] is True and dp.INJURIES_ONE_SIDED_RULE["on"] is True   # the switches are untouched
 
 
 def test_the_as_of_reference_reads_the_session_the_export_read_then():
@@ -540,11 +610,14 @@ def test_the_guard_block_reads_only_rows_that_carry_both_calls_and_grades_by_the
         "prediction"]["probabilities"] == {"home_win": 0.54, "draw": None, "away_win": 0.2}      # the export's 4dp
 
 
-def test_537_a_changed_call_is_graded_on_the_desks_own_pick_from_the_rounded_1x2():
+def test_537_a_changed_call_is_graded_on_the_desks_own_pick_from_the_rounded_1x2(monkeypatch):
     """#537 FIXED (addendum 79 item 1): the Desk picks from the export's 4-decimal probabilities, walking HOME, DRAW,
     AWAY and moving only on a strictly greater one (desk_policy.normalize). AWAY 0.50001 and DRAW 0.49997 sit within
     0.0001 of each other and both round to 0.5000: the Desk picks DRAW, while the unrounded pick (rows()'s, the edge
     lines') is AWAY. A draw: the guard's changed call, a PLAY with it off, is graded on the Desk's DRAW, a win."""
+    monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", False)   # the guard's pin on two-book rows, as written before the
+    # thin-close switch went on (765 item 1(d), 766): placed last, the rule would turn the guard-off arm's call
+    # on two complete books into PASS thin_close. With the rule on: ruled by addendum 777 item 2, pinned below.
     from types import SimpleNamespace as N
     import scripts.soccer_injury_factor_receipt as rc
     stored = {"HOME": 0.00002, "DRAW": 0.49997, "AWAY": 0.50001}

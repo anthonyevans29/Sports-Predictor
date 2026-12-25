@@ -1,9 +1,9 @@
 """pl-availability-v1 (ARCHITECT 2026-11-01 10:05 ET, addendum 198 items 1-5; lane pl-availability, #754): the rule on
-synthetic injury rows, the arm priced in v22's own pass on the host only, the PL rows' candidate keys (absent off the
-host, never read by the Desk), the registry entry, the fence, the grader's second arm, the window reader (counts only,
-refused while window_opens_at is null) and the one read. Throwaway SQLite files only (tests/test_record_vs_close.py
-iso_db) and tmp registries (registry.LEDGER monkeypatched); the real docs/registry/experiments.json is read, never
-written."""
+synthetic injury rows, the counts stored in v22's own pass on the host only (no price since 762 item 2(b); see also
+tests/test_762_retired_arm.py), the PL rows' candidate keys (absent off the host, never read by the Desk), the registry
+entry, the fence, the grader's second arm, the window reader (counts only, refused while window_opens_at is null) and
+the one read. Throwaway SQLite files only (tests/test_record_vs_close.py iso_db) and tmp registries (registry.LEDGER
+monkeypatched); the real docs/registry/experiments.json is read, never written."""
 from __future__ import annotations
 
 import hashlib
@@ -131,7 +131,7 @@ def test_the_rule_text_is_item_1_verbatim_and_the_spec_holds_the_ruling():
     assert "6. TWO STANDING LINES" not in spec                   # item 6 is #759's, not quoted here
 
 
-# ============================================================================== the arm, priced in v22's pass --
+# ========================================================================= the counts, stored in v22's pass --
 
 KICK = datetime(2026, 11, 8, 15, 0)
 
@@ -196,8 +196,9 @@ def test_off_the_host_nothing_is_computed_or_stored(iso_db):
     assert pa.FB_KEY not in got["fb"] and got["fb"]["home_injuries_count"] == 4
 
 
-def test_on_the_host_v22_is_unchanged_and_the_arm_rides_beside_it(iso_db, monkeypatch):
-    """v22's probabilities and every factor_breakdown key are the laptop pass's; the arm is one extra key."""
+def test_on_the_host_v22_is_unchanged_and_the_counts_ride_beside_it(iso_db, monkeypatch):
+    """v22's probabilities and every factor_breakdown key are the laptop pass's; the counts are one extra key, and since
+    the rule was retired (762 item 2(b)) nothing of a price is in it."""
     _world(MIXED)
     lap = _predict()
     monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
@@ -205,34 +206,8 @@ def test_on_the_host_v22_is_unchanged_and_the_arm_rides_beside_it(iso_db, monkey
     assert got["p"] == lap["p"]
     arm = got["fb"].pop(pa.FB_KEY)
     assert got["fb"] == lap["fb"]
-    assert arm["version"] == pa.EID and arm["base_version"] == "v22"
-    assert arm["missing"] == {"home": {"model": 4, "candidate": 2}, "away": {"model": 2, "candidate": 0}}
-    assert (arm["p_home"], arm["p_draw"], arm["p_away"]) != got["p"]
-    assert arm["p_home"] > got["p"][0]                            # fewer home absences: a stronger home side
-    assert math.isclose(arm["p_home"] + arm["p_draw"] + arm["p_away"], 1.0, abs_tol=1e-9)
-
-
-def test_the_arm_is_v22_on_the_filtered_list(iso_db, monkeypatch, tmp_path):
-    """The same model on the same inputs: the host's arm equals v22 priced on a world holding only the entries the
-    rule keeps; and with no entry dropped (the same list) the arm IS v22, number for number."""
-    _world(MIXED)
-    monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
-    arm = _predict()["fb"][pa.FB_KEY]
-    monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "laptop")
-    from src.db.database import session_scope
-    from src.db.schema import Injury
-    with session_scope() as s:
-        for i in s.query(Injury).all():
-            if not (i.type == "Missing Fixture" and i.fixture_source_id == "1001"):
-                s.delete(i)
-    only = _predict()
-    assert (arm["p_home"], arm["p_draw"], arm["p_away"]) == only["p"]
-    monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
-    same = _predict()                                              # every entry passes now: the same list
-    assert (same["fb"][pa.FB_KEY]["p_home"], same["fb"][pa.FB_KEY]["p_draw"],
-            same["fb"][pa.FB_KEY]["p_away"]) == same["p"]
-    assert same["fb"][pa.FB_KEY]["missing"] == {"home": {"model": 2, "candidate": 2},
-                                                "away": {"model": 0, "candidate": 0}}
+    assert arm == {"version": pa.EID, "base_version": "v22",
+                   "missing": {"home": {"model": 4, "candidate": 2}, "away": {"model": 2, "candidate": 0}}}
 
 
 def test_an_arm_that_fails_never_stops_v22s_row(iso_db, monkeypatch, caplog):
@@ -244,7 +219,7 @@ def test_an_arm_that_fails_never_stops_v22s_row(iso_db, monkeypatch, caplog):
         raise RuntimeError("synthetic")
     monkeypatch.setattr(pa, "rule_filter", boom)
     got = _predict()
-    assert got["p"] == lap["p"] and "no candidate arm for match" in caplog.text
+    assert got["p"] == lap["p"] and "no candidate counts for match" in caplog.text
     mark = got["fb"].pop(pa.FB_KEY)                                # the failure is stored as its cause, not lost
     assert got["fb"] == lap["fb"]                                  # v22's row otherwise the laptop's
     assert mark == {"version": pa.EID, "base_version": "v22", "error": "RuntimeError: synthetic"}
@@ -252,12 +227,12 @@ def test_an_arm_that_fails_never_stops_v22s_row(iso_db, monkeypatch, caplog):
     assert pa.arm_of(pred) is None and pa.arm_error(pred) == "RuntimeError: synthetic"
     (row,) = _export()["predictions"]
     assert row["candidate_probabilities"] is None and row["candidate_missing"] is None
-    assert row["candidate_reason"].startswith("the candidate failed on the host for this fixture (RuntimeError: synth")
+    assert row["candidate_reason"].startswith(f"{pa.RETIRED_TEXT}; no counts: the candidate failed on the host for this "
+                                              "fixture (RuntimeError: synth")
     assert pa.FB_KEY not in row["prediction"]["factor_breakdown"]
     m = SimpleNamespace(season="2025/26", utc_date=KICK, competition=SimpleNamespace(code="PL"))
     oc = SimpleNamespace(actual_result=SimpleNamespace(value="H"))
-    assert pa.result_arm(None, pred, oc, m)["reason"] == "the candidate failed on the host for this fixture " \
-                                                         "(RuntimeError: synthetic)"
+    assert pa.result_arm(None, pred, oc, m)["reason"] == row["candidate_reason"]
 
 
 def _squads(fx_id):
@@ -287,64 +262,39 @@ def _squads(fx_id):
                                         pass_accuracy=0.88 if strong else 0.6))
 
 
-def test_the_arm_is_v22_on_the_filtered_list_with_the_lineup_and_xi_factors_live(iso_db, monkeypatch):
-    """Item 1's "one rule, one candidate": with v22's lineup and XI factors biting, the arm still equals v22 priced on
-    a world holding only the entries the rule keeps, and with no entry dropped it IS v22 (a candidate that left the
-    lineup or XI term out would differ here)."""
+def test_the_host_pass_prices_no_candidate(iso_db, monkeypatch):
+    """762 item 2(b): "the host's predict pass prices no candidate". With v22's lineup and XI factors live, the host's
+    pass calls the model and the injury factor once each for the fixture, as the laptop's does, where no candidate ever
+    ran; only the counts are added."""
+    import src.models.factors as fa
+    from src.walters import training as tr
+    calls = []
+
+    def spy(name, fn):
+        def run(*a, **k):
+            calls.append(name)
+            return fn(*a, **k)
+        return run
     fx = _world(MIXED)
     _squads(fx)
+    monkeypatch.setattr(tr, "predict_match", spy("predict_match", tr.predict_match))
+    monkeypatch.setattr(fa, "injury_adjustment", spy("injury_adjustment", fa.injury_adjustment))
     lap = _predict()
-    notes = " ".join(lap["fb"]["factor_notes"])
-    assert "regular" in notes.lower() or "lineup" in notes.lower(), notes        # the lineup factor bites
-    assert lap["fb"]["home_xi_attack"] is not None and lap["fb"]["home_baseline_attack"] is not None
-    assert lap["fb"]["home_xi_attack"] < lap["fb"]["home_baseline_attack"] - 3    # the XI factor bites
-    assert any("XI attack" in n for n in lap["fb"]["factor_notes"]), lap["fb"]["factor_notes"]
+    assert calls == ["injury_adjustment", "predict_match"]
+    calls.clear()
     monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
-    arm = _predict()["fb"][pa.FB_KEY]
-    from src.db.database import session_scope
-    from src.db.schema import Injury
-    with session_scope() as s:
-        for i in s.query(Injury).all():
-            if not (i.type == "Missing Fixture" and i.fixture_source_id == "1001"):
-                s.delete(i)
-    monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "laptop")
-    only = _predict()
-    assert (arm["p_home"], arm["p_draw"], arm["p_away"]) == only["p"]
-    with session_scope() as s:                                     # injuries out entirely: the lineup/XI terms alone
-        s.query(Injury).delete()
-    bare = _predict()
-    assert bare["p"] != only["p"]                                  # the injuries still move the price under them
-    monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
-    same = _predict()                                              # the same (empty) list: the arm IS v22
-    a = same["fb"][pa.FB_KEY]
-    assert (a["p_home"], a["p_draw"], a["p_away"]) == same["p"] == bare["p"]
+    got = _predict()
+    assert calls == ["injury_adjustment", "predict_match"]
+    assert got["p"] == lap["p"] and "missing" in got["fb"][pa.FB_KEY] and "p_home" not in got["fb"][pa.FB_KEY]
 
 
-def test_the_cap_holds_on_the_hosts_pricing_path(iso_db, monkeypatch):
-    """The cap under the candidate, through the training pass: seven passing attackers (7 x 0.06 = 0.42) on one side
-    price exactly as v22 priced on a world holding only them (the model's own 25% cap), and as five (0.30, capped
-    too) do."""
+def test_the_counts_are_not_capped(iso_db, monkeypatch):
+    """The counts are of entries: seven of the rule's own and one more of the model's, past the 25% cap."""
     seven = [("home", f"Fwd{i}", "Missing Fixture", "1001", "Attacker") for i in range(7)]
-    noise = [("home", "Q", "Questionable", "1001", "Attacker"), ("away", "E", "Missing Fixture", "77", "Attacker")]
-    _world(seven + noise)
+    _world(seven + [("home", "Q", "Questionable", "1001", "Attacker"), ("away", "E", "Missing Fixture", "77", "Attacker")])
     monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
-    arm = _predict()["fb"][pa.FB_KEY]
-    assert arm["missing"] == {"home": {"model": 8, "candidate": 7}, "away": {"model": 1, "candidate": 0}}
-    from src.db.database import session_scope
-    from src.db.schema import Injury
-    with session_scope() as s:
-        for i in s.query(Injury).all():
-            if not (i.type == "Missing Fixture" and i.fixture_source_id == "1001"):
-                s.delete(i)
-    monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "laptop")
-    only = _predict()
-    assert (arm["p_home"], arm["p_draw"], arm["p_away"]) == only["p"]
-    assert any("-25%" in n for n in only["fb"]["factor_notes"]), only["fb"]["factor_notes"]
-    with session_scope() as s:
-        for i in s.query(Injury).filter(Injury.player_name.in_(["Fwd5", "Fwd6"])).all():
-            s.delete(i)
-    five = _predict()
-    assert five["p"] == only["p"]                                  # 0.30 and 0.42 both capped at 0.25
+    assert _predict()["fb"][pa.FB_KEY]["missing"] == {"home": {"model": 8, "candidate": 7},
+                                                      "away": {"model": 1, "candidate": 0}}
 
 
 def test_another_competition_and_the_report_only_mode_carry_no_arm(iso_db, host):
@@ -381,9 +331,8 @@ def test_host_rows_carry_the_candidate_keys_and_the_laptop_rows_do_not(iso_db, m
     _predict()
     (row,) = _export()["predictions"]
     assert set(pa.ROW_KEYS) <= set(row)
-    assert row["candidate_version"] == "pl-availability-v1" and row["candidate_reason"] is None
-    assert set(row["candidate_probabilities"]) == {"home_win", "draw", "away_win"}
-    assert row["candidate_probabilities"] != row["prediction"]["probabilities"]
+    assert row["candidate_version"] == "pl-availability-v1" and row["candidate_reason"] == pa.RETIRED_TEXT
+    assert row["candidate_probabilities"] is None                            # 762 item 2(b): the key stays, no price
     assert row["candidate_missing"] == {"home": {"model": 4, "candidate": 2}, "away": {"model": 2, "candidate": 0}}
     assert row["prediction"]["factor_breakdown"]["home_injuries_count"] == 4
     assert pa.FB_KEY not in row["prediction"]["factor_breakdown"]            # never inside the prediction block
@@ -400,22 +349,23 @@ def test_a_host_row_without_an_arm_says_why(iso_db, monkeypatch):
     monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
     (row,) = _export()["predictions"]
     assert row["candidate_probabilities"] is None and row["candidate_missing"] is None
-    assert row["candidate_reason"].startswith("the stored prediction carries no candidate arm")
-    assert pa.export_fields(None, "PL")["candidate_reason"] == "no v22 prediction is stored for this fixture"
+    assert row["candidate_reason"].startswith(f"{pa.RETIRED_TEXT}; no counts: the stored prediction carries no candidate")
+    assert pa.export_fields(None, "PL")["candidate_reason"] == (f"{pa.RETIRED_TEXT}; no counts: no v22 prediction is "
+                                                                "stored for this fixture")
     assert pa.export_fields(None, "SA") is None
 
 
 def test_a_finished_window_games_row_withholds_the_candidate_until_the_verdict(iso_db, ledger, monkeypatch):
     """The fence on the predictions export: a FINISHED window game's row carries the result beside the arm, so the
-    candidate's figures are withheld before the verdict (result_arm withholds the same game) and shown after it."""
+    candidate's keys are withheld before the verdict (result_arm withholds the same game); after it the counts show."""
     from src.db.database import session_scope
     from src.db.schema import Match
     from src.walters.export import export_predictions
     fx = _world(MIXED)
     monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "host")
     _predict()
-    (sched,) = _export()["predictions"]                           # the slate row: the arm, as item 2 orders
-    assert sched["candidate_probabilities"] is not None
+    (sched,) = _export()["predictions"]
+    assert sched["candidate_missing"] is not None
     with session_scope() as s:
         m = s.get(Match, fx)
         m.status, m.home_score, m.away_score, m.status_raw = MatchStatus.FINISHED, 2, 0, "FT"
@@ -432,7 +382,7 @@ def test_a_finished_window_games_row_withholds_the_candidate_until_the_verdict(i
         pa.FENCE_TEXT in r["candidate_reason"]
     ledger(verdict={"verdict": "REJECT"})
     r = fin()
-    assert r["candidate_probabilities"] == sched["candidate_probabilities"] and r["candidate_reason"] is None
+    assert r["candidate_missing"] == sched["candidate_missing"] and r["candidate_reason"] == pa.RETIRED_TEXT
 
 
 def test_the_desk_reads_nothing_of_the_candidate_keys(iso_db, monkeypatch):
@@ -881,7 +831,7 @@ def _results():
                                      end_date=datetime(2027, 1, 1), competition_code="PL"))["results"]
 
 
-def test_the_grader_arm_is_fenced_on_the_window_then_scored_after_the_verdict(iso_db, ledger, monkeypatch):
+def test_the_grader_arm_is_fenced_on_the_window_then_counted_and_never_scored_outside_the_60(iso_db, ledger, monkeypatch):
     t = _pl()
     _graded(1, OPENS - timedelta(hours=3), t[:2])                            # before the window
     _graded(2, OPENS + timedelta(hours=3), t[2:4])                           # a window game
@@ -892,15 +842,13 @@ def test_the_grader_arm_is_fenced_on_the_window_then_scored_after_the_verdict(is
     assert {k: v for k, v in rows[2].items() if k != "candidate"} == lap[2]  # predicted / graded unchanged
     assert rows[2]["candidate"] == {"version": pa.EID, "fenced": rows[2]["candidate"]["fenced"]}
     assert pa.FENCE_TEXT in rows[2]["candidate"]["fenced"]
-    one = rows[1]["candidate"]
-    assert one["probabilities"] == {"home_win": 0.6, "draw": 0.25, "away_win": 0.15}
-    assert one["log_loss"] == pytest.approx(-math.log(0.6))
-    assert one["brier_score"] == pytest.approx(((0.6 - 1) ** 2 + 0.25 ** 2 + 0.15 ** 2) / 3)
-    assert one["missing"] == {"home": {"model": 3, "candidate": 1}, "away": {"model": 1, "candidate": 0}}
+    unscored = {"version": pa.EID, "probabilities": None, "log_loss": None, "brier_score": None, "reason": pa.RETIRED_TEXT,
+                "missing": {"home": {"model": 3, "candidate": 1}, "away": {"model": 1, "candidate": 0}}}
+    assert rows[1]["candidate"] == unscored                                  # 762 item 2(b): whatever the row holds
     assert rows[1]["graded"]["log_loss"] == pytest.approx(-math.log(0.5))   # v22's own, unchanged
     ledger(verdict={"verdict": "PASS"})
     rows = {r["match_id"]: r for r in _results()}
-    assert rows[2]["candidate"]["log_loss"] == pytest.approx(-math.log(0.6))
+    assert rows[2]["candidate"] == unscored                                  # no run recorded: not one of the 60
     ledger(window_opens_at=None)                                             # no window yet: cut at declared_at
     rows = {r["match_id"]: r for r in _results()}
     assert "fenced" in rows[1]["candidate"] and "fenced" in rows[2]["candidate"]
@@ -914,7 +862,7 @@ def test_the_grader_arm_is_pl_only_on_the_host(host):
         m = SimpleNamespace(season="2025/26", utc_date=KICK, competition=SimpleNamespace(code=code))
         assert pa.result_arm(None, pred, oc, m) is None
     m = SimpleNamespace(season="2025/26", utc_date=KICK, competition=SimpleNamespace(code="PL"))
-    assert pa.result_arm(None, pred, oc, m)["log_loss"] == pytest.approx(-math.log(0.5))
+    assert pa.result_arm(None, pred, oc, m)["reason"].startswith(pa.RETIRED_TEXT)
 
 
 # ============================================================================================ the reservation --
@@ -988,15 +936,16 @@ def test_the_injury_factor_receipt_leaves_fenced_pl_games_out(iso_db, ledger):
     rc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rc)
     t = _pl()
-    _graded(1, OPENS - timedelta(hours=3), t[:2])                            # before the cut: read (then skipped)
+    _graded(1, rc.pot_cut() - timedelta(hours=3), t[:2])                     # before the pot's cut: read (then skipped)
     _graded(2, OPENS + timedelta(hours=3), t[2:4])                           # a window game: fenced, counted
+    _graded(3, OPENS - timedelta(hours=3), t[4:6])                           # between the two: the pot's cut alone
     with session_scope() as s:
         rs, skipped = rc.rows(s, "PL")
-    assert rs == [] and skipped[rc.FENCED] == 1 and skipped["no expected goals"] == 1
-    ledger(verdict={"verdict": "REJECT"})                                    # the verdict lifts it
+    assert rs == [] and skipped == {"no injury counts": 0, "no expected goals": 1, rc.PAST_CUT: 1, rc.FENCED: 1}
+    ledger(verdict={"verdict": "REJECT"})                                    # the verdict lifts the fence, not the cut
     with session_scope() as s:
-        _, skipped = rc.rows(s, "PL")
-    assert rc.FENCED not in skipped and skipped["no expected goals"] == 2
+        rs, skipped = rc.rows(s, "PL")
+    assert rs == [] and skipped == {"no injury counts": 0, "no expected goals": 1, rc.PAST_CUT: 2}
 
 
 # ================================================== --project: the count from the stored schedule (addendum 220 item 6) --

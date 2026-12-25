@@ -46,6 +46,75 @@ def _adapter_for_competition(code: str):
     return get_adapter(sport=sport)
 
 
+# THE ADMIN PAGE REFUSES, PLAINLY, AND DOES NOT ROUTE (ARCHITECT 2026-11-25 18:46 ET, addendum 555 item 3, #1152,
+# verbatim: "For a competition the admin page has no adapter for, its sync jobs print one line that names the
+# competition and the command line that does the sync, and write nothing."). The codes the CLI's router
+# (cli._sport_for_competition) sends to an adapter other than soccer's or baseball's, the only two the admin has, with
+# the CLI's sport for each; tests/test_1152_admin_refuses.py holds this map equal to the CLI's router.
+_NO_ADMIN_ADAPTER: dict[str, str] = {"NFL": "nfl", "NCAA": "nfl", "NHL": "nhl", "NBA": "basketball",
+                                     "NCAAMB": "basketball", "ATP": "tennis", "WTA": "tennis"}
+
+# The CLI command line that does each admin sync for each of those sports, read from the CLI and its adapters: None
+# where no CLI command does it, because the sport's adapter has no such read or one that returns nothing (the
+# american-football and hockey adapters' get_match_stats are "Phase 2+ ... not wired yet" and return []; the
+# basketball and tennis adapters inherit DataAdapter.list_odds's []). "{c}" is the code, "{season}" the season option
+# (always given where the CLI requires it), "{limit}" the limit option; "{window}" is tennis's required date window
+# (cli._tennis_check_args: --date-from and --date-to, at most cli.TENNIS_MAX_WINDOW_DAYS days, no --seasons).
+# Odds: the admin job's call is service.sync_odds(code, season, limit), which is the CLI's sync-odds for that one
+# competition; the chains price NFL and NCAA books together with sync-odds-football, a wider read the line does not
+# name.
+# Tennis teams: the tour's players are stored from sync-matches' window read (cli._tennis_sync_matches, "THE PLAYERS
+# FIRST, FROM THE SAME READ"); sync-teams for a tour has no window and reads the whole series, the season-wide read
+# addendum 270 item 5 holds for the architect's block, so the line never names it.
+_TENNIS_TEAMS = ("sync-matches --competition {c}{season}{window} (the tour's players are stored from its window read; "
+                 "a season-wide read is held, addendum 270 item 5)")
+_CLI_SYNC: dict[str, dict[str, str | None]] = {
+    "sync-teams": {"nfl": "sync-teams --competition {c}{season}", "nhl": "sync-teams --competition {c}{season}",
+                   "basketball": "sync-teams --competition {c}{season}", "tennis": _TENNIS_TEAMS},
+    "sync-matches": {"nfl": "sync-matches --competition {c}{season}", "nhl": "sync-matches --competition {c}{season}",
+                     "basketball": "sync-matches --competition {c}{season}",
+                     "tennis": "sync-matches --competition {c}{season}{window}"},
+    "sync-stats": dict.fromkeys(("nfl", "nhl", "basketball", "tennis")),
+    "sync-odds": {"nfl": "sync-odds --competition {c}{season}{limit}",
+                  "nhl": "sync-odds --competition {c}{season}{limit}", "basketball": None, "tennis": None},
+    "sync-injuries": {"nfl": "sync-injuries --competition {c}{season}",
+                      "nhl": "sync-injuries --competition {c}{season}", "basketball": None, "tennis": None},
+    "sync-lineups": dict.fromkeys(("nfl", "nhl", "basketball", "tennis")),
+    "sync-pitchers": dict.fromkeys(("nfl", "nhl", "basketball", "tennis")),
+    "sync-players": dict.fromkeys(("nfl", "nhl", "basketball", "tennis")),
+}
+
+# The CLI's commands among these whose --season is required (click's required=True): the line always carries one.
+_SEASON_REQUIRED = frozenset({"sync-stats", "sync-injuries"})
+
+
+def _no_adapter_line(action: str, competition_code: str, *, season=None, seasons=0, limit=None) -> str | None:
+    """The refusal's one line for a code the admin has no adapter for, else None. It names the competition and the
+    CLI command line that does that sync for it, or says plainly that no CLI command does it; it is returned before any
+    adapter, service or DB session is made, so nothing is written. The code is named as the store keys it (upper case,
+    trimmed). Every one of these codes keeps an int-style season (CLAUDE.md, "Season strings"), so a season of another
+    shape (the form's soccer-shaped default) is not echoed: YYYY stands in its place. A seasons form names --seasons
+    and no --season, as the job would read it."""
+    code = (competition_code or "").strip().upper()
+    sport = _NO_ADMIN_ADAPTER.get(code)
+    if sport is None:
+        return None
+    head = f"REFUSED: the admin page has no adapter for {code}; nothing written."
+    cmd = _CLI_SYNC[action][sport]
+    if cmd is None:
+        return f"{head} No CLI command does {action} for {code} either: its adapter reads nothing for it."
+    if sport != "tennis" and seasons and seasons > 0:
+        season_opt = f" --seasons {seasons}"
+    elif season not in (None, "") or action in _SEASON_REQUIRED:
+        s = str(season or "").strip()
+        season_opt = f" --season {s if (s.isdigit() and len(s) == 4) else 'YYYY'}"
+    else:
+        season_opt = ""
+    limit_opt = f" --limit {limit}" if limit not in (None, "") else ""
+    cmd = cmd.format(c=code, season=season_opt, limit=limit_opt, window=" --date-from YYYY-MM-DD --date-to YYYY-MM-DD")
+    return f"{head} The sync is the CLI's: python cli.py {cmd}"
+
+
 # --------------------------------------------------------------------------
 # Job wrappers — each one matches a CLI command.
 # Signatures take **kwargs so the runner's `job=` kwarg is absorbed.
@@ -61,6 +130,8 @@ def _job_sync_competitions(*, sport: str = "soccer", **kwargs) -> str:
 
 
 def _job_sync_teams(*, competition_code: str, season: str, **kwargs) -> str:
+    if line := _no_adapter_line("sync-teams", competition_code, season=season):     # addendum 555 item 3
+        return line
     from src.ingestion import sync_hold
     if sync_hold.is_held(competition_code):     # #921: the admin UI's job honors SP_SYNC_HOLD as the CLI step does
         return sync_hold.held_line(competition_code)
@@ -79,6 +150,8 @@ def _job_sync_teams(*, competition_code: str, season: str, **kwargs) -> str:
 def _job_sync_matches(
     *, competition_code: str, season: str | None, seasons: int, **kwargs
 ) -> str:
+    if line := _no_adapter_line("sync-matches", competition_code, season=season, seasons=seasons):  # 555 item 3
+        return line
     from src.ingestion import sync_hold
     if sync_hold.is_held(competition_code):     # #921: the admin UI's job honors SP_SYNC_HOLD as the CLI step does
         return sync_hold.held_line(competition_code)
@@ -148,6 +221,8 @@ def _collisions(r) -> str:
 
 
 def _job_sync_stats(*, competition_code: str, season: str, limit: int, **kwargs) -> str:
+    if line := _no_adapter_line("sync-stats", competition_code, season=season, limit=limit):  # 555 item 3
+        return line
     adapter = _adapter_for_competition(competition_code)
     service = IngestionService(adapter)
     from src.db.schema import Match, MatchStats, MatchStatus
@@ -201,6 +276,8 @@ def _job_sync_odds(
     Pull odds for a competition. Soccer uses API-Football (per-match);
     MLB uses API-Baseball (per-day window) to fill the MLB Stats API gap.
     """
+    if line := _no_adapter_line("sync-odds", competition_code, season=season, limit=limit):  # 555 item 3
+        return line
     service = IngestionService(_adapter_for_competition(competition_code))
     if competition_code.upper() == "MLB":
         if not season:
@@ -219,6 +296,8 @@ def _job_sync_odds(
 
 
 def _job_sync_injuries(*, competition_code: str, season: str, **kwargs) -> str:
+    if line := _no_adapter_line("sync-injuries", competition_code, season=season):  # addendum 555 item 3
+        return line
     if competition_code.upper() == "MLB":
         return ("not supported — API-Baseball has no /injuries endpoint, "
                 "MLB Stats API doesn't either")
@@ -232,6 +311,8 @@ def _job_sync_lineups(
 ) -> str:
     """Phase 4: pull projected lineups for upcoming fixtures + confirmed lineups
     for matches within 20 minutes of kickoff. (Soccer only.)"""
+    if line := _no_adapter_line("sync-lineups", competition_code, season=season, limit=limit):  # 555 item 3
+        return line
     service = IngestionService(_adapter_for_competition(competition_code))
     job: Job = kwargs.get("job")  # type: ignore[assignment]
     r = service.sync_lineups(
@@ -276,6 +357,8 @@ def _job_sync_pitchers(
     *, competition_code: str, season: str, limit: int, **kwargs
 ) -> str:
     """Pull probable starting pitchers for upcoming MLB games."""
+    if line := _no_adapter_line("sync-pitchers", competition_code, season=season, limit=limit):  # 555 item 3
+        return line
     service = IngestionService(_adapter_for_competition(competition_code))
     job: Job = kwargs.get("job")  # type: ignore[assignment]
     r = service.sync_pitchers(
@@ -289,6 +372,8 @@ def _job_sync_players(
     *, competition_code: str, season: str, **kwargs
 ) -> str:
     """Pull squad + season stats for every team in the competition."""
+    if line := _no_adapter_line("sync-players", competition_code, season=season):  # addendum 555 item 3
+        return line
     service = IngestionService(_adapter_for_competition(competition_code))
     job: Job = kwargs.get("job")  # type: ignore[assignment]
     r = service.sync_players(

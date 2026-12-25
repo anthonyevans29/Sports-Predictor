@@ -307,9 +307,12 @@ def test_sync_teams_prints_no_line_when_nothing_is_kept(fresh_db, monkeypatch):
 
 
 def test_the_admin_job_says_so_too(fresh_db, monkeypatch):
+    """The admin refuses the college competition (#1152, ARCHITECT 2026-11-25 18:46 ET, addendum 555 item 3), so the
+    admin's line is pinned on a stand-in code it routes; the service's rule is the same for any code."""
     from src.web.routes import admin
-    _setup()
+    _setup(memberships_of=lambda c: [(c["HNADM"], "2026")], codes=("HNADM",))
     fake = _fake({"2023": [("1385", "Hawaii", None)]})
+    monkeypatch.delenv("SP_SYNC_HOLD", raising=False)
     monkeypatch.setattr(admin, "_adapter_for_competition", lambda code: fake)
-    out = admin._job_sync_teams(competition_code="NCAA", season="2023")
-    assert out.endswith("names kept: 1 (a historical-season listing)")
+    out = admin._job_sync_teams(competition_code="HNADM", season="2023")
+    assert out.endswith("names kept: 1 (a historical-season listing)"), out

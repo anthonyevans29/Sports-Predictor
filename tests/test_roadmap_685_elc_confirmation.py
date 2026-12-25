@@ -33,7 +33,7 @@ def _step(ln, start):
 def test_685_step_c_moves_to_12_20_with_its_moved_line():
     ln = _leagues()
     c = _step(ln, STEP_C)
-    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-20", None)
+    assert (c["owner"], c["due"], c["done"]["date"]) == ("calendar", "2026-12-20", "2026-12-20")   # 752 item 4(f)
     lines = [m for m in ln["moved"] if m["which"] == c["what"]]
     assert lines == [{
         "moved_on": "2026-12-09", "which": c["what"], "was": "2026-12-06", "now": "2026-12-20",
@@ -65,11 +65,12 @@ def test_the_step_sits_where_its_date_puts_it_and_the_lane_stays_declared():
     ln = _leagues()
     whats = [st["what"] for st in ln["steps"]]
     c, e, b = (whats.index(_step(ln, s)["what"]) for s in (STEP_C, ELC, BL1))
-    assert c + 1 == e and e + 1 == b == len(whats) - 1          # step (c), then ELC's, then BL1's window step
-    assert [st["due"] for st in ln["steps"][c:]] == ["2026-12-20", "2026-12-29", "2027-01-13"]
+    # step (c), then ELC's, then BL1's window step, then FL1's (addendum 746 item 6)
+    assert c + 1 == e and e + 1 == b == len(whats) - 2
+    assert [st["due"] for st in ln["steps"][c:]] == ["2026-12-20", "2026-12-29", "2027-01-13", "2027-01-16"]
     # 685 item 4(c): roadmap.STATES has no state for one league confirming and four in their windows
     assert ln["state"] == "declared" and "confirming" in rm.STATES and ln["earliest_live"] is None
-    assert rm.next_step(ln)[1] is ln["steps"][c]
+    assert rm.next_step(ln)[1] is ln["steps"][e]                # step (c) done (addendum 752 item 4(f))
 
 
 def test_a_head_without_the_moved_line_fails_check_moves():

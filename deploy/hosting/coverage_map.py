@@ -111,8 +111,13 @@ v7"."
     nor a freshen chain; no chain found, no hint. No chain runs a predict step for a SHADOW or MARKET-ONLY competition
     (its shadow, if any, prices in its own export), so no row is expected and no gap is claimed. A row stored for one
     anyway still prints on its line (`rows: <model_version> <n> (...)`, and the --json file's rows and rows_text), and
-    raises no gap line: the second wave's case (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q7: none, as
-    CL has none; a prediction row on a wave league is a finding for me the same day, and the map prints it."). A LIVE
+    raises no gap line, but for the second wave's six (chains.WAVE_CODES), where it raises one, naming the games: "EL1:
+    2 GAMES, 1 PREDICTION ROW, FOR 801 — NONE IS EXPECTED ON A WAVE LEAGUE: A FINDING FOR THE ARCHITECT THE SAME DAY"
+    (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q7: none, as CL has none; a prediction row on a wave
+    league is a finding for me the same day, and the map prints it."; ARCHITECT 2026-12-24, addendum 795 item 3(B),
+    verbatim: "YES, A CAPITALS LINE, FOR THE SIX ALONE, keyed on chains.WAVE_CODES as you propose. [...] a finding that
+    sits inside a league's own line is one nobody reads. No generic MARKET-ONLY line: the cups' and the five's stored
+    rows are not read for this."). Like every count here it is of the day's games that are not void. A LIVE
     competition whose family this machine refuses (MLB on the host: a laptop duty) claims no gap either; its line shows
     the refusal. UNKNOWN competitions are named once, in capitals, with no gap judged for them.
 
@@ -240,7 +245,8 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import closing as cl  # noqa: E402
 import sp_common as c  # noqa: E402
-from chains import CHAINS, CLOSING_FAMILIES, EXPANSION_CODES, FRESHEN_FAMILY, KALSHI_CAPTURE_ONLY  # noqa: E402
+from chains import (CHAINS, CLOSING_FAMILIES, EXPANSION_CODES, FRESHEN_FAMILY, KALSHI_CAPTURE_ONLY,  # noqa: E402
+                    WAVE_CODES)
 
 STATUSES = ("LIVE", "SHADOW", "MARKET-ONLY", "UNKNOWN")       # the order the lines are printed in
 NO_ROWS_EXPECTED = ("SHADOW", "MARKET-ONLY")
@@ -1317,6 +1323,11 @@ def gap_lines(comps: list[dict]) -> list[str]:
             out.append(line)
         if x.get("slate") and not x["slate"]["file"]:    # addendum 126 item 2(b), a refused family's too (item 1)
             out.append(f"{x['code']}: {_n(len(x['games']), 'GAME')}, ROWS {rows}, NO SLATE FILE")
+        if x["code"] in WAVE_CODES and rows:             # addendum 795 item 3(B): the six alone, whatever wrote the row
+            have = [i for i in x["games"] if i not in x["without_rows"]]
+            out.append(f"{x['code']}: {_n(len(x['games']), 'GAME')}, {_n(rows, 'PREDICTION ROW')}, FOR "
+                       f"{', '.join(map(str, have))} — NONE IS EXPECTED ON A WAVE LEAGUE: A FINDING FOR THE ARCHITECT "
+                       "THE SAME DAY")
     unknown = [x["code"] for x in comps if x["status"] == "UNKNOWN"]
     if unknown:
         one = len(unknown) == 1

@@ -4,10 +4,13 @@
 TUR, GRE, EL2 and BEL, go on reading unknown, which is true of them." 731 item 4(a), verbatim in part: "Q7: none, as CL
 has none; a prediction row on a wave league is a finding for me the same day, and the map prints it."
 
-No code edit in deploy/hosting/coverage_map.py: the six read MARKET-ONLY from export._MARKET_ONLY_REASON, imported live
-(market_only_sets), with the SLATE PAPER header and one PAPER line per game, as every MARKET-ONLY competition. A
-prediction row stored for a wave game prints on the competition's line (the rows clause, and the --json file's `rows`
-and `rows_text`) and raises no gap line: gap_lines judges a LIVE competition, or a withheld model's, only.
+The six read MARKET-ONLY from export._MARKET_ONLY_REASON, imported live (market_only_sets), with the SLATE PAPER header
+and one PAPER line per game, as every MARKET-ONLY competition. A prediction row stored for a wave game prints on the
+competition's line (the rows clause, and the --json file's `rows` and `rows_text`) and raises a capitals line of its own
+(ARCHITECT 2026-12-24, addendum 795 item 3(B), verbatim: "YES, A CAPITALS LINE, FOR THE SIX ALONE, keyed on
+chains.WAVE_CODES as you propose. A stored prediction row on a wave league is a finding for me the same day (731 item
+4(a) Q7), and a finding that sits inside a league's own line is one nobody reads. No generic MARKET-ONLY line: the cups'
+and the five's stored rows are not read for this.").
 
 Against test_coverage_map's scratch schedule (its `env` fixture: a throwaway DB under tmp_path, a scratch roadmap whose
 lanes name no wave code and, of the held-out codes, EL2, TUR and GRE only (its el2, ghost and split lanes), and the
@@ -36,6 +39,7 @@ HELD_OUT = ("POR", "TUR", "GRE", "EL2", "BEL")                # addendum 678 ite
 # one game's three Kalshi legs, two-sided within the cap (synthetic; CL's PAPER test form)
 LEGS = [(801, "1X2", "HOME", "2026-10-17 11:58", 0.44, 0.45), (801, "1X2", "DRAW", "2026-10-17 11:58", 0.27, 0.28),
         (801, "1X2", "AWAY", "2026-10-17 11:58", 0.27, 0.28)]
+FINDING = "NONE IS EXPECTED ON A WAVE LEAGUE: A FINDING FOR THE ARCHITECT THE SAME DAY"
 MIDS = ("Kalshi mids HOME 0.445 / DRAW 0.275 / AWAY 0.275 (raw per leg, not normalized, display only; sum 0.995; "
         "captured 2026-10-17 07:58 ET)")
 
@@ -79,10 +83,11 @@ def test_a_wave_league_prints_market_only_with_its_paper_header_and_one_paper_li
 
 
 @pytest.mark.parametrize("code", WAVE)
-def test_q7_a_prediction_row_on_a_wave_game_prints_on_its_line_and_raises_no_gap_line(env, ids, code):
+def test_q7_a_prediction_row_on_a_wave_game_prints_on_its_line_and_raises_a_capitals_line(env, ids, code):
     """731 item 4(a) Q7: no refusal ("none, as CL has none"); a prediction row on a wave league "is a finding for me
     the same day, and the map prints it". The row prints on the competition's line in the rows clause, with the games
-    left without one; the status stays MARKET-ONLY, the PAPER lines still follow, and no GAPS line is raised for it."""
+    left without one; the status stays MARKET-ONLY, the PAPER lines still follow, and the GAPS name it in capitals with
+    the games that hold a row (795 item 3(B))."""
     tcm.make_db(env, [(801, code, "2026-10-17 19:00", "SCHEDULED"), (802, code, "2026-10-17 21:00", "SCHEDULED")],
                 [(801, "soccer_elo_poisson_v22", "2026-10-17 10:00")])
     rc, out = tcm.run("--date", tcm.DAY)
@@ -92,12 +97,39 @@ def test_q7_a_prediction_row_on_a_wave_game_prints_on_its_line_and_raises_no_gap
         f"soccer_elo_poisson_v22 1 (latest 2026-10-17 06:00 ET) · without rows: 802 · closing: none (no closing family "
         f"covers {code})")
     assert len(tcm.paper_of(out, code)) == 3                                   # the header and the two games
-    assert tcm.gaps(out) == [] and out[-1] == "GAPS: none"
+    assert tcm.gaps(out) == [f"{code}: 2 GAMES, 1 PREDICTION ROW, FOR 801 — {FINDING}"]
 
 
-def test_q7_the_json_file_carries_the_wave_row_and_no_gap(env, ids, tmp_path):
-    """The --json file (the Cockpit's Today tile): the wave competition's `rows`, `rows_text` and `line` carry the row;
-    `gaps` is empty."""
+def test_q7_the_capitals_line_counts_every_row_and_names_each_game_once(env, ids):
+    """Two models' rows on one game are two rows and one game; a void game's row is not counted, as nowhere on the map."""
+    tcm.make_db(env, [(801, "EL1", "2026-10-17 19:00", "SCHEDULED"), (802, "EL1", "2026-10-17 21:00", "SCHEDULED"),
+                      (803, "EL1", "2026-10-17 21:30", "POSTPONED"), (804, "SUI", "2026-10-17 21:30", "SCHEDULED")],
+                [(801, "soccer_elo_poisson_v18", "2026-10-17 09:00"), (801, "soccer_elo_poisson_v22", "2026-10-17 10:00"),
+                 (802, "soccer_elo_poisson_v22", "2026-10-17 10:00"), (803, "soccer_elo_poisson_v22", "2026-10-17 10:00")])
+    rc, out = tcm.run("--date", tcm.DAY)
+    assert rc == 0, out
+    assert tcm.gaps(out) == [f"EL1: 2 GAMES, 3 PREDICTION ROWS, FOR 801, 802 — {FINDING}"]     # SUI holds none: no line
+
+
+def test_q7_the_capitals_line_is_the_sixs_alone(env, ids):
+    """795 item 3(B): "FOR THE SIX ALONE [...] No generic MARKET-ONLY line: the cups' and the five's stored rows are not
+    read for this." A stored row on a cup, on a league of the five and on a held-out league raises no such line, beside
+    one on a wave league that does; nor does the Premier League's own row."""
+    games = [(801, "NED", "2026-10-17 19:00", "SCHEDULED"), (805, "CL", "2026-10-17 19:00", "SCHEDULED"),
+             (806, "SA", "2026-10-17 19:00", "SCHEDULED"), (807, "PL", "2026-10-17 19:00", "SCHEDULED"),
+             (811, "POR", "2026-10-17 19:00", "SCHEDULED")]
+    tcm.make_db(env, games, [(g[0], "soccer_elo_poisson_v22", "2026-10-17 10:00") for g in games])
+    rc, out = tcm.run("--date", tcm.DAY)
+    assert rc == 0, out
+    assert [x for x in tcm.gaps(out) if FINDING in x] == [f"NED: 1 GAME, 1 PREDICTION ROW, FOR 801 — {FINDING}"]
+    for code in ("CL", "SA"):
+        assert "MARKET-ONLY" in tcm.line_of(out, code) and "soccer_elo_poisson_v22 1" in tcm.line_of(out, code)
+        assert not any(x.startswith(f"{code}:") for x in tcm.gaps(out)), code
+
+
+def test_q7_the_json_file_carries_the_wave_row_and_its_capitals_line(env, ids, tmp_path):
+    """The --json file (the Cockpit's Today tile): the wave competition's `rows`, `rows_text` and `line` carry the row,
+    and `gaps` the capitals line as printed."""
     tcm.make_db(env, [(801, "EL1", "2026-10-17 19:00", "SCHEDULED")],
                 [(801, "soccer_elo_poisson_v22", "2026-10-17 10:00")])
     out = tmp_path / "coverage.json"
@@ -112,7 +144,8 @@ def test_q7_the_json_file_carries_the_wave_row_and_no_gap(env, ids, tmp_path):
     assert (el1["without_rows"], el1["without_rows_text"]) == ([], "without rows: none")
     assert el1["line"] == tcm.line_of(printed, "EL1")
     assert len(el1["paper_lines"]) == 1
-    assert doc["gaps"] == []
+    assert doc["gaps"] == [f"EL1: 1 GAME, 1 PREDICTION ROW, FOR 801 — {FINDING}"]
+    assert tcm.gaps(printed)[0] == doc["gaps"][0]                              # the console's, before the file's own line
 
 
 def test_the_held_out_read_unknown_beside_the_wave(env, ids):

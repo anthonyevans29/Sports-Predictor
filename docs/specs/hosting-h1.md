@@ -539,6 +539,14 @@ read-only:
      (addendum 165 item 1): <competition> <series> <ticker> <from>-><to>
      (<move>pp) · <minutes> min to kickoff · venue <kalshi|book>`, and is
      listed in the `window_page` receipt's `capture_only_moves`.
+   - A second-wave league's STALE-BOOK? change (`chains.WAVE_CODES`, the six
+     alone; ARCHITECT 2026-12-24, addendum 795 item 3(A): "HELD BACK FOR THE
+     SIX; THE FIVE STAY AS THEY ARE") never pages: it is one line in the
+     window's log, `· wave-league venue flag (addendum 795 item 3(A)):
+     <competition> <series> <ticker> <was>-><now> (<gap>pp) · <minutes> min
+     to kickoff · home: books <p>, Kalshi <p>`, and is listed in the
+     `window_page` receipt's `wave_flag_flips`. The daily digest still shows
+     the flag on the row.
    - One daily digest on the first run at or after 08:00 ET.
    - Quiet hours are 00:00–07:00 ET. Only the QUARANTINE-CLASS deltas page
      then, at high priority: quarantine flips, and line moves (ruling

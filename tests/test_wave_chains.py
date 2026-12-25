@@ -203,7 +203,8 @@ def _wave_move_card(code, ticker):
 @pytest.mark.parametrize("code", WAVE)
 def test_a_wave_line_move_is_logged_never_paged(sandbox, monkeypatch, capsys, code):
     """Q3: "not paged; logged in the capture-only table." The move is one line in the window's log and the receipt's
-    capture_only_moves (addendum 165 item 1's form), no page and no freshen; every other class still pages."""
+    capture_only_moves (addendum 165 item 1's form), no page and no freshen; every other class still pages but the
+    stale flag (addendum 795 item 3(A): tests/test_hosting_pack.py, beside the line move's)."""
     ticker = f"{SERIES[code]}-26OCT04HOMAWA-HOM"
     monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / f"ws-{code}.json"))
     day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
@@ -218,7 +219,7 @@ def test_a_wave_line_move_is_logged_never_paged(sandbox, monkeypatch, capsys, co
     assert rec["capture_only_moves"] == {"count": 1, "lines": [want]}
     assert sent == [] and not rec["paged"]
     assert rec["deltas"]["line_move"] == 0 and rec["freshen_needed"] == []
-    # only the line move is held back: a quarantine on a wave row still pages
+    # only the line move and the stale flag are held back: a quarantine on a wave row still pages
     monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / f"ws-q-{code}.json"))
     _page(sandbox, monkeypatch, quiet, day)
     rec, sent = _page(sandbox, monkeypatch, _card({1: {"competition": code, "sport": "soccer", "quarantine": True,

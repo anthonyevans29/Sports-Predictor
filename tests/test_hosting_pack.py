@@ -3004,7 +3004,8 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
     assert capsys.readouterr().out.splitlines() == [
         "· capture-only line move (addendum 165 item 1): SA - - 0.500->0.570 (+7.0pp) · 30 min to kickoff · venue book"]
     assert sent == [] and rec["freshen_needed"] == []
-    # every other class still pages on a capture-only league (only the line move is held back)
+    # every other class still pages on a capture-only league (only the line move is held back; on the second wave's six
+    # the stale flag too, addendum 795 item 3(A): the next test)
     monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws-q.json"))
     _page(sandbox, monkeypatch, quiet, day)
     rec, sent = _page(sandbox, monkeypatch, _card({1: {"competition": "ELC", "sport": "soccer", "quarantine": True,
@@ -3012,6 +3013,72 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
                                                    2: {"competition": "ELC", "sport": "soccer",
                                                        "engine": "market_only", "tier": None}}), day)
     assert rec["deltas"]["quarantine"] == 1 and len(sent) == 1 and "QUARANTINE ON" in sent[0][2]
+
+
+def _flag_card(comp, flag, **over):
+    """One row of competition `comp` whose books-against-Kalshi flag is `flag` (window.py's venue_flag), as the window
+    card carries it: the two home prices, their gap and the HOME leg's ticker. SYNTHETIC."""
+    kal = 0.43 if flag else 0.49
+    return {**_card({1: {"competition": comp, "sport": "soccer", "engine": "market_only", "tier": None,
+                         "market": {"fair_prob": {"HOME": 0.52, "DRAW": 0.26, "AWAY": 0.22}}, "venue_flag": flag,
+                         "kalshi_home_norm": kal, "venue_gap_pp": round((0.52 - kal) * 100, 1),
+                         "kalshi_legs": {"AWAY": {"ticker": "KXTESTGAME-26OCT04AAABBB-BBB"},
+                                         "HOME": {"ticker": "KXTESTGAME-26OCT04AAABBB-AAA"}}, **over}}),
+            "exported_at": "2026-10-04T15:00:00Z"}
+
+
+@pytest.mark.parametrize("comp", ["EL1", "SCO", "NED", "CZE", "AUT", "SUI"])
+def test_a_wave_leagues_stale_book_flip_is_logged_and_receipted_never_paged(sandbox, monkeypatch, capsys, comp):
+    """ARCHITECT 2026-12-24, addendum 795 item 3(A): "HELD BACK FOR THE SIX [...] For the six a flip of the flag is one
+    line in the window's log, in the line move's form, and no page." On and off, in and out of the quiet hours; a flip
+    is a transition, logged once; every other class on the row still pages."""
+    assert sp_window_page.WAVE_LOGGED == frozenset(chains.WAVE_CODES) == {"EL1", "SCO", "NED", "CZE", "AUT", "SUI"}
+    monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
+    day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
+    _page(sandbox, monkeypatch, _flag_card(comp, None), day)                   # baseline (and the day's digest)
+    capsys.readouterr()
+    on = (f"· wave-league venue flag (addendum 795 item 3(A)): {comp} KXTESTGAME KXTESTGAME-26OCT04AAABBB-AAA "
+          "ok->STALE-BOOK? (9.0pp) · 120 min to kickoff · home: books 0.520, Kalshi 0.430")
+    off = (f"· wave-league venue flag (addendum 795 item 3(A)): {comp} KXTESTGAME KXTESTGAME-26OCT04AAABBB-AAA "
+           "STALE-BOOK?->ok (3.0pp) · 120 min to kickoff · home: books 0.520, Kalshi 0.490")
+    night = datetime(2026, 10, 5, 7, 30, tzinfo=timezone.utc)                  # 03:30 ET: quiet hours
+    for flag, when, want in (("STALE-BOOK?", day, [on]), ("STALE-BOOK?", day, []), (None, night, [off])):
+        rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, flag), when)
+        assert capsys.readouterr().out.splitlines() == want                    # one line, in the window's log
+        assert rec["wave_flag_flips"] == {"count": len(want), "lines": want}
+        assert sent == [] and not rec["paged"]                                 # no page
+        assert rec["deltas"]["stale"] == 0 and rec["suppressed"] == 0 and rec["freshen_needed"] == []
+        assert rec["capture_only_moves"] == {"count": 0, "lines": []}
+    # what the row does not carry prints '-', never a guess (law 4)
+    rec, sent = _page(sandbox, monkeypatch, {"fixtures": [{**_flag_card(comp, "STALE-BOOK?")["fixtures"][0],
+                                                           "kalshi_legs": None, "market": None, "venue_gap_pp": None,
+                                                           "kalshi_home_norm": None}]}, day)
+    assert capsys.readouterr().out.splitlines() == [
+        f"· wave-league venue flag (addendum 795 item 3(A)): {comp} - - ok->STALE-BOOK? (-pp) · - min to kickoff · "
+        "home: books -, Kalshi -"]
+    assert sent == []
+    # only the flag is held back: a quarantine flip on the same row pages, and its line does not name the flag's flip
+    rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, None, quarantine=True), day)
+    assert rec["wave_flag_flips"]["count"] == 1 and rec["deltas"]["stale"] == 0
+    assert rec["deltas"]["quarantine"] == 1 and len(sent) == 1
+    assert "QUARANTINE ON" in sent[0][2] and "venue STALE" not in sent[0][2]
+
+
+@pytest.mark.parametrize("comp", ["PD", "SA", "BL1", "FL1", "ELC", "PL", "CL"])
+def test_the_same_flip_on_the_five_and_on_a_live_league_still_pages(sandbox, monkeypatch, capsys, comp):
+    """Addendum 795 item 3(A): "THE FIVE STAY AS THEY ARE"; item 4(a): "the same flip on a row of the five and on a
+    Premier League row still pages"."""
+    assert comp not in sp_window_page.WAVE_LOGGED
+    monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
+    day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
+    _page(sandbox, monkeypatch, _flag_card(comp, None), day)
+    capsys.readouterr()
+    for flag, what in (("STALE-BOOK?", "venue ok -> STALE-BOOK?"), (None, "venue STALE-BOOK? -> ok")):
+        rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, flag), day)
+        assert "wave-league venue flag" not in capsys.readouterr().out
+        assert rec["wave_flag_flips"] == {"count": 0, "lines": []}
+        assert rec["deltas"]["stale"] == 1 and len(sent) == 1 and sent[0][3] == "default"
+        assert sent[0][2].endswith(f"↳ {what}")
 
 
 def test_live_line_move_still_pages_high_with_freshen(sandbox, monkeypatch, capsys):

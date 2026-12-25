@@ -521,3 +521,101 @@ def test_1149_a_reverted_move_ending_on_an_away_only_stamp_is_in_the_ever_cohort
 def test_1149_the_console_prints_both_cohorts_hidden_ends(world):
     code, out = run(world["db"])
     assert any("(of them book-flagged at the bell 1 · ever book-flagged 1)" in ln for ln in out)
+
+
+# ---- --since (ARCHITECT 2026-12-23, addendum 763 item 2 point 6) ----------------------------------------------------
+
+def closes(books, at=D + "17:00:00"):
+    """The session the close's own rule writes: close_1x2's fair over the fetch's rows."""
+    from types import SimpleNamespace as NS
+
+    from src.walters.close import BINARY, close_1x2
+    rows = [NS(market="1X2", selection=sel, bookmaker=bk, price_decimal=px, captured_at=_dt(at), line=None)
+            for bk, prices in books.items() for sel, px in zip(("HOME", "AWAY"), prices) if px is not None]
+    return close_1x2(rows, _dt(KO), BINARY)["fair"]
+
+
+CUT = D + "15:00:00"
+
+
+def since_games():
+    lone = {**BOOKS, "Z": (1.30, None)}            # a one-sided book: the close's rule leaves it out, the pool does not
+    g = {}
+    for mid, code, at, legs, books in (
+            (1, "NFL", "17:00:00", closes(BOOKS), BOOKS),                          # the close's rule alone
+            (2, "NFL", "15:00:00", closes(lone), lone),                            # the same, captured AT the instant
+            (3, "NFL", "17:00:00", pooled(BOOKS), BOOKS),                          # the pooled rule alone
+            (4, "NFL", "17:00:00", {"HOME": 1.0}, {"Z": (1.9, None)}),             # pooled, where no book was complete
+            (5, "NFL", "17:00:00", pooled(ONE_BOOK), ONE_BOOK),                    # one book: both rules, one value
+            (6, "NFL", "17:00:00", {"HOME": 0.61, "AWAY": 0.39}, BOOKS),           # neither
+            (7, "NFL", "14:59:59", pooled(BOOKS), BOOKS),                          # captured before the instant
+            (20, "NCAA", "17:00:00", closes(BOOKS), BOOKS)):
+        g[mid] = (code, "REGULAR", KO, [(D + "10:00:00", {"HOME": 0.5, "AWAY": 0.5}), (D + at, legs)],
+                  (D + at, books), [])
+    g[8] = ("NFL", "REGULAR", KO, [], None, [])
+    return g
+
+
+@pytest.fixture
+def since_db(tmp_path):
+    db = tmp_path / "since.db"
+    build_db(db, since_games())
+    return db
+
+
+def run_since(db, v):
+    out = []
+    return rc.main(["--db", str(db), "--since", v], out=out.append), out
+
+
+def test_since_counts_the_new_sessions_by_the_rule_that_re_derives_them(since_db):
+    code, out = run_since(since_db, CUT + "Z")
+    assert code == 0
+    c = tail(out)["families"]["NFL"]["c"]
+    assert c["rules"] == {"close": 2, "pooled": 2, "both": 1, "neither": 1}
+    assert c["cause"] == {rc.C_BEFORE_SINCE: 1, rc.C_UNPRICED: 1} and c["compared"] == 5
+    assert sum(c["rules"].values()) == c["compared"] + c["cause"][rc.C_UNPRICED]
+    line = [x for x in out if x.startswith("    SINCE ")]
+    assert line[0] == ("    SINCE 2026-11-22T15:00:00.000000Z (763 item 2 point 6): of the last sessions captured at "
+                       "or after it, re-derived from their offers 6 · by the close's rule 3 · by the pooled one 3 · "
+                       "by neither 1 · (by both 1, one value under the two rules, inside each of the two)")
+    assert len(line) == 2 and tail(out)["families"]["NCAA"]["c"]["rules"] == {"close": 1, "pooled": 0, "both": 0,
+                                                                            "neither": 0}
+    mo = c["by_month"]["2026-11"]                          # each count by its month, as 544 item 2(e) asks
+    assert {k: mo.get("re-derives by " + k, 0) for k in rc.RULES} == c["rules"] and mo[rc.C_BEFORE_SINCE] == 1
+
+
+def test_since_limits_the_comparison_alone(since_db):
+    """(a), (b), (d) and the match counts are the whole record's, with the argument and without."""
+    _, whole = run(since_db)
+    _, new = run_since(since_db, CUT + "Z")
+    for fam in ("NFL", "NCAA"):
+        w, n = tail(whole)["families"][fam], tail(new)["families"][fam]
+        assert {k: v for k, v in w.items() if k != "c"} == {k: v for k, v in n.items() if k != "c"}
+        assert "rules" not in w["c"] and "since" not in w["c"]
+
+
+def test_without_since_no_line_and_no_key_changes(world):
+    code, out = run(world["db"])
+    assert code == 0 and not [x for x in out if "SINCE" in x or "re-derives by" in x or rc.C_BEFORE_SINCE in x]
+    assert set(tail(out)["families"]["NFL"]["c"]) == {"cause", "compared", "agree", "differ", "not_rederived",
+                                                     "by_month", "differ_pp_dist"}
+
+
+def test_since_reads_an_offset_as_the_same_instant(since_db):
+    want = tail(run_since(since_db, CUT + "Z")[1])
+    assert tail(run_since(since_db, D + "10:00:00-05:00")[1]) == want
+    assert tail(run_since(since_db, CUT + "+00:00")[1]) == want
+
+
+@pytest.mark.parametrize("v, why", [(CUT, "names no offset"), (D[:10], "names no offset"), ("the tag", "is not an ISO"),
+                                    ("", "is not an ISO"), ("Z", "is not an ISO")])
+def test_since_without_an_offset_or_unreadable_is_refused_and_nothing_is_read(since_db, monkeypatch, v, why):
+    monkeypatch.setattr(rc, "check_copy", lambda db: pytest.fail("the copy was opened"))
+    code, out = run_since(since_db, v)
+    assert code == 2 and out[-1].startswith("REFUSED: --since ") and why in out[-1]
+
+
+def test_since_prints_no_book_name_and_no_price(since_db):
+    _, out = run_since(since_db, CUT + "Z")
+    assert SECRET_BOOK not in "\n".join(out) and str(SECRET_PRICE) not in "\n".join(out)

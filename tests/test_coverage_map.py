@@ -32,7 +32,7 @@ from src.walters import registry as reg  # noqa: E402
 NOW = datetime(2026, 10, 17, 12, 10, tzinfo=timezone.utc)          # Saturday 08:10 ET
 DAY = "2026-10-17"
 COMPS = {"MLB": 1, "NFL": 2, "PL": 3, "NHL": 4, "UNL": 5, "NCAA": 6, "SA": 7, "CL": 8, "EL1": 9, "EFL": 10,
-         "UEL": 11, "BL1": 12, "FL1": 13, "ELC": 14, "EL2": 15, "CZE": 16, "SCO": 17}
+         "UEL": 11, "BL1": 12, "FL1": 13, "ELC": 14, "EL2": 15, "CZE": 16, "SCO": 17, "POR": 18, "TUR": 19, "GRE": 20}
 # model_versions as the ORM stores it (the sport column holds the enum's name): the two production rows the predict
 # path resolves (training.MODEL_FAMILIES); NFL has none (predict-nfl writes nfl_predict.MODEL_VERSION)
 MODELS = (("MLB", "mlb_pythag_negbin", "v2", "production"), ("SOCCER", "soccer_elo_poisson", "v22", "production"),
@@ -102,11 +102,13 @@ def lane(lid, state, registry_id=None, comps=None):
 
 # The scratch lanes name their competitions through the ruled field (addendum 111 item 2), as the real file's do; three
 # exercise the registry check (an id the registry does not hold, a lane and an entry that disagree) and one a SHADOW
-# that no market-only set holds.
+# that no market-only set holds. The two registry-check lanes name TUR and GRE, held out of the second wave and in no
+# market-only set (ARCHITECT 2026-12-18, addendum 731 item 4(b), verbatim: "The five held out, POR, TUR, GRE, EL2 and
+# BEL, go on reading unknown, which is true of them."); CZE and SCO read MARKET-ONLY since the wave's export entry.
 LANES = [lane("unl", "confirming", "intl-elo-v9", ["UNL"]), lane("ncaa", "declared", "ncaa-elo-v8", ["NCAA"]),
          lane("leagues", "to declare", None, ["SA", "BL1", "FL1", "ELC"]), lane("nhl", "to declare", None, ["NHL"]),
          lane("cups", "declared", None, ["CL", "EFL", "UEL"]), lane("el2", "confirming", "el2-elo-v3", ["EL2"]),
-         lane("ghost", "confirming", "ghost-v1", ["CZE"]), lane("split", "confirming", "split-v4", ["SCO"]),
+         lane("ghost", "confirming", "ghost-v1", ["TUR"]), lane("split", "confirming", "split-v4", ["GRE"]),
          lane("prose", "confirming", "intl-elo-v9")]          # a lane naming nothing: never matched by its id
 ENTRIES = [{"id": "intl-elo-v9", "status": "confirming"}, {"id": "ncaa-elo-v8", "status": "declared"},
            {"id": "el2-elo-v3", "status": "confirming"}, {"id": "split-v4", "status": "closed"},
@@ -603,39 +605,40 @@ def test_the_cups_and_the_four_leagues_are_market_only_from_the_codes_sets(env, 
 
 
 def test_unknown_only_when_none_applies(env):
-    """EL1: no family, no lane, no set. CZE: its lane names a registry id the registry does not hold. SCO: its lane
+    """POR: no family, no lane, no set. TUR: its lane names a registry id the registry does not hold. GRE: its lane
     and its registry entry disagree. Each prints UNKNOWN with every reason; one gaps line names them, no gap judged;
-    the competitions print in status order, then by code."""
-    make_db(env, [(704, "EL1", "2026-10-17 14:00", "SCHEDULED"), (705, "CZE", "2026-10-17 15:00", "SCHEDULED"),
-                  (706, "SCO", "2026-10-17 15:00", "SCHEDULED"), (701, "UNL", "2026-10-17 18:45", "SCHEDULED")])
+    the competitions print in status order, then by code. (The three are held out of the second wave, addendum 731
+    item 4(b); EL1, CZE and SCO, the fixtures here before it, read MARKET-ONLY since its export entry.)"""
+    make_db(env, [(704, "POR", "2026-10-17 14:00", "SCHEDULED"), (705, "TUR", "2026-10-17 15:00", "SCHEDULED"),
+                  (706, "GRE", "2026-10-17 15:00", "SCHEDULED"), (701, "UNL", "2026-10-17 18:45", "SCHEDULED")])
     rc, out = run("--date", DAY)
     assert rc == 0
-    assert ("· UNKNOWN (no closing family covers EL1; no roadmap lane names EL1; in none of the code's market-only "
-            "sets) · rows: none · without rows: 704 ·") in line_of(out, "EL1")       # unknown: the rows still shown
-    assert ("· UNKNOWN (no closing family covers CZE; roadmap lane ghost: confirming; registry id ghost-v1 is not in "
-            "the registry; in none of the code's market-only sets) ·") in line_of(out, "CZE")
-    assert ("· UNKNOWN (no closing family covers SCO; roadmap lane split: confirming; registry split-v4: closed (the "
-            "lane and the registry disagree); in none of the code's market-only sets) ·") in line_of(out, "SCO")
+    assert ("· UNKNOWN (no closing family covers POR; no roadmap lane names POR; in none of the code's market-only "
+            "sets) · rows: none · without rows: 704 ·") in line_of(out, "POR")       # unknown: the rows still shown
+    assert ("· UNKNOWN (no closing family covers TUR; roadmap lane ghost: confirming; registry id ghost-v1 is not in "
+            "the registry; in none of the code's market-only sets) ·") in line_of(out, "TUR")
+    assert ("· UNKNOWN (no closing family covers GRE; roadmap lane split: confirming; registry split-v4: closed (the "
+            "lane and the registry disagree); in none of the code's market-only sets) ·") in line_of(out, "GRE")
     assert gaps(out) == [
-        "MODEL STATUS UNKNOWN: CZE, EL1, SCO — no gap is judged for them (each line gives the reason)"]
+        "MODEL STATUS UNKNOWN: GRE, POR, TUR — no gap is judged for them (each line gives the reason)"]
     # UNL is MARKET-ONLY · shadow v9: its PAPER header and line follow its line (addendum 146 item 5(a))
-    assert [x.split(" · ")[0] for x in out[1:-2] if " SLATE · " not in x] == ["UNL", "CZE", "EL1", "SCO"]
+    assert [x.split(" · ")[0] for x in out[1:-2] if " SLATE · " not in x] == ["UNL", "GRE", "POR", "TUR"]
     assert out[2].startswith(f"UNL {PAPER_HEAD} · 1 game · ") and out[3].startswith("UNL SLATE · PAPER · 701 ")
 
 
 def test_an_unreadable_roadmap_judges_no_shadow_never_a_guess(env):
     """Law 4: with the roadmap unreadable no shadow is judged. NHL stays MARKET-ONLY from the code, the line saying so;
-    EL1 (no set) is UNKNOWN with that reason; PL's LIVE reads neither file."""
+    POR (no set) is UNKNOWN with that reason; PL's LIVE reads neither file."""
     rm.ROADMAP_PATH.write_text("{not json")
     make_db(env, [(501, "NHL", "2026-10-17 23:00", "SCHEDULED"), (401, "PL", "2026-10-17 14:00", "SCHEDULED"),
-                  (704, "EL1", "2026-10-17 14:00", "SCHEDULED")],
+                  (704, "POR", "2026-10-17 14:00", "SCHEDULED")],
             [(401, "soccer_elo_poisson_v22", "2026-10-17 10:00")])
     rc, out = run("--date", DAY)
     assert rc == 0
     assert "· MARKET-ONLY (export._MARKET_ONLY_REASON; shadow not judged: the roadmap cannot be read:" in line_of(out,
                                                                                                                "NHL")
-    assert "· UNKNOWN (no closing family covers EL1; shadow not judged: the roadmap cannot be read:" in line_of(out,
-                                                                                                             "EL1")
+    assert "· UNKNOWN (no closing family covers POR; shadow not judged: the roadmap cannot be read:" in line_of(out,
+                                                                                                             "POR")
     assert "· LIVE (closing family SOCCER; production soccer_elo_poisson v22) ·" in line_of(out, "PL")
 
 
@@ -643,7 +646,9 @@ RULED = {   # addendum 111 item 2's examples, on the tracked roadmap and registr
     # NFL: ARCHITECT 2026-11-02 10:15 ET, addendum 214 item 2 ("NFL goes MARKET-ONLY") and item 4(b) (the registry entry
     # nfl-elo-v1, UNCERTIFIED); addendum 217 item 5: "the tile reads the registry". Its shadow is the confirming lane
     # nfl-confirm on the confirming entry (214 item 3: "as a SHADOW").
-    "MLB": ("LIVE", "LIVE"), "PL": ("LIVE", "LIVE"), "NFL": ("MARKET-ONLY", "MARKET-ONLY · shadow v1"),
+    # MLB: ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3: the registry entry mlb-v2, UNCERTIFIED; item 3(d): "With
+    # the entry, MLB reads uncertified wherever the registry is read: [...] the coverage tile". LIVE until then.
+    "MLB": ("MARKET-ONLY", "MARKET-ONLY"), "PL": ("LIVE", "LIVE"), "NFL": ("MARKET-ONLY", "MARKET-ONLY · shadow v1"),
     "NHL": ("MARKET-ONLY", "MARKET-ONLY · shadow v7"), "UNL": ("MARKET-ONLY", "MARKET-ONLY · shadow v2"),
     "NCAA": ("MARKET-ONLY", "MARKET-ONLY"),
     **{c: ("MARKET-ONLY", "MARKET-ONLY") for c in ("CL", "EFL", "UEL")},
@@ -656,7 +661,11 @@ RULED = {   # addendum 111 item 2's examples, on the tracked roadmap and registr
     # ARCHITECT 2026-11-09 09:45 ET, addendum 303 item 1: BL1 declared (leagues-bl1-v1, declared_at
     # 2026-11-09T14:45:00Z), tagged from its entry as the four are; still MARKET-ONLY on the Desk.
     "BL1": ("MARKET-ONLY", "MARKET-ONLY · shadow leagues-bl1-v1 · declared 2026-11-09T14:45:00Z"),
-    "EL1": ("UNKNOWN", "UNKNOWN"),
+    # ARCHITECT 2026-12-18, addendum 731 item 4(b), verbatim: "With the export's entry the six read MARKET-ONLY. The
+    # five held out, POR, TUR, GRE, EL2 and BEL, go on reading unknown, which is true of them." No lane of the tracked
+    # roadmap names any of the eleven.
+    **{c: ("MARKET-ONLY", "MARKET-ONLY") for c in ("EL1", "SCO", "NED", "CZE", "AUT", "SUI")},
+    **{c: ("UNKNOWN", "UNKNOWN") for c in ("POR", "TUR", "GRE", "EL2", "BEL")},
 }
 
 
@@ -673,14 +682,33 @@ def test_the_real_files_and_code_derive_the_ruled_statuses(tmp_path, monkeypatch
     got = {code: cm.model_status(code, lanes, entries, prod, day=NOW.date()) for code in RULED}
     assert {code: (s["status"], s["label"]) for code, s in got.items()} == RULED, got
     assert got["PL"]["from"] == "closing family SOCCER; production soccer_elo_poisson v22"
-    assert got["MLB"]["from"] == "closing family MLB; production mlb_pythag_negbin v2"
+    # addendum 744 item 3: the tile names the withholding entry and its text (was "closing family MLB; production
+    # mlb_pythag_negbin v2"); the roadmap's own MLB lanes follow it, by their state on the tracked file
+    assert got["MLB"]["held"] == "mlb-v2"
+    assert got["MLB"]["from"].startswith(
+        "closing family MLB, but production mlb_pythag_negbin v2, and registry mlb-v2 reads it UNCERTIFIED — "
+        "market-only, the reference arm; no gate of its own (addendum 744); registry mlb-v2: v2 uncertified, "
+        "market-only; "), got["MLB"]["from"]
+    for code in ("EL1", "SCO", "NED", "CZE", "AUT", "SUI"):            # addendum 731 item 4(b): the export's entry
+        assert got[code]["from"] == f"export._MARKET_ONLY_REASON; no roadmap lane names {code}", got[code]["from"]
+    for code in ("POR", "TUR", "GRE", "EL2", "BEL"):                   # held out: unknown, which is true of them
+        assert got[code]["from"] == (f"no closing family covers {code}; no roadmap lane names {code}; in none of the "
+                                     "code's market-only sets"), got[code]["from"]
     assert got["UNL"]["from"].endswith("roadmap lane unl: confirming; registry intl-elo-v2: confirming")
-    # addendum 223 item 2(f) Q2: PD under the leagues lane's state, the pd confirmation named on the same tile
+    # addendum 223 item 2(f) Q2: PD under the leagues lane's state, the pd confirmation named on the same tile while
+    # its entry is confirming. soccer-expansion-v1's confirmation is recorded CONFIRMED (ARCHITECT 2026-12-22, addendum
+    # 752 item 2: "THE REGISTRY NOW READS status production FOR THAT ENTRY"), so the pd lane (still confirming, 752
+    # item 4(c)) and its entry disagree and yield no hit: the tile reads the leagues lane alone, the label unchanged.
     expansion = "SHADOW_VENUE_COMPS (_refuse_shadow_league), chains.EXPANSION_CODES, chains.KALSHI_CAPTURE_ONLY"
+    assert entries["soccer-expansion-v1"]["status"] == "production"
     assert got["PD"]["from"] == (
         f"{expansion}; roadmap lane leagues: declared; chain soccer-prematch runs export-soccer-expansion-shadow "
-        "(soccer-expansion-v1), its PD rows under registry leagues-pd-v1; beside it, the confirmation: roadmap lane pd: "
-        "confirming; registry soccer-expansion-v1: confirming"), got["PD"]["from"]
+        "(soccer-expansion-v1), its PD rows under registry leagues-pd-v1"), got["PD"]["from"]
+    pd_lane = [ln for ln in lanes if ln["lane"] == "pd"]
+    alone = cm.model_status("PD", pd_lane, entries, prod, day=NOW.date())
+    assert alone["label"] == "MARKET-ONLY" and alone["from"].endswith(
+        "roadmap lane pd: confirming; registry soccer-expansion-v1: production "
+        "(the lane and the registry disagree)"), alone
     for code in ("SA", "FL1", "ELC"):
         assert got[code]["from"] == (
             f"{expansion}; roadmap lane leagues: declared; chain soccer-prematch runs export-soccer-expansion-shadow "
@@ -867,18 +895,22 @@ def test_the_market_only_sets_are_the_codes_own():
                     "export._MARKET_ONLY_REASON": frozenset(export._MARKET_ONLY_REASON),
                     "cup_coeff.EXAM_COMPS": frozenset(cup_coeff.EXAM_COMPS)}
     # NBA: export._MARKET_ONLY_REASON (ARCHITECT 2026-11-05, addendum 261 item 1, lane basketball-market-only); ATP, WTA:
-    # the same (addendum 261 item 4, lane tennis-market-only)
+    # the same (addendum 261 item 4, lane tennis-market-only); the second wave's six: the same (ARCHITECT 2026-12-18,
+    # addendum 731 item 4(b), verbatim: "With the export's entry the six read MARKET-ONLY.")
     assert frozenset().union(*sets.values()) == {"NHL", "NCAA", "UNL", "CL", "EFL", "UEL", "EL", "PD", "SA", "BL1",
-                                                 "FL1", "ELC", "NBA", "NCAAMB", "ATP", "WTA"}   # NCAAMB: 352 item 2
+                                                 "FL1", "ELC", "NBA", "NCAAMB", "ATP", "WTA",   # NCAAMB: 352 item 2
+                                                 "EL1", "SCO", "NED", "CZE", "AUT", "SUI"}
     src = inspect.getsource(cm)
     assert not re.search(r'"(NHL|NCAA|UNL|CL|EFL|UEL|PD|SA|BL1|FL1|ELC|MLB|NFL|PL|NBA|ATP|WTA)"', src)   # no competition named
+    assert not re.search(r'"(EL1|SCO|NED|CZE|AUT|SUI)"', src)                  # nor the wave's: read from the export
 
 
 def test_the_shadow_exports_are_the_clis_own():
     """SHADOW_EXPORTS: each command is a cli command whose body reaches its module; each module writes engine
     model_shadow; every module that does is named. The chains that run one: soccer-prematch and soccer-morning-after
     (addendum 185 D2; their steps name PL and the five expansion leagues, SHADOW_BINDS narrows them), nhl-daily (its
-    steps name NHL) and intl-daily (its steps name no competition)."""
+    steps name NHL) and intl-daily (its steps before the export name no competition: the cups' pairs and the second
+    wave's lines come after it, addendum 731 item 4(a) Q5)."""
     import importlib
     import cli
     for cmd, (mod, attr) in cm.SHADOW_EXPORTS.items():
@@ -1743,7 +1775,7 @@ PIN_GAMES = [(401, "PL", "2026-10-17 14:00", "SCHEDULED"), (402, "PL", "2026-10-
              (403, "PL", "2026-10-17 16:30", "SCHEDULED"), (404, "PL", "2026-10-17 16:30", "POSTPONED"),
              (405, "PL", "2026-10-17 11:30", "FINISHED"), (301, "NFL", "2026-10-17 17:00", "SCHEDULED"),
              (501, "NHL", "2026-10-17 23:00", "SCHEDULED"), (601, "NCAA", "2026-10-17 16:00", "SCHEDULED"),
-             (704, "EL1", "2026-10-17 14:00", "SCHEDULED"), (702, "EL2", "2026-10-17 14:00", "SCHEDULED")]
+             (704, "POR", "2026-10-17 14:00", "SCHEDULED"), (702, "EL2", "2026-10-17 14:00", "SCHEDULED")]
 PIN_PREDS = [(401, "v22", "2026-10-17 10:00"), (402, "v22", "2026-10-17 10:00"), (405, "v22", "2026-10-10 11:00")]
 PIN_RUN = "20261017T132500Z-soccer-closing"
 # The text output of origin/main (92c2442) on the pin day, captured BEFORE this change: every status, a void game, a
@@ -1752,7 +1784,9 @@ PIN_RUN = "20261017T132500Z-soccer-closing"
 # header names the slate files read, and each LIVE competition gains its SLATE line and its slate gap). With the PAPER
 # line (ARCHITECT 2026-10-20, addendum 146 item 5(a), the ruling's addition): the header names the shadow files read,
 # and each MARKET-ONLY competition (NCAA, NHL) gains its PAPER header and one PAPER line per game; this scratch DB has no
-# odds_snapshots table, so Kalshi is not read, and no shadow file is in exports/.
+# odds_snapshots table, so Kalshi is not read, and no shadow file is in exports/. With the second wave (ARCHITECT
+# 2026-12-18, addendum 731 item 4(b)) EL1 reads MARKET-ONLY, so the UNKNOWN game (704) is POR's, held out of the wave:
+# the same line with POR for EL1, every status still covered and the gap count unchanged.
 PAPER_NOT_READ = "Kalshi not read (the DB has no odds_snapshots table)"
 PAPER_HEAD = ("SLATE · PAPER, never a call (market-only: no ledger, no P&L, no position; ARCHITECT 2026-10-20, addendum "
               "146 item 5(a))")
@@ -1780,14 +1814,14 @@ PIN_TEXT = [
     "none (no closing family covers NHL)",
     f"NHL {PAPER_HEAD} · 1 game · {PAPER_NOT_READ} · shadow 0 of 1",
     f"NHL SLATE · PAPER · 501 Away @ Home 19:00 ET · Kalshi: not read (the DB has no odds_snapshots table) · {NO_SHADOW}",
-    "EL1 · 1 game · UNKNOWN (no closing family covers EL1; no roadmap lane names EL1; in none of the code's market-only "
-    "sets) · rows: none · without rows: 704 · closing: none (no closing family covers EL1)",
+    "POR · 1 game · UNKNOWN (no closing family covers POR; no roadmap lane names POR; in none of the code's market-only "
+    "sets) · rows: none · without rows: 704 · closing: none (no closing family covers POR)",
     "GAPS:",
     "NFL: 1 GAME, 0 PREDICTION ROWS",  # no hint: addendum 166 item 6(B) retired the chain's predict
     "NFL: 1 GAME, ROWS 0, NO SLATE FILE",
     "PL: 4 GAMES, 3 PREDICTION ROWS, NONE FOR 403",
     "PL: 4 GAMES, ROWS 3, NO SLATE FILE",
-    "MODEL STATUS UNKNOWN: EL1 — no gap is judged for it (its line gives the reason)",
+    "MODEL STATUS UNKNOWN: POR — no gap is judged for it (its line gives the reason)",
 ]
 PIN_GAPS = PIN_TEXT[PIN_TEXT.index("GAPS:") + 1:]
 PIN_LINES = [x for x in PIN_TEXT[1:PIN_TEXT.index("GAPS:")] if " SLATE · " not in x]     # the competitions' own lines
@@ -2304,13 +2338,13 @@ def test_paper_a_started_game_shows_its_last_pre_kickoff_quote(env, monkeypatch)
 
 
 def test_paper_only_market_only_competitions_and_never_an_all_void_day(env):
-    make_db(env, [(702, "EL2", "2026-10-17 14:00", "SCHEDULED"), (704, "EL1", "2026-10-17 14:00", "SCHEDULED"),
+    make_db(env, [(702, "EL2", "2026-10-17 14:00", "SCHEDULED"), (704, "POR", "2026-10-17 14:00", "SCHEDULED"),
                   (401, "PL", "2026-10-17 14:00", "SCHEDULED"), (601, "NCAA", "2026-10-17 16:00", "CANCELLED")],
             kalshi=[(i, "ML", "HOME", "2026-10-17 11:00", 0.5, 0.51) for i in (702, 704, 401, 601)])
     out = run("--date", DAY)[1]
     assert not [x for x in out if " SLATE · PAPER" in x]
     cov = cm.coverage(datetime(2026, 10, 17).date(), NOW)
-    assert {x["code"]: x["paper"] for x in cov["competitions"]} == {"PL": None, "EL2": None, "NCAA": None, "EL1": None}
+    assert {x["code"]: x["paper"] for x in cov["competitions"]} == {"PL": None, "EL2": None, "NCAA": None, "POR": None}
 
 
 def _keys(v):

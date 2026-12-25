@@ -121,6 +121,8 @@ def test_a_called_off_game_is_named_in_the_closing_block_and_has_no_row(box, mon
     assert "Buffalo Visitors @ Buffalo · POSTPONED" in call_pages(box)[-1]["body"]          # its line on the page
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_a_closing_file_is_never_read_as_a_slate_file(box):
     """"last_calls reads slate files and receipts, as now. A closing file is never read as a slate file." """
     (box.repo / "exports" / "closing_MLB_2026-10-11T1700Z.json").write_text(json.dumps(_set_call(mlb_doc(), 103)))

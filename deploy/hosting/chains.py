@@ -35,6 +35,10 @@ PL = ("--competition", "PL", "--season", "2026/27")
 # next_chain_run; ARCHITECT 2026-10-30 14:50 ET, addendum 188 item 4; each run writes its own new file, never a row
 # rewritten). sp_run runs these chains on the host (the systemd timers); the command itself refuses on any other
 # machine (addendum 178 R6).
+# 185 D2 IS AMENDED FOR THE WAVE ALONE (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q4: 185 D2 IS AMENDED
+# FOR THE WAVE ALONE: six lines on intl-daily, no new timer; no shadow export follows them."): the wave's six
+# sync-matches lines (WAVE_CODES, below) are a league sync before intl-daily's tail, and still no SHADOW_EXPORT_STEP
+# follows them there.
 EXPANSION_CODES = ("PD", "SA", "BL1", "FL1", "ELC")
 EXPANSION = [("--competition", c, "--season", "2026/27") for c in EXPANSION_CODES]
 SHADOW_EXPORT_STEP = ["export-soccer-expansion-shadow"]
@@ -43,6 +47,16 @@ SHADOW_EXPORT_STEP = ["export-soccer-expansion-shadow"]
 # addendum 164 item 2(a), on the hourly window chain too (WINDOW_KALSHI_CAPTURE_ONLY, below). They are deliberately
 # NOT in WINDOW_KALSHI: the window card spans every competition, and a capture-only league adds no venue line to it.
 KALSHI_CAPTURE_ONLY = EXPANSION_CODES
+# THE SECOND WAVE (ARCHITECT 2026-12-08, addendum 678 items 1-2; ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim:
+# "Q1: WAVE_CODES."). 678 item 2, verbatim in part: "MARKET-ONLY CAPTURE AND NOTHING ELSE: the six leagues' fixtures,
+# their bookmaker prices and Kalshi's three-way prices; no model, no gate, no venue call, no Desk call (the CL's
+# template). The capture sits on a tuple of its own, never EXPANSION_CODES (589 item 4)." Its own tuple: never folded
+# into EXPANSION_CODES, KALSHI_CAPTURE_ONLY (prematch's capture lines) or desk_policy.SHADOW_VENUE_COMPS. Each code's
+# series is mapped in src/adapters/kalshi.py SOCCER_GAME_SERIES (678 item 1's six). It is named in two places only:
+# intl-daily's six sync-matches lines (731 Q4 and Q5) and the window's capture-only table (WINDOW_KALSHI_CAPTURE_ONLY,
+# 731 Q3). The Desk's venue stop names the same six as a literal (desk_policy.WAVE_VENUE_COMPS: the Desk cannot import
+# deploy/), and CI pins the two equal.
+WAVE_CODES = ("EL1", "SCO", "NED", "CZE", "AUT", "SUI")
 # ncaa-schedule's forward window in days past today (ARCHITECT 2026-10-09: "the next seven days")
 NCAA_FORWARD_DAYS = 7
 # ncaa-schedule's last step (ARCHITECT 2026-11-03, addendum 230 item 1(b)): the v2 college shadow, dormant (exit 0,
@@ -374,16 +388,27 @@ CHAINS: dict[str, dict] = {
             # enter)". Each cup's sync-teams runs immediately before its sync-matches, under the chain's one DB lock.
             *[[verb, "--competition", code, "--season", "2026/27"] for code in CUP_SCHEDULE
               for verb in ("sync-teams", "sync-matches")],
+            # THE SECOND WAVE's DAILY LINES (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim in part: "Q4: 185 D2
+            # IS AMENDED FOR THE WAVE ALONE: six lines on intl-daily, no new timer; no shadow export follows them. Q5:
+            # NOT YOUR DEFAULT. NO WAVE LINE ON MORNING-AFTER: [...] The daily line stores every day's results, Sunday
+            # to Tuesday among them. On intl-daily the six go last among the syncs, before the coverage step, at the
+            # cups' risk, with no go_on."): one sync-matches per WAVE_CODES league, in its order, after the cups' pairs.
+            # No sync-teams (a new club enters by weekly-fullseason's list, which names all six: 731 Q9(i)) and no
+            # go_on: a failed wave line stops the chain as a cup's sync-matches does, so the wave lines after it and
+            # the coverage step do not run that day. METERED (not in UNMETERED): under SP_PARALLEL_MODE=designated
+            # they run on a designated day only (the mode is full, 731 Q9(ii)). No shadow export follows them.
+            *[["sync-matches", "--competition", c, "--season", "2026/27"] for c in WAVE_CODES],
             # THE COVERAGE FILE'S HOST WRITER (ARCHITECT 2026-11-03, addendum 225 item 5; #805), verbatim: "`coverage
             # --json` becomes the LAST step of one daily host chain (intl-daily's tail is the candidate: daily, early,
             # after its syncs; read-only, reads the DB and the registry; its failure never blocks a sync step — Code
-            # names the chain and the step's exit handling in the PR body)." COVERAGE_STEP, LAST, after the cups' pairs:
-            # it reads the DB mode=ro and writes exports/coverage_<date>.json (its default --out, the ET day; sp_run
-            # runs every step from the checkout), which the step's mirror push carries to host/latest/coverage.json.
+            # names the chain and the step's exit handling in the PR body)." COVERAGE_STEP, LAST, after the cups' pairs
+            # and the wave's lines: it reads the DB mode=ro and writes exports/coverage_<date>.json (its default --out,
+            # the ET day; sp_run runs every step from the checkout), which the step's mirror push carries to
+            # host/latest/coverage.json.
             # Exit handling is sp_run's, unchanged: no step follows it, so its failure blocks no sync (the chain's
             # exit is the first failure's and systemd pages); a failed step before it that stops the chain (a cup's
-            # sync-matches, an intl step), or a failed daily backup before any step (sp_run skips every step), leaves
-            # that day without a host coverage file.
+            # sync-matches, an intl step, or a wave league's sync-matches), or a failed daily backup before any step
+            # (sp_run skips every step), leaves that day without a host coverage file.
             [*COVERAGE_STEP],
         ],
     },
@@ -508,15 +533,16 @@ WINDOW_KALSHI: dict[str, list[list[str]]] = {
     # competition code -> its Kalshi sync. CI pins the soccer entries to
     # src/adapters/kalshi.py SOCCER_GAME_SERIES (PL; UNL pinned to KXUEFANLGAME,
     # ARCHITECT 2026-10-05, so no --series flag) + SOCCER_SERIES_DISCOVERY,
-    # less KALSHI_CAPTURE_ONLY (the soccer-expansion leagues: capture only, WINDOW_KALSHI_CAPTURE_ONLY below,
-    # addendum 164 item 2(a)).
+    # less WINDOW_KALSHI_CAPTURE_ONLY's codes (the soccer-expansion leagues and the second wave's: capture only, the
+    # table below; addendum 164 item 2(a), addendum 731 item 4(a) Q3).
     "MLB": [["sync-kalshi", "--date-from", "{today}", "--date-to", "{tomorrow}"]],
     "NFL": [["sync-kalshi-nfl"]],
     "NCAA": [["sync-kalshi-ncaa"]],
     "NHL": [["sync-kalshi-nhl"]],
     # NBA (ARCHITECT 2026-11-05, addendum 261 item 0: "the hourly capture tier"; addendum 271 item 3(h)): the NHL
     # precedent, tiered as every entry (near / imminent only). Like NHL's, its line moves page (sp_window_page reads
-    # this live list); the soccer capture-only table is pinned to the expansion leagues and is not the NBA's.
+    # this live list); the soccer capture-only table is pinned to the expansion leagues and the second wave's and is
+    # not the NBA's.
     "NBA": [["sync-kalshi-nba"]],
     # NCAAMB (ARCHITECT 2026-11-12, addendum 352 item 2: "the PAPER pins and the capture"): the NBA's entry, its own
     # series (KXNCAAMBGAME, addendum 353 item 2).
@@ -536,17 +562,21 @@ WINDOW_KALSHI: dict[str, list[list[str]]] = {
 # host's hourly window chain's Kalshi capture from the next deploy — a capture-only step, no export, no call; the pacing
 # rule holds (one series per call, 90 s apart from any laptop pull is the operator's rule, the chain's own pacing is
 # Code's)". Evidence: finished 2026/27 games with a qualifying three-way close SA 0 of 50, BL1 1 of 37, FL1 1 of 46, ELC
-# 1 of 96, every miss "no capture" (outside the window chain, captured only Fri/Sat). Built from KALSHI_CAPTURE_ONLY,
-# one step per code, so one series per call (each code's series is mapped in src/adapters/kalshi.py SOCCER_GAME_SERIES:
-# no --series flag). Tiered as WINDOW_KALSHI is (sp_run.window_plan): a league's step runs only when its next kickoff in
-# the window is near or imminent (<= PROX_FAR_H), so the last capture before a kickoff is at most about an hour old (the
-# timer fires at :05, outside 04-05 UTC, H0-3). A separate table, never merged into WINDOW_KALSHI: nothing on the card's
-# path reads it (window-card reads the DB's stored matches and quotes, never chains.py), so it adds no venue line, no
-# export and no call (desk_policy.SHADOW_VENUE_COMPS still refuses them). Pacing: the chain's steps run one after
-# another, each its own process; a step failing on a 429 is retried by sp_run (RETRY_BACKOFF_S, 15 s then 45 s), and a
-# step still failing is a sync step, so the chain runs on (addendum 84 item 2(b)). No bar moves: R42(b) is unchanged.
+# 1 of 96, every miss "no capture" (outside the window chain, captured only Fri/Sat). Built from KALSHI_CAPTURE_ONLY
+# and WAVE_CODES (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q3: not paged; logged in the capture-only
+# table."; the wave's capture is this table's alone, no prematch line), one step per code, so one series per call (each
+# code's series is mapped in src/adapters/kalshi.py SOCCER_GAME_SERIES: no --series flag). Tiered as WINDOW_KALSHI is
+# (sp_run.window_plan): a league's step runs only when its next kickoff in the window is near or imminent
+# (<= PROX_FAR_H), so the last capture before a kickoff is at most about an hour old (the timer fires at :05, outside
+# 04-05 UTC, H0-3). A separate table, never merged into WINDOW_KALSHI: nothing on the card's path reads it (window-card
+# reads the DB's stored matches and quotes, never chains.py), so it adds no venue line, no export and no call (the
+# Desk makes no venue call on them: desk_policy.SHADOW_VENUE_COMPS stops the five, desk_policy.WAVE_VENUE_COMPS the
+# six), and a line move on any of them is logged, never paged (sp_window_page.CAPTURE_ONLY). Pacing: the chain's steps
+# run one after another, each its own process; a step failing on a 429 is retried by sp_run (RETRY_BACKOFF_S, 15 s then
+# 45 s), and a step still failing is a sync step, so the chain runs on (addendum 84 item 2(b)). No bar moves: R42(b) is
+# unchanged.
 WINDOW_KALSHI_CAPTURE_ONLY: dict[str, list[list[str]]] = {
-    c: [["sync-kalshi-soccer", "--competition", c]] for c in KALSHI_CAPTURE_ONLY}
+    c: [["sync-kalshi-soccer", "--competition", c]] for c in (*KALSHI_CAPTURE_ONLY, *WAVE_CODES)}
 # A SYNC STEP'S FAILURE DOES NOT STOP THE WINDOW CHAIN (ARCHITECT 2026-10-16 09:29 ET, addendum 84 item 2(b),
 # RULED, verbatim): "in the window chain a sync step's failure is recorded and notified as now, but does not stop the
 # chain — the later sync steps and the card/export steps run; a failure in a card/export step still ends the chain.

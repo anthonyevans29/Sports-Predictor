@@ -3198,6 +3198,7 @@ def ratify_candidate_cmd(sport: str, version: str, yes: bool):
 # edits are surgical, audited, and reversible. Validate against calibration
 # AFTER applying (run a week, then calibration-deep), not via a pre-promotion
 # holdout score.
+# MLB: frozen by ARCHITECT 2026-12-21, addendum 744 item 4(f) (499 Q9): both commands refuse; see MLB_SET_CONFIG_REFUSAL.
 
 # Editable BaseballConfig fields, with a type and a sanity range. Anything not
 # listed is rejected — a general editor needs guardrails so a typo can't
@@ -3224,13 +3225,32 @@ _EDITABLE_BASEBALL_FIELDS = {
 }
 _ANCHOR_MODES = {"team_ra", "league"}
 
+# ARCHITECT 2026-12-21, addendum 744 item 4(f): "THE CONFIGURATION IS FROZEN (499 Q9). set-config and set-home-boost
+# refuse for MLB, every field, before any write: one named line citing this item, exit 2." Both commands check first,
+# before the field is checked and before any read or write; the editor refuses MLB again for any other caller.
+MLB_SET_CONFIG_REFUSAL = (
+    "`set-config` is REFUSED for MLB (addendum 744 item 4(f); #746): MLB v2's configuration is frozen (499 Q9), every "
+    "field; the parameters stay in the stored row and in the dataclass. An MLB model change is a declared candidate "
+    "against the pitcher-less arm at 0.0050 (499 Q1(b)). Nothing was read or written.")
+MLB_SET_HOME_BOOST_REFUSAL = (
+    "`set-home-boost` is REFUSED for MLB (addendum 744 item 4(f); #746): MLB v2's configuration is frozen (499 Q9), "
+    "home_run_boost with every other field; the parameters stay in the stored row and in the dataclass. An MLB model "
+    "change is a declared candidate against the pitcher-less arm at 0.0050 (499 Q1(b)). Nothing was read or written.")
+
+
+class MlbConfigFrozen(RuntimeError):
+    """Raised by _apply_production_config_edit for MLB before any read or write (744 item 4(f))."""
+
 
 def _apply_production_config_edit(sport_enum, field, value, yes):
     """
     Shared core for editing the production model's frozen BaseballConfig.
     Returns True if a change was applied. Validates field + range, prints a
     before/after, asks for confirmation (unless yes), writes an audit entry.
+    Refuses MLB first (744 item 4(f)): no MLB field is edited by any caller.
     """
+    if sport_enum == Sport.MLB:
+        raise MlbConfigFrozen(MLB_SET_CONFIG_REFUSAL)
     import copy
     from src.db.schema import ModelVersion
     from src.walters.training import _family_for, _current_production_version
@@ -3363,7 +3383,10 @@ def show_config_cmd(sport: str):
 @click.option("--yes", is_flag=True, default=False, help="Skip confirmation.")
 def set_config_cmd(field: str, value: str, sport: str, yes: bool):
     """
-    Edit a parameter on the PRODUCTION model's frozen BaseballConfig, in place.
+    REFUSED for MLB (addendum 744 item 4(f); 499 Q9): MLB v2's configuration is frozen, every field; one line, exit 2,
+    before any read or write.
+
+    Before 744: edit a parameter on the PRODUCTION model's frozen BaseballConfig, in place.
 
     A config edit is a RECALIBRATION of the existing model, not a new model —
     so it intentionally bypasses the train→promote→log-loss gate, which is
@@ -3374,6 +3397,9 @@ def set_config_cmd(field: str, value: str, sport: str, yes: bool):
     Editable fields are whitelisted with sane ranges so a typo can't poison
     the live model. Run with an invalid --field to see the list.
     """
+    if sport in ("mlb", "baseball"):
+        print(f"✗ {MLB_SET_CONFIG_REFUSAL}", flush=True)
+        raise SystemExit(2)
     from src.db.schema import Sport
     sport_enum = Sport.MLB if sport in ("mlb", "baseball") else Sport.SOCCER
     _apply_production_config_edit(sport_enum, field, value, yes)
@@ -3386,9 +3412,15 @@ def set_config_cmd(field: str, value: str, sport: str, yes: bool):
 @click.option("--yes", is_flag=True, default=False, help="Skip confirmation.")
 def set_home_boost_cmd(value: float, sport: str, yes: bool):
     """
-    Convenience wrapper for `set-config --field home_run_boost`.
+    REFUSED for MLB (addendum 744 item 4(f); 499 Q9): MLB v2's configuration is frozen, every field; one line, exit 2,
+    before any read or write.
+
+    Before 744: convenience wrapper for `set-config --field home_run_boost`.
     Kept because home_run_boost is the most common recalibration lever.
     """
+    if sport in ("mlb", "baseball"):
+        print(f"✗ {MLB_SET_HOME_BOOST_REFUSAL}", flush=True)
+        raise SystemExit(2)
     from src.db.schema import Sport
     sport_enum = Sport.MLB if sport in ("mlb", "baseball") else Sport.SOCCER
     _apply_production_config_edit(sport_enum, "home_run_boost", value, yes)
@@ -3786,8 +3818,10 @@ def calibration_market_cmd(sport: str, since: str):
         overconfidence (or cold variance) → more aggressive recal is the lever.
       - If losses CONCENTRATE in disagree games → MISDIRECTION: the model picks
         the wrong side when it fights the market. Recal can't fix that (it just
-        buries a wrong pick); the fix is to blend toward the market when they
-        disagree.
+        buries a wrong pick); in 2026 the market blend answered that; from the
+        2027 season it has left the live MLB path (addendum 744 item 4(b)) and
+        the configuration is frozen (744 item 4(f)): a fix is a declared
+        candidate.
 
     `since` defaults to recal go-live (2026-06-14) so this measures the
     post-recal games specifically — the ones in the current tally.
@@ -3863,8 +3897,10 @@ def calibration_market_cmd(sport: str, since: str):
     console.print(t)
     console.print("  [dim]'model above mkt' = model picked a side the market rates "
                   "lower (disagreement). If the gap concentrates there → misdirection "
-                  "(the model is wrong when it fights the book) → blend toward market. "
-                  "Even gap → overconfidence/variance → recal is the lever. "
+                  "(the model is wrong when it fights the book). Even gap → overconfidence "
+                  "or variance. Either is a question for a declared candidate: the market "
+                  "blend left the live MLB path (addendum 744 item 4(b)) and the "
+                  "configuration is frozen (744 item 4(f)). "
                   "(⚠ = thin, n<12, directional only.)[/dim]\n")
 
 
@@ -4029,10 +4065,13 @@ def calibration_series_cmd(sport: str, lo: float, hi: float):
 @cli.command("recheck")
 @click.option("--sport", type=click.Choice(["mlb", "baseball"]), default="mlb")
 @click.option("--since", default="2026-06-18",
-              help="Post-blend start (default: market-blend go-live 2026-06-18).")
+              help="Window start (default 2026-06-18, the market blend's go-live). The blend priced 2026 rows "
+                   "only: from the 2027 season no MLB row is blended (addendum 744 item 4(b)).")
 def recheck_cmd(sport: str, since: str):
     """
-    One-pass post-blend re-check. Read-only. Answers the agenda we set:
+    One-pass post-blend re-check; its 2026 rows were priced with the blend where it fired. Read-only. From the 2027
+    season no MLB row is blended (addendum 744 item 4(b)): a 2027 row read here is the model alone. Answers the
+    agenda we set in 2026:
       1. Post-blend calibration overall + by band (did blend+recal land honest,
          or OVER-correct into under-confidence?).
       2. Market split (did the disagreement gap close vs the pre-blend -20pp?).
@@ -4116,7 +4155,9 @@ def recheck_cmd(sport: str, since: str):
         console.print(f"[yellow]No scored predictions since {since}.[/yellow]")
         return
 
-    console.print(f"\n[bold]═══ POST-BLEND RE-CHECK (since {since}) ═══[/bold]\n")
+    console.print(f"\n[bold]═══ POST-BLEND RE-CHECK (since {since}) — 2026 rows were priced with the blend where it "
+                  "fired; from the 2027 season no MLB row is blended (addendum 744 item 4(b)), and a window reaching "
+                  "2027 holds both ═══[/bold]\n")
 
     # ---- 1. overall + by band ----
     n, pred, act, gap = summarize(recs)
@@ -4136,7 +4177,7 @@ def recheck_cmd(sport: str, since: str):
             flag = " ⚠" if bn < 10 else ""
             t1.add_row(label + flag, str(bn), f"{bp:.1f}%", f"{ba:.1f}%", f"{bg:+.1f}pp")
     console.print(t1)
-    console.print("  [dim]Post-blend most picks compress to 50-60%; that's expected. "
+    console.print("  [dim]Post-blend (2026) most picks compressed to 50-60%; that was expected. "
                   "Watch for gap > +4pp (we over-corrected) or still < -4pp (under-done).[/dim]\n")
 
     # ---- 2. market split ----
@@ -4158,9 +4199,10 @@ def recheck_cmd(sport: str, since: str):
                 flag = " ⚠" if gn < 10 else ""
                 t2.add_row(label + flag, str(gn), f"{gp:.1f}%", f"{ga:.1f}%", f"{gg:+.1f}pp")
         console.print(t2)
-        console.print("  [dim]Pre-blend: agree +5pp, disagree -20pp, strongly-above -35pp. "
+        console.print("  [dim]Pre-blend (2026): agree +5pp, disagree -20pp, strongly-above -35pp. "
                       "If 'model above' is now near 0 → blend WORKED. If still deeply "
-                      "negative → blend too weak (raise w).[/dim]\n")
+                      "negative → blend too weak. The weight is frozen with the configuration "
+                      "(set-config refuses MLB, addendum 744 item 4(f)).[/dim]\n")
     else:
         console.print("  [yellow]No clv stored — run evaluate.[/yellow]\n")
 
@@ -4169,15 +4211,17 @@ def recheck_cmd(sport: str, since: str):
     band6070 = summarize([r for r in recs if 0.60 <= r["top_prob"] < 0.70])
     if band6070:
         bn, bp, ba, bg = band6070
-        console.print(f"  Picks still landing in 60-70% post-blend: n={bn}, "
+        console.print(f"  Picks still landing in 60-70% post-blend (the blend priced 2026 rows only): n={bn}, "
                       f"actual {ba:.1f}%, gap {bg:+.1f}pp")
-        console.print("  [dim]With blend live, few picks should reach 60-70% via "
+        console.print("  [dim]With the blend live (2026), few picks should reach 60-70% via "
                       "disagreement. If this band is now ~empty or calibrated, recal "
-                      "is likely redundant → candidate to turn OFF and let blend work. "
+                      "is likely redundant; the configuration is frozen (addendum 744 item 4(f)), "
+                      "so a change is a declared candidate. "
                       "If still overconfident, recal still earning its place.[/dim]\n")
     else:
-        console.print("  60-70% band is ~empty post-blend → recal likely redundant, "
-                      "candidate to retire (blend is doing the compression).\n")
+        console.print("  60-70% band is ~empty post-blend → recal likely redundant "
+                      "(in 2026 the blend did the compression; the configuration is frozen, "
+                      "addendum 744 item 4(f)).\n")
 
     # ---- 4. offense-projection cross ----
     console.print("[bold]4. Offense-projection cross (the converged lead)[/bold]")
@@ -4489,8 +4533,9 @@ def market_alignment_cmd(sport: str, date: str):
                       f"picks-against-market-favorite={n_flip}")
         console.print("  [dim]If mean |edge| is tiny and picks-against-market-favorite≈0, "
                       "the model is basically reprinting the book. Healthy independence = "
-                      "some real edges and a few against-favorite picks, without the wild "
-                      "overconfident disagreements the blend was built to tame.[/dim]")
+                      "some real edges and a few against-favorite picks. From the 2027 season "
+                      "the model number is unblended (addendum 744 item 4(b)): no book price "
+                      "enters its win probability.[/dim]")
 
 
 @cli.command("totals-check")
@@ -4835,8 +4880,9 @@ def clv_report_cmd(sport: str, since: str, market: str):
         console.print("  [dim]aligned = model picked the market's favorite; disagree = model "
                       "picked the market's underdog. Disagreements are the only place edge "
                       "could live. If disagree shows AWAY >> toward and negative mean, the "
-                      "model's fights with the market are anti-predictive (confirms the blend's "
-                      "premise). Aligned CLV ≈ 0 is expected (agreeing with the market isn't "
+                      "model's fights with the market are anti-predictive (the premise of the "
+                      "2026 market blend, which left the live MLB path from the 2027 season: "
+                      "addendum 744 item 4(b)). Aligned CLV ≈ 0 is expected (agreeing with the market isn't "
                       "edge either).[/dim]")
         for bucket in ("aligned", "disagree"):
             bt = bucket_tally[bucket]

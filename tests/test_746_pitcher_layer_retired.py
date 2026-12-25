@@ -4,7 +4,7 @@
       nothing). [...] A default never decides: where a key is gone, each reader is changed in so many words."
   (b) The live probability is THE OFF ARM's one call: the two profiles and the config, no pitcher, no factor
       adjustment, no shrink (the parity itself, to the float, is tests/test_mlb_pitchers_v1.py's
-      test_746_parity_*; here the replay's form, the blend's input and the source).
+      test_744_parity_*; here the replay's form, the stored figure and the source).
   (e) SHAPE D: the layer's keys are not written; ONE key, pitcher_layer "retired", in factor_breakdown and in the
       export's input_quality MLB block.
   (f) A1 (and A22 through it), A2, A5 on the export; A12, A13 (tests/test_closing_runs.py) and A15
@@ -211,15 +211,23 @@ def test_improves_replay_is_the_same_call_without_the_line(monkeypatch):
         assert p == real(home_profile=kw["home_profile"], away_profile=kw["away_profile"], config=kw["config"]).p_home
 
 
-def test_the_blend_is_untouched_and_reads_the_off_figure(monkeypatch):
-    """601 item 4(d): "THE BLEND IS NOT TOUCHED BY THIS PR". On the K6 fixture with the blend on, the figure entering it
-    is the OFF call's, to the float, and the stored probability is the blend of that figure with the record's own
-    weight and market."""
+def test_744_the_blend_left_the_live_path_and_the_stored_figure_is_the_off_call(monkeypatch):
+    """ARCHITECT 2026-12-21, addendum 744 item 4(b): "No MLB row the live path prices from the 2027 season on is
+    blended, whatever the stored configuration says." On the K6 fixture with the blend on in the stored configuration,
+    the call is the OFF call, to the float, and the stored probability IS that figure on every game, the priced book
+    close included; the record is 744 item 4(d)'s. (601 item 4(d) kept the blend; main stored the blend of this figure
+    on the BLEND game, applied True.)"""
     import mlb_blend_fixture as F
     import src.models.baseball as bb
+    from src.db.database import session_scope
+    from src.db.schema import ModelVersion, Sport
     from src.models.baseball import BaseballConfig
 
     F.build()
+    with session_scope() as s:                  # build() does not re-add it once the competition exists
+        if s.query(ModelVersion).filter_by(version=F.V_ON).one_or_none() is None:
+            s.add(ModelVersion(sport=Sport.MLB, model_family="mlb_pythag_negbin", version=F.V_ON, status="candidate",
+                               parameters={"baseball_config": {"market_blend_enabled": True, "market_blend_w": 0.5}}))
     seen = []
     real = bb.predict_game
 
@@ -236,14 +244,11 @@ def test_the_blend_is_untouched_and_reads_the_off_figure(monkeypatch):
         off = real(kw["home_profile"], kw["away_profile"], home_pitcher=None, away_pitcher=None, config=cfg)
         assert (ph, pa) == (off.p_home, off.p_away)
     assert len(seen) == len(F.GAMES)                                  # in kickoff order: F.GAMES' order
-    rec = on["BLEND"][2]["market_blend"]
-    assert rec["applied"] is True
-    ph, pa = seen[F.GAMES.index("BLEND")][1:]
-    h = (1 - rec["w"]) * ph + rec["w"] * rec["market_home"]
-    a = (1 - rec["w"]) * pa + rec["w"] * rec["market_away"]
-    assert (on["BLEND"][0], on["BLEND"][1]) == (h / (h + a), a / (h + a))
-    for g in ("NOBOOK", "UNPRICD"):                                   # the model alone: the OFF figure, stored as is
-        assert (on[g][0], on[g][1]) == seen[F.GAMES.index(g)][1:]
+    rec_744 = {"applied": False, "enabled": False, "w": None, "market_home": None, "market_away": None,
+               "retired": "addendum 744"}
+    for g in F.GAMES:                                                 # the model alone: the OFF figure, stored as is
+        assert on[g][2]["market_blend"] == rec_744, g
+        assert (on[g][0], on[g][1]) == seen[F.GAMES.index(g)][1:], g
 
 
 # ======================================================================================================= (f) ==

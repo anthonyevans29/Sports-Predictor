@@ -224,17 +224,25 @@ class KalshiAdapter:
     # ARCHITECT 2026-10-13 09:42 ET, addendum 58 item 1, verbatim: "CL reads Kalshi through the series KXUCLGAME. It
     # is wired as PL is: the soccer path, three legs, the same spread guard, the same placement. Nothing else about
     # the cups changes: CL stays market-only, with no model and no call."
+    # THE SECOND WAVE, six leagues, market-only. ARCHITECT 2026-12-08, addendum 678 item 1, verbatim: "Their series are
+    # KXEFLL1GAME, KXSCOTTISHPREMGAME, KXEREDIVISIEGAME, KXCZEFLGAME, KXAUTBUNDESGAME and KXSWISSLEAGUEGAME." Item 2:
+    # "MARKET-ONLY CAPTURE AND NOTHING ELSE: the six leagues' fixtures, their bookmaker prices and Kalshi's three-way
+    # prices; no model, no gate, no venue call, no Desk call (the CL's template)." ARCHITECT 2026-12-18, addendum 731
+    # item 4: "BUILD IT AS PLANNED: one PR, Lane B's files among it (678 item 3), money-path under the stop rule."
+    # Pinned as CL's is, so each resolves "mapped" with no discovery; EL1 and CZE leave SOCCER_SERIES_RESERVED in the
+    # same edit. Captured by the window chain's capture-only table alone (deploy/hosting/chains.py WAVE_CODES, in
+    # WINDOW_KALSHI_CAPTURE_ONLY; 731 item 4(a) Q3: "not paged; logged in the capture-only table."): no prematch line,
+    # no shadow, and the Desk makes no venue call on them (src/walters/desk_policy.py WAVE_VENUE_COMPS).
     SOCCER_GAME_SERIES = {"PL": "KXEPLGAME", "UNL": "KXUEFANLGAME", "CL": "KXUCLGAME",
                           "PD": "KXLALIGAGAME", "SA": "KXSERIEAGAME", "BL1": "KXBUNDESLIGAGAME",
-                          "FL1": "KXLIGUE1GAME", "ELC": "KXEFLCHAMPIONSHIPGAME"}
+                          "FL1": "KXLIGUE1GAME", "ELC": "KXEFLCHAMPIONSHIPGAME",
+                          "EL1": "KXEFLL1GAME", "SCO": "KXSCOTTISHPREMGAME", "NED": "KXEREDIVISIEGAME",
+                          "CZE": "KXCZEFLGAME", "AUT": "KXAUTBUNDESGAME", "SUI": "KXSWISSLEAGUEGAME"}
     # Ruled series with no wired competition or chain: recorded, never synced.
     # resolve_soccer_series refuses them, naming the series and the ruling.
-    SOCCER_SERIES_RESERVED = {"CNL": "KXCONCACAFNLGAME",
-                              "EL1": "KXEFLL1GAME", "EFL": "KXEFLCUPGAME", "CZE": "KXCZEFLGAME"}
+    SOCCER_SERIES_RESERVED = {"CNL": "KXCONCACAFNLGAME", "EFL": "KXEFLCUPGAME"}
     SOCCER_SERIES_RESERVED_RULING = {"CNL": "ARCHITECT 2026-10-05, 'for later'",
-                                     "EL1": "ARCHITECT 2026-10-07, 'recorded, not wired'",
-                                     "EFL": "ARCHITECT 2026-10-07, 'recorded, not wired'",
-                                     "CZE": "ARCHITECT 2026-10-07, 'recorded, not wired'"}
+                                     "EFL": "ARCHITECT 2026-10-07, 'recorded, not wired'"}
     # ARCHITECT 2026-10-04: a competition with Kalshi markets but no receipted
     # ticker has its series DISCOVERED from Kalshi's own /series listing at run
     # time (law 1: vocabulary from the API, never guessed). The keywords select

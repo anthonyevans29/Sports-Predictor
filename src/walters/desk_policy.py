@@ -162,6 +162,16 @@ SKEW_TEST_VENUE_RULE = {"on": True}
 # refuse these competitions too: cli.py _refuse_shadow_league.) No switch: no frozen golden row is in the set.
 SHADOW_LEAGUE_REASON = "shadow league: never a call until CONFIRMED"
 SHADOW_LEAGUE_KIND = "shadow_league"
+# THE SECOND WAVE (ARCHITECT 2026-12-08, addendum 678 item 2, verbatim in part: "MARKET-ONLY CAPTURE AND NOTHING ELSE:
+# [...] no model, no gate, no venue call, no Desk call (the CL's template)."; ARCHITECT 2026-12-18, addendum 731 item
+# 4(a), verbatim: "Q2: a new set, its own reason, no switch."). The six leagues' Kalshi series are captured (the
+# window's capture-only table) and the window card spans every competition, so the venue engine stops on them before
+# its computation, as it does on CL; unlike CL's stop, this one has no switch: base_v11() and addendum_off() hold it
+# (no frozen golden row is in the set). The reason is the plan's text, word for word (#322, comment 7522047829, Q2's
+# default, which 731 item 4 ruled: "BUILD IT AS PLANNED"). A literal, not an import: the Desk cannot import deploy/, so
+# CI pins this tuple to deploy/hosting/chains.py WAVE_CODES. The model path is unchanged ("Q7: none, as CL has none").
+WAVE_VENUE_COMPS = ("EL1", "SCO", "NED", "CZE", "AUT", "SUI")
+WAVE_VENUE_REASON = "market-only wave league: no venue call (678 item 2)"
 # MLB KALSHI-ONLY SUSPENSION (ARCHITECT 2026-10-08, addendum 13 item 2, Q3, RULED): "K1. An MLB row is never a call on
 # a kalshi-only reference. Where the 2026-10-01 rule would have taken the Kalshi mid as the reference, the row is PASS
 # with no reference: units 0, no order, no shadow units. Reason on the row: 'kalshi-only suspended for MLB: the model
@@ -657,6 +667,9 @@ def _venue_edge(r, now_ms: float) -> dict:
     if r["sport"] in SHADOW_VENUE_COMPS or (r.get("comp") or "") in SHADOW_VENUE_COMPS:
         out["reason"] = (f"shadow league ({r.get('comp') or r['sport']}, soccer-expansion-v1): Kalshi captured for the "
                          "record only — never a venue call until CONFIRMED")
+        return out
+    if any(c in (r["sport"], r.get("comp") or "") for c in WAVE_VENUE_COMPS):    # addendum 731 item 4(a) Q2: no switch
+        out["reason"] = WAVE_VENUE_REASON
         return out
     if r["utc"] and utc_ms(r["utc"]) <= now_ms:
         out["reason"] = "in-play — never"

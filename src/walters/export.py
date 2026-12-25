@@ -1274,6 +1274,24 @@ _MARKET_ONLY_REASON = {
     # NONE DECLARED". As NBA's line above: coverage's MARKET-ONLY status and PAPER lines, export-fixtures' note.
     "ATP": "ATP tennis is market-only (addendum 261 item 4): no model declared, no call; the record is PAPER.",
     "WTA": "WTA tennis is market-only (addendum 261 item 4): no model declared, no call; the record is PAPER.",
+    # THE SECOND WAVE (ARCHITECT 2026-12-08, addendum 678 item 2, verbatim in part: "MARKET-ONLY CAPTURE AND NOTHING
+    # ELSE: [...] no model, no gate, no venue call, no Desk call (the CL's template)."; ARCHITECT 2026-12-18, addendum
+    # 731 item 4(b), verbatim: "With the export's entry the six read MARKET-ONLY."). As NBA's line above: coverage's
+    # MARKET-ONLY status and PAPER lines, export-fixtures' note. Unlike NBA's and tennis's, a soccer code here also
+    # joins paper.three_way_comps (the market-only sets less CLOSE_RECORD_COMPS), so results-tally's close record scores
+    # its three-way close once a finished game of its window holds a stored Kalshi 1X2 leg.
+    "EL1": ("League One (England) is market-only (addendum 678 item 2): no model declared, no call; the record is "
+            "PAPER."),
+    "SCO": ("The Premiership (Scotland) is market-only (addendum 678 item 2): no model declared, no call; the record "
+            "is PAPER."),
+    "NED": ("The Eredivisie (Netherlands) is market-only (addendum 678 item 2): no model declared, no call; the record "
+            "is PAPER."),
+    "CZE": ("The Fortuna Liga (Czechia) is market-only (addendum 678 item 2): no model declared, no call; the record "
+            "is PAPER."),
+    "AUT": ("The Bundesliga (Austria) is market-only (addendum 678 item 2): no model declared, no call; the record is "
+            "PAPER."),
+    "SUI": ("The Super League (Switzerland) is market-only (addendum 678 item 2): no model declared, no call; the "
+            "record is PAPER."),
 }
 _CUP_REASON = ("Cup model track SUSPENDED 2026-09-25 (rotation information "
                "floor) — market-only for the season.")

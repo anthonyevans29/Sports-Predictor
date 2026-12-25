@@ -547,6 +547,18 @@ read-only:
      to kickoff · home: books <p>, Kalshi <p>`, and is listed in the
      `window_page` receipt's `wave_flag_flips`. The daily digest still shows
      the flag on the row.
+   - The page (ARCHITECT 2026-12-24, addendum 798 item 3(d)): its title counts
+     every change it sends; its body shows at most 25 of them, the urgent
+     classes first (quarantine flips, line moves), then a changed call, then
+     the rest, each group in the card's order. Where the body shows fewer
+     changes than the title counts, its last line is `+ <n> more change(s)
+     not shown`. The priority is high where any change sent is urgent.
+     The body is built to the bytes that are sent (addendum 801 item 3):
+     `sp_notify.BODY_BYTES` (4000) is the one limit `deliver` cuts by, and
+     changes are added in that order while the encoded body, with room kept
+     for the last line it would need, still fits. The last line counts every
+     change the body does not show, whether the 25 or the bytes left it out,
+     so nothing of the body is cut on the way to the phone.
    - One daily digest on the first run at or after 08:00 ET.
    - Quiet hours are 00:00–07:00 ET. Only the QUARANTINE-CLASS deltas page
      then, at high priority: quarantine flips, and line moves (ruling

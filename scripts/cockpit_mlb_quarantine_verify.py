@@ -82,7 +82,11 @@ def main():
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"http://127.0.0.1:{srv.server_address[1]}/cockpit.html")
-        cdf.upload(page, paths, parlays=False, base=False)
+        # the MLB sizing chain this verify pins runs under MLB market-only (addendum 744 item 2) with that rule off, as
+        # the pytest modules that pin the chain do (tests/conftest.py mlb_market_only_off; tests/test_mlb_market_only_744.py
+        # pins the rule on)
+        with cdf.dp.mlb_market_only_rule_off():
+            cdf.upload(page, paths, parlays=False, base=False)
         page.wait_for_function("document.getElementById('summary').textContent.includes('rows')")
         page.click("#tabDesk")
         page.click("#logBtn")

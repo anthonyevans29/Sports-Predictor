@@ -99,17 +99,19 @@ its catch-up with --apply on the laptop.
 - **American football, v1.american-football.api-sports.io** (src/adapters/api_american_football.py;
   `API_AMERICAN_FOOTBALL_KEY`). NFL and NCAA. Host: the NFL and NCAA chains, weekly-fullseason if its list has NFL
   or NCAA lines, the window, freshen:NFL and the NFL closing. Laptop: routine steps 8 to 10 and the `--weekly`
-  pass. By hand: scripts/ncaa_phase0_probe.py, scripts/ncaa_rekey_receipt.py (to run on the laptop),
+  pass. By hand: scripts/ncaa_rekey_receipt.py (to run on the laptop),
   scripts/ncaa_hawaii_receipt.py, scripts/ncaa_listing_probe.py, scripts/kickoff_receipt.py,
   scripts/nfl_injury_position_probe.py, scripts/nfl_qb_probe.py, scripts/nfl_qb_coverage.py,
   scripts/odds_payload_probe.py, and scripts/nfl_neutral_site_receipt.py (one GET /games for each season with no kept
   answer, through nfl_qb_probe.py's client; `API_AMERICAN_FOOTBALL_KEY`, else `API_FOOTBALL_KEY`; its file names no
-  machine; #1122, comment 7257127412).
+  machine; #1122, comment 7257127412). One by-hand probe of this list left the tree by addendum 768
+  (docs/RETIRED.md; #1122, comment 7999474606).
 - **Hockey, v1.hockey.api-sports.io** (src/adapters/api_hockey.py; `API_HOCKEY_KEY`). Host: nhl-daily's
   sync-matches and sync-odds, the window, and weekly-fullseason if its list has an NHL line. Laptop: routine step 11
-  and the `--weekly` pass. By hand: scripts/h2_goalie_probe.py, scripts/nhl_phase0_probe.py,
-  scripts/nhl_score_probe.py, scripts/odds_payload_probe.py. The first three read `API_HOCKEY_KEY`, then
-  `API_AMERICAN_FOOTBALL_KEY`, then `API_FOOTBALL_KEY` (#1122, comment 7258796121).
+  and the `--weekly` pass. By hand: scripts/h2_goalie_probe.py, scripts/odds_payload_probe.py. The first reads
+  `API_HOCKEY_KEY`, then `API_AMERICAN_FOOTBALL_KEY`, then `API_FOOTBALL_KEY` (#1122, comment 7258796121).
+  Two by-hand probes of this list left the tree by addendum 768 (docs/RETIRED.md; #1122, comment
+  7999474606).
 - **Basketball, v1.basketball.api-sports.io** (src/adapters/api_basketball.py; `API_BASKETBALL_KEY`, then
   `API_FOOTBALL_KEY`, the same order in scripts/basketball_source_probe.py; #1122, comment 7258796121). Host:
   nba-daily (enabled), ncaamb-daily (enabled 2026-12-04, addendum 648 item 1(e)), the window when their rows are in it, and weekly-fullseason

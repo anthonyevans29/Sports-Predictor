@@ -23,6 +23,10 @@ import pytest
 from click.testing import CliRunner
 
 from src.walters import desk_policy as dp
+
+# addendum 744 item 2: this module pins the Desk chain on MLB rows (sizing, holds, orders, pages), which still runs
+# under MLB market-only; it runs with the rule off, as main ran it (tests/test_mlb_market_only_744.py pins it on).
+pytestmark = pytest.mark.usefixtures("mlb_market_only_off")
 from tests.test_1102_capture_fields import _export, _ko, _soccer_world, iso  # noqa: F401  (the PR1 world fixture)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy" / "hosting"))

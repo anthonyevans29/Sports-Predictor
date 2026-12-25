@@ -547,6 +547,12 @@ read-only:
      to kickoff · home: books <p>, Kalshi <p>`, and is listed in the
      `window_page` receipt's `wave_flag_flips`. The daily digest still shows
      the flag on the row.
+   - The page (ARCHITECT 2026-12-24, addendum 798 item 3(d)): its title counts
+     every change it sends; its body shows at most 25 of them, the urgent
+     classes first (quarantine flips, line moves), then a changed call, then
+     the rest, each group in the card's order. Where the body shows fewer
+     changes than the title counts, its last line is `+ <n> more change(s)
+     not shown`. The priority is high where any change sent is urgent.
    - One daily digest on the first run at or after 08:00 ET.
    - Quiet hours are 00:00–07:00 ET. Only the QUARANTINE-CLASS deltas page
      then, at high priority: quarantine flips, and line moves (ruling

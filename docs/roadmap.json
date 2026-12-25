@@ -902,7 +902,10 @@
           "what": "the read-only read of the MLB production row's configuration, on the laptop and on the newest host copy (addendum 744 item 5(c))",
           "owner": "architect",
           "due": "2026-12-23",
-          "done": null
+          "done": {
+            "date": "2026-12-22",
+            "receipt": "addendum 749 item 2 (ARCHITECT 2026-12-22 07:51 ET, #1092 comment 7951562668): the architect's block read the MLB production row's configuration \"on the laptop's file and on the host's copy of 2026-12-21 09:30Z, each opened read-only\", and found it \"ONE AND THE SAME ON BOTH MACHINES\" (item 2(a)). Done-marked by ARCHITECT 2026-12-23 08:06 ET, addendum 758 item 4 (#1092 comment 7993688111), verbatim: \"4. THE MLB SETTINGS READ's STEP (lane mlb-retire, due today) was done on 2026-12-22 (749 item 2), and the roadmap still prints it open. DEV 4: one roadmap-only PR today. That step is done, its date 2026-12-22, its receipt 749 item 2. No date moves and no moved line is written. I read it when its CI is in.\""
+          }
         },
         {
           "what": "the registry entry mlb-v2, its own small PR after the lane declaration on #97 of 2026-12-18, which writes its certification text; the tests that pin no MLB entry change there (addendum 601 item 4(i), 4(j))",
@@ -1149,6 +1152,18 @@
             "date": "2026-12-17",
             "receipt": "DONE on the architect's block's console from the host, 2026-12-17 14:15Z (addendum 728 item 3(b)). ARCHITECT 2026-12-17 10:34 ET, addendum 728 item 3(b), verbatim: \"(b) THE NBA's ONE DOCUMENT (553). One request at 14:15Z, the probe's own client name, no redirect followed, nothing asked twice. The answer was HTTP 403. No document was read; the receipt is on the host, mode 600. RULED, in 553 item 2(d)'s own words: \"A REFUSAL THERE ENDS IT. If that host refuses our client, the documents are closed by access as the index is, for this season, and there is no third door.\" No feed follows (553 item 2(f)). The NBA stays market-only, with no candidate, no declaration and no date (533 item 2(a)). THE ROADMAP's STEP of 2026-12-17 on lane availability-record IS DONE TODAY on that console: a date commits to the step, never to its outcome (59 item 5(c)).\" The addendum is #1092 comment 7811157006. Its due 2026-12-17 stays as written; no date moves."
           }
+        },
+        {
+          "what": "the soccer injuries feed into the availability record, one PR on #1052 (addendum 762 item 3)",
+          "owner": "code",
+          "due": "2027-01-15",
+          "done": null
+        },
+        {
+          "what": "the architect's read of the soccer injuries feed's PR, whole (addendum 762 item 3(j))",
+          "owner": "architect",
+          "due": "2027-01-22",
+          "done": null
         }
       ],
       "earliest_live": null,

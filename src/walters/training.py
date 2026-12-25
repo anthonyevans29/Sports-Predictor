@@ -736,9 +736,9 @@ def _generate_predictions_soccer(
         def _rating_source(team_id: int) -> str:
             return "model" if team_id in elo_league.ratings else "default"
 
-        # pl-availability-v1 (addendum 198 item 2; pl_availability.py) and soccer-v23's PASS shadow (436 item 7;
-        # soccer_v23_shadow.py, dormant unless the registry records its PASS): each arm priced beside v22 on the host,
-        # stored as one extra factor_breakdown key, never touching v22's figures; the report-only mode computes neither.
+        # pl-availability-v1 (198 item 2; retired, so counted and never priced: 762 item 2(b)) and soccer-v23's PASS
+        # shadow (436 item 7; soccer_v23_shadow.py, dormant unless the registry records its PASS): each stored beside
+        # v22 on the host as one factor_breakdown key, never touching its figures; the report-only mode computes neither.
         v23_arms = _soccer_v23_shadow(s, mv, upcoming, competition_code, include_finished)   # {match id: {key: arm}}
         from src.walters import pl_availability as _pla
         arm_off = "report-only" if include_finished else _pla.arm_off_reason(competition_code)
@@ -935,25 +935,15 @@ def _generate_predictions_soccer(
 
             arm = None
             if arm_off is None:
-                try:                # the shadow never stops v22's own row (item 4: v22 stays the live model)
-                    home_c = _pla.rule_filter(home_inj, m)
-                    away_c = _pla.rule_filter(away_inj, m)
-                    c_factor = injury_adjustment(home_injuries=home_c, away_injuries=away_c).combine(
-                        lu_factor).combine(xi_factor)
-                    c_pred = predict_match(
-                        home_elo=home_elo,
-                        away_elo=away_elo,
-                        home_strength=home_str,
-                        away_strength=away_str,
-                        context=context,
-                        config=fixture_cfg,
-                        factor_adjustment=c_factor,
-                    )
-                    arm = _pla.arm_block(c_pred, home_c, away_c, home_inj, away_inj, mv.version)
+                # The candidate is retired (REJECT, addendum 719): no price of it is made here (762 item 2(b)). Its two
+                # counts for each side stay, the only stored trace of how many entries named the game's own fixture.
+                try:                # the counts never stop v22's own row (item 4: v22 stays the live model)
+                    arm = _pla.counts_block(_pla.rule_filter(home_inj, m), _pla.rule_filter(away_inj, m),
+                                            home_inj, away_inj, mv.version)
                 except Exception as e:  # noqa: BLE001 — named, never silent: the row stores the failure as its cause
-                    log.warning("%s: no candidate arm for match %s (%s: %s); v22's row is written as always",
+                    log.warning("%s: no candidate counts for match %s (%s: %s); v22's row is written as always",
                                 _pla.EID, m.id, type(e).__name__, e)
-                    arm = _pla.failed_block(mv.version, e)   # no probabilities: never an arm, but the cause is kept
+                    arm = _pla.failed_block(mv.version, e)   # no counts, but the cause is kept
 
             # Upsert: delete prior predictions for this (match, version) then insert
             existing = s.execute(

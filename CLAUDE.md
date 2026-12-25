@@ -244,7 +244,10 @@ become MORE binding under an income goal, never less."
   the book close) was read at n=60 on 2026-12-21 on the host's record: 21
   hits (35.0%), where the close implied 32.7% and the model 45.4%; it hits
   at the market's rate, not the model's (addendum 745); no policy change;
-  the next read is pre-registered at n=120.
+  the next read is pre-registered at n=120; the unstaked NO-side shadow
+  desk-no-side-shadow-v1 (addendum 716) was read once at its gate on
+  2026-12-24: 64 members, 42 hits, z 1.719 against 1.96: REJECTED and
+  closed (addendum 787); no policy change.
   soccer-v23 (the joint log-linear successor, declared by addendum 449) ran
   ONCE through its UNCHANGED gate on 11-27 and was REJECTED: +0.005817 against
   v22 re-walked on 14,887 matches, which held, and +0.002675 and +0.000689
@@ -437,12 +440,15 @@ board, never from chat. The pre-board queue text is history (git log).
   full-season weekly. The O(n^2) match-sync was fixed via a per-sync
   prefetch cache — do not regress it.
 - api_american_football reuses game ids across seasons (11-09, #902): every lookup by provider id is scoped to the season.
-- **College dedupe (ARCHITECT 2026-11-25 11:01 ET, addendum 533 item 1,
-  standing until the twin guard merges):** "STANDING UNTIL IT MERGES: no
-  dedupe-matches --apply, plain or --orphans, on the college competition
-  on either machine. The dry run goes on." The twin guard is DEV 1's own
-  PR after #1119 is on main, a reviewable head by 2026-12-22 12:00 ET
-  (#1108).
+- **College dedupe (ARCHITECT 2026-12-24 15:59 ET, addendum 781 item 4;
+  the twin guard, #1303, merged 2026-12-24):** "(a) 533 item 1's
+  hold ends with the merge, as it says. In its place stand 500 Q6 and 601
+  item 5 Q5: an apply of dedupe-matches on the college competition, plain
+  or with --orphans, runs only by my block, on either machine, and none is
+  ordered. (b) The dry run goes on in the routine. From the merge it may
+  name a placeholder row as refused; it writes nothing. (c) The pair of
+  703 item 5 stays as stored on both machines. Nothing is deleted or
+  edited by hand (703 item 5(c))." (#1108)
 - sync-competitions must run before a new sport's first team/match
   sync (the NHL bootstrap lesson).
 - sync-teams before sync-matches for EVERY new competition-season.

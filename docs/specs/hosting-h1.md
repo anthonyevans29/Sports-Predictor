@@ -82,9 +82,9 @@ set by `SP_IMPROVE_HOLD_ON_PASS=1`, which the chain template sets.
 | sp-weekly-fullseason | weekly-fullseason (per `SP_FULLSEASON_LIST` line: `sync-teams`, then `sync-matches`, #765, ARCHITECT 2026-11-01, addendum 204 item 3(a); a failed `sync-teams` does not stop the chain: its `sync-matches` and every later line still run, the exit is the first failure's and the summary line names the step, addendum 207 item 4); then, last, `ncaa-cfbd-labels --year 2026` (ARCHITECT 2026-11-03, addendum 240 item 4(b): the host's one CFBD read a week, metered, after the list's syncs because its joins read our stored NCAA fixtures (so that, when the list carries `NCAA|2026`, the week's sync of them runs first; the host list's NCAA line is not verified here); `go_on`: its failure is a sync-step failure that stops nothing after it, receipted, the chain's exit the first failure's, so it pages; needs `CFBD_API_KEY` in host.env, else it refuses with exit 2; it runs only when the list resolves (setting set, file present, a competition listed), the daily backup succeeds and no earlier `sync-matches` fails, else that week's read waits for a hand run or the next Sunday). The host's list from 2026-12-21 (ARCHITECT 2026-12-21 09:54 ET, addendum 745 item 1(d), verbatim in part): "The weekly list was the 30 lines and 26 competitions read on 12-17 and held no basketball line. "NBA\|2026" then "NCAAMB\|2026" were added last, after a kept copy. Read back by the repository's own parser: 32 lines, 28 competitions, 56 steps, the last four of them sync-teams and sync-matches for the NBA and then for NCAAMB, season 2026. The file is the kept copy plus exactly the two lines; owner and mode are as they were. The first weekly pass that reads them is Sun 2026-12-27 06:00Z; I read its receipt at the sitting of Mon 12-28." | Sun 06:00 UTC | daily |
 | sp-backup-prune | (retention; report-only until 2026-12-01, apply ON on the host from then, addendum 623 item 2) | daily 05:30 UTC | — |
 | sp-exports-squash | exports mirror weekly history squash (F2.5; a no-op until `SP_EXPORTS_MIRROR_REMOTE` is set) | Sun 06:10 UTC | — |
-| sp-intl-daily | intl-daily (the incremental intl sync, the v3 venue step, the UNL shadow export; then the cups' daily schedule read, `sync-matches` EFL, CL, UEL and FAC 2026/27, #707, ARCHITECT 2026-10-27, each cup's `sync-teams` immediately before it, #728, ARCHITECT 2026-11-01, addendum 204 item 3(b); a cup's failed `sync-teams` does not stop the chain: that cup's `sync-matches` and every later cup still run, the exit is the first failure's and the summary line names the step, addendum 207 item 4; then, LAST, `coverage --json`, #805, ARCHITECT 2026-11-03, addendum 225 item 5: read-only, it writes exports/coverage_<date>.json, which the step's mirror push carries to host/latest/coverage.json; its failure blocks no sync step, since none follows it, and the chain's exit carries it; a failed step that stops the chain before it, a cup's `sync-matches` or an intl step, or a failed daily backup before any step, sp_run then running no step, leaves that day without a host coverage file) | daily 07:20 UTC | daily |
+| sp-intl-daily | intl-daily (the incremental intl sync, the v3 venue step, the UNL shadow export; then the cups' daily schedule read, `sync-matches` EFL, CL, UEL and FAC 2026/27, #707, ARCHITECT 2026-10-27, each cup's `sync-teams` immediately before it, #728, ARCHITECT 2026-11-01, addendum 204 item 3(b); a cup's failed `sync-teams` does not stop the chain: that cup's `sync-matches` and every later cup and wave line still run, the exit is the first failure's and the summary line names the step, addendum 207 item 4; then, from the tag that carries ARCHITECT 2026-12-18, addendum 731 item 4, the second wave's daily lines, `sync-matches` EL1, SCO, NED, CZE, AUT and SUI 2026/27 (`chains.WAVE_CODES`), 731 item 4(a) Q4 and Q5: last among the syncs, with no `sync-teams` before them (a new club enters by `weekly-fullseason`'s list, 731 Q9(i)) and no `go_on`, no new timer and no shadow export after them, and no wave line on `soccer-morning-after`; METERED, so under `SP_PARALLEL_MODE=designated` they run on a designated day only (the host's mode is full, 731 Q9(ii)); then, LAST, `coverage --json`, #805, ARCHITECT 2026-11-03, addendum 225 item 5: read-only, it writes exports/coverage_<date>.json, which the step's mirror push carries to host/latest/coverage.json; its failure blocks no sync step, since none follows it, and the chain's exit carries it; a failed step that stops the chain before it, a cup's or a wave league's `sync-matches` or an intl step, or a failed daily backup before any step, sp_run then running no step, leaves that day without a host coverage file) | daily 07:20 UTC | daily |
 | sp-mlb-history | mlb-history (MLB PHASE A: the api-sports fallback's MLB history; sync only) | daily 10:30 UTC | daily |
-| sp-window | window (the next-24h card and delta pages); from the next deploy (ARCHITECT 2026-10-24, addendum 164 item 2(a)) also the capture-only Kalshi sync of PD `KXLALIGAGAME`, SA `KXSERIEAGAME`, BL1 `KXBUNDESLIGAGAME`, FL1 `KXLIGUE1GAME` and ELC `KXEFLCHAMPIONSHIPGAME` (`chains.WINDOW_KALSHI_CAPTURE_ONLY`: one `sync-kalshi-soccer --competition <code>` per league, one series per call, when the league's next kickoff is near or imminent; no export, no call, no venue line on the card) | hourly at :05, hours 00-03 and 06-23 UTC (H0-3) | — |
+| sp-window | window (the next-24h card and delta pages); from the next deploy (ARCHITECT 2026-10-24, addendum 164 item 2(a)) also the capture-only Kalshi sync of PD `KXLALIGAGAME`, SA `KXSERIEAGAME`, BL1 `KXBUNDESLIGAGAME`, FL1 `KXLIGUE1GAME` and ELC `KXEFLCHAMPIONSHIPGAME`, and from the tag that carries ARCHITECT 2026-12-18, addendum 731 item 4, of the second wave's six (`chains.WAVE_CODES`, market-only): EL1 `KXEFLL1GAME`, SCO `KXSCOTTISHPREMGAME`, NED `KXEREDIVISIEGAME`, CZE `KXCZEFLGAME`, AUT `KXAUTBUNDESGAME` and SUI `KXSWISSLEAGUEGAME` (`chains.WINDOW_KALSHI_CAPTURE_ONLY`: one `sync-kalshi-soccer --competition <code>` per league, one series per call, when the league's next kickoff is near or imminent; no export, no call, no venue line on the card; the Desk makes no venue call on the six, `desk_policy.WAVE_VENUE_COMPS`, 731 Q2) | hourly at :05, hours 00-03 and 06-23 UTC (H0-3) | — |
 | sp-cup-observe | (cli.py observe-cup-lineups, one tick, all four cups; not a chain): cups Step B's live T-15 observation store (ARCHITECT 2026-10-27, addendum 169 item 4(i)); a tick with no poll due ends without the DB lock | every 5 minutes at :00..:55, hours 00-03 and 06-23 UTC (H0-3) | — |
 | sp-availability-observe | (cli.py availability-nhl-observe, one tick; not a chain): the availability record's NHL landing watch (ARCHITECT 2026-11-04, addendum 252 item 3(b); 2026-11-11, addendum 340 item 3: "a STANDALONE unit on the cup-observe pattern"): the NHL schedule at most hourly per NHL day (no row), the landing page at T-120 .. T-0 and the boxscore at T+20 per game into the record; a poll more than five minutes past its time a `missed` row; a tick with no poll due takes no lock; needs `migrate_availability_record.py` run since #835 item 2's poll key (else it refuses, exit 2, and pages); enabled only by the architect's block (252 item 7; 340 item 3) | every 5 minutes at :00..:55, hours 00-03 and 06-23 UTC (H0-3) | — |
 | sp-availability-graph | (cli.py availability-graph-rebuild; not a chain): the availability record's graph projection (ARCHITECT 2026-11-04, addendum 252 item 4; 2026-11-11, addendum 347 item 5: LadybugDB `ladybug` 0.22.3, host-only, requirements-graph.txt): rebuilt whole from the newest daily `.backup` copy in /var/backups/sports-predictor whose `.sha256` sidecar matches (refused when older than 26 h), opened mode=ro + immutable=1, into logs/availability/graph/availability.lbug, one line of rebuild.jsonl beside it per run; its own unit with no EnvironmentFile, PrivateNetwork, ProtectSystem=strict, one writable directory (347 item 5(b)); read by nothing (347 item 5(c)); on T11's `TIMERS_BY_BLOCK` (addendum 351 item 2), enabled only by the architect's block once the engine is installed and its directory made, and, since addendum 378 item 5, only on a build after the next tag carries the unit's fix (the engine was installed 2026-11-14 13:08Z and the first run refused by the fence, 378 item 1; on THE HELD LIST until then). ENABLED on the host 2026-11-15T20:01Z by that block on v1.6.9, on a build, and off THE HELD LIST (ARCHITECT 2026-11-15, addendum 404 item 1); it keeps its `TIMERS_BY_BLOCK` class (356 item 2) | daily 10:20 UTC (after sp-backup 09:30) | — |
@@ -509,11 +509,15 @@ read-only:
    american-football family (NFL + NCAA) gets one `sync-odds-football`.
    Then the Kalshi sync for each competition in `WINDOW_KALSHI` (CI-pinned
    to the adapter's series). Bid/ask are stored by the K1 path. Then the
-   capture-only Kalshi sync of each soccer-expansion league in
-   `WINDOW_KALSHI_CAPTURE_ONLY` (PD, SA, BL1, FL1, ELC; ARCHITECT
-   2026-10-24, addendum 164 item 2(a)), tiered the same way (near and
-   imminent only), one series per step: captured for the record (the
-   three-way close), no export, no call.
+   capture-only Kalshi sync of each soccer-expansion league and each
+   second-wave league in `WINDOW_KALSHI_CAPTURE_ONLY` (PD, SA, BL1, FL1,
+   ELC; ARCHITECT 2026-10-24, addendum 164 item 2(a); and EL1, SCO, NED,
+   CZE, AUT, SUI, `chains.WAVE_CODES`, market-only; ARCHITECT 2026-12-18,
+   addendum 731 item 4(a) Q3), tiered the same way (near and imminent
+   only), one series per step: captured for the record (the three-way
+   close), no export, no call (no venue call on the six either:
+   `desk_policy.WAVE_VENUE_COMPS`, 731 Q2). No other chain in chains.py
+   captures the six's Kalshi series: they have no `soccer-prematch` line.
 3. **No model runs.** `window-card` copies model p, tier and quarantine
    from the canonical chain-slot exports (joined on `match_id`) and
    reprices only the market side: book fair, Kalshi, venue gap and
@@ -525,14 +529,25 @@ read-only:
      STALE-BOOK? change / kickoff moved (or postponed) / T-90 news /
      line move (a row turned `late-news?`: ≥ 6pp net move on the book
      consensus or Kalshi inside T-3h, from stored snapshots; ruling
-     2026-09-29). A capture-only league's move (PD, SA, BL1, FL1, ELC:
+     2026-09-29). A capture-only league's move (PD, SA, BL1, FL1, ELC,
+     and the second wave's EL1, SCO, NED, CZE, AUT, SUI:
      `chains.WINDOW_KALSHI_CAPTURE_ONLY`, not in `WINDOW_KALSHI`) never
      pages and never requests a freshen (ARCHITECT 2026-10-24, addendum 165
-     item 1: "A logged move is a receipt; a paged one is a false alarm"):
+     item 1: "A logged move is a receipt; a paged one is a false alarm";
+     for the six, ARCHITECT 2026-12-18, addendum 731 item 4(a): "Q3: not
+     paged; logged in the capture-only table."):
      it is one line in the window's log, `· capture-only line move
      (addendum 165 item 1): <competition> <series> <ticker> <from>-><to>
      (<move>pp) · <minutes> min to kickoff · venue <kalshi|book>`, and is
      listed in the `window_page` receipt's `capture_only_moves`.
+   - A second-wave league's STALE-BOOK? change (`chains.WAVE_CODES`, the six
+     alone; ARCHITECT 2026-12-24, addendum 795 item 3(A): "HELD BACK FOR THE
+     SIX; THE FIVE STAY AS THEY ARE") never pages: it is one line in the
+     window's log, `· wave-league venue flag (addendum 795 item 3(A)):
+     <competition> <series> <ticker> <was>-><now> (<gap>pp) · <minutes> min
+     to kickoff · home: books <p>, Kalshi <p>`, and is listed in the
+     `window_page` receipt's `wave_flag_flips`. The daily digest still shows
+     the flag on the row.
    - One daily digest on the first run at or after 08:00 ET.
    - Quiet hours are 00:00–07:00 ET. Only the QUARANTINE-CLASS deltas page
      then, at high priority: quarantine flips, and line moves (ruling
@@ -853,7 +868,9 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   On a live host the unit change is the architect's TERMINAL (host) block, in the PR that ships it.
 - `sp-intl-daily.timer` (2026-10-02, 07:20 UTC): the incremental intl sync,
   the v3 venue step and the UNL shadow export (intl-elo-v2's confirmation
-  window); then the cups' daily schedule reads (#707, #728) and, last, `coverage --json` (#805, ARCHITECT
+  window); then the cups' daily schedule reads (#707, #728), from the tag that carries addendum 731 item 4 the second wave's six `sync-matches` lines
+  (`chains.WAVE_CODES`; ARCHITECT 2026-12-18, addendum 731 item 4(a) Q4 and Q5: last among the syncs, no `go_on`,
+  no new timer, no shadow export after them) and, last, `coverage --json` (#805, ARCHITECT
   2026-11-03, addendum 225 item 5: the host's writer of exports/coverage_<date>.json; no new timer). On a live host that predates it (the recipe ends with the timers.enabled line, ARCHITECT
   2026-10-26, addendum 168 item 2: a timer enabled by hand and never listed is one the cutover's pause leaves
   running):

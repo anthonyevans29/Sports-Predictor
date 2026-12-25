@@ -73,7 +73,7 @@ def leg(event, suffix, label, tie=False, bid="0.4137", ask="0.4291"):
     return m
 
 
-EL1 = "KXEFLL1GAME"                                    # the adapter's reserved ticker (asserted below, never assumed)
+EL1 = "KXEFLL1GAME"                                    # the adapter's mapped ticker (asserted below, never assumed)
 CZE_CAND = "SYNTHCZECHGAME"
 SERIES = [
     {"ticker": EL1, "title": "Synthetic League One game", "category": "Sports", "tags": ["Soccer"]},
@@ -124,9 +124,28 @@ def no_db(monkeypatch):
     monkeypatch.setattr(sqlite3, "connect", refuse)
 
 
-def test_the_reserved_tickers_are_the_adapters():
-    assert swr.KalshiAdapter.SOCCER_SERIES_RESERVED["EL1"] == EL1
-    assert swr.KalshiAdapter.SOCCER_SERIES_RESERVED["CZE"] == "KXCZEFLGAME"
+def test_the_mapped_tickers_are_the_adapters():
+    """EL1 and CZE left SOCCER_SERIES_RESERVED for SOCCER_GAME_SERIES with the second wave (addendum 731 item 4)."""
+    assert swr.KalshiAdapter.SOCCER_GAME_SERIES["EL1"] == EL1
+    assert swr.KalshiAdapter.SOCCER_GAME_SERIES["CZE"] == "KXCZEFLGAME"
+    assert "EL1" not in swr.KalshiAdapter.SOCCER_SERIES_RESERVED
+    assert "CZE" not in swr.KalshiAdapter.SOCCER_SERIES_RESERVED
+
+
+def test_the_exact_look_up_reads_the_reserved_ticker_else_the_mapped_one(monkeypatch):
+    """The fallback in league_matches: a reserved ticker keeps its RESERVED label; once the adapter maps the code
+    instead (EL1 and CZE, addendum 731 item 4), the mapped ticker is looked for exactly, labelled apart."""
+    el1 = next(lg for lg in swr.LEAGUES if lg["code"] == "EL1")
+    m = swr.league_matches(el1, SERIES)
+    assert m["exact"] == [(EL1, "MAPPED in the adapter (731 item 4)")] and m["wanted"] == [EL1]
+    cze = next(lg for lg in swr.LEAGUES if lg["code"] == "CZE")
+    assert swr.league_matches(cze, SERIES)["wanted"] == ["KXCZEFLGAME"]
+    monkeypatch.setitem(swr.KalshiAdapter.SOCCER_SERIES_RESERVED, "EL1", EL1)
+    monkeypatch.setitem(swr.KalshiAdapter.SOCCER_SERIES_RESERVED_RULING, "EL1", "synthetic ruling")
+    assert swr.league_matches(el1, SERIES)["exact"] == [(EL1, "RESERVED in the adapter (synthetic ruling)")]
+    # the wave's other four are soccer by their mapped ticker alone (soccer_tickers reads SOCCER_GAME_SERIES)
+    for t in ("KXSCOTTISHPREMGAME", "KXEREDIVISIEGAME", "KXAUTBUNDESGAME", "KXSWISSLEAGUEGAME"):
+        assert swr.is_soccer({"ticker": t, "title": "synthetic", "category": "Sports", "tags": []}), t
 
 
 def test_kalshi_prints_counts_and_tickers_never_a_price(monkeypatch, capsys, tmp_path):
@@ -140,7 +159,7 @@ def test_kalshi_prints_counts_and_tickers_never_a_price(monkeypatch, capsys, tmp
     assert rc == 0, out
     assert "addendum 565 item 3" in out.splitlines()[0] and "mode kalshi" in out.splitlines()[0]
     assert "4 series served" in out
-    assert "SERVED {} · RESERVED in the adapter".format(EL1) in out
+    assert "SERVED {} · MAPPED in the adapter (731 item 4)".format(EL1) in out
     assert "NOT SERVED: KXCZEFLGAME" in out
     assert "CANDIDATE {} · matched keyword 'czech'".format(CZE_CAND) in out
     assert "CANDIDATE SYNTHCZECHCHAMP" in out           # listed as a candidate, but not a GAME series: not read

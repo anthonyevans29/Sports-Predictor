@@ -1,6 +1,6 @@
 # The inferred data layer and the host-only store — the design
 
-**Status: RULED by addendum 634.** The body is the proposal as it was ruled on, but for the sentences that lane inferred-layer's PR 2 corrected in §1, §3.5, §6, §7.3, §7.5 and §13. Where it differs from §14 or a later addendum, those govern, among them on the key's place (§3.3), the market check and the naming of domains (§5), and the destroy's graph step and its `--also` list (§4).
+**Status: RULED by addendum 634.** The body is the proposal as it was ruled on, but for the sentences that lane inferred-layer's PR 2 corrected in §1, §3.5, §6, §7.3, §7.5 and §13, and its PR 3 in §1, §4, §7, §7.2, §7.4 and §8. Where it differs from §14 or a later addendum, those govern, among them on the key's place (§3.3), the market check and the naming of domains (§5), and the destroy's graph step and its `--also` list (§4).
 
 It is the proposal Dev 2 posted on #992 on 2026-11-14 (issuecomment-6877950027), done-marked by addendum 385 item 3(c) as "the design proposal to the architect". It is written as addenda 375 and 376 declared the layer (addendum 496 item 4(d)). Each fact it cites about the repository is re-read on main `822ff041`, and §13 lists what changed since the proposal.
 
@@ -107,6 +107,7 @@ The governing texts: 375 item 1(ii), 368 item 3(a), and 368 item 5(ii).
   - the store, `store.db`;
   - the payloads, `payloads/<date>/`;
   - the bench files, `bench/` (§6);
+  - the score's reports, `reports/` (§7);
   - the receipts of the source's probe phases, `receipts/`. The terms phase of a candidate domain is not one of them: it is read before the domain is listed, so before the folder is made, and `inferred-terms` refuses an `--out` in a private folder.
 
   Destroying a source is removing one folder (§4). The source name `sports` is reserved and refused, so no private file can ever match the backup pull's pattern (§2).
@@ -117,7 +118,7 @@ The governing texts: 375 item 1(ii), 368 item 3(a), and 368 item 5(ii).
 - **Outside every carrier.** The folders are outside the checkout and outside `/var/backups/sports-predictor`. Each carrier is pinned by its own test, so a later change that would carry a private file off the host fails CI:
   - `deploy/hosting/pull_backup.py`: its `REMOTE_DIR` and the daily pattern `^sports_\d{4}-\d{2}-\d{2}(_\d{6})?\.db$`;
   - `deploy/hosting/pull_exports.py`: its `REMOTE_DIR` and its top-level-only listing (`find … -maxdepth 1`). The `--remote-dir` override, which defaults to `SP_HOST_EXPORTS`, is pinned too, so a changed override cannot point it under `SP_PRIVATE_DIR`;
-  - `deploy/hosting/exports_mirror.py`: top-level `exports/*.json|*.md`, plus the one kept subtree `bulletins/**` (and §8's second, if ruled);
+  - `deploy/hosting/exports_mirror.py`: top-level `exports/*.json|*.md`, plus the two kept subtrees, `bulletins/**` and §8's `inferred/**`, .md alone (634 item 2(c));
   - `deploy/hosting/sp_migrate.py pack`: it copies `exports/` RECURSIVELY. It is a laptop-side tool, but nothing refuses it on the host, so a pack would carry `exports/inferred/**` (§8). The design pins it: the pack leaves out `exports/inferred/` and refuses any path under `SP_PRIVATE_DIR`.
 
 ### 1.1 Two tiers, never one table (375 item 2(a))
@@ -208,7 +209,7 @@ A row links to a game by provider ids: the league's own ids, and the stored matc
   - **The cost:** a game read from three domains is three calls and three claims (§10 counts calls per domain). Each domain's claims are their own lineage (§7.5) and are scored and gated on their own (§7.4), so the report also says which domain is worth its calls.
 - **One timer per domain.** The reader is a templated unit, `sp-inferred@<domain>.service` with its `.timer`, one instance per domain. Disabling one domain is disabling its instance, so 368 item 3(d)'s "the timer stops the same day" applies to that domain alone (§4).
 - **The score's key.** The score counts one claim per (`call_id`, side, element), since one call answers for both sides (§5).
-- **One claim per read slot.** A read slot is (domain, game, side, element, lead-time bucket). A rerun of a bucket after a restart or a partial failure gets a new `call_id`, so the score would otherwise count the same slot twice. The score keeps the slot's FIRST settled claim, by its call's start time, then `call_id`. It counts every later one as a repeat, by cause, and never scores it. So the gate's sample (§7.4), one claim per game, side and read, cannot be inflated by retries.
+- **One claim per read slot.** A read slot is (domain, game, side, element, lead-time bucket). A rerun of a bucket after a restart or a partial failure gets a new `call_id`, so the score would otherwise count the same slot twice. The score keeps the slot's FIRST settled claim, by its call's start time, then `call_id`. It counts every later one as a repeat, by cause, and never scores it. The game is the league's own where the truth finds it, so a game the provider lists again under a new id between two runs of a read is still one slot. So the gate's sample (§7.4), one claim per game, side and read, cannot be inflated by retries.
 
 ### 3.3 The Provider plug
 
@@ -269,11 +270,12 @@ A row links to a game by provider ids: the league's own ids, and the stored matc
   - the store's rows by table, and its sha256;
   - the payload count and bytes;
   - the bench files;
+  - the score's reports;
   - the receipts;
   - the private backups.
-- **What it removes:** the source's folder (`<source>/`: the store, the payloads, the bench and the receipts), and its private backups.
+- **What it removes:** the source's folder (`<source>/`: the store, the payloads, the bench, the receipts and the reports), and its private backups.
 - **Then the graph.** It removes the graph file. It never rebuilds in-process: the rebuild runs only in its own unit (347 item 5(b)), and the next run, which the block may start at once, rebuilds without the source. The graph's copy of the rows does not wait for the night.
-- **The receipt line** (368 item 5(iii): "a receipt line saying what was destroyed, when and on whose ruling"). It appends one record through `sp_common.append_receipt`: `{"kind": "private-destroy", "source", "rows", "payloads", "bench", "receipts", "backups", "graph", "ruling"}`. The `·` line is the console only.
+- **The receipt line** (368 item 5(iii): "a receipt line saying what was destroyed, when and on whose ruling"). It appends one record through `sp_common.append_receipt`: `{"kind": "private-destroy", "source", "rows", "payloads", "bench", "receipts", "reports", "backups", "graph", "ruling"}`. The `·` line is the console only.
 - **The NBA probe's receipts.**
   - Today the probe's report phase REQUIRES `--out` under the checkout's own resolved `logs/availability/` (`refuse_report_out` in scripts/nba_injury_report_probe.py, which enforces 368 item 4(ii)); `--out` has no default.
   - **A proposal against a ruled rule (§12(l)):** the report phase would write under `<source>/receipts/` instead. 368 item 4(ii) rules the location, so this moves only on the architect's ruling.
@@ -325,9 +327,12 @@ A row links to a game by provider ids: the league's own ids, and the stored matc
 Every copy opens mode=ro + immutable=1 (198 item 6(ii)). The score reads every inferred domain's backup of the same day, as the graph does (§9), because each domain's claims are in its own file (§3.2). It counts each (`call_id`, side, element) once, keeps one claim per read slot (§3.2), and reports by domain as well as in total.
 
 **The score's report, the gate's one input.** `inferred-score` writes, per lineage, one JSON report on the host only, at `<SP_PRIVATE_DIR>/<domain>/reports/<element>/<lineage>/<YYYY-MM-DD>.json`.
-- **Its schema:** the lineage key; the copies it read (paths and sha256); the rule versions (the resolver's, the truth's); and per stratum (status word × lead-time bucket), the counts, the matches, the calibration bands and each baseline's share, every unscored cause counted.
-- **The write:** a temporary file in the same folder, fsynced and renamed over the name, so a reader never sees half a report. A report is never rewritten; a later run writes a later date.
+- **Its schema:** the lineage key; the copies it read (paths and sha256); the rule versions (the resolver's, the truth's); the written gate it was made with; and per stratum (status word × lead-time bucket), the counts, the matches, the calibration bands and each baseline's counts, every unscored cause counted. Then the game-sides offered by read and day with what became of each, the calls and tokens by read, and one row per stored claim, by ids alone: no goalie's name.
+- **Every stored claim is accounted for:** it is in one stratum, or counted by why it is in none (made before the declared start, made in neither read, of a game after the regular season, a repeat of its slot, its call open or not in the ledger's copy).
+- **The backups are of one day**, the newest on which the ledger and every declared domain have one. A declared domain with no store was destroyed (§4) or never made: it is named in the summary with the ledger's count of its calls, and the others are scored. The reader's receipts are read where they lie, beside the live stores: they are finished files that nothing rewrites.
+- **The write:** a temporary file in the same folder, fsynced and linked to the name, so a reader never sees half a report. A name that is there is refused: a report is never rewritten; a later run writes a later date.
 - **Its lifecycle:** it lives in its domain's folder, so the domain's destroy (§4) removes it with everything else.
+- **One report a day:** a second run of a day keeps the reports that are there, writes the ones a refused run left out, and makes the summary again. A run whose register no longer holds the gate the last report was made with is refused (634 item 4: "These do not move.").
 - **What reads it:** `inferred-gate` reads the latest report of the lineage and prints the verdict from it alone, so a verdict is reproducible from one file. The summary that leaves the host (§8) is made from it.
 
 ### 7.1 The truth
@@ -360,7 +365,7 @@ So each claim's name is resolved to an id by one fixed rule before it is scored:
 
 ### 7.2 The two free baselines, as they stand
 
-- **"The same as the side's last game":** available at every lead time.
+- **"The same as the side's last game":** available at every lead time. It has no value where the club's schedule holds a later game before the claim whose goalies are not stored, because the starter before that one was not the last.
 - **The API layer's own listing, the landing page's projected starter, where the watch stored one, AS OF THE CLAIM.** Each claim's baseline value is the last landing observation whose own fetch time is at or before the claim's fetch time. A later observation (T-60 to T-0 after a T-90 claim) is never read for it, so no baseline value carries what was known only after the claim. With no observation by then, there is no API baseline for that claim.
   - The watch polls only from T-120: its pregame labels are T-120, T-90, T-60, T-45, T-35, T-30, T-15 and T-0 (nhl_landing.py). So a read made earlier than T-120 has no stored API baseline, and only "the same as last game" applies to it.
   - Addendum 428 item 5(b) read this listing as "not a pregame starter signal": it "does not move before the game and named the starter on fewer than half the sides". It stays a baseline because 375 item 2(d) names "the API layer's own listing where one exists". It is a weak one, and the report says so beside it.
@@ -377,12 +382,13 @@ The lead times are the reads the reader makes (§10: a morning read at T-8h and 
 
 ### 7.4 The fixed point and the gate
 
-- **The sample and the margin are written before the first row.** They go in `docs/inferred/register.json` before the store accepts its first inferred row (375 item 2(d)). `private-init` and the writer refuse an element with no written sample and margin, and the values do not move. They are the architect's, at 12-03 (the roadmap's step: "the pilot's gate written").
+- **The sample and the margin are written before the first row.** They go in `docs/inferred/register.json` before the store accepts its first inferred row (375 item 2(d)). The reader and the writer refuse an element with no written sample and margin, and the values do not move. They are the architect's, at 12-03 (the roadmap's step: "the pilot's gate written").
 - **The gate is per lineage, so per domain** (§7.5), **and within a lineage per status word and per lead-time bucket**, as 375 item 2(d) rules it: "SCORED AND GATED: by element, by status, by lead time, with calibration, against the best free baseline". `cli.py inferred-gate --element … --lineage …` reads one lineage's report and judges each stratum (status word × lead-time bucket) on its own.
   - **Each stratum has its own written sample and margin, and a calibration criterion** (the confidence bands of §7.3). They are written with the gate, before the first row (§12(k)). A strong late `stated` stratum therefore never carries a weak morning or `likely` one.
   - **The sample's unit:** that stratum's scored claims, one per game, side and read. Claims from several domains are never pooled into one sample, because the same game-side read from D domains would reach the sample D times as fast on correlated claims.
-  - It prints PASS, FAIL, or NOT YET (the sample is not reached) for each stratum, and writes nothing else.
+  - It prints PASS, FAIL, NOT YET (the sample is not reached) or NOT REACHED (the season ended first) for each stratum, and writes nothing.
   - A tie is a rejection.
+  - **The verdict is read once** (634 item 4(d)). The sample is read in the order of the claims' fetch times and never past a claim whose game is not settled yet, because that claim belongs before the rest. The first report that holds a finished sample fixes its counts, and every later report carries them as they stand. So does the first one that closes a stratum NOT REACHED: the regular season is over, the backups hold all of it, and none of the stratum's claims waits for its game.
 - **What a PASS allows.** Only a stratum that passes may be DECLARED as an input to a candidate, and only in that stratum (that status word, at that lead time). The candidate then runs at that sport's UNCHANGED gate (375 item 2(d)). Nothing inferred changes a call or a stake before its gates (375 item 2(k)).
 - **For the NHL starting goalie, 496 item 4(a) closes the quantity the ceiling read:** "I build no as-of estimate and no projected starter of this quantity as an NHL model input." 496 item 4(d) says no NHL model input waits on the pilot. A goalie route in another form is not closed: it "is a new idea and declares 2026-27" (491 item 6(a); 496 item 4(c)). §7.6 sets out what the pilot is then for.
 
@@ -405,8 +411,8 @@ Under (A) and (B), §§1 to 11 stand as written. Under (C), the truth, the basel
 ## 8. What leaves the host (375 item 4(b): "scores and labelled summaries to the private mirror, nothing else")
 
 - **The summary:** `exports/inferred/<element>.md`, holding the gate report's counts and shares, labelled "inferred, shadow, not a fact".
-- **It needs a SECOND kept subtree in `exports_mirror.py`:** `exports/inferred/** -> <role>/inferred/**`, .md only, the way 250 item 4 ruled the first (bulletins). Today the mirror carries no subfolder but `bulletins/**` (§12(c)).
-- **The other carriers.** `pull_exports.py` never reaches the subtree, because it lists the top level only. No test on main pins that yet; the build adds one (§1). `sp_migrate.py pack` leaves it out (§1).
+- **It is the SECOND kept subtree in `exports_mirror.py`** (634 item 2(c): "YES"): `exports/inferred/** -> <role>/inferred/**`, .md only, the way 250 item 4 ruled the first (bulletins). The mirror carries no other subfolder (docs/specs/exports-mirror.md).
+- **The other carriers.** `pull_exports.py` never reaches the subtree, because it lists the top level only, and a test pins that (§1). `sp_migrate.py pack` leaves it out (§1).
 - **What never leaves:** no row, no name, no evidence text and no NBA content (368 item 3(a)).
 - **Bulletins:** inferred context reaches a bulletin only after the pilot's first scored read (375 item 1(iv)).
 

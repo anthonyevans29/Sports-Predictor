@@ -325,7 +325,7 @@ def _backups(name, days=(DAY,), loose=False):
 
 
 def _files(root, name, tmp_path):
-    """Payloads (one file and one link to a big file outside), a bench file, a receipt and a stray entry."""
+    """Payloads (one file and one link to a big file outside), a bench file, a receipt, a report and a stray entry."""
     src = root / name
     (src / "payloads" / DAY).mkdir(parents=True)
     (src / "payloads" / DAY / "a.html").write_bytes(b"p" * 100)
@@ -335,6 +335,8 @@ def _files(root, name, tmp_path):
     (src / "bench").mkdir()
     (src / "bench" / "run1.json").write_bytes(b"{}" * 10)
     (src / "receipts" / "r.jsonl").write_bytes(b"r" * 7)
+    (src / "reports" / "an_element" / "a_lineage").mkdir(parents=True)
+    (src / "reports" / "an_element" / "a_lineage" / f"{DAY}.json").write_bytes(b"d" * 11)
     (src / "notes.txt").write_bytes(b"n" * 3)
     return big
 
@@ -678,6 +680,7 @@ def test_destroy_prints_then_removes_checks_and_receipts(dhost, tmp_path):
     assert f"payloads/: 2 files, {100 + link_bytes} bytes" in out           # lstat: the link's own size (F21)
     assert "bench/: 1 files, 20 bytes: run1.json" in out
     assert "receipts/: 1 files, 7 bytes: r.jsonl" in out
+    assert f"reports/: 1 files, 11 bytes: an_element/a_lineage/{DAY}.json" in out
     assert "other entries under example_news/: 1, 3 bytes: notes.txt" in out
     assert "example_news/example_news_2026-11-30.db" in out and f"example_news/example_news_{DAY}.db.sha256" in out
     assert out.index("claims per lineage") < out.index("REMOVING")
@@ -701,6 +704,7 @@ def test_destroy_prints_then_removes_checks_and_receipts(dhost, tmp_path):
         "payloads": {"files": 2, "bytes": 100 + link_bytes},
         "bench": {"files": 1, "bytes": 20},
         "receipts": {"files": 1, "bytes": 7},
+        "reports": {"files": 1, "bytes": 11},
         "backups": {"files": 4, "bytes": backup_bytes},
         "ruling": "addendum 700 item 1",
     }

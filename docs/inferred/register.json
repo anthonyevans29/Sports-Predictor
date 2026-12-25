@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "elements": {
+    "nhl_starting_goalie": {
+      "ruling": "ARCHITECT 2026-12-03, addendum 634 item 4",
+      "season": "2026-27",
+      "status_words": ["likely", "stated"],
+      "reads": {"MORNING": [720, 240], "LATE": [120, 45]},
+      "sample": 300,
+      "margin": 0.1,
+      "baseline_claims": 200,
+      "band_edges": [0.5, 0.6, 0.7, 0.8, 0.9],
+      "band_claims": 40,
+      "band_tolerance": 0.1,
+      "unscored_limit": 0.15
+    }
+  },
+  "lineages": {}
+}

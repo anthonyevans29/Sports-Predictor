@@ -37,7 +37,7 @@ The day's coverage file (`coverage --json`, exports/coverage_<date>.json; ARCHIT
 "the mirror carries it (laptop/latest/coverage.json, host/latest after the cutover)") is a kind like any other:
 <role>/<date>/coverage_<date>.json and <role>/latest/coverage.json, by the rule above (tests/test_exports_mirror.py).
 Dated folders older than RETENTION_DAYS are deleted. COPIES only: exports/ is
-never modified. Subdirectories of exports/ (raw provider caches) are not mirrored, but ONE: the kept subtree below.
+never modified. Subdirectories of exports/ (raw provider caches) are not mirrored, but TWO: the kept subtrees below.
 
 THE KEPT SUBTREE (ARCHITECT 2026-11-04, addendum 250 item 4, the bulletins lane, #826): "exports_mirror.py gains ONE
 kept subtree: `exports/bulletins/**` is copied verbatim to `<role>/bulletins/**` (suffixes .md and .png there; the
@@ -72,6 +72,12 @@ Action glob never sees a bulletin and the compare is untouched (no new kind, no 
   is local to that file: a copy git refused is removed from the working clone (it is the push's own planned copy),
   so it never jams a later push, and the top-level files and the other bulletins still go.
   Absent exports/bulletins/: nothing happens.
+
+THE SECOND KEPT SUBTREE (ARCHITECT 2026-12-03, addendum 634 items 2(c) and 5; docs/specs/inferred-layer.md section 8;
+375 item 4(b): "scores and labelled summaries to the private mirror, nothing else"): `exports/inferred/**` is copied to
+`<role>/inferred/**`, .md ONLY, by the bulletins' own rules above, every one of them. What is skipped of it is receipted
+under `inferred_skipped`, with its own words on the console line. The files are src/private/summary.py's: counts and
+shares, no row, no name and no page's text.
 
 WHAT A PUSH PUBLISHES (ARCHITECT 2026-11-06, addendum 277 item 1, R2-1 on #847): "the mirror publishes ONLY the paths
 its plan copied [...] The fix is the add limited to planned paths (never `git clean -fd`: the mirror deletes nothing
@@ -159,6 +165,9 @@ BRANCH = "main"
 SUFFIXES = (".json", ".md")
 BULLETINS = "bulletins"                     # addendum 250 item 4: exports/bulletins/** -> <role>/bulletins/**
 BULLETIN_SUFFIXES = (".md", ".png")         # the only suffixes ever written under <role>/bulletins/ (never .json)
+INFERRED = "inferred"                       # addendum 634 item 5: exports/inferred/** -> <role>/inferred/**, .md only
+# Each kept subtree: its folder, its suffixes, and the push result's name for what it skipped
+KEPT = ((BULLETINS, BULLETIN_SUFFIXES, "skipped"), (INFERRED, (".md",), "inferred_skipped"))
 STAMP = re.compile(r"_?\d{4}-\d{2}-\d{2}(?:[T_]\d{2}:?\d{2}(?::?\d{2})?Z?)?")
 WORKFLOW_SRC = REPO / "deploy" / "exports-mirror" / "compare.yml"
 ETC_KEY = Path("/etc/sports-predictor/exports_deploy_key")
@@ -303,18 +312,19 @@ def _shown(rel: str) -> str:
     return os.fsencode(rel).decode("utf-8", "backslashreplace")
 
 
-def bulletin_plan(exports: Path, role: str) -> dict:
-    """THE KEPT SUBTREE (addendum 250 item 4). Returns {"kept": {dest: src Path}, "skipped": [(rel, why)]}:
+def bulletin_plan(exports: Path, role: str, subtree: str = BULLETINS, suffixes: tuple = BULLETIN_SUFFIXES) -> dict:
+    """A KEPT SUBTREE (addendum 250 item 4; `subtree` and `suffixes` are a KEPT entry's, the bulletins' where none is
+    given, and the words below are said of them). Returns {"kept": {dest: src Path}, "skipped": [(rel, why)]}:
     dest = <role>/bulletins/<rel> for every regular .md / .png file under exports/bulletins/, at its own relative
     path, whatever its date (no retention window here). Never followed: a symlink anywhere (the subtree's root
     included). Skipped with the reason, never copied: any other suffix (a .json above all), a symlink, a non-regular
     file, a `.git` path component, an unreadable folder. Absent subtree: {"kept": {}, "skipped": []}. The push adds
     two reasons of its own, per file: a kept file it cannot read, and a path git refuses (_refused_by_git)."""
-    root = exports / BULLETINS
+    root = exports / subtree
     kept: dict[str, Path] = {}
     skipped: list[tuple[str, str]] = []
     if root.is_symlink():
-        return {"kept": kept, "skipped": [(BULLETINS, "symlink: not followed")]}
+        return {"kept": kept, "skipped": [(subtree, "symlink: not followed")]}
     if not root.is_dir():
         return {"kept": kept, "skipped": skipped}
 
@@ -322,7 +332,7 @@ def bulletin_plan(exports: Path, role: str) -> dict:
         try:
             where = Path(e.filename).relative_to(exports).as_posix()
         except (TypeError, ValueError):
-            where = BULLETINS
+            where = subtree
         skipped.append((where, f"unreadable folder: {e.__class__.__name__}"))
 
     for dirpath, dirnames, filenames in os.walk(root, onerror=unreadable, followlinks=False):
@@ -349,8 +359,8 @@ def bulletin_plan(exports: Path, role: str) -> dict:
                 skipped.append((rel, "symlink: not followed"))
             elif not st.S_ISREG(mode):
                 skipped.append((rel, "not a regular file"))
-            elif not f.endswith(BULLETIN_SUFFIXES):
-                skipped.append((rel, "suffix: not .md or .png"))
+            elif not f.endswith(suffixes):
+                skipped.append((rel, "suffix: not " + " or ".join(suffixes)))
             else:
                 kept[f"{role}/{rel}"] = p
     return {"kept": kept, "skipped": skipped}
@@ -358,7 +368,8 @@ def bulletin_plan(exports: Path, role: str) -> dict:
 
 def skipped_line(skipped: list[tuple[str, str]], what: str = "bulletins") -> str:
     """The console's count by reason: "bulletins: 2 skipped (suffix: not .md or .png 1 · symlink: not followed 1)";
-    what="top-level" for the top-level rule's own skips (#852), what="tools" for the tools copy's (#858)."""
+    what="top-level" for the top-level rule's own skips (#852), what="tools" for the tools copy's (#858),
+    what="inferred" for the second kept subtree's."""
     by: dict[str, int] = {}
     for _, why in skipped:
         by[why] = by.get(why, 0) + 1
@@ -574,8 +585,9 @@ def untracked_line(untracked: list[str], shown: int = 5) -> str:
     return f"untracked-and-skipped {len(untracked)} (" + ", ".join(one(u) for u in untracked[:shown]) + more + ")"
 
 
-def _refused_by_git(clone: Path, role: str, carried: list[str], gitlinks: frozenset[str] = frozenset()) -> list[str]:
-    """Git decides which paths under <role>/bulletins/ it carries (review of the kept subtree's PR): `add
+def _refused_by_git(clone: Path, role: str, carried: list[str], gitlinks: frozenset[str] = frozenset(),
+                    subtree: str = BULLETINS) -> list[str]:
+    """Git decides which paths under <role>/bulletins/ (or the other kept `subtree`) it carries (review of #847): `add
     --force --ignore-errors` of exactly the bulletins this push carries (`carried`: clone-relative
     <role>/bulletins/<rel>, each one past _dest_refusal; addendum 277 item 1, never the folder as a whole; no ignore
     rule vetoes one, _stage) stages every one git accepts and refuses the rest (with core.protectNTFS, git's default,
@@ -589,8 +601,8 @@ def _refused_by_git(clone: Path, role: str, carried: list[str], gitlinks: frozen
     <role>/ and <role>/bulletins/ are both real folders and neither is a submodule (Codex on #847: a tracked symlink
     there would carry git's check out of the clone; review of its fix: a pathspec inside a submodule makes git's add
     exit 128 and abort the push)."""
-    sub = clone / role / BULLETINS
-    if not carried or {role, f"{role}/{BULLETINS}"} & gitlinks:
+    sub = clone / role / subtree
+    if not carried or {role, f"{role}/{subtree}"} & gitlinks:
         return []
     for p in (clone / role, sub):
         try:
@@ -601,7 +613,7 @@ def _refused_by_git(clone: Path, role: str, carried: list[str], gitlinks: frozen
     r = _stage(clone, carried, ignore_errors=True)
     if r.returncode not in (0, 1):                  # 1 = some path refused; anything else is not a path's fault
         raise subprocess.CalledProcessError(r.returncode, r.args, r.stdout, r.stderr)
-    indexed = {_nfc(q) for q in _tracked(clone, f"{role}/{BULLETINS}")}
+    indexed = {_nfc(q) for q in _tracked(clone, f"{role}/{subtree}")}
     refused, emptied = [], set()
     for rel in carried:
         if _nfc(rel) in indexed:
@@ -622,14 +634,14 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
          attempts: int = 3) -> dict:
     today = today or datetime.now(timezone.utc).date()
     files, linked = top_level_files(exports)                     # 642 item 3 Q6: a top-level link is never followed
-    bp = bulletin_plan(exports, role)                             # addendum 250 item 4: the kept subtree
-    late: list[tuple[str, str]] = []                              # the push's own skips, per attempt
+    plans = {key: bulletin_plan(exports, role, sub, suffixes) for sub, suffixes, key in KEPT}     # the kept subtrees
+    late: dict[str, list[tuple[str, str]]] = {key: [] for key in plans}                           # the push's own skips
     top: list[tuple[str, str]] = []                               # #852: the top-level rule's skips, per attempt
     tools: list[tuple[str, str]] = []                             # #858: the tools copy's skips, per attempt
 
     def _extra() -> dict:                                         # receipted whenever anything was left out
-        skipped = [(_shown(rel), why) for rel, why in bp["skipped"] + late]
-        return {**({"skipped": skipped} if skipped else {}),
+        skipped = {key: [(_shown(rel), why) for rel, why in pl["skipped"] + late[key]] for key, pl in plans.items()}
+        return {**{key: out for key, out in skipped.items() if out},
                 **({"top_level_skipped": [(_shown(rel), why) for rel, why in top]} if top else {}),
                 **({"tools_skipped": list(tools)} if tools else {}),
                 **({"untracked_skipped": untracked} if untracked else {})}
@@ -638,7 +650,8 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
     for attempt in range(1, attempts + 1):
         _sync_to_remote(clone)
         pl = plan(files, role, today)
-        copied, late, top, tools, fresh, planned, carried = 0, [], list(linked), [], set(), [], []
+        copied, top, tools, fresh, planned = 0, list(linked), [], set(), []
+        late, carried = {key: [] for key in plans}, {key: [] for key in plans}
         gl = _gitlinks(clone)                                     # review of #847's round 1: submodules, by the index
         for dest, name in {**pl["dated"], **pl["latest"]}.items():
             why = _dest_refusal(clone, dest, gl)                  # #852: never through a tracked link or into a
@@ -656,17 +669,18 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(data)
             copied += 1
-        for dest, src in bp["kept"].items():                      # one bad bulletin is local to that file
+        for key, dest, src in ((key, *kept) for key, kp in plans.items() for kept in kp["kept"].items()):
+            # one bad bulletin is local to that file
             dst = clone / dest
             why = _dest_refusal(clone, dest, gl)                  # Codex on #847: never through a tracked link
             if why:
-                late.append((dest[len(role) + 1:], why))
+                late[key].append((dest[len(role) + 1:], why))
                 continue
             data, why = _read_planned(exports, src)               # read whole first: never a half-written copy
             if why:                                               # #851 R2-2: swapped, unreadable or gone since
-                late.append((dest[len(role) + 1:], why))          # the plan
+                late[key].append((dest[len(role) + 1:], why))     # the plan
                 continue
-            carried.append(dest)
+            carried[key].append(dest)
             if dst.is_file() and dst.read_bytes() == data:
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -711,10 +725,11 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
                 shutil.copy2(src, dest)
             if os.path.lexists(dest):
                 planned.append(rel)
-        for rel in _refused_by_git(clone, role, carried, gl):     # git decides; removed from the clone
-            late.append((rel, "git refused the path"))
-            if f"{role}/{rel}" in fresh:
-                copied -= 1
+        for sub, _suffixes, key in KEPT:                          # git decides; removed from the clone
+            for rel in _refused_by_git(clone, role, carried[key], gl, sub):
+                late[key].append((rel, "git refused the path"))
+                if f"{role}/{rel}" in fresh:
+                    copied -= 1
         _stage(clone, [q for q in planned if _real_path(clone, q, gl, last_is_dir=False)])
         untracked = _untracked(clone)                             # never staged, never deleted: receipted
         staged = _git(clone, "diff", "--cached", "--quiet", check=False).returncode != 0
@@ -811,6 +826,7 @@ def main(argv=None) -> int:
                                            if r["pushed"] else f"not pushed — {r['why']}")
           + (f" · pruned {r['pruned']}" if r["pruned"] else "")
           + (f" · {skipped_line(r['skipped'])}" if r.get("skipped") else "")
+          + (f" · {skipped_line(r['inferred_skipped'], 'inferred')}" if r.get("inferred_skipped") else "")
           + (f" · {skipped_line(r['top_level_skipped'], 'top-level')}" if r.get("top_level_skipped") else "")
           + (f" · {skipped_line(r['tools_skipped'], 'tools')}" if r.get("tools_skipped") else "")
           + (f" · {untracked_line(r['untracked_skipped'])}" if r.get("untracked_skipped") else ""))

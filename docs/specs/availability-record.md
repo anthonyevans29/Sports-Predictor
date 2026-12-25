@@ -4,7 +4,8 @@ Spec for lane `availability-record` (ARCHITECT 2026-11-04 13:05 ET, addendum 252
 the two tables, the migration, the writer, the one read path and the `availability` command. Section 9 covers the
 first feed, nflverse depth charts (item 3(a); addenda 258 and 259), with the snapshot closure it brings to the read
 (section 4). Section 10 covers the second feed, the NHL landing read and its watch (item 3(b); addenda 258 item 2(2),
-340 and 341). Section 11 covers the graph projection (item 4; addendum 347 item 5, the pick).
+340 and 341). Section 11 covers the graph projection (item 4; addendum 347 item 5, the pick). Section 12 covers the
+third feed, the soccer injuries sync's own list (addendum 762 item 3).
 
 Code: `src/db/schema.py` (`AvailabilityObservation`, `AvailabilityAssertion`, `AVAILABILITY_TRIGGERS`),
 `migrate_availability_record.py`, `src/availability/record.py`, `cli.py availability`; the feed:
@@ -35,7 +36,7 @@ As built:
 |---|---|---|
 | `id` | integer | primary key |
 | `sport` | `Sport` enum | as `matches.sport` stores it |
-| `source` | text(32) | one of the three words below; the insert trigger refuses any other |
+| `source` | text(32) | one of the words below; the insert trigger refuses any other |
 | `endpoint` | text(512) | the writer refuses one that carries a secret |
 | `match_id` | integer, NULL | ours, as recorded; NULL for a league-wide file; no foreign key (section 6) |
 | `kickoff_at` | datetime, NULL | the stored kickoff when fetched (UTC, naive) |
@@ -78,14 +79,15 @@ source's text). The insert trigger refuses:
 
 ### Vocabularies
 
-- **Sources (item 3):** `nflverse_depth_charts`, `nhl_api_landing`, `sportsdataio_goalies`. The third word is
-  used only if the operator names that feed on 11-13. Each word carries its attribution. Item 3(a): "any output that
+- **Sources (item 3; addendum 762 item 3(d)):** `nflverse_depth_charts`, `nhl_api_landing`, `sportsdataio_goalies`,
+  `api_football_injuries`. The third word is used only if the operator names that feed on 11-13. Each
+  word carries its attribution, or none. Item 3(a): "any output that
   uses the facts (a bulletin, a page) prints "Depth charts: nflverse (CC BY 4.0)"".
 - **Statuses:** the five below.
 - **Kinds:** the seven above.
 
 The source and kind lists live in the insert triggers, not in a CHECK. A later ruled word therefore needs a migration
-that replaces one trigger, not a table rebuild.
+that replaces one trigger, not a table rebuild: the step `SOURCE-VOCABULARY-GUARD` (section 12) is the first.
 
 ## 2. The statuses (Step B's five, the same meanings)
 
@@ -1066,3 +1068,77 @@ the graph's assertion nodes each time.
 590 daily full charts) on a 460 MB `.backup` copy, rebuilt by `cli.py availability-graph-rebuild` inside a mount and
 network namespace (no network, the root filesystem read-only, the graph's directory the one writable path, an empty
 environment): 81 s, peak RSS 614 MB, one 253 MB file and no sidecar, the copy's sha256 unchanged.
+
+## 12. The soccer injuries feed (addendum 762 item 3; #1052)
+
+Code: `src/availability/soccer_injuries.py`; its two hooks: `APIFootballAdapter.list_injuries` keeps the raw answer
+(`RawAnswer`), and `IngestionService._record_injuries` runs after the injuries sync's commit. Tests:
+`tests/test_1052_soccer_injuries_feed.py`.
+
+Why (762 item 3): "with no history a rule about availability can only be tested forward."
+
+### What is asserted
+
+Item 3(a), verbatim in part: "the list the sync writes to the injuries table, which is the list v22 is given: the
+adapter's one entry for each name, inside the 14-day keep. One injury_status assertion for each entry".
+
+| Field | Value |
+|---|---|
+| `kind` | `injury_status` |
+| `player_name` | the name as the injuries table holds it |
+| `player_id`, `source_player_id` | NULL: the table's row carries no provider player id; the kept payload does |
+| `team_id` / `source_team` | ours / the provider's team id |
+| `match_id`, `source_stamp` | NULL |
+| `attrs` | `type`, `reason`, `position`, `entry_fixture_id`, `entry_fixture_date`, as served |
+
+The fixture's keys are never `source_match_id` or `match_id`: the record's match key reads both (3(c)).
+
+### One observation per team read
+
+- **Where it names its team:** in `endpoint`, the URL asked, whose `team` parameter is the provider's team id. An empty
+  answer has no assertion, so this is how it is found.
+- `complete`: the provider answered with entries. Those inside the keep are asserted; 0 rows when all are older.
+- `empty`: the provider answered with none. Its payload is kept too.
+- `failed`: the read raised and the sync kept the team's old rows; the error is kept, redacted. An HTTP 200 the adapter
+  could not read keeps its payload; any other failed read has none. An answer the writer refuses (a name past 128
+  characters) is `failed` too, with the reason and its payload.
+- A team with no provider id is never asked, so it has no observation.
+
+### The list at an instant
+
+`soccer_injuries.list_at(s, <provider team id>, instant)`. Item 3(b), verbatim in part: "read from the team's latest
+observation at or before it whose status is complete or empty: its assertions if complete, the empty list if empty. A
+failed fetch is passed over, as the sync itself keeps the old rows after one. It is read through history(), the one
+path."
+
+**`as_of`'s open intervals are NOT this source's list.** It is not a snapshot source, so an entry that drops off the
+provider's list closes nothing and stays open under `as_of`. `cli.py availability` prints those intervals and says so
+on a line of its own when this source is among them. None means the record knows no list for the team, which is
+not an empty list.
+
+### Payloads
+
+Kept whole under `logs/availability/api_football_injuries/<UTC date>/<HHMMSS>Z-<sha256, first 16 hex>-team_<id>.json`.
+The feed prunes none (3(h)). An answer whose bytes equal the team's last kept answer names that earlier file, while the
+file still holds those bytes, and writes none.
+
+### The hook
+
+Item 3(g): "after the sync's commit, non-fatal, no provider call added, the sync's exit and --strict as they are". It
+prints one line before the command's own summary, with the files and bytes written. A store that is not migrated, a
+guard without this source's word, a locked database or an error of its own is said on that line, never in the sync's
+exit or summary; the log names the error's type.
+
+It covers every soccer injuries sync that already runs, the Premier League's by `chains.py`, and no other (3(i)).
+
+### The migration step
+
+`migrate_availability_record.py`, step `SOURCE-VOCABULARY-GUARD` (3(f)): the observations' insert guard is dropped and
+recreated with every source word in one transaction, its SQL printed before and after, every other trigger compared and
+named. A failure inside it leaves the old guard. It runs by the architect's block, never by a session, as
+`python migrate_availability_source_words.py` (no arguments): a new file that runs the record's migration and nothing
+more, so that the deploy lists it (354 item 2(a)).
+
+### What this feed does NOT do
+
+No model, Desk or page reads it. soccer-v23's record reader keeps its refusal as built: no mapping is ruled here (3(e)).

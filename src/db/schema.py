@@ -1155,8 +1155,11 @@ class CupLineupObservation(Base):
 # ---------------------------------------------------------------------------
 
 # The fixed vocabularies, verbatim from the ruling. Sources: item 3's three words (the third is the paid feed's, used
-# only if the operator names one on 11-13). Statuses: item 1(a), "Step B's five, the same meanings". Kinds: item 1(b).
-AVAILABILITY_SOURCES = ("nflverse_depth_charts", "nhl_api_landing", "sportsdataio_goalies")
+# only if the operator names one on 11-13), and the soccer injuries feed's (ARCHITECT 2026-12-23, addendum 762 item 3(d):
+# "THE SOURCE WORD: api_football_injuries"). A store migrated before a word was added refuses it until
+# migrate_availability_record.py's step SOURCE-VOCABULARY-GUARD has run there (762 item 3(f)).
+# Statuses: item 1(a), "Step B's five, the same meanings". Kinds: item 1(b).
+AVAILABILITY_SOURCES = ("nflverse_depth_charts", "nhl_api_landing", "sportsdataio_goalies", "api_football_injuries")
 AVAILABILITY_STATUSES = ("complete", "partial", "empty", "failed", "missed")
 AVAILABILITY_KINDS = ("depth_rank", "projected_starter", "confirmed_starter", "eventual_starter", "inactive",
                       "injury_status", "plays_for")

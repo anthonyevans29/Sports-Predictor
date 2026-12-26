@@ -143,8 +143,8 @@ def test_no_timer_in_reboot_buffer_and_targets_exist():
         m = re.match(r"sp-chain@(.+)\.service$", unit)
         if m:
             assert m.group(1) in chains.CHAINS and m.group(1) != "soccer-refresh"
-        else:
-            assert (HOSTING / "systemd" / unit).exists(), unit
+        else:                         # a template timer's Unit= names its instance (%i): the file is the template's
+            assert (HOSTING / "systemd" / unit.replace("@%i.service", "@.service")).exists(), unit
         for cal in cals:
             mm = re.fullmatch(r"(?:([A-Za-z,]+) )?\*-\*-\* ([\d.,]+):(\d\d):00 (\S+)", cal)
             assert mm, f"{fname}: unexpected calendar {cal!r}"
@@ -1203,7 +1203,7 @@ def test_the_t11_lists_the_shipped_timers_and_the_schedule_table_agree():
     rb = (ROOT / "docs" / "specs" / "hosting-h1.md").read_text()
     table = rb[rb.index("### Schedule"):]
     table = table[:table.index("\n\n", table.index("| Timer |"))]
-    rows = [f"{m}.timer" for m in re.findall(r"^\| (sp-[\w-]+) \|", table, re.M)]
+    rows = [f"{m}.timer" for m in re.findall(r"^\| (sp-[\w-]+@?) \|", table, re.M)]      # "sp-x@": a template
     assert sorted(set(rows)) == sorted(rows), f"a timer with two rows: {sorted({t for t in rows if rows.count(t) > 1})}"
     assert sorted(rows) == shipped, (f"shipped, no Schedule row: {sorted(set(shipped) - set(rows))}; "
                                      f"a Schedule row, not shipped: {sorted(set(rows) - set(shipped))}")
@@ -1219,7 +1219,7 @@ def test_a_timers_by_block_timers_schedule_row_names_its_list_and_never_timers()
     rb = (ROOT / "docs" / "specs" / "hosting-h1.md").read_text()
     table = rb[rb.index("### Schedule"):]
     table = table[:table.index("\n\n", table.index("| Timer |"))]
-    rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| (sp-[\w-]+) \|.*$", table, re.M)}
+    rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| (sp-[\w-]+@?) \|.*$", table, re.M)}
     for timer in lists["TIMERS_BY_BLOCK"]:
         row = rows[timer[:-len(".timer")]]
         assert "TIMERS_BY_BLOCK" in row, timer
@@ -1391,7 +1391,7 @@ def test_the_deploy_receipt_names_the_shipped_timers_the_host_has_not_enabled(tm
     ok = sp_deploy.timers_state(enabled_path=_enabled(tmp_path, lists["TIMERS"]))
     assert ok["by_list"].keys() == {"MLB_LAPTOP_ONLY", "TIMERS_BY_BLOCK"}      # 351 item 2: counted as MLB's are
     assert sp_deploy.timers_line(ok) == (f"\n  · shipped timers not in {c.TIMERS_ENABLED}: 3 on MLB_LAPTOP_ONLY (held off "
-                                         "by T11) · 4 on TIMERS_BY_BLOCK (held off by T11)")      # addendum 669 item 3: the fourth
+                                         "by T11) · 5 on TIMERS_BY_BLOCK (held off by T11)")      # 634 item 5's template: the fifth
     every = sp_deploy.timers_state(enabled_path=_enabled(tmp_path, c.shipped_timers()))
     assert every["not_enabled"] == [] and "every shipped timer is in" in sp_deploy.timers_line(every)
 
@@ -1455,7 +1455,8 @@ def test_the_t11_lists_are_read_from_the_real_runbook_as_it_holds_them():
     assert lists["MLB_LAPTOP_ONLY"] == ["sp-mlb-morning.timer", "sp-mlb-preslate.timer", "sp-clv-capture.timer"]
     assert lists["TIMERS_BY_BLOCK"] == ["sp-availability-graph.timer", "sp-tennis-daily.timer",
                                         "sp-ncaamb-daily.timer",       # addendum 352 item 3(iii)
-                                        "sp-pl-midweek-grade.timer"]   # addendum 669 item 3 (Form C)
+                                        "sp-pl-midweek-grade.timer",   # addendum 669 item 3 (Form C)
+                                        "sp-inferred@.timer"]          # addendum 634 item 5, a template
     assert sp_cutover.runbook_timers() == lists["TIMERS"]
 
 
@@ -1500,7 +1501,7 @@ def test_the_timers_line_for_the_v1_6_1_host_names_only_the_two_timers_timers(tm
     assert len(path.read_text().split()) == 18 and "sp-availability-daily.timer" in host
     want = (f"\n  ! shipped timers not in {c.TIMERS_ENABLED}: "
             "sp-availability-observe.timer, sp-cup-observe.timer, sp-nba-daily.timer, "
-            "sp-nfl-prematch.timer (TIMERS) · 3 on MLB_LAPTOP_ONLY (held off by T11) · 4 on TIMERS_BY_BLOCK (held off "
+            "sp-nfl-prematch.timer (TIMERS) · 3 on MLB_LAPTOP_ONLY (held off by T11) · 5 on TIMERS_BY_BLOCK (held off "
             "by T11) — a TIMERS timer not enabled: install and enable it by hosting-h1.md T11's recipe for a live host")
     st = sp_deploy.timers_state(enabled_path=path)
     assert st["by_list"] == {"TIMERS": ["sp-availability-observe.timer", "sp-cup-observe.timer", "sp-nba-daily.timer",
@@ -5018,6 +5019,16 @@ def test_a_second_private_backup_the_same_day_adds_hhmmss_and_never_overwrites(p
     assert [r["file"] for r in again] == ["example_news_2026-12-03_072005.db", "inferred_calls_2026-12-03_072005.db"]
     assert (broot / "example_news" / "example_news_2026-12-03.db").read_bytes() == before
     assert all(pst.backup_re(r["source"]).match(r["file"]) for r in again)
+
+
+def test_a_store_left_by_a_crash_inside_a_commit_is_backed_up(private, crash_inside_a_commit):
+    """The copy opens its source read-only, and that opening cannot roll back what the crash left."""
+    root, broot = private
+    crash_inside_a_commit(root / "example_news" / "store.db")
+    assert [r["exit"] for r in sp_private.backup_all("daily")] == [0, 0]
+    con = sqlite3.connect(broot / "example_news" / "example_news_2026-12-03.db")
+    assert con.execute("SELECT count(*) FROM sqlite_master WHERE name = 'never_committed'").fetchone() == (0,)
+    con.close()
 
 
 def test_a_failed_private_backup_is_a_failing_receipt_and_the_unit_leaves_clean(private, monkeypatch):

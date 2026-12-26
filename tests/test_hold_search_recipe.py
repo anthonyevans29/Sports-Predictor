@@ -3,8 +3,14 @@ on this checkout's chains.py, systemd units and T11 lists. ARCHITECT 2026-11-10 
 verbatim: "the search reads MLB_LAPTOP_ONLY and prints "the laptop's morning routine (the architect's block)" for
 mlb-morning and mlb-preslate, never a host timer that is not enabled"; item 3(iii): "a hold on UNL, WCQ or Euro names
 sp-intl-daily.timer (intl-sync) beside whatever the search finds; the search prints it for those codes." Read-only:
-the recipe imports chains and sp_common and reads unit files; it opens no database."""
+the recipe imports chains and sp_common and reads unit files; it opens no database.
+
+The set-check recipe of the same section (addendum 323 item 1) is run as written too, against a systemctl made here: its
+HELD: line reads a held TEMPLATE (`sp-inferred@.timer`, addendum 634 item 5) by `systemctl is-enabled`."""
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -100,7 +106,7 @@ def test_the_held_line_and_the_held_table_name_the_same_timers():
     held = re.search(r'^ *HELD="([^"]*)"', rb, re.M).group(1).split()
     sec = rb[rb.index("  - **THE HELD LIST (addendum 323 item 1).**"):]
     sec = sec[:sec.index("    - **Lifted:")]
-    rows = re.findall(r"^    \| `(sp-[a-z0-9-]+\.timer)` \|", sec, re.M)
+    rows = re.findall(r"^    \| `(sp-[a-z0-9-]+@?\.timer)` \|", sec, re.M)              # "sp-x@.timer": a template
     assert held and sorted(held) == sorted(rows), (held, rows)
 
 
@@ -146,3 +152,130 @@ def test_the_existing_readouts_hold(search):
     assert chain(lines, "weekly-fullseason").endswith(" · sp-weekly-fullseason.timer")
     assert "sp-closing-watch.timer (closing.py watch --family SOCCER)" in chain(search("PL"), "soccer-closing")
     assert "sp-closing-watch.timer (closing.py watch --family NFL)" in chain(search("NFL"), "nfl-closing")
+
+
+# ---- the set-check recipe, run as written (addendum 323 item 1; the held template, 634 item 5) ----------------------
+
+TEMPLATE = "sp-inferred@.timer"
+# What the recipe asks of systemctl, answered from a JSON file: `units`, each unit file's word (absent: no such file),
+# and `active`, the active timers. A template has no unit to show; is-enabled answers for its file.
+FAKE_SYSTEMCTL = """
+import fnmatch, json, os, sys
+w = json.load(open(os.environ["FAKE_SYSTEMCTL"]))
+verb, name = sys.argv[1], sys.argv[-1]
+if verb == "list-units":
+    assert sys.argv[2:-1] == ["--type=timer", "--state=active", "--no-legend", "--plain"], sys.argv
+    if w["active"] is None:
+        sys.exit(1)                                  # the manager does not answer
+    for u in w["active"]:
+        if fnmatch.fnmatchcase(u, name):
+            print(u, "loaded active waiting a timer")
+elif verb == "is-enabled":
+    word = w["units"].get(name, "not-found")
+    print(word)
+    sys.exit(0 if word in ("enabled", "indirect") else 4 if word == "not-found" else 1)
+elif "@." in name:
+    sys.exit(f"Failed to get properties: Unit name {name} is missing the instance name.")
+elif verb == "show":
+    assert sys.argv[2:-1] == ["-p", "UnitFileState", "--value"], sys.argv
+    print(w["units"].get(name, ""))
+elif verb == "is-active":
+    on = name in (w["active"] or ())
+    print("active" if on else "inactive")
+    sys.exit(0 if on else 3)
+else:
+    sys.exit(f"a verb the recipe does not use: {verb}")
+"""
+
+
+PLAIN, HELD_NAMES = "sp-example-daily.timer", "sp-example-daily.timer sp-inferred@.timer"
+
+
+def set_check() -> str:
+    """The recipe as the runbook holds it, on a timers.enabled given by the test, with one plain timer and the template
+    held: which timers are held today is the runbook's line, not this test's."""
+    s = RUNBOOK.read_text(encoding="utf-8")
+    i = s.index("    f=/etc/sports-predictor/timers.enabled\n    HELD=")
+    body = textwrap.dedent(s[i:s.index("    ```\n", i)])
+    body = body.replace("f=/etc/sports-predictor/timers.enabled\n", 'f="$1"\n', 1)
+    return re.sub(r'^HELD="[^"]*"', f'HELD="{HELD_NAMES}"', body, count=1, flags=re.M)
+
+
+@pytest.fixture
+def check(tmp_path):
+    """Run the recipe. `units`: the held timers' unit-file words; `active`: the active timers. One other timer is in
+    timers.enabled and active throughout, so TIMERS: turns on the names given alone."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    fake = bin_ / "systemctl"
+    fake.write_text(f"#!{sys.executable}\n{FAKE_SYSTEMCTL}")
+    fake.chmod(0o755)
+
+    def run(units, active=()):
+        state, listed = tmp_path / "state.json", tmp_path / "timers.enabled"
+        state.write_text(json.dumps({"units": units, "active": None if active is None else
+                                     ["sp-backup.timer", *active]}))
+        listed.write_text("sp-backup.timer\n")
+        env = {**os.environ, "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "FAKE_SYSTEMCTL": str(state)}
+        r = subprocess.run(["bash", "-c", set_check(), "check", str(listed)], capture_output=True, text=True, env=env)
+        assert r.returncode == 0 and r.stderr == "", (r.stdout, r.stderr)
+        return r.stdout.splitlines()
+    return run
+
+
+@pytest.mark.parametrize("word, printed", [(None, "no unit file"), ("disabled", "disabled"), ("masked", "masked")])
+def test_the_held_line_passes_a_template_with_no_instance_enabled(check, word, printed):
+    """634 item 5: "Every sp-inferred timer is on THE HELD LIST until my enabling block." Not installed, installed and
+    disabled, or masked: held, and the check says which. A plain held timer reads as before."""
+    out = check({PLAIN: "disabled"} | ({TEMPLATE: word} if word else {}))
+    assert [ln for ln in out if ln.startswith("held ")] == [
+        f"held {PLAIN}: disabled / inactive", f"held {TEMPLATE}: {printed} / active instances: none"]
+    assert out[-1] == "HELD: PASS (every held timer disabled)" and "TIMERS: PASS" in out
+
+
+def test_the_held_line_fails_once_an_instance_of_the_template_is_enabled(check):
+    """`indirect` is systemctl's word for a template with an instance enabled. The instance is named, and it is a stray
+    while timers.enabled does not list it."""
+    out = check({PLAIN: "disabled", TEMPLATE: "indirect"}, active=["sp-inferred@example_news.timer"])
+    assert f"held {TEMPLATE}: indirect / active instances: sp-inferred@example_news.timer" in out
+    assert out[-1] == f"HELD: FAIL (not disabled: {TEMPLATE})"
+    assert "stray: sp-inferred@example_news.timer" in out and "TIMERS: FAIL" in out
+
+
+@pytest.mark.parametrize("word", ["", "Failed to connect to bus: Host is down", "enabled", "a word nobody knows"])
+def test_the_held_line_fails_on_a_template_it_cannot_read_as_held(check, word):
+    """Law 4: only the words that say no instance can start pass."""
+    out = check({PLAIN: "disabled", TEMPLATE: word})
+    assert out[-1] == f"HELD: FAIL (not disabled: {TEMPLATE})", out
+
+
+def test_a_template_whose_active_instances_cannot_be_listed_never_reads_none(check):
+    """Law 4: an unread listing is not "none", and the set check fails on it."""
+    out = check({PLAIN: "disabled", TEMPLATE: "disabled"}, active=None)
+    assert f"held {TEMPLATE}: disabled / active instances: unreadable" in out and "TIMERS: FAIL" in out
+
+
+@pytest.mark.parametrize("word, passes", [("disabled", True), ("", True), ("enabled", False), ("static", False)])
+def test_the_held_line_reads_a_plain_timer_as_before(check, word, passes):
+    out = check({PLAIN: word, TEMPLATE: "disabled"})
+    assert f"held {PLAIN}: {word or 'no unit file'} / inactive" in out
+    assert out[-1] == ("HELD: PASS (every held timer disabled)" if passes else f"HELD: FAIL (not disabled: {PLAIN})")
+
+
+@pytest.mark.skipif(shutil.which("systemctl") is None, reason="no systemctl on this machine")
+def test_the_words_for_a_template_are_systemctls_own(tmp_path):
+    """The shipped template, installed under a throwaway root and read offline (`systemctl --root`; no unit starts):
+    disabled until an instance is enabled, then indirect."""
+    etc = tmp_path / "etc" / "systemd" / "system"
+    etc.mkdir(parents=True)
+    for suffix in ("timer", "service"):
+        shutil.copy(ROOT / "deploy" / "hosting" / "systemd" / f"sp-inferred@.{suffix}", etc)
+
+    def systemctl(*args):
+        return subprocess.run(["systemctl", f"--root={tmp_path}", *args], capture_output=True, text=True)
+    assert systemctl("is-enabled", TEMPLATE).stdout.strip() == "disabled"
+    made = systemctl("enable", "sp-inferred@example-news.timer")
+    assert made.returncode == 0, made.stderr
+    assert (etc / "timers.target.wants" / "sp-inferred@example-news.timer").is_symlink()   # private-destroy reads it
+    assert systemctl("is-enabled", TEMPLATE).stdout.strip() == "indirect"
+    assert systemctl("is-enabled", "sp-inferred@example-news.timer").stdout.strip() == "enabled"

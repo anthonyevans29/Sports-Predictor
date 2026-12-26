@@ -11931,5 +11931,108 @@ def private_destroy_cmd(source, ruling):
         raise SystemExit(rc)
 
 
+@cli.command("inferred-read")
+@click.option("--source", "source", required=True, metavar="NAME",
+              help="The listed domain's source name, which is also its store's and its timer instance's.")
+def inferred_read_cmd(source):
+    """THE INFERRED LAYER'S TIMED READER: ONE RUN FOR ONE LISTED DOMAIN (ARCHITECT 2026-12-03, addendum 634 items 2 and
+    4; docs/specs/inferred-layer.md sections 1.1, 5 and 6). HOST ONLY; sp-inferred@NAME.service runs it. For each NHL
+    game due its MORNING or LATE read (634 item 4(b)) it hands the domain's pages, each fetched once per run, to one
+    provider call, reserved against the two daily caps before it is sent, and stores the claims in the domain's own
+    private store: shadow only, never sports.db, which is opened read-only. Refused while the domain is not on the list
+    (it ships empty, 753 item 6), either cap is unset, the domain's lock is held, or the register holds no declared
+    start for this lineage. Prints counts and causes, never a goalie's name or a page's text, and appends one receipt
+    (kind inferred-read). Exit 0 the run did its work, one before the declared start, with nothing due or stopped by a
+    cap included; 2 refused, nothing fetched and nothing sent; 1 it could not do its work. src/private/reader.py."""
+    import sys as _sys
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: inferred-read runs on the host only (375 item 1(ii): inferred rows live on the host, "
+                   f"never on the laptop): {why}. Nothing was read or fetched.")
+        raise SystemExit(2)
+    from src.availability.inferred_nhl import Stored
+    from src.private import reader as _rd
+    # The receipt helper as private-init calls it: deploy/hosting on the path, then sp_common.append_receipt.
+    _sys.path.insert(0, str(_P(__file__).resolve().parent / "deploy" / "hosting"))
+    import sp_common as _spc
+    rc = _rd.run(source, Stored(), write_receipt=_spc.append_receipt, say=click.echo)
+    if rc:
+        raise SystemExit(rc)
+
+
+@cli.command("inferred-bench")
+@click.option("--provider", "provider", required=True, type=click.Choice(("claude",)), help="The provider's plug.")
+@click.option("--source", "source", required=True, metavar="NAME", help="The listed domain's source name.")
+@click.option("--prompt", "prompt_file", required=True, metavar="PATH",
+              help="The prompt file, by its path in the repo, such as prompts/nhl_goalie/v1.md.")
+@click.option("--games", "games", required=True, multiple=True, metavar='"ID ID ..."',
+              help="The games' api_hockey ids, one call each, in this order: one value with the ids separated by "
+                   "spaces or commas (quoted where it holds a space), or the option given again for each.")
+@click.option("--max-calls", "max_calls", required=True, type=click.IntRange(min=1), metavar="N",
+              help="The most provider calls; the run stops there.")
+@click.option("--max-pages", "max_pages", required=True, type=click.IntRange(min=1), metavar="M",
+              help="The most pages fetched; the run stops there.")
+@click.option("--model", "model", required=True, metavar="NAME",
+              help="The provider's model, by the provider's own name for it. No default.")
+def inferred_bench_cmd(provider, source, prompt_file, games, max_calls, max_pages, model):
+    """THE INFERRED LAYER'S BENCH: A CONTROLLED TEST, BY HAND (ARCHITECT 2026-11-13, addendum 376 items 1(b), 2 and 3;
+    2026-12-03, addendum 634 item 2(l); docs/specs/inferred-layer.md section 6). HOST ONLY, by the architect's block;
+    no unit, timer or chain runs it. Prints its two bounds first and stops at them, fetches the listed domain's pages
+    once, makes one call per game, and prints for each call and in total the input and output tokens as the provider
+    reports them and the model's name; never a goalie's name, a page's text or a price. Its rows are TEST rows: files
+    under <SP_PRIVATE_DIR>/NAME/bench/<its start>/ alone, no store, no ledger, no daily cap. Exit 0 every planned call
+    was sent and answered; 2 refused, nothing fetched and nothing sent (a domain that is not listed, its lock held, a
+    game that is not one stored game to play or has started, no key); 1 a call failed or was not sent.
+    src/private/bench.py."""
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: inferred-bench runs on the host only (376 item 2(a)): {why}. Nothing was read or "
+                   "fetched.")
+        raise SystemExit(2)
+    from src.availability.inferred_nhl import Stored
+    from src.private import bench as _bn
+    rc = _bn.run(source, Stored(), provider=provider, prompt_file=prompt_file,
+                 games=" ".join(games).replace(",", " ").split(), max_calls=max_calls, max_pages=max_pages, model=model,
+                 say=click.echo)
+    if rc:
+        raise SystemExit(rc)
+
+
+@cli.command("inferred-terms")
+@click.option("--terms-url", "terms_url", required=True, metavar="U",
+              help="The address of the site's terms page. None is held in the code.")
+@click.option("--robots-url", "robots_url", default=None, metavar="R",
+              help="The robots.txt to read. Default: the one on the page addresses' host, else on the terms page's. "
+                   "With page addresses on another host, the terms page's own is read too.")
+@click.option("--page-url", "page_urls", multiple=True, metavar="P",
+              help="A page address the list's line would carry; may be given more than once. It is read against "
+                   "robots.txt and is NEVER fetched.")
+@click.option("--out", "out", default=None, metavar="FILE",
+              help="Write the whole read here as JSON (mode 0600): the receipt whose sha256 a list line carries. A "
+                   "file that exists is refused, and so is a path under data/ or in a private folder.")
+def inferred_terms_cmd(terms_url, robots_url, page_urls, out):
+    """THE INFERRED LAYER'S TERMS PHASE OF ONE CANDIDATE DOMAIN (ARCHITECT 2026-12-03, addendum 634 item 2(g);
+    2026-12-22, addendum 753 item 6): fetches the terms page and its robots file, and the page addresses' own robots
+    file where they are on another host, each address once; prints the page's own words on automated access, on reuse
+    and on sending text to others, and robots.txt's answer for each page address; and stops. It gives no verdict: a
+    domain is listed only by the architect's ruling on this receipt. It runs where the architect's block runs it; no
+    provider is called and no store is written. Exit 0 everything was read; 1 a read failed or the receipt was not
+    written; 2 refused, or the terms page holds no word on access or reuse, or an address redirects (not followed).
+    src/private/terms.py."""
+    from src.private import store as _pst
+    from src.private import terms as _tm
+    try:
+        rc = _tm.run(terms_url, robots_url, page_urls, out)
+    except _pst.Refused as e:                     # the probe's script, whose pieces it reads with, cannot be loaded
+        click.echo(f"REFUSED: inferred-terms: {e}")
+        raise SystemExit(2)
+    if rc:
+        raise SystemExit(rc)
+
+
 if __name__ == "__main__":
     cli()

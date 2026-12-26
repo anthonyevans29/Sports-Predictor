@@ -4,15 +4,17 @@ yet, with the test that pins the line on each unit. This changes 634 item 2(l)'s
 it."
 
 Every sp unit that does not need the live private stores carries its own line
-`InaccessiblePaths=-/var/lib/sports-predictor/private -/var/backups/sports-predictor-private`. Two exceptions, by what
-each unit reads: sp-backup (it reads the stores, takes their locks and writes their backups) has no line, and
-sp-backup-prune (it reads the private backups for the private prune) masks the stores only. The graph unit keeps its
-data/ TemporaryFileSystem line unchanged (tests/test_availability_graph.py pins it) and carries the two-path line too.
-No TemporaryFileSystem names a private folder anywhere. Reads the unit files only; no unit is started."""
+`InaccessiblePaths=-/var/lib/sports-predictor/private -/var/backups/sports-predictor-private`. Three exceptions, by what
+each unit needs: sp-backup (it reads the stores, takes their locks and writes their backups) and sp-inferred@ (it writes
+them) have no line, and sp-backup-prune (it reads the private backups for the private prune) masks the stores only.
+The graph unit keeps its data/ TemporaryFileSystem line unchanged (tests/test_availability_graph.py pins it) and carries
+the two-path line too. No TemporaryFileSystem names a private folder anywhere. Reads the unit files only; no unit is
+started."""
 import re
 from pathlib import Path
 
 from src.private import store
+from src.private.ledger import CALLS_NAME, TOKENS_NAME
 
 ROOT = Path(__file__).resolve().parent.parent
 SYSTEMD = ROOT / "deploy" / "hosting" / "systemd"
@@ -22,9 +24,11 @@ BACKUPS = "-" + store.PRIVATE_BACKUP_DIR
 BOTH_LINE = f"InaccessiblePaths={STORES} {BACKUPS}"
 STORES_LINE = f"InaccessiblePaths={STORES}"
 
-# The units that see something private, by what each reads (642 item 3 Q1). Every other sp unit masks both folders.
-# PR 2's sp-inferred@.service (a writer of the stores) joins NO_LINE with the reason in its own ruling.
-NO_LINE = {"sp-backup.service"}                    # reads the stores, takes .locks/, writes the private backups
+# The units that see something private, by what each needs (642 item 3 Q1). Every other sp unit masks both folders.
+# 634 item 2(l) rules the line for "every sp unit that does not need the live stores"; the reader is the unit that
+# writes them (PR 2, 634 item 5).
+NO_LINE = {"sp-backup.service",                    # reads the stores, takes .locks/, writes the private backups
+           "sp-inferred@.service"}                 # writes its domain's store and the calls ledger, takes .locks/
 STORES_ONLY = {"sp-backup-prune.service"}          # reads the private backups (the private prune)
 
 
@@ -107,9 +111,11 @@ def test_install_sh_makes_no_private_folder():
     assert store.RULED_PRIVATE_DIR not in sh and store.PRIVATE_BACKUP_DIR not in sh
 
 
-def test_host_env_example_carries_the_name_only():
-    """deploy/hosting/etc/host.env.example (637 item 1(d), the NAME only): SP_PRIVATE_DIR with no value, the ruled path
-    named in its comment as the enabling block's to set; no key and no other new name; the header lines unchanged."""
+def test_host_env_example_carries_the_names_only():
+    """deploy/hosting/etc/host.env.example (637 item 1(d): "the two NAMES of the cap and the private folder's NAME only;
+    its header on keys stays as it is"): SP_PRIVATE_DIR with no value, the ruled path named in its comment as the
+    enabling block's to set; the two caps commented out with no value (PR 2), so a host.env copied from this file
+    leaves both unset and the timed reader refuses; no key and no other name of the lane; the header lines unchanged."""
     text = (ROOT / "deploy" / "hosting" / "etc" / "host.env.example").read_text()
     lines = text.splitlines()
     assert lines[:3] == ["# /etc/sports-predictor/host.env — host-side settings for the sp_* scripts.",
@@ -119,5 +125,6 @@ def test_host_env_example_carries_the_name_only():
     i = lines.index("SP_PRIVATE_DIR=")
     comment = " ".join(lines[i - 4:i])
     assert store.RULED_PRIVATE_DIR in comment and "set by the architect's enabling block" in comment
-    assert "ANTHROPIC_API_KEY" not in text
+    assert [x for x in lines if "SP_INFERRED" in x] == [f"# {CALLS_NAME}=", f"# {TOKENS_NAME}="]
+    assert "ANTHROPIC" not in text.upper()                    # the key's name never enters it (634 item 2(h))
     assert store.PRIVATE_BACKUP_DIR not in text               # a constant in code, never a setting

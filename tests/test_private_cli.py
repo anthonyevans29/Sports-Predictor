@@ -423,6 +423,17 @@ def test_destroy_refuses_an_unreadable_type(dhost):
     assert (root / "example_news" / "store.db").exists() and _kinds(receipts) == []
 
 
+def test_destroy_runs_on_a_store_left_by_a_crash_inside_a_commit(dhost, crash_inside_a_commit):
+    """375 item 2(i): "on an objection the source is unplugged and its rows destroyed". A crash's journal, which no
+    read-only opening can roll back, is no unreadable type."""
+    root = dhost[0]
+    _make("example_news")
+    crash_inside_a_commit(root / "example_news" / "store.db")
+    r = _destroy("--source", "example_news", *_ruling())
+    assert r.exit_code == 0, r.output
+    assert not (root / "example_news").exists()
+
+
 def test_destroy_refuses_while_the_source_lock_is_held(dhost):
     root, receipts, _, _ = dhost
     _make("example_news")

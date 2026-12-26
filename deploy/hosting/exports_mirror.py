@@ -140,13 +140,18 @@ from __future__ import annotations
 
 import argparse
 import errno
+import fcntl
+import json
 import os
 import re
 import shutil
+import signal
 import stat as st
 import subprocess
 import sys
+import time
 import unicodedata
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -162,6 +167,11 @@ BULLETIN_SUFFIXES = (".md", ".png")         # the only suffixes ever written und
 STAMP = re.compile(r"_?\d{4}-\d{2}-\d{2}(?:[T_]\d{2}:?\d{2}(?::?\d{2})?Z?)?")
 WORKFLOW_SRC = REPO / "deploy" / "exports-mirror" / "compare.yml"
 ETC_KEY = Path("/etc/sports-predictor/exports_deploy_key")
+
+
+def _today() -> date:
+    """The mirror's one clock (UTC date): the retention window of a snapshot, a push and a publisher's pass."""
+    return datetime.now(timezone.utc).date()
 
 
 def key_path() -> Path:
@@ -390,19 +400,40 @@ def expired(role_dir: Path, today: date) -> list[Path]:
     return out
 
 
-def _git(clone: Path, *args, check=True, capture=True, text=True, input=None):
+# 736 item 3: every writer of the clone holds the mirror's own lock, so a git call to the remote that never ends would
+# hold it, and every bounded publisher behind it would give up. Each call to the remote (fetch, push) is bounded here,
+# and an SSH connection that stops answering is dropped by ssh itself.
+GIT_NET_TIMEOUT_S = 60
+SSH_BOUNDS = "-o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+
+
+def _git(clone: Path, *args, check=True, capture=True, text=True, input=None, timeout: float | None = None):
+    """`git -C <clone> ...`. With `timeout` (a call to the remote), a call still running at it is killed and returns
+    exit 124 with a `fatal:` line saying so (raised as CalledProcessError under `check`), never an exception of its
+    own, so every caller reads it as the failed call it is."""
     env = dict(os.environ)
     env["GIT_LITERAL_PATHSPECS"] = "1"          # addendum 277 item 1: a planned path is a path, never a glob
     key = str(key_path())
     if os.path.isfile(key):
-        env["GIT_SSH_COMMAND"] = f"ssh -i {key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+        env["GIT_SSH_COMMAND"] = f"ssh -i {key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new {SSH_BOUNDS}"
     else:
         # Codex on #335: a url.<base>.insteadOf / pushInsteadOf rewrite can turn an HTTPS remote into SSH at push
         # time, past ssh_remote(). With no key file, any SSH transport git starts is REFUSED here, so a push can
         # never run on an agent or default identity; HTTPS is unaffected.
         env["GIT_SSH_COMMAND"] = REFUSE_SSH
-    return subprocess.run(["git", "-C", str(clone), *args], check=check, env=env, text=text,
-                          capture_output=capture, input=input)
+    argv = ["git", "-C", str(clone), *args]
+    # git stays in its caller's process group, so a publisher killed at its bound takes git and its transport with it
+    # (run_publisher's killpg). At `timeout` git itself is killed; its transport (ssh, a remote helper) reads from git
+    # and ends with it, and holds nothing of the mirror's lock (the lock's descriptor is never inherited).
+    try:
+        return subprocess.run(argv, check=check, env=env, text=text, capture_output=capture, input=input,
+                              timeout=timeout)
+    except subprocess.TimeoutExpired:
+        said = f"fatal: git {args[0] if args else ''} timed out after {timeout:.0f}s (killed)"
+        r = subprocess.CompletedProcess(argv, 124, "" if text else b"", said if text else said.encode())
+        if check:
+            raise subprocess.CalledProcessError(124, argv, r.stdout, r.stderr) from None
+        return r
 
 
 def _ensure_clone(clone: Path, remote: str) -> None:
@@ -416,12 +447,21 @@ def _ensure_clone(clone: Path, remote: str) -> None:
         _git(clone, "remote", "set-url", "origin", remote, check=False)
 
 
-def _sync_to_remote(clone: Path) -> None:
-    """Start from the remote's tip (the other writer's pushes kept); a fresh repo has no tip."""
-    _git(clone, "fetch", "-q", "origin", check=False)
+def _sync_to_remote(clone: Path) -> str | None:
+    """Start from the remote's tip (the other writer's pushes kept); a fresh repo has no tip. Returns None when the
+    fetch reached the remote, else why it did not. ARCHITECT 2026-12-20, addendum 739 item 1(c): ""changed nothing"
+    counts only when the fetch reached the remote; a fetch that fails is a failed publish and the entry stays
+    pending." A failed fetch still leaves the clone at the last tip it fetched (as before), so a push that does go
+    through is judged against that tip and the remote refuses it if it moved."""
+    f = _git(clone, "fetch", "-q", "origin", check=False, timeout=GIT_NET_TIMEOUT_S)
     if _git(clone, "rev-parse", "--verify", "-q", f"origin/{BRANCH}", check=False).returncode == 0:
         _git(clone, "checkout", "-q", "-B", BRANCH, f"origin/{BRANCH}")
         _git(clone, "reset", "-q", "--hard", f"origin/{BRANCH}")
+    if f.returncode == 0:
+        return None
+    lines = [x.strip() for x in (f.stderr or "").splitlines() if x.strip()]
+    said = next((x for x in lines if x.startswith("fatal:")), lines[-1] if lines else "")      # git's own reason
+    return f"fetch failed (exit {f.returncode}): " + c.redact(said)[-160:]
 
 
 def _unpushed(clone: Path) -> int:
@@ -619,10 +659,13 @@ def _refused_by_git(clone: Path, role: str, carried: list[str], gitlinks: frozen
 
 
 def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: date | None = None,
-         attempts: int = 3) -> dict:
-    today = today or datetime.now(timezone.utc).date()
+         attempts: int = 3, carried: dict | None = None) -> dict:
+    today = today or _today()
     files, linked = top_level_files(exports)                     # 642 item 3 Q6: a top-level link is never followed
     bp = bulletin_plan(exports, role)                             # addendum 250 item 4: the kept subtree
+    if carried:                                                   # 736 item 3: a pending entry's push carries the skips
+        linked = sorted(linked + [tuple(x) for x in carried.get("top_level_skipped") or []])   # its snapshot found
+        bp = {"kept": bp["kept"], "skipped": list(bp["skipped"]) + [tuple(x) for x in carried.get("skipped") or []]}
     late: list[tuple[str, str]] = []                              # the push's own skips, per attempt
     top: list[tuple[str, str]] = []                               # #852: the top-level rule's skips, per attempt
     tools: list[tuple[str, str]] = []                             # #858: the tools copy's skips, per attempt
@@ -635,8 +678,9 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
                 **({"untracked_skipped": untracked} if untracked else {})}
     _ensure_clone(clone, remote)
     untracked: list[str] = []
+    last_why = "no attempt"
     for attempt in range(1, attempts + 1):
-        _sync_to_remote(clone)
+        fetch_err = _sync_to_remote(clone)
         pl = plan(files, role, today)
         copied, late, top, tools, fresh, planned, carried = 0, [], list(linked), [], set(), [], []
         gl = _gitlinks(clone)                                     # review of #847's round 1: submodules, by the index
@@ -723,16 +767,22 @@ def push(role: str, exports: Path, label: str, remote: str, clone: Path, today: 
         # is not on an empty remote, and must not read as "nothing changed".
         unpushed = _unpushed(clone)
         if not staged and not unpushed:
+            if fetch_err:                 # 739 item 1(c): judged against a tip that was not read now: not published
+                last_why = fetch_err
+                continue
             return {"role": role, "pushed": False, "copied": 0, "pruned": pruned, "why": "nothing changed", **_extra()}
         if staged:
             _git(clone, "commit", "-q", "-m", f"{role}: {label} · {copied} file(s) · pruned {len(pruned)}")
-        r = _git(clone, "push", "-q", "origin", f"HEAD:{BRANCH}", check=False)
+        r = _git(clone, "push", "-q", "origin", f"HEAD:{BRANCH}", check=False, timeout=GIT_NET_TIMEOUT_S)
         if r.returncode == 0:
             sha = _git(clone, "rev-parse", "HEAD").stdout.strip()
             return {"role": role, "pushed": True, "copied": copied, "pruned": pruned, "sha": sha,
                     "attempt": attempt, "unpushed_before": unpushed, **_extra()}
-    return {"role": role, "pushed": False, "copied": copied, "pruned": pruned,
-            "why": f"push rejected {attempts}x: {(r.stderr or '').strip()[-200:]}", **_extra()}
+        last_why = f"push rejected {attempts}x: {(r.stderr or '').strip()[-200:]}"
+    if last_why.startswith("fetch failed"):           # the last attempt's fetch failed and nothing was to commit
+        last_why = (f"fetch failed {attempts}x, so \"nothing changed\" was not read from the remote "
+                    + last_why[len("fetch failed "):])
+    return {"role": role, "pushed": False, "copied": copied, "pruned": pruned, "why": last_why, **_extra()}
 
 
 def squash(remote: str, clone: Path) -> dict:
@@ -747,9 +797,688 @@ def squash(remote: str, clone: Path) -> dict:
     _git(clone, "checkout", "-q", "--orphan", "squash-tmp")
     _git(clone, "commit", "-q", "-m", f"weekly squash {stamp} (history before this date dropped; files kept)")
     _git(clone, "branch", "-q", "-M", BRANCH)
-    r = _git(clone, "push", "-q", "--force", "origin", f"{BRANCH}:{BRANCH}", check=False)
+    r = _git(clone, "push", "-q", "--force", "origin", f"{BRANCH}:{BRANCH}", check=False,
+             timeout=GIT_NET_TIMEOUT_S)
     return {"squashed": r.returncode == 0, "why": (r.stderr or "").strip()[-200:] if r.returncode else None,
             **({"untracked_skipped": untracked} if untracked else {})}
+
+
+# ------------------------------------------------------------------------------- THE PENDING QUEUE (736 item 3) --
+# ARCHITECT 2026-12-20, addendum 736 item 3(b), the reviewer's criterion adopted: "1. ZERO NETWORK WAITS UNDER THE
+# DATABASE LOCK, in a chain and in a closing run [...]; 2. what is to be published is snapshotted consistently under
+# the lock, the publication is persisted as pending, and the push runs after the lock is released, under a lock of its
+# own; 3. [...] pending files survive, the next successful push carries them, and a stale retry never replaces a newer
+# file; 4. a timeout or a failed push is counted as a failure wherever exits are counted, never as a clean exit".
+# 3(c): "The mirror's contents, retention and squash are as they are."
+#
+# AS BUILT. A SNAPSHOT (snapshot(); no network, taken by its caller under the DB lock) copies what a push plans out of
+# exports/ (the top-level files of the retention window and the kept bulletins, each with its bytes and its mtime, read
+# by _read_planned as the push reads them) into ONE PENDING ENTRY, <clone>-pending/q/<seq>-<pid>/, written beside the
+# queue and renamed into it only once whole (its manifest.json last), so a killed snapshot leaves no entry. The skips
+# the snapshot finds in exports/ (a link, an unreadable file) travel in its manifest and the push receipts them as its
+# own. An unchanged file (the same size, mtime, ctime, inode and device as in the newest entry or the last published
+# one) is a hard link to that entry's copy: an entry is never written after it is queued, so a link is the same bytes.
+# THE PUBLISHER (publish(); `exports_mirror.py publish`) holds THE MIRROR's OWN LOCK (mirror_lock: a flock on
+# <clone>.lock, never db_lock, which every writer of the clone takes: push, publish, install's push, the squash) and
+# pushes the pending entries OLDEST FIRST, each by push(), with the entry as its exports/. An entry whose every dated
+# and bulletin path the NEXT entry kept after it also writes is not pushed on its own (coalesce: pushing that entry
+# leaves the mirror's tree exactly as pushing both in order would; latest/ is always the last push's). An entry leaves
+# the queue only once a push of it, or of a later entry, was taken by the remote or changed nothing as read from the
+# remote (a fetch that failed reads nothing: 739 item 1(c), _sync_to_remote); a snapshot drops at once every older
+# entry a newer one supersedes, so the queue's disk is bounded (739 item 1(a), prune_superseded); a push that fails
+# stops the pass and every entry from it on stays pending, so the next successful push carries them, oldest first: a
+# stale entry is never pushed after a newer one. The publisher refuses to start while the DB lock is held by its caller
+# or an ancestor (run_publisher and publish both: lock_held_by_caller).
+PENDING_Q = "q"                     # the queue: one folder per pending entry, named <seq>-<pid> (oldest first)
+PENDING_BASE = "base"               # the last published entry, kept only as the hard-link base of the next snapshot
+PENDING_ASIDE = "aside"             # an entry the publisher cannot read (no manifest, another role): kept, receipted
+PENDING_NOTIFIED = "notified"       # one empty file per entry whose failure was notified (once per publication)
+ENTRY_FILES = "exports"             # an entry's copy of exports/ (push() reads it as its exports/)
+MANIFEST = "manifest.json"          # an entry's record, written last: an entry without it is not an entry
+PUBLISH_TIMEOUT_S = 90              # the publisher's bound (F2.5's 90 s per push), its whole process group killed at it
+PUBLISH_DRAIN_S = 10                # after the kill at the bound, the wait for the child's last output
+MIRROR_LOCK_WAIT_S = 60             # the publisher's wait for the mirror's lock, inside its bound
+SQUASH_LOCK_WAIT_S = 600            # the weekly squash's wait for the mirror's lock
+SNAPSHOT_LOCK_WAIT_S = 600          # `push` by hand: its wait for the DB lock its snapshot is taken under
+TMP_STALE_S = 3600                  # a half-written entry folder (a killed snapshot) is removed after an hour
+RESULT_PREFIX = "EXPORTS-MIRROR-PUBLISH "    # the publisher's one machine line (its parent reads it)
+
+
+def clone_dir() -> Path:
+    return Path(c.setting("SP_EXPORTS_MIRROR_DIR") or c.REPO / "logs" / "exports-mirror")
+
+
+def pending_root(clone: Path | None = None) -> Path:
+    """<clone>-pending, beside the working clone: never /tmp (the units run with PrivateTmp, which is gone when the
+    unit stops), never inside the clone (git would see it)."""
+    clone = clone or clone_dir()
+    return clone.with_name(clone.name + "-pending")
+
+
+def mirror_lock_path(clone: Path | None = None) -> Path:
+    clone = clone or clone_dir()
+    return clone.with_name(clone.name + ".lock")
+
+
+@contextmanager
+def mirror_lock(clone: Path, wait_s: float):
+    """THE MIRROR's OWN LOCK (736 item 3(b)2): an exclusive flock on <clone>.lock, polled each second until `wait_s`
+    (TimeoutError then). Never db_lock and never its process lock: a publisher holds no DB lock, and the DB lock's
+    holders never wait on this one. Its fd is close-on-exec, so a git child never holds it after its parent is gone."""
+    p = mirror_lock_path(clone)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + max(0.0, wait_s)
+    with open(p, "a+") as f:
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError(f"the mirror's lock {p} was held past {wait_s:.0f}s") from None
+                time.sleep(min(1.0, left))
+        try:
+            yield p
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def _entries(root: Path) -> list[Path]:
+    q = root / PENDING_Q
+    return sorted((p for p in q.iterdir() if p.is_dir() and not p.name.startswith(".")), key=lambda p: p.name) \
+        if q.is_dir() else []
+
+
+def pending_ids(root: Path | None = None) -> list[str]:
+    """The entries waiting, oldest first (no network)."""
+    return [p.name for p in _entries(root or pending_root())]
+
+
+def _read_manifest(entry: Path) -> dict | None:
+    try:
+        m = json.loads((entry / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return m if isinstance(m, dict) and isinstance(m.get("top"), dict) and isinstance(m.get("bulletins"), dict) \
+        else None
+
+
+def _seq_of(name: str) -> int:
+    try:
+        return int(name.split("-", 1)[0])
+    except ValueError:
+        return 0
+
+
+def _next_seq(root: Path) -> int:
+    """Oldest first is the order taken: the clock's nanoseconds, never below the last entry's (a clock stepped back
+    never puts a newer entry before an older one). Entries are taken under the DB lock, one at a time."""
+    last = max([_seq_of(p.name) for p in _entries(root)]
+               + [int((_read_manifest(root / PENDING_BASE) or {}).get("seq") or 0)], default=0)
+    return max(time.time_ns(), last + 1)
+
+
+def _sig(lst: os.stat_result) -> list[int]:
+    return [lst.st_size, lst.st_mtime_ns, lst.st_ctime_ns, lst.st_ino, lst.st_dev]
+
+
+def _fsync_dir(p: Path) -> None:
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _dedupe_base(root: Path) -> tuple[Path | None, dict]:
+    """The entry an unchanged file is linked from: the newest pending one, else the last published one."""
+    for e in reversed(_entries(root)):
+        m = _read_manifest(e)
+        if m is not None:
+            return e, m
+    b = root / PENDING_BASE
+    m = _read_manifest(b)
+    return (b, m) if m is not None else (None, {})
+
+
+def _take(exports: Path, rel: str, dst: Path, base: Path | None,
+          base_rec: dict | None) -> tuple[dict | None, str | None]:
+    """One file into an entry: a hard link to the base entry's copy when the source is unchanged since that entry
+    (its size, mtime, ctime, inode and device), else its bytes read as the push reads them (_read_planned) and
+    written with the source's mtime. Returns (record, None) or (None, why the push would skip it)."""
+    src = exports / rel
+    try:
+        lst = src.lstat()
+    except OSError as e:
+        return None, f"unreadable: {e.__class__.__name__}"
+    sig = _sig(lst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if base is not None and base_rec and base_rec.get("sig") == sig:
+        try:
+            os.link(base / ENTRY_FILES / rel, dst)
+            return {"sig": sig, "mtime_ns": lst.st_mtime_ns, "size": lst.st_size, "linked": True}, None
+        except OSError:
+            pass                                    # the base was published and replaced meanwhile: read it again
+    data, why = _read_planned(exports, src)
+    if why:
+        return None, why
+    with open(dst, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.utime(dst, ns=(lst.st_atime_ns, lst.st_mtime_ns))
+    return {"sig": sig, "mtime_ns": lst.st_mtime_ns, "size": len(data), "linked": False}, None
+
+
+def snapshot(exports: Path, role: str, label: str, root: Path | None = None, today: date | None = None,
+             meta: dict | None = None) -> dict:
+    """ONE PENDING ENTRY (736 item 3(b)2), local only: its caller holds the DB lock, so no writer is mid-write in
+    exports/. Returns {"id", "files", "bulletins", "linked", "copied", "skipped"} once the entry is in the queue;
+    raises (nothing queued, the half-written folder removed) when it cannot be written."""
+    root = root or pending_root()
+    today = today or _today()
+    (root / PENDING_Q).mkdir(parents=True, exist_ok=True)
+    for t in root.glob(".tmp-*"):                   # a killed snapshot's leftover, once it is an hour old
+        try:
+            if time.time() - t.lstat().st_mtime > TMP_STALE_S:
+                shutil.rmtree(t, ignore_errors=True)
+        except OSError:
+            pass
+    for t in [*root.glob(".gone-*"), *root.glob(".old-base-*")]:    # a removal cut short: already out of the queue
+        shutil.rmtree(t, ignore_errors=True)
+    seq = _next_seq(root)
+    eid = f"{seq:020d}-{os.getpid()}"
+    tmp = root / f".tmp-{eid}"
+    lo = today - timedelta(days=RETENTION_DAYS - 1)
+    files, linked = top_level_files(exports)
+    bp = bulletin_plan(exports, role)
+    base, base_m = _dedupe_base(root)
+    man: dict = {"id": eid, "seq": seq, "role": role, "label": label,
+                 "taken_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "meta": meta or {},
+                 "top": {}, "bulletins": {}, "top_level_skipped": [list(x) for x in linked],
+                 "skipped": [list(x) for x in bp["skipped"]]}
+    tmp.mkdir(parents=True)
+    try:
+        for name, mt in sorted(files):
+            if not name.endswith(SUFFIXES) or datetime.fromtimestamp(mt, tz=timezone.utc).date() < lo:
+                continue                            # plan() never carries it: not taken
+            rec, why = _take(exports, name, tmp / ENTRY_FILES / name, base, (base_m.get("top") or {}).get(name))
+            if why:
+                man["top_level_skipped"].append([name, why])
+            else:
+                man["top"][name] = rec
+        for dest, src in sorted(bp["kept"].items()):
+            rel = src.relative_to(exports).as_posix()
+            rec, why = _take(exports, rel, tmp / ENTRY_FILES / rel, base, (base_m.get("bulletins") or {}).get(rel))
+            if why:
+                man["skipped"].append([rel, why])
+            else:
+                man["bulletins"][rel] = rec
+        (tmp / ENTRY_FILES).mkdir(exist_ok=True)
+        with open(tmp / MANIFEST, "w", encoding="utf-8") as f:
+            json.dump(man, f)               # ASCII: a name that is not UTF-8 is kept as its escapes
+            f.flush()
+            os.fsync(f.fileno())
+        _fsync_dir(tmp)
+        os.rename(tmp, root / PENDING_Q / eid)
+        _fsync_dir(root / PENDING_Q)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    recs = list(man["top"].values()) + list(man["bulletins"].values())
+    dropped = prune_superseded(root, role, today)       # 739 item 1(a): the queue's disk is bounded
+    return {"id": eid, "files": len(man["top"]), "bulletins": len(man["bulletins"]),
+            "linked": sum(1 for r in recs if r["linked"]), "copied": sum(1 for r in recs if not r["linked"]),
+            "skipped": len(man["top_level_skipped"]) + len(man["skipped"]), "superseded": dropped}
+
+
+def _paths(man: dict, role: str, today: date) -> set[str]:
+    """Every mirror path a push of this entry writes and a later push does not rewrite wholesale: its dated copies
+    (the push's own plan, at the push's `today`) and its bulletins. latest/ is left out: the last push decides it."""
+    pl = plan([(n, r["mtime_ns"] / 1e9) for n, r in man["top"].items()], role, today)
+    return set(pl["dated"]) | {f"{role}/{rel}" for rel in man["bulletins"]}
+
+
+def coalesce(entries: list[tuple[Path, dict]], role: str, today: date) -> list[tuple[Path, dict]]:
+    """The entries to push, oldest first: an entry is left out when the NEXT entry kept after it writes every one of
+    its paths (_paths). Pushing the rest in order leaves the mirror's tree exactly as pushing every entry in order
+    would. The next KEPT entry, never any later one: the entry left out rides on the very next push, so every entry
+    up to a push that the remote took was carried by it (publish retires them; entry_states reads them published)
+    and every one up to a push that failed rode on that push. An entry whose path the next kept entry does not write
+    (a file that left exports/ and came back later) is pushed itself, never retired by a push that did not carry it."""
+    ps = [_paths(m, role, today) for _, m in entries]
+    keep, nxt = [], None
+    for i in range(len(entries) - 1, -1, -1):          # newest first: the newest is always kept
+        if nxt is None or not ps[i] <= ps[nxt]:
+            keep.append(entries[i])
+            nxt = i
+    return keep[::-1]
+
+
+def _drop(root: Path, e: Path) -> None:
+    """An entry leaves the queue whole: renamed out of q/ first (one step), then removed; a removal cut short leaves
+    a `.gone-*` folder the next snapshot sweeps, never a half entry in the queue. Its notice marker goes with it."""
+    gone = root / f".gone-{e.name}"
+    try:
+        os.rename(e, gone)
+    except OSError:
+        return
+    shutil.rmtree(gone, ignore_errors=True)
+    try:
+        (root / PENDING_NOTIFIED / e.name).unlink()
+    except OSError:
+        pass
+
+
+def _retire(root: Path, done: list[Path]) -> None:
+    """Published: the older entries go FIRST, then the newest becomes the base of the next snapshot's links (the old
+    base removed). In that order a stop anywhere leaves no entry in the queue older than one already on the remote:
+    cut short before the swap, the newest is still queued and its next push changes nothing; never an older entry
+    alone, which the next pass would push over the newer bytes (736 item 3(b)3)."""
+    if not done:
+        return
+    newest = done[-1]
+    for e in done[:-1]:
+        _drop(root, e)
+    _fsync_dir(root / PENDING_Q)
+    old = root / f".old-base-{newest.name}"
+    b = root / PENDING_BASE
+    if b.exists():
+        os.rename(b, old)
+    os.rename(newest, b)
+    _fsync_dir(root)
+    _fsync_dir(root / PENDING_Q)
+    shutil.rmtree(old, ignore_errors=True)
+    try:
+        (root / PENDING_NOTIFIED / newest.name).unlink()
+    except OSError:
+        pass
+
+
+def _lock_of(root: Path) -> Path:
+    """The mirror's lock file of the clone whose queue is `root` (<clone>-pending beside <clone>.lock)."""
+    return root.with_name(root.name[:-len("-pending")] + ".lock") if root.name.endswith("-pending") else \
+        root.with_name(root.name + ".lock")
+
+
+def prune_superseded(root: Path, role: str, today: date) -> list[str]:
+    """ARCHITECT 2026-12-20, addendum 739 item 1(a): "THE QUEUE's DISK COST IS BOUNDED AND STATED [...] An entry holds
+    what differs from the entry before it, or links to it, never a full copy of the exports a step." Once a new entry
+    is queued, every pending entry of this role that the NEXT entry kept after it supersedes (coalesce's rule: that
+    entry writes every one of its dated and bulletin paths, so pushing it leaves the mirror's tree exactly as pushing
+    both in order would) is dropped at once: its newest bytes are in that entry, by copy or by link, and ride on its
+    push. So however long the remote is away, the queue holds the newest entry and only the older ones that carry a path
+    the next kept entry does not write (a dated copy of an earlier UTC day than its rewrite, or a file that left
+    exports/, even one that came back later). Only when the mirror's lock is FREE at that moment: never waited on (the
+    caller holds the DB lock; a publisher holding the mirror's lock is pushing them anyway). Returns the ids dropped."""
+    lock = _lock_of(root)
+    try:
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        with open(lock, "a+") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return []
+            try:
+                good = []
+                for e in _entries(root):
+                    m = _read_manifest(e)
+                    if m is not None and m.get("role") == role:
+                        good.append((e, m))
+                keep = {e.name for e, _ in coalesce(good, role, today)}
+                gone = [e for e, _ in good if e.name not in keep]
+                for e in gone:
+                    _drop(root, e)
+                return [e.name for e in gone]
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
+    except OSError:
+        return []
+
+
+def clear_stale_git_locks(clone: Path) -> list[str]:
+    """A git lock file left in the clone by a writer killed at its bound (git writes `index.lock`, `HEAD.lock`, a
+    ref's `.lock` only while it runs). Called with the MIRROR's LOCK HELD, which every writer of the clone takes, so
+    any lock file there now is a leftover: removed, and named on the result, so it never jams every later push."""
+    g = clone / ".git"
+    out = []
+    if not g.is_dir():
+        return out
+    for p in sorted(g.rglob("*.lock")):
+        try:
+            if p.is_file() and not p.is_symlink():
+                p.unlink()
+                out.append(p.relative_to(clone).as_posix())
+        except OSError:
+            pass
+    return out
+
+
+def publish(role: str, remote: str, clone: Path, root: Path | None = None, today: date | None = None,
+            attempts: int = 3, deadline: float | None = None) -> dict:
+    """THE PUBLISHER's pass (736 item 3(b)2-3), its caller holding the mirror's lock and no DB lock. Pushes the pending
+    entries oldest first (coalesce), each by push(); an entry leaves the queue once a push of it or of a later entry
+    was taken or changed nothing; a push that fails stops the pass, and it and every later entry stay pending. New
+    entries queued meanwhile are taken in the same pass while `deadline` (time.monotonic()) allows. Returns
+    {"role", "published": [ids], "pending": [ids], "pushes": [push results], "aside": [[id, why]], "ok": bool} and,
+    when a push failed, "failed_entry": the entry it pushed (every pending entry up to it rode on that push)."""
+    root = root or pending_root(clone)
+    today = today or _today()
+    out: dict = {"role": role, "published": [], "pending": [], "pushes": [], "aside": [], "ok": True}
+    stale = clear_stale_git_locks(clone)
+    if stale:
+        out["stale_git_locks"] = stale
+    for _ in range(3):                                  # a later pass takes what was queued during the first
+        good: list[tuple[Path, dict]] = []
+        for e in _entries(root):
+            m = _read_manifest(e)
+            why = ("no readable manifest" if m is None else
+                   f"role {m.get('role')!r}, this machine's is {role!r}" if m.get("role") != role else None)
+            if why:                                     # never pushed, never deleted: set aside and receipted
+                (root / PENDING_ASIDE).mkdir(parents=True, exist_ok=True)
+                os.rename(e, root / PENDING_ASIDE / e.name)
+                out["aside"].append([e.name, why])
+                out["ok"] = False
+                continue
+            good.append((e, m))
+        if not good:
+            break
+        failed = False
+        keep = coalesce(good, role, today)
+        for e, m in keep:
+            if deadline is not None and time.monotonic() > deadline:
+                out.update(ok=False, why="the bound came before every entry was pushed")
+                failed = True
+                break
+            earlier = [x for x, _ in good if x.name < e.name and not any(x is k for k, _ in keep)]
+            label = m.get("label") or "push"
+            if earlier:
+                label += f" (+{len(earlier)} earlier pending)"
+            r = push(role, e / ENTRY_FILES, label, remote, clone, today=today, attempts=attempts, carried=m)
+            r = {**r, "entry": e.name}
+            out["pushes"].append(r)
+            if r["pushed"] or r.get("why") == "nothing changed":
+                done = [x for x, _ in good if x.name <= e.name and x.exists()]
+                _retire(root, done)
+                out["published"] += [x.name for x in done]
+            else:               # every entry up to this one stays pending: its push carried their bytes and failed
+                out.update(ok=False, why=r.get("why"), failed_entry=e.name)
+                failed = True
+                break
+        if failed:
+            break
+    out["pending"] = pending_ids(root)
+    return out
+
+
+def run_publisher(label: str, timeout_s: float = PUBLISH_TIMEOUT_S) -> dict:
+    """THE PARENT's SIDE (sp_run, closing): `exports_mirror.py publish` as a child in a session of its own, bounded
+    at `timeout_s`, its whole process group (git and ssh with it) killed at the bound, so no orphan holds the clone.
+    REFUSED, nothing started, while the DB lock is held by this thread or an ancestor (736 item 3(b)1).
+    Returns {"exit": int|None, "tail": [...], "seconds", "result": the child's machine line or None, and
+    "timed_out"/"bound_s" or "refused" when so}."""
+    t0 = time.monotonic()
+    if c.lock_held_by_caller():
+        return {"exit": None, "refused": "the DB lock is held: the push waits for its release (736 item 3)",
+                "tail": ["REFUSED: the DB lock is held by this run; the publication stays pending"], "seconds": 0.0,
+                "result": None}
+    argv = [sys.executable, str(HERE / "exports_mirror.py"), "publish", "--label", label]
+    try:
+        p = subprocess.Popen(argv, cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             errors="replace", start_new_session=True)
+    except OSError as e:
+        return {"exit": None, "tail": [f"{type(e).__name__}: {e}"], "seconds": round(time.monotonic() - t0, 1),
+                "result": None}
+    try:
+        out, _ = p.communicate(timeout=timeout_s)
+        rc, timed_out = p.returncode, False
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            out, _ = p.communicate(timeout=PUBLISH_DRAIN_S)
+        except subprocess.TimeoutExpired:
+            out = ""
+        rc, timed_out = None, True
+    except BaseException:               # an interrupt, a stop: the child is in a session of its own, so no signal
+        try:                            # reaches it but this; no publisher outlives its parent holding the lock
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        raise
+    lines = (out or "").strip().splitlines()
+    result = None
+    for ln in reversed(lines):
+        if ln.startswith(RESULT_PREFIX):
+            try:
+                result = json.loads(ln[len(RESULT_PREFIX):])
+            except ValueError:
+                pass
+            break
+    shown = [c.redact(x) for x in lines if not x.startswith(RESULT_PREFIX)][-3:]
+    r = {"exit": rc, "tail": shown, "seconds": round(time.monotonic() - t0, 1), "result": result}
+    if timed_out:
+        r.update(timed_out=True, bound_s=timeout_s, tail=shown + [f"timed out after {timeout_s:.0f}s: killed"])
+    return r
+
+
+def failure_what(rec: dict) -> str:
+    """A failed publication in a few words, for its notice: "exit 1", "timed out after 90s", "refused (...)"."""
+    return ("timed out after %ds" % rec["bound_s"] if rec.get("timed_out") else
+            "refused (the DB lock was held)" if rec.get("refused") else f"exit {rec.get('exit')}")
+
+
+def outcomes(rec: dict) -> dict:
+    """736 item 3(b)4: "generated, notified and mirrored are receipted as three outcomes", on the mirror line: what
+    this run QUEUED (its snapshots), whether the push MIRRORED it (pushed, failed, timed out, refused), and whether a
+    failure was NOTIFIED (taken by a channel, not taken, notified before, being notified by another run, or none
+    needed)."""
+    n = rec.get("notified") or {}
+    mirrored = ("pushed" if rec.get("exit") == 0 else
+                "timed out after %ss" % rec.get("bound_s") if rec.get("timed_out") else
+                "refused" if rec.get("refused") else
+                "failed (exit %s)" % rec.get("exit") if rec.get("exit") is not None else "failed (not run)")
+    notified = ("none needed" if rec.get("exit") == 0 else
+                "taken (%s)" % n["took"] if n.get("took") else
+                "notified before" if n.get("already") else
+                "being notified by another run" if n.get("in_flight") else
+                "none needed (this run's publications were pushed)" if n.get("own_pushed") else
+                "none (this run queued nothing)" if n.get("none_queued") else
+                "by the run whose later entry carries this run's" if n.get("carried") else
+                "NOT taken" if "took" in n else "not sent")
+    return {"generated": "%d queued" % len(rec.get("queued") or []), "mirrored": mirrored, "notified": notified}
+
+
+def entry_states(root: Path, queued: list[str], published: list[str], pending: list[str],
+                 failed_entry: str | None) -> dict:
+    """Each publication a run queued, after a publisher's pass (local reads only): "published", its entry retired by
+    a push the remote took or that changed nothing as read from it, in this pass or in another (out of the queue at or
+    below the last published entry, `base`); "failed", KNOWN TO HAVE FAILED (739 item 2 Q3): still pending and at or
+    below the entry whose push failed in this pass (pushed oldest first, every pending entry up to it rode on that
+    push), or out of the queue above the last published entry and below that entry (pruned into a later entry, 739
+    1(a), whose push carried its bytes), or set aside (never pushed); else "pending": still queued and not reached (the
+    mirror's lock held, the bound, a refusal, a timeout with no result line, an earlier entry's push failing first), or
+    out of the queue above the last published entry and not below a failed one (a later entry holds its bytes and is
+    not yet pushed). A caller decides by its OWN entry's state, never by the pass's exit (which counts every entry the
+    pass listed, other runs' with them)."""
+    base_seq = int((_read_manifest(root / PENDING_BASE) or {}).get("seq") or 0)
+    out = {}
+    for e in queued:
+        if e in published:
+            out[e] = "published"
+        elif e in pending:
+            out[e] = "failed" if failed_entry and e <= failed_entry else "pending"
+        elif (root / PENDING_ASIDE / e).exists():
+            out[e] = "failed"
+        else:           # out of the queue above base: pruned into the next entry queued after it (739 1(a)), which
+            #             carries its bytes; below the entry whose push failed, it rode on that push
+            out[e] = ("published" if _seq_of(e) <= base_seq else
+                      "failed" if failed_entry and e < failed_entry else "pending")
+    return out
+
+
+def publication_failed(rec: dict | None) -> bool:
+    """A publisher's outcome that is not a clean exit (736 item 3(b)4): any exit but 0, a timeout and a refusal
+    included."""
+    return rec is not None and rec.get("exit") != 0
+
+
+def publish_after_lock(unit: str, run_id: str, label: str, queued: list[str], notify=None,
+                       timeout_s: float = PUBLISH_TIMEOUT_S) -> dict | None:
+    """THE MIRRORED OUTCOME (736 item 3(b)4), for a chain or a closing run once its DB lock is released: runs the
+    publisher (run_publisher) and writes ONE receipt line, kind "mirror": the entries this run queued, the publisher's
+    exit (null and `timed_out` at the bound), the entries published and still pending, and `left_queue`: those of
+    this run's entries that left the queue before the pass (a later entry holds their bytes, 739 item 1(a), or another
+    publication pushed them). A line whose exit is not 0 counts as failing (sp_receipts). A failure is notified ONCE
+    PER PUBLICATION, by the run that queued it: `notify(text, what)` (the caller's own channel, returning a dict with
+    `took`; `what` the failure's short form, "exit 1", "timed out after 90s") is called only when an entry of THIS
+    run's that did not go out (entry_states, on the line as `states`) has never been notified, and an entry is marked
+    only when a channel took it; another run's entry that failed in the same pass is that run's to notify. Two runs
+    holding one entry send one notice (_claim_notice). Mirror off (no SP_EXPORTS_MIRROR_REMOTE): nothing, None.
+    Never raises; never changes its caller's exit."""
+    try:
+        if not c.setting("SP_EXPORTS_MIRROR_REMOTE"):
+            return None
+        r = run_publisher(label, timeout_s)
+        res = r.get("result") or {}
+        root = pending_root()
+        pend = res.get("pending") if isinstance(res.get("pending"), list) else pending_ids(root)
+        rec = {"kind": "mirror", "unit": unit, "run_id": run_id, "queued": list(queued), "exit": r["exit"],
+               "tail": r["tail"], "seconds": r["seconds"], "published": res.get("published") or [],
+               "pending": pend}
+        left = [e for e in queued if e not in rec["published"] and e not in pend
+                and not (root / PENDING_ASIDE / e).exists()]
+        if left:                # left the queue before this pass: a later entry holds their bytes (pruned, 739 1(a)),
+            rec["left_queue"] = left    # or another publication pushed them
+
+        for k in ("timed_out", "bound_s", "refused"):
+            if k in r:
+                rec[k] = r[k]
+        if res.get("aside"):
+            rec["aside"] = res["aside"]
+        if res.get("failed_entry"):
+            rec["failed_entry"] = res["failed_entry"]
+        rec["states"] = entry_states(root, rec["queued"], rec["published"], pend, res.get("failed_entry"))
+        if publication_failed(rec):
+            # Notified once per publication, by the run that queued it: this run's own entries that did not go out
+            # (another run's entry that failed in this pass is that run's to notify, by its own publisher).
+            mine = [e for e in rec["queued"] if rec["states"][e] != "published"]
+            held = [e for e in mine if e in pend or (root / PENDING_ASIDE / e).exists()]    # still here to mark
+            fresh = [e for e in held if not (root / PENDING_NOTIFIED / e).exists()]
+            claims, busy = {}, []           # one run at a time notifies an entry (_claim_notice)
+            for e in (fresh if notify is not None else []):
+                h = _claim_notice(root, e)
+                if h is None:
+                    busy.append(e)
+                elif (root / PENDING_NOTIFIED / e).exists():    # notified meanwhile, read again under the claim
+                    _release(h)
+                else:
+                    claims[e] = h
+            if notify is not None:
+                fresh = [e for e in fresh if e in claims]
+            what = failure_what(rec)
+            if not rec["queued"]:
+                rec["notified"] = {"took": None, "none_queued": True}
+            elif not mine:
+                rec["notified"] = {"took": None, "own_pushed": True}
+            elif not held:          # pruned: a later entry holds their bytes, and its run notifies its own
+                rec["notified"] = {"took": None, "carried": True}
+            try:                    # the claims are held until the markers are written, whatever the notice did
+                if fresh and notify is not None:
+                    text = (f"exports mirror push FAILED ({what}) · {len(pend)} publication(s) pending, the oldest "
+                            f"{_taken_at(root, pend[0]) if pend else '?'} · the next push from this machine carries "
+                            f"them · {unit} {run_id}")
+                    try:
+                        n = notify(text, what) or {}
+                    except Exception as e:  # noqa: BLE001 - a notice that raised is receipted as not taken
+                        n = {"took": None, "error": type(e).__name__}
+                    rec["notified"] = {k: n.get(k) for k in ("took", "error", "cut_at_bound_s") if k in n}
+                    if n.get("took"):
+                        (root / PENDING_NOTIFIED).mkdir(parents=True, exist_ok=True)
+                        for e in fresh:
+                            (root / PENDING_NOTIFIED / e).touch()
+                elif busy:          # another run is sending this run's notice now: its own line says if one took it
+                    rec["notified"] = {"took": None,
+                                       "in_flight": "another run is notifying this run's pending publications"}
+                elif not fresh and held:
+                    rec["notified"] = {"took": None,
+                                       "already": "this run's pending publications were notified before"}
+            finally:
+                for h in claims.values():
+                    _release(h)
+        rec["outcomes"] = outcomes(rec)
+        c.append_receipt(rec)
+        print(f"· exports mirror: " + ("pushed" if rec["exit"] == 0 else "NOT pushed")
+              + f" · published {len(rec['published'])} · pending {len(rec['pending'])}"
+              + (f" · {' | '.join(rec['tail'][-1:])}" if rec["exit"] != 0 and rec["tail"] else ""), flush=True)
+        return rec
+    except Exception as e:  # noqa: BLE001 - never fails its caller
+        rec = {"kind": "mirror", "unit": unit, "run_id": run_id, "queued": list(queued), "exit": None,
+               "error": c.redact(f"{type(e).__name__}: {e}")[:300]}
+        if notify is not None:              # no marker can be read here: notified for this run, as a failure is
+            try:
+                n = notify(f"exports mirror push FAILED (the publisher could not be run: {type(e).__name__}) · "
+                           f"{unit} {run_id}", f"the publisher could not be run: {type(e).__name__}") or {}
+            except Exception as e2:  # noqa: BLE001
+                n = {"took": None, "error": type(e2).__name__}
+            rec["notified"] = {k: n.get(k) for k in ("took", "error", "cut_at_bound_s") if k in n}
+        rec["outcomes"] = outcomes(rec)
+        try:
+            c.append_receipt(rec)
+        except Exception:  # noqa: BLE001
+            pass
+        print(f"· exports mirror: NOT pushed ({type(e).__name__})", flush=True)
+        return rec
+
+
+def _claim_notice(root: Path, eid: str):
+    """THE NOTICE's CLAIM (#1327 review): one run at a time sends an entry's failure notice. Two runs whose jobs hold
+    the same entry (a watch tick and a closing run by hand, both reading the closings' written-down publications)
+    each ran the publisher, which the mirror's lock serializes but releases before the notice, and each read no
+    marker while the other was still sending: two pages for one publication. The claim is a flock on the entry's own
+    folder (in the queue, or set aside), taken WITHOUT WAITING (no notice waits on another's: publish_guard_s()
+    reserves one notice's bound) and held until the marker is written: the open folder's fd, or None while another
+    run holds it. The OS drops it with its process and the run releases it once its notice is sent, taken or not, so
+    it is never a stale reservation (the marker alone says notified), and it leaves with its entry. An entry not on
+    disk here (out of the queue meanwhile): True, its notice sent unclaimed, as before."""
+    for where in (PENDING_Q, PENDING_ASIDE):
+        try:
+            fd = os.open(root / where / eid, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError:
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            return None
+        except OSError:
+            os.close(fd)
+            return True
+        return fd
+    return True
+
+
+def _release(claim) -> None:
+    if claim is not True and claim is not None:
+        os.close(claim)                         # closing the folder's fd drops its flock
+
+
+def _taken_at(root: Path, eid: str) -> str:
+    m = _read_manifest(root / PENDING_Q / eid) or {}
+    return m.get("taken_at") or "?"
+
+
+def snapshot_here(label: str, role: str, meta: dict | None = None) -> dict:
+    """A snapshot of this checkout's exports/ into this machine's queue (the callers' one call: sp_run, closing)."""
+    return snapshot(c.REPO / "exports", role, label, pending_root(), meta=meta)
 
 
 def keygen(key: str) -> int:
@@ -777,6 +1506,57 @@ def keygen(key: str) -> int:
     return 0
 
 
+def _push_line(role: str, r: dict | None, out: dict | None = None) -> str:
+    """The console line a push prints, unchanged (the last push of the pass); a pass with no push says why."""
+    if r is None:
+        return (f"EXPORTS-MIRROR {role}: nothing pending" if out is not None and not out.get("aside") else
+                f"EXPORTS-MIRROR {role}: not pushed — " + (out or {}).get("why", "?"))
+    line = (f"EXPORTS-MIRROR {r['role']}: " + (f"pushed {r['copied']} file(s) @ {r['sha'][:8]} (attempt {r['attempt']})"
+                                              + (f" · incl. {r['unpushed_before']} earlier unpushed commit(s)"
+                                                 if r.get("unpushed_before") else "")
+                                              if r["pushed"] else f"not pushed — {r['why']}")
+            + (f" · pruned {r['pruned']}" if r["pruned"] else "")
+            + (f" · {skipped_line(r['skipped'])}" if r.get("skipped") else "")
+            + (f" · {skipped_line(r['top_level_skipped'], 'top-level')}" if r.get("top_level_skipped") else "")
+            + (f" · {skipped_line(r['tools_skipped'], 'tools')}" if r.get("tools_skipped") else "")
+            + (f" · {untracked_line(r['untracked_skipped'])}" if r.get("untracked_skipped") else ""))
+    return line
+
+
+def _publish_cli(role: str, remote: str, clone: Path, within_s: float) -> int:
+    """`publish` (and the second half of `push`): the mirror's lock, then one pass (publish), its lines and exit:
+    0 when every entry the pass listed was published (or none was pending), 1 otherwise (a failed push, the bound
+    reached first, a lock that stayed held, an entry set aside). A timed-out child is its parent's to count."""
+    t0 = time.monotonic()
+    if c.lock_held_by_caller():                     # 736 item 3(b)1: never a network call under the DB lock
+        print("REFUSED: the DB lock is held by this process or an ancestor; the publication stays pending and is "
+              "pushed once it is released (736 item 3)")
+        print(RESULT_PREFIX + json.dumps({"role": role, "published": [], "pending": pending_ids(pending_root(clone)),
+                                          "refused": "db lock held"}))
+        return 1
+    try:
+        with mirror_lock(clone, min(MIRROR_LOCK_WAIT_S, within_s)):
+            out = publish(role, remote, clone, pending_root(clone),
+                          deadline=t0 + within_s)
+    except TimeoutError as e:
+        print(f"EXPORTS-MIRROR {role}: not pushed — {e}")
+        print(RESULT_PREFIX + json.dumps({"role": role, "published": [], "pending": pending_ids(pending_root(clone)),
+                                          "why": "mirror lock held"}))
+        return 1
+    last = out["pushes"][-1] if out["pushes"] else None
+    for eid, why in out["aside"]:
+        print(f"✗ pending entry {eid} set aside ({why}): never pushed, never deleted; receipted")
+    if out.get("stale_git_locks"):
+        print(f"· removed {len(out['stale_git_locks'])} stale git lock file(s) a killed writer left: "
+              + ", ".join(out["stale_git_locks"][:5]))
+    print(RESULT_PREFIX + json.dumps({k: out[k] for k in ("role", "published", "pending", "aside", "ok")}
+                                     | {k: out[k] for k in ("why", "failed_entry", "stale_git_locks") if out.get(k)}))
+    print(f"· publications: {len(out['published'])} published, {len(out['pending'])} pending"
+          + (f", {len(out['aside'])} set aside" if out.get("aside") else ""))
+    print(_push_line(role, last, out))              # the push's own console line stays the last line, as before
+    return 0 if out["ok"] else 1            # an entry queued after the pass's last listing waits, not failed
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="exports mirror (F2.5)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -784,6 +1564,12 @@ def main(argv=None) -> int:
     p.add_argument("--role", default=c.setting("SP_EXPORTS_MIRROR_ROLE", "host"), choices=("host", "laptop"))
     p.add_argument("--exports", default=str(REPO / "exports"))
     p.add_argument("--label", default="push")
+    p.add_argument("--within", type=float, default=PUBLISH_TIMEOUT_S - 10,
+                   help="seconds the publisher's pass may start pushes for (default: the bound less 10)")
+    q = sub.add_parser("publish")
+    q.add_argument("--role", default=c.setting("SP_EXPORTS_MIRROR_ROLE", "host"), choices=("host", "laptop"))
+    q.add_argument("--label", default="publish")
+    q.add_argument("--within", type=float, default=PUBLISH_TIMEOUT_S - 10)
     sub.add_parser("squash")
     k = sub.add_parser("keygen")
     k.add_argument("--key", default=None, help="default: SP_EXPORTS_MIRROR_KEY, an installed "
@@ -799,22 +1585,34 @@ def main(argv=None) -> int:
     if why:
         print(why)
         return 2
-    clone = Path(c.setting("SP_EXPORTS_MIRROR_DIR") or REPO / "logs" / "exports-mirror")
-    if a.cmd == "squash":
-        r = squash(remote, clone)
+    clone = clone_dir()
+    if a.cmd == "squash":                           # the mirror's lock (736 item 3(b)2): the clone's other writer
+        try:
+            with mirror_lock(clone, SQUASH_LOCK_WAIT_S):
+                clear_stale_git_locks(clone)
+                r = squash(remote, clone)
+        except TimeoutError as e:
+            print(f"EXPORTS-MIRROR squash: not run — {e}")
+            return 1
         print(f"EXPORTS-MIRROR squash: {r}")
         return 0 if r["squashed"] else 1
-    r = push(a.role, Path(a.exports), a.label, remote, clone)
-    print(f"EXPORTS-MIRROR {r['role']}: " + (f"pushed {r['copied']} file(s) @ {r['sha'][:8]} (attempt {r['attempt']})"
-                                           + (f" · incl. {r['unpushed_before']} earlier unpushed commit(s)"
-                                              if r.get("unpushed_before") else "")
-                                           if r["pushed"] else f"not pushed — {r['why']}")
-          + (f" · pruned {r['pruned']}" if r["pruned"] else "")
-          + (f" · {skipped_line(r['skipped'])}" if r.get("skipped") else "")
-          + (f" · {skipped_line(r['top_level_skipped'], 'top-level')}" if r.get("top_level_skipped") else "")
-          + (f" · {skipped_line(r['tools_skipped'], 'tools')}" if r.get("tools_skipped") else "")
-          + (f" · {untracked_line(r['untracked_skipped'])}" if r.get("untracked_skipped") else ""))
-    return 0 if (r["pushed"] or r.get("why") == "nothing changed") else 1
+    if a.cmd == "publish":
+        return _publish_cli(a.role, remote, clone, a.within)
+    # push (by hand, install's push): a snapshot of --exports under the DB lock, then the publisher, as a chain does
+    if c.lock_held_by_caller():
+        print("REFUSED: the DB lock is held by this process or an ancestor: a push never waits on the network under "
+              "it (736 item 3); nothing queued or pushed")
+        return 1
+    try:
+        with c.db_lock(timeout_s=SNAPSHOT_LOCK_WAIT_S,
+                       on_wait=lambda lp: print(f"· waiting for the DB lock {lp} to take the snapshot", flush=True)):
+            sn = snapshot(Path(a.exports), a.role, a.label, pending_root(clone))
+    except TimeoutError as e:
+        print(f"EXPORTS-MIRROR {a.role}: not pushed — {e}; nothing queued")
+        return 1
+    print(f"· queued {sn['id']}: {sn['files']} file(s), {sn['bulletins']} bulletin(s) ({sn['linked']} linked, "
+          f"{sn['copied']} copied)")
+    return _publish_cli(a.role, remote, clone, a.within)
 
 
 if __name__ == "__main__":

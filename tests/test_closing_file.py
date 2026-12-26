@@ -92,11 +92,14 @@ def test_an_own_check_failure_writes_no_closing_file(box):
 
 
 def test_the_file_is_written_after_the_page_and_before_the_push(box, monkeypatch):
+    """Since 736 item 3 the push carries what the snapshot under the lock took (mirror_queue): the file is on disk
+    and the page out when it is taken, and the push itself runs once the lock is released."""
     seen = []
-    monkeypatch.setattr(mc, "push_mirror", lambda label="closing": seen.append(
-        (_closing(box, "NFL").exists(), len(call_pages(box)))) or {"exit": 0, "tail": ["pushed"]})
+    monkeypatch.setattr(mc, "mirror_queue", lambda label="closing": seen.append(
+        (_closing(box, "NFL").exists(), len(call_pages(box)))) or {"queued": "e1", "files": 1, "bulletins": 0,
+                                                                   "skipped": 0})
     assert mc.run("NFL", start=at(35), now=NOW) == 0
-    assert seen == [(True, 1)]
+    assert seen == [(True, 1)] and [[j["entry"] for j in p["jobs"]] for p in box.publishes] == [["e1"]]
 
 
 def test_a_failed_write_is_receipted_and_notified_and_the_closing_is_not_run_again(box, monkeypatch):

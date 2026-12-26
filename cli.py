@@ -7571,6 +7571,13 @@ def kalshi_disagreement_cmd(since):
             if prev is None or sn.captured_at > prev.captured_at:
                 kalshi_latest[key] = sn
             match_ids.add(sn.match_id)
+        # ONE CAPTURE (ARCHITECT 2026-12-20, addendum 736 item 4(b)): each game's legs are its board's capture alone
+        from src.walters.venue import one_capture as _one_capture
+        _by_game: dict = {}
+        for (mid, sel), sn in kalshi_latest.items():
+            _by_game.setdefault(mid, {})[sel] = sn
+        kalshi_latest = {(mid, sel): sn for mid, legs in _by_game.items()
+                         for sel, sn in _one_capture(legs).items()}
         # addendum 37 item 3: a game whose Kalshi legs are mismatched is never paired
         from src.walters.kalshi_legs import mismatched as _kmismatched
         _kmm = _kmismatched(s, match_ids)

@@ -1367,7 +1367,8 @@ def called_off(covers: list[dict]) -> list[dict]:
 # R2 (ARCHITECT 2026-10-08), for every family (C4): the capture times are read from the stored rows the export read,
 # read-only: books = table `odds`, the match's '1X2' rows before the start, reduced to the LAST CAPTURE SESSION by
 # src/walters/close.py last_capture (the close contract every export's market block uses); Kalshi = table
-# `odds_snapshots`, source 'kalshi', per selection the latest row before the start (the in-game guard).
+# `odds_snapshots`, source 'kalshi', per selection the latest row before the start (the in-game guard), then with
+# venue.ONE_CAPTURE_RULE on only the legs of the board's capture, as the export reads them (736 item 4(b)).
 
 def _close_contract():
     root = str(Path(__file__).resolve().parents[2])
@@ -1386,7 +1387,10 @@ def _kalshi_mismatched(con: sqlite3.Connection, match_id) -> list | None:
 
 
 def price_captures(con: sqlite3.Connection, match_id, start: datetime) -> dict:
-    """{"books": datetime|None, "kalshi": datetime|None}: the capture times of the stored rows the export read."""
+    """{"books": datetime|None, "kalshi": datetime|None}: the capture times of the stored rows the export read. Its
+    Kalshi legs are the export's (736 item 4(b), src/walters/venue.one_capture): each leg's newest row before the start,
+    then only the legs of the board's capture, the newest among them, grouped on the captured_at text as stored (a
+    whole-second time could join two captures); a leg that capture lacks is not read, so it is not here either."""
     fp = utc(start)
     rows = []
     for bk, sel, line, cap in con.execute(
@@ -1394,13 +1398,18 @@ def price_captures(con: sqlite3.Connection, match_id, start: datetime) -> dict:
             "WHERE match_id = ? AND market = '1X2' AND captured_at IS NOT NULL", (match_id,)):
         rows.append(SimpleNamespace(bookmaker=bk, selection=sel, line=line, market="1X2", captured_at=parse_utc(cap)))
     sess = _close_contract()(rows, fp)
-    latest: dict = {}
+    newest: dict = {}
     for sel, cap in con.execute(
             "SELECT selection, captured_at FROM odds_snapshots "
             "WHERE match_id = ? AND source = 'kalshi' AND captured_at IS NOT NULL", (match_id,)):
         t = parse_utc(cap)
-        if t < fp and (sel not in latest or t > latest[sel]):
-            latest[sel] = t
+        if t < fp and (sel not in newest or (t, str(cap)) > newest[sel]):
+            newest[sel] = (t, str(cap))
+    from src.walters.venue import ONE_CAPTURE_RULE
+    if ONE_CAPTURE_RULE["on"] and newest:
+        board = max(newest.values())[1]
+        newest = {sel: v for sel, v in newest.items() if v[1] == board}
+    latest = {sel: v[0] for sel, v in newest.items()}
     if _kalshi_mismatched(con, match_id):      # addendum 37 item 3: mismatched legs are never read
         latest = {}
     return {"books": min((o.captured_at for o in sess), default=None),

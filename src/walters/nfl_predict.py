@@ -318,8 +318,9 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
             # Venue lie detector (2026-09-26): book fair vs Kalshi two-sided.
             # DISPLAY/WARNING ONLY — quarantine below still keys on the book
             # divergence exactly as ratified.
-            from src.walters.venue import (KALSHI_EXEC_NULL, kalshi_exec, kalshi_home_prob, kalshi_legs,
-                                           kalshi_legs_captured_at, latest_kalshi_by_selection, venue_gap)
+            from src.walters.venue import (KALSHI_EXEC_NULL, ONE_CAPTURE_RULE, kalshi_exec, kalshi_home_prob,
+                                           kalshi_legs, kalshi_legs_captured_at, latest_kalshi_by_selection,
+                                           venue_gap)
             _ksnaps = list(s.execute(select(OddsSnapshot).where(
                 OddsSnapshot.match_id == m.id,
                 OddsSnapshot.source == "kalshi")).scalars())
@@ -379,6 +380,11 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
                 # ORDER LINE (ARCHITECT 2026-10-04, additive): each leg's ticker + quotes
                 "kalshi_legs": kalshi_legs(_klatest),
                 "kalshi_legs_captured_at": kalshi_legs_captured_at(_klatest),   # F3 (#1102 PR1): null with kalshi_legs
+                # 736 item 4(e)1: the legs the board's capture lacks, written only where it lacks one (the
+                # predictions export's form, missing_legs): a board of one capture, and every row with the rule
+                # off, is today's row key for key
+                **({"kalshi_missing_legs": sorted({"HOME", "AWAY"} - set(_klatest))}
+                   if ONE_CAPTURE_RULE["on"] and _klatest and not {"HOME", "AWAY"} <= set(_klatest) else {}),
                 "input_quality": {
                     "book_odds": (market or {}).get("bookmaker_count", 0),
                     "injuries": inj,

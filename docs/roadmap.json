@@ -258,6 +258,12 @@
           }
         },
         {
+          "what": "merge-teams' copy mode, one PR (addendum 500 item 3(c), re-dated by 808 item 2(a)); #1379",
+          "owner": "code",
+          "due": "2027-01-08",
+          "done": null
+        },
+        {
           "what": "the 2027 college candidate declares, with 302 item 3's spread pre-check on the declared constants before any gate run (ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1): \"not `closed` while #79 is open. The lane takes state `to declare` (the vocabulary's word NHL's lane uses) with ONE dated step\"; owner architect, due 2027-02-01, \"a commitment to do the step, 59 item 5(c)\")",
           "owner": "architect",
           "due": "2027-02-01",
@@ -911,7 +917,10 @@
           "what": "the registry entry mlb-v2, its own small PR after the lane declaration on #97 of 2026-12-18, which writes its certification text; the tests that pin no MLB entry change there (addendum 601 item 4(i), 4(j))",
           "owner": "code",
           "due": "2026-12-29",
-          "done": null
+          "done": {
+            "date": "2026-12-25",
+            "receipt": "#1333, merged at 5073c62a 2026-12-25T12:07:33Z, head 2842c59e (the block of addendum 800 item 3); done-marked by ARCHITECT 2026-12-25 08:10 ET, addendum 801 item 2(c), verbatim: \"(c) DEV 1 — lane mlb-retire's step, the registry entry mlb-v2, due 2026-12-29, is done four days early: mark it in the roadmap's file with its receipt, #1333's merge, in tonight's records PR.\""
+          }
         },
         {
           "what": "the Desk's MLB market-only rule, its own small PR (addendum 744 item 2(d))",
@@ -1157,13 +1166,19 @@
           "what": "the soccer injuries feed into the availability record, one PR on #1052 (addendum 762 item 3)",
           "owner": "code",
           "due": "2027-01-15",
-          "done": null
+          "done": {
+            "date": "2026-12-25",
+            "receipt": "#1357, merged at 7d503fd7 2026-12-25T14:39:57Z, head 348b33ce (addendum 806 item 1); done-marked by ARCHITECT 2026-12-25 08:46 ET, addendum 803 item 6, verbatim: \"6. DEV 1 — THE ROADMAP's TWO STEPS of lane availability-record, in the records PR that records this addendum, after #1357's merge: the feed's PR (code, due 2027-01-15) done on its merge, and my read (architect, due 2027-01-22) done on this addendum, item 1 quoted. No date moves.\" It rides this records PR by ARCHITECT 2026-12-25 09:48 ET, addendum 806 item 1(b), verbatim: \"(b) DEV 1 — #1357 merged before tonight's records PR, so 803 item 6's two marks ride tonight's (804 item 2).\""
+          }
         },
         {
           "what": "the architect's read of the soccer injuries feed's PR, whole (addendum 762 item 3(j))",
           "owner": "architect",
           "due": "2027-01-22",
-          "done": null
+          "done": {
+            "date": "2026-12-25",
+            "receipt": "addendum 803 item 1 (ARCHITECT 2026-12-25 08:46 ET), verbatim: \"1. DEV 4 — #1357 IS READ WHOLE AT 8918f97e. IT IS SOUND, AND IT IS WHAT 762 ITEM 3 ORDERED, point by point. (a) THE LIST (3(a), 3(c)): one injury_status assertion for each entry the injuries table was given, the fixture under entry_fixture_id and entry_fixture_date, and the raw answer kept with its sha256 by the hook in the fetch. (b) THE LIST AT AN INSTANT (3(b)): list_at reads the team's latest complete or empty observation through history(), a failed read is passed over, and the test pins the entry that dropped: absent from the list, still open under as_of. (c) THE HOOK (3(g)): after the commit, never fatal, no provider call. Its one line prints counts and bytes and no name. (d) THE GUARD STEP (3(f)): one transaction, the guard's SQL before and after, the other seven compared and named. soccer-v23 is untouched and still refuses (3(e)). The coverage is the Premier League's sync alone (3(i)). (e) YOUR SIX THINGS TO KNOW are heard: the first four as built; the fifth, v23's own texts, stay; the sixth is 769 item 4. DEV 3's read of 12-23 is on the PR, as 3(j) asks: the sync behaves as before.\" Done-marked by the same addendum's item 6 (on this addendum, item 1 quoted)"
+          }
         }
       ],
       "earliest_live": null,

@@ -138,8 +138,6 @@ CHAINS: dict[str, dict] = {
         "steps": [
             ["sync-matches", *MLB, "--date-from", "{yesterday}", "--date-to", "{today}"],
             ["evaluate", "--sport", "mlb"],
-            # H0-5: unattended — a PASS is HELD and pages; never auto-promotes.
-            ["improve", "--sport", "mlb", "--hold-on-pass"],
             ["sync-appearances", *MLB, "--recent"],
             ["sync-umpires", *MLB, "--recent"],
             ["export-results", "--sport", "mlb", "--competition", "MLB"],

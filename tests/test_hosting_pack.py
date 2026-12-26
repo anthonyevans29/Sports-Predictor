@@ -194,10 +194,19 @@ def test_soccer_refresh_is_operator_only(sandbox):
     assert "--operator" in (HOSTING / "systemd" / "sp-soccer-refresh.service").read_text()
 
 
-def test_improve_step_holds_and_units_force_hold():
-    steps = chains.CHAINS["mlb-morning"]["steps"]
-    assert ["improve", "--sport", "mlb", "--hold-on-pass"] in steps
-    assert steps[-1] == ["results-tally"]
+def test_no_chain_names_improve():
+    """ARCHITECT addendum 736 item 2(c): the improve step leaves chains.py (`improve --sport mlb` refuses, exit 2, 736
+    item 2(b)). No chain's steps, as written or as sp_run resolves them, name improve; mlb-morning keeps its other six
+    steps in their order, results-tally last (H0-9). chains.UNMETERED is not a chain and is left as it is."""
+    for name, ch in chains.CHAINS.items():
+        assert not any("improve" in st for st in ch.get("steps") or []), name
+        if ch.get("fullseason") or ch.get("window_plan"):
+            continue  # DB-planned: test_window_service_* and the fullseason tests pin their commands
+        resolved = sp_run.resolve(name, ch.get("example_vars", {}), date(2026, 10, 9))
+        assert resolved and not any("improve" in st for st in resolved), name
+    assert [s[0] for s in chains.CHAINS["mlb-morning"]["steps"]] == [
+        "sync-matches", "evaluate", "sync-appearances", "sync-umpires", "export-results", "results-tally"]
+    # the units are unchanged by 736: the H0-5 belt stays set (harmless: improve --sport mlb refuses whatever the flag)
     assert "SP_IMPROVE_HOLD_ON_PASS=1" in (HOSTING / "systemd" / "sp-chain@.service").read_text()
 
 

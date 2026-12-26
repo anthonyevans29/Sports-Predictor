@@ -29,7 +29,14 @@ def test_cli_improve_soccer_exits_2_with_guidance(monkeypatch):
     assert calls == []
 
 
-def test_mlb_improve_is_not_refused(monkeypatch):
-    monkeypatch.setattr(training, "evaluate_finished", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("reached")))
-    with pytest.raises(RuntimeError, match="reached"):
+def test_mlb_improve_is_refused_before_any_write(monkeypatch):
+    """ARCHITECT addendum 736 item 2(b) (#1310): MLB is now refused in #209's form, before the first write
+    (evaluate_finished), before training and before any session (tests/test_refuse_mlb_improve_736.py has the rest)."""
+    calls = []
+    for fn in ("evaluate_finished", "train_fresh", "session_scope"):
+        monkeypatch.setattr(training, fn, lambda *a, _n=fn, **k: calls.append(_n))
+    with pytest.raises(training.LegacyMlbImproveRefused) as ei:
         training.improve(sport=Sport.MLB)
+    assert calls == []                                     # nothing evaluated, trained, compared or promoted
+    assert str(ei.value) == training.MLB_IMPROVE_REFUSAL and "Nothing was evaluated, trained, compared or written" \
+        in str(ei.value)

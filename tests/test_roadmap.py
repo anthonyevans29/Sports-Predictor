@@ -173,9 +173,14 @@ def test_lanes_data_is_the_print_as_data_with_no_eta_for_an_undated_lane(tmp_pat
     # with ONE dated step, the 2027 candidate's declaration due 2027-02-01 (owner architect): its next step
     ncaa = next(g for g in got if g["lane"] == "ncaa")
     assert ncaa["state"] == "to declare" and ncaa["eta"] == "no ETA"
-    assert ncaa["next_line"].startswith("next: the 2027 college candidate declares, with 302 item 3's spread pre-check "
-                                        "on the declared constants before any gate run (ARCHITECT 2026-11-09 12:50 ET")
-    assert ncaa["next_line"].endswith(" · architect · due 2027-02-01 · in 106 days"), ncaa["next_line"]  # day 10-18
+    # ARCHITECT 2026-12-25 10:52 ET, addendum 809 item 1 (808 item 2(b)): #1379's code step, due 2027-01-08, goes on the
+    # lane in due order before the declaration, so it is the next step; the declaration stays the lane's last
+    assert ncaa["next_line"] == ("next: merge-teams' copy mode, one PR (addendum 500 item 3(c), re-dated by 808 item "
+                                 "2(a)); #1379 · code · due 2027-01-08 · in 82 days"), ncaa["next_line"]  # day 10-18
+    last = _lane(_real(), "ncaa")["steps"][-1]
+    assert last["what"].startswith("the 2027 college candidate declares, with 302 item 3's spread pre-check on the "
+                                   "declared constants before any gate run (ARCHITECT 2026-11-09 12:50 ET")
+    assert (last["owner"], last["due"], last["done"]) == ("architect", "2027-02-01", None)
     doc = _real()
     _lane(doc, "unl")["state"] = "live"
     for st in _lane(doc, "unl")["steps"]:
@@ -1370,15 +1375,19 @@ def test_the_real_roadmap_marks_the_mlb_settings_read_done_on_749_item_2():
         "STEP (lane mlb-retire, due today) was done on 2026-12-22 (749 item 2), and the roadmap still prints it open. "
         "DEV 4: one roadmap-only PR today. That step is done, its date 2026-12-22, its receipt 749 item 2. No date moves "
         "and no moved line is written. I read it when its CI is in.\"")}   # item 4 whole, its wraps joined
-    assert rm.next_step(ln) == (4, ln["steps"][3]) and ln["steps"][3]["done"] is None
+    # The registry entry mlb-v2 (due 2026-12-29) was done 2026-12-25 on #1333's merge (ARCHITECT 2026-12-25 08:10 ET,
+    # addendum 801 item 2(c)); the lane's next step is now the Desk's MLB market-only rule, due 2027-01-08
     assert ln["steps"][3]["what"].startswith("the registry entry mlb-v2,") and ln["steps"][3]["due"] == "2026-12-29"
+    assert ln["steps"][3]["done"]["date"] == "2026-12-25"
+    assert rm.next_step(ln) == (5, ln["steps"][4]) and ln["steps"][4]["done"] is None
+    assert ln["steps"][4]["what"].startswith("the Desk's MLB market-only rule,") and ln["steps"][4]["due"] == "2027-01-08"
     assert len(ln["steps"]) == 13 and ln["moved"] == []
     assert ln["state"] == "declared" and ln["earliest_live"] is None and ln["competitions"] == ["MLB"]
     assert rm.validate(doc) == []
     lines, _ = rm.report(date(2026, 12, 23))
     mine = [x for x in lines if "the MLB production row's configuration" in x]
-    nxt = [x for x in lines if x.startswith("  next: the registry entry mlb-v2,")]
-    assert mine == [] and len(nxt) == 1 and nxt[0].endswith(" · code · due 2026-12-29 · in 6 days")
+    nxt = [x for x in lines if x.startswith("  next: the Desk's MLB market-only rule,")]
+    assert mine == [] and len(nxt) == 1 and nxt[0].endswith(" · code · due 2027-01-08 · in 16 days")
 
 
 def test_the_real_roadmap_appends_the_soccer_injuries_feed_and_its_read():
@@ -1395,10 +1404,75 @@ def test_the_real_roadmap_appends_the_soccer_injuries_feed_and_its_read():
         "2027-01-15")
     assert (read["what"], read["owner"], read["due"]) == (
         "the architect's read of the soccer injuries feed's PR, whole (addendum 762 item 3(j))", "architect", "2027-01-22")
-    assert feed["done"] is None and read["done"] is None and rm.next_step(lane) == (11, feed)
+    # Both were done 2026-12-25: the feed on #1357's merge, the read on addendum 803, item 1 quoted (ARCHITECT
+    # 2026-12-25 08:46 ET, addendum 803 item 6; 806 item 1(b)). No date moved; the lane has no open step.
+    assert feed["done"]["date"] == "2026-12-25" and read["done"]["date"] == "2026-12-25"
+    assert len(lane["steps"]) == 12 and rm.next_step(lane) is None
     assert lane["state"] == "live" and lane["earliest_live"] is None and len(lane["moved"]) == 2
     assert lane["live_needs"].count("the record runs every day on the host with two feeds, the depth charts and the NHL "
                                     "game pages. ") == 1
     assert rm.validate(doc) == []
     lines, _ = rm.report(date(2026, 12, 23))
-    assert f"  next: {feed['what']} · code · due 2027-01-15 · in 23 days" in lines
+    assert not any(x.startswith(f"  next: {feed['what']}") or x.startswith(f"  next: {read['what']}") for x in lines)
+
+
+def _quote(n, a, b):
+    """Lines a to b (1-based) of the quoted item n (8031: 803 item 1) as the records PR quotes them: each line stripped, wraps joined by one space."""
+    return " ".join(x.strip() for x in _ADDENDA[n].split("\n")[a - 1:b])
+
+
+_ADDENDA = {
+    801: ("(c) DEV 1 — lane mlb-retire's step, the registry entry mlb-v2, due 2026-12-29, is done four days early:\n"
+          "    mark it in the roadmap's file with its receipt, #1333's merge, in tonight's records PR."),
+    803: ("6. DEV 1 — THE ROADMAP's TWO STEPS of lane availability-record, in the records PR that records this addendum,\n"
+          "   after #1357's merge: the feed's PR (code, due 2027-01-15) done on its merge, and my read (architect, due\n"
+          "   2027-01-22) done on this addendum, item 1 quoted. No date moves."),
+    806: ("   (b) DEV 1 — #1357 merged before tonight's records PR, so 803 item 6's two marks ride tonight's (804 item\n"
+          '       2).'),
+    8031: ('1. DEV 4 — #1357 IS READ WHOLE AT 8918f97e. IT IS SOUND, AND IT IS WHAT 762 ITEM 3 ORDERED, point by point.\n'
+           '   (a) THE LIST (3(a), 3(c)): one injury_status assertion for each entry the injuries table was given, the\n'
+           '       fixture under entry_fixture_id and entry_fixture_date, and the raw answer kept with its sha256 by the\n'
+           '       hook in the fetch.\n'
+           "   (b) THE LIST AT AN INSTANT (3(b)): list_at reads the team's latest complete or empty observation through\n"
+           '       history(), a failed read is passed over, and the test pins the entry that dropped: absent from the\n'
+           '       list, still open under as_of.\n'
+           '   (c) THE HOOK (3(g)): after the commit, never fatal, no provider call. Its one line prints counts and bytes\n'
+           '       and no name.\n'
+           "   (d) THE GUARD STEP (3(f)): one transaction, the guard's SQL before and after, the other seven compared and\n"
+           "       named. soccer-v23 is untouched and still refuses (3(e)). The coverage is the Premier League's sync\n"
+           '       alone (3(i)).\n'
+           "   (e) YOUR SIX THINGS TO KNOW are heard: the first four as built; the fifth, v23's own texts, stay; the sixth\n"
+           "       is 769 item 4. DEV 3's read of 12-23 is on the PR, as 3(j) asks: the sync behaves as before."),
+}
+
+
+def test_the_real_roadmap_takes_801_803_and_808_on_12_25():
+    """The records PR of addenda 799 to 811 (2026-12-25): three done marks and one new step, no date moved and no moved
+    line. ARCHITECT 2026-12-25 08:10 ET, addendum 801 item 2(c): lane mlb-retire's registry step done on #1333's merge.
+    ARCHITECT 2026-12-25 08:46 ET, addendum 803 item 6 (riding this PR by 806 item 1(b)): lane availability-record's
+    feed step done on #1357's merge and the architect's read done on 803, item 1 quoted. ARCHITECT 2026-12-25 10:17 ET,
+    addendum 808 item 2(b), with 10:52 ET, addendum 809 item 1: "#1379's step goes on lane ncaa (#79) in tonight's
+    records PR: a new step, owner code, due 2027-01-08, placed in due order, no moved line"."""
+    doc = _real()
+    reg = _lane(doc, "mlb-retire")["steps"][3]
+    assert reg["due"] == "2026-12-29" and reg["done"]["date"] == "2026-12-25"
+    assert reg["done"]["receipt"].startswith("#1333, merged at 5073c62a 2026-12-25T12:07:33Z, head 2842c59e")
+    assert reg["done"]["receipt"].endswith('verbatim: "' + _quote(801, 1, 2) + '"')
+    feed, read = _lane(doc, "availability-record")["steps"][10:12]
+    assert (feed["due"], read["due"]) == ("2027-01-15", "2027-01-22")
+    assert feed["done"]["date"] == read["done"]["date"] == "2026-12-25"
+    assert feed["done"]["receipt"].startswith("#1357, merged at 7d503fd7 2026-12-25T14:39:57Z, head 348b33ce")
+    assert ('addendum 803 item 6, verbatim: "' + _quote(803, 1, 3) + '"') in feed["done"]["receipt"]
+    assert feed["done"]["receipt"].endswith('addendum 806 item 1(b), verbatim: "' + _quote(806, 1, 2) + '"')
+    assert read["done"]["receipt"] == ('addendum 803 item 1 (ARCHITECT 2026-12-25 08:46 ET), verbatim: "'
+                                       + _quote(8031, 1, 14) + '" Done-marked by the same addendum\'s item 6 (on this '
+                                       'addendum, item 1 quoted)')
+    ncaa = _lane(doc, "ncaa")
+    new = [s for s in ncaa["steps"] if "#1379" in s["what"]]
+    assert new == [{"what": "merge-teams' copy mode, one PR (addendum 500 item 3(c), re-dated by 808 item 2(a)); #1379",
+                    "owner": "code", "due": "2027-01-08", "done": None}]
+    dues = [s["due"] for s in ncaa["steps"]]
+    assert dues == sorted(dues) and ncaa["steps"][-1]["due"] == "2027-02-01"
+    assert rm.next_step(ncaa) == (len(ncaa["steps"]) - 1, new[0])
+    assert len(ncaa["moved"]) == 1 and ncaa["state"] == "to declare" and ncaa["earliest_live"] is None
+    assert rm.validate(doc) == []

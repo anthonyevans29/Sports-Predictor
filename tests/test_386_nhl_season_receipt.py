@@ -22,6 +22,7 @@ from click.testing import CliRunner
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+import cli  # noqa: F401  (first, so cli takes the real init_db before a test here stubs it: #1385)
 from src.db.schema import Base, NHLGoalieAppearance
 
 NAME = "SYN GOALIE"

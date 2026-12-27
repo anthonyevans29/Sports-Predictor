@@ -96,3 +96,16 @@ def nfl_market_only_off():
     from src.walters import desk_policy
     with desk_policy.nfl_market_only_rule_off():
         yield
+
+
+@pytest.fixture
+def mlb_market_only_off():
+    """Addendum 744 item 2 (2026-12-21): every MLB row is PASS on the Desk (desk_policy.MLB_MARKET_ONLY_RULE). The chain
+    under it (the floor, the quarantine, the postseason half, the exec gate, Q3 K1, the started and kickoff-clock rules,
+    order lines, parlay legs, the closing page's holds) still runs and sizes the record; the modules that pin that chain
+    with MLB rows use this fixture (`pytestmark = pytest.mark.usefixtures("mlb_market_only_off")`) and run it with the
+    rule off, as main ran it before 744. Not autouse: every other test runs with the rule on, and
+    tests/test_mlb_market_only_744.py pins it."""
+    from src.walters import desk_policy
+    with desk_policy.mlb_market_only_rule_off():
+        yield

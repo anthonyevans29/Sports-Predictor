@@ -69,9 +69,19 @@ THE MEASURES (545 item 3, P1 to P9):
 - n_books is never used or printed (it counts offers on this writer, service.py:3121; P9); the ORM's load of the
   snapshot rows for line_move carries it with the row.
 
+--since INSTANT (ARCHITECT 2026-12-23 09:40 ET, addendum 763 item 2 point 6, verbatim: "One argument that limits the
+receipt's comparison to sessions fetched at or after a given instant, so that the read after the tag counts the new
+sessions alone: how many re-derive by the close's rule, how many by the pooled one, how many by neither."). It limits
+(c) and nothing else: a match whose last session before kickoff was captured before INSTANT is one more named cause.
+The last sessions left, compared or written where no complete book stood, are re-derived from their stored offers
+twice, each to 1e-9 on the same legs: by the close's rule (close_1x2's own fair) and by the pooled one ((c)(i)). A
+session can re-derive by BOTH (one complete book, or books of one overround: the two rules give one value); that count
+is printed beside the two and is inside each. INSTANT is ISO 8601 with its offset or Z; one without is refused, never
+guessed. Without --since every line and the last line's JSON are what they were.
+
 No provider call, no network, nothing written (immutable=1; no bytecode). No book name, no price, no amount.
 
-Run:  python3 scripts/nfl_snapshot_devig_receipt.py --db COPY
+Run:  python3 scripts/nfl_snapshot_devig_receipt.py --db COPY [--since 2027-01-20T15:00:00Z]
 Exit 0 done; 2 refused, nothing reported. The last line is NFL-SNAPSHOT-DEVIG-RECEIPT {json}.
 Python 3.10 is the floor (CONTRIBUTING.md).
 """
@@ -121,6 +131,8 @@ C_OTHER = ("the odds stamped at a fetch that wrote no session, or at mixed stamp
            "close, or a pooled sum not above 0)")
 C_UNPRICED = "written where no complete book stood (close_1x2 unpriced)"
 C_NOT_REDERIVED = "the stored devig_prob does not re-derive from the stored offers"
+C_BEFORE_SINCE = "the last session before kickoff captured before --since"
+RULES = ("close", "pooled", "both", "neither")      # --since's groups: by the close's rule alone, the pooled alone, ...
 HIDDEN = "the hidden end (the last pre-kickoff book stamp holds no HOME leg, so line_move skips it)"
 SECOND_WRITER = ("THE SECOND WRITER (545 P7): IngestionService.sync_odds, a manual sync-odds --competition NFL|NCAA, "
                  "writes the same source with close_1x2's own fair (service.py:1610-1663); no column tells its sessions "
@@ -267,7 +279,7 @@ def classify(legs: dict) -> str:
 
 # ---- the read -----------------------------------------------------------------------------------------------------
 
-def read_counts(s) -> dict:
+def read_counts(s, since: datetime | None = None) -> dict:
     from sqlalchemy import text
 
     from src.db.schema import Sport
@@ -313,7 +325,7 @@ def read_counts(s) -> dict:
                                                price_decimal=px, line=line, captured_at=redated.as_utc(at)))
             if redated.as_utc(at) is None:
                 odds_unreadable += 1
-    fams = {f: new_family() for f in FAMILIES}
+    fams = {f: new_family(since) for f in FAMILIES}
     apart = {"other_codes": Counter(), "preseason": Counter(), "by_month": defaultdict(Counter)}
     for m in sorted(matches.values(), key=lambda x: x["id"]):
         if m["code"] in FAMILIES and m["unreadable"] and not is_preseason(m["stage"]):
@@ -330,7 +342,7 @@ def read_counts(s) -> dict:
             apart["preseason"][code] += 1
             apart["by_month"][_month(m["kickoff"])]["preseason " + code] += 1
             continue
-        measure_match(s, m, offers.get(m["id"], []), newest, fams[code])
+        measure_match(s, m, offers.get(m["id"], []), newest, fams[code], since)
     for f in fams.values():
         finish_family(f)
     return {"families": fams, "apart": {"other_codes": dict(apart["other_codes"]),
@@ -341,8 +353,8 @@ def read_counts(s) -> dict:
             "copy_newest_snapshot": newest.strftime("%Y-%m-%dT%H:%M:%SZ") if newest else None}
 
 
-def new_family() -> dict:
-    return {"first_session": None, "statuses": Counter(),
+def new_family(since: datetime | None = None) -> dict:
+    f = {"first_session": None, "statuses": Counter(),
             "a": {"all": 0, **{k: 0 for k in SESSION_KINDS}, "leg_exactly_1": 0, "leg_exactly_0": 0,
                   "unreadable_stamp": 0,
                   "at_kickoff": 0, "after_kickoff": 0, "by_month": defaultdict(Counter)},
@@ -354,9 +366,12 @@ def new_family() -> dict:
                   "ever_book_flag_end": Counter(),
                   "hidden_end": 0, "hidden_end_book_flagged": 0, "hidden_end_ever_book_flagged": 0,
                   "by_month": defaultdict(Counter)}}
+    if since is not None:
+        f["c"].update(since=since.strftime("%Y-%m-%dT%H:%M:%S.%fZ"), rules={k: 0 for k in RULES})
+    return f
 
 
-def measure_match(s, m: dict, rows: list, newest, f: dict) -> None:
+def measure_match(s, m: dict, rows: list, newest, f: dict, since: datetime | None = None) -> None:
     ko = m["kickoff"]
     f["matches"] += 1
     f["statuses"][str(m["status"])] += 1
@@ -406,8 +421,16 @@ def measure_match(s, m: dict, rows: list, newest, f: dict) -> None:
         f["by_month"][kmo]["not kicked off on this copy"] += 1
         return
     # (c) the last session strictly before kickoff, against the offers that remain
-    cause, res = compare_last(sessions, pre, rows, ko)
+    if since is not None and pre and pre[-1] < since:
+        cause, res = C_BEFORE_SINCE, None
+    else:
+        cause, res = compare_last(sessions, pre, rows, ko)
     c = f["c"]
+    if since is not None and res is not None:      # 763 item 2 point 6: which rule wrote it, compared or unpriced
+        by = {(True, True): "both", (True, False): "close", (False, True): "pooled"}.get(
+            (res["by_close"], res["rederived"]), "neither")
+        c["rules"][by] += 1
+        c["by_month"][kmo]["re-derives by " + by] += 1
     if cause is not None:
         c["cause"][cause] += 1
         c["by_month"][kmo][cause] += 1
@@ -430,7 +453,8 @@ def measure_match(s, m: dict, rows: list, newest, f: dict) -> None:
 
 
 def compare_last(sessions: dict, pre: list, rows: list, ko: datetime):
-    """(cause, None) or (None, {agree, pp, rederived}) for the match's last pre-kickoff session."""
+    """(cause, None) or (None, {agree, pp, rederived, by_close}) for the match's last pre-kickoff session; an unpriced
+    one is (C_UNPRICED, {rederived, by_close})."""
     from src.walters.close import BINARY, close_1x2, priced
     from src.walters.value import MarketSnapshot
     if not rows:
@@ -465,13 +489,16 @@ def compare_last(sessions: dict, pre: list, rows: list, ko: datetime):
     # (ii) the close's own fair, as the page computes it (nfl_predict.py:265-275)
     cl = close_1x2(rows, ko, BINARY)
     if not priced(cl):
-        return C_UNPRICED, {"rederived": rederived}
+        return C_UNPRICED, {"rederived": rederived, "by_close": False}      # the close's rule writes no session here
+    by_close = set(cl["fair"]) == set(stored) and all(
+        stored[k] is not None and abs(cl["fair"][k] - stored[k]) <= REDERIVE_TOL for k in stored)
     leg = "HOME" if stored.get("HOME") is not None else "AWAY"
     if stored.get(leg) is None:
         return "the last session holds no number", None
     fair = cl["fair"][leg]
     agree = round(stored[leg], DP) == round(fair, DP)
-    return None, {"agree": agree, "pp": round(abs(stored[leg] - fair) * 100, 6), "rederived": rederived}
+    return None, {"agree": agree, "pp": round(abs(stored[leg] - fair) * 100, 6), "rederived": rederived,
+                  "by_close": by_close}
 
 
 def _book_rows_at(snaps, t):
@@ -635,6 +662,13 @@ def render(c: dict, out) -> None:
         out("    not compared, by cause: " + _kv(cc["cause"]))
         out("    apart from both (545 P2): {}, of the compared {} · of the unpriced {}".format(
             C_NOT_REDERIVED, cc["not_rederived"].get("compared", 0), cc["not_rederived"].get("unpriced", 0)))
+        if "since" in cc:
+            r = cc["rules"]
+            out("    SINCE {} (763 item 2 point 6): of the last sessions captured at or after it, re-derived from "
+                "their offers {} · by the close's rule {} · by the pooled one {} · by neither {} · (by both {}, one "
+                "value under the two rules, inside each of the two)".format(
+                    cc["since"], sum(r.values()), r["close"] + r["both"], r["pooled"] + r["both"], r["neither"],
+                    r["both"]))
         out("(d) LINE MOVE (line_move.line_move): matches {} · AT THE BELL (kickoff less 1 microsecond): {} · EVER "
             "FLAGGED (at each stored stamp in [kickoff - 3 h, kickoff)): {}".format(
                 d["evaluated"], _kv(d["bell"]), _kv(d["ever"])))
@@ -652,17 +686,34 @@ def render(c: dict, out) -> None:
                 _kv(cc["by_month"].get(mo, {})), _kv(d["by_month"].get(mo, {}))))
 
 
+def parse_since(v: str | None) -> datetime | None:
+    """--since as a naive-UTC instant, the store's convention. No offset, or unreadable: refused (law 4)."""
+    if v is None:
+        return None
+    x = v.strip()
+    try:
+        d = datetime.fromisoformat(x[:-1] + "+00:00" if x[-1:] in ("Z", "z") else x)       # 3.10 reads no trailing Z
+    except ValueError:
+        raise ReceiptRefused("--since {!r} is not an ISO 8601 instant; nothing read".format(v)) from None
+    if d.utcoffset() is None:
+        raise ReceiptRefused("--since {!r} names no offset (write Z for UTC); nothing read".format(v))
+    return d.astimezone(timezone.utc).replace(tzinfo=None)
+
+
 def main(argv: list | None = None, out: Callable[[str], None] = print) -> int:
     ap = argparse.ArgumentParser(prog="nfl_snapshot_devig_receipt.py",
                                  description="Read-only counts of the NFL and college 1X2 snapshot de-vig (#1141).")
     ap.add_argument("--db", required=True, metavar="COPY", help="a .backup copy of the database (mode=ro + "
                     "immutable=1; never under data/, never the configured database)")
+    ap.add_argument("--since", metavar="INSTANT", help="limit (c), the comparison, to last sessions captured at or "
+                    "after this instant, ISO 8601 with its offset or Z (763 item 2 point 6)")
     args = ap.parse_args(argv)
     out("THE NFL SNAPSHOT DE-VIG RECEIPT (addendum 544 item 2, ruled by 545 item 3; read-only; counts and pp only; "
         "no book name, no price; no network; nothing written)")
     try:
+        since = parse_since(args.since)
         copy = check_copy(args.db)
-        sha, counts = on_copy(copy, read_counts)
+        sha, counts = on_copy(copy, lambda s: read_counts(s, since))
     except ReceiptRefused as e:
         out("REFUSED: {}".format(e))
         return 2

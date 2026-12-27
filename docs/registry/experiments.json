@@ -39,6 +39,31 @@
     ]
   },
   {
+    "id": "mlb-v2",
+    "sport": "mlb",
+    "lane": "mlb-retire (#746): the live MLB model's record (ARCHITECT 2026-12-21, addendum 744 item 3): a model live before the registry existed, entered so certification_of reads it; not a declaration",
+    "candidate": "mlb_pythag_negbin v2: the model_versions row of model_family mlb_pythag_negbin (src/walters/training.py MODEL_FAMILIES) at status production, made 2026-05-18, whose version string the prediction rows carry as model_version (src/walters/export.py); version strings are minted at runtime (training._next_version_string), so no version constant exists in code. Its stored configuration (ARCHITECT 2026-12-22 07:51 ET, addendum 749 item 2, read on the laptop's file and on the host's copy of 2026-12-21 09:30Z) is one and the same on both machines: the row's parameters hold baseball_config (13 keys), manual_config_edits (7 entries) and trained_on_games, and the live path builds BaseballConfig(**baseball_config) (src/walters/training.py _generate_predictions_mlb). baseball_config's canonical JSON (one object, keys sorted, separators a comma and a colon with no space, ASCII) is 302 bytes, sha256 4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411. Stored, the 13 keys: default_total_line, dispersion_k, home_run_boost, league_era, league_runs_per_game, market_blend_enabled, max_runs, pyth_exponent, recal_enabled, run_shrink_enabled, run_shrink_frac, starter_eff_ip_enabled, starter_ip_per_start. Not stored, the code's defaults (BaseballConfig, src/models/baseball.py), 7 fields: pitcher_anchor_mode, pitcher_damping, recal_lo, recal_hi, recal_target, market_blend_w, run_shrink_mean; a default that moved would change v2 with no row touched, and the freeze of 744 item 4(f) covers them (749 item 2(e)). Its hand edits, as the row's manual_config_edits records them, oldest first, each by set-config or set-home-boost (749 item 2(c)): 2026-06-06 home_run_boost; 2026-06-14 recal_enabled; 2026-06-18 market_blend_enabled; 2026-06-23 run_shrink_enabled; 2026-07-20 run_shrink_frac; 2026-08-14 starter_ip_per_start; 2026-08-14 starter_eff_ip_enabled. So the 2026 rows filed under v2 were priced under eight configurations, and none of the seven changes went through a gate (749 item 2(d)); no page, tally or receipt calls the 2026 record one model's (749 item 2(d), which 744 item 5(d) gains), and no 2026 row is re-priced, re-graded or relabelled (744 item 5(d)).",
+    "declaration": null,
+    "training_cutoff": null,
+    "test_set": null,
+    "gate": null,
+    "confirmation_window": null,
+    "declared_at": null,
+    "declared_at_note": "not on record: MLB v2's production row (made 2026-05-18 by the improvement loop's own training, 744 item 3(b)) predates the registry (#212, ARCHITECT 2026-10-01) and was never declared, run or ruled in it; null, never reconstructed (law 4): declaration, training_cutoff, test_set, gate, confirmation_window, declared_at, run and verdict. No promotion record of it exists (299 item 3(b)); its certification is addendum 744's, quoted, and its date the addendum's",
+    "status": "production",
+    "run": null,
+    "verdict": null,
+    "family": "MLB",
+    "model_version": "v2",
+    "model_family": "mlb_pythag_negbin",
+    "competitions": [
+      "MLB"
+    ],
+    "certification": "UNCERTIFIED \u2014 market-only, the reference arm; no gate of its own (addendum 744)",
+    "certification_note": "ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3: no promotion record of MLB v2 exists (299 item 3(b)): the production row was made on 2026-05-18 by the improvement loop's own training, and that loop was never a gate (736 item 2). Through 2026 v2 priced with the snapshot pitcher layer (469) and, where its stored configuration enabled it, the market blend (499 Q6). From the first 2027 price it prices pitcher-less (601 item 4) and unblended (744 item 4), a form whose one recorded read is 0.690177 over the 1,553 games of mlb-pitchers-v1's OFF arm, where a coin reads 0.693147. The Desk calls every MLB row PASS, units 0, while it holds (744 item 2). It is the reference arm a successor is measured against and is no candidate: nothing promotes it and it has no confirmation window.",
+    "never_certified": true
+  },
+  {
     "id": "nhl-v1",
     "sport": "nhl",
     "lane": "#105",

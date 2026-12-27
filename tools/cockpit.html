@@ -18,6 +18,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cockpit</title>
+<meta name="claude:search" content="A one-page cockpit for a sports prediction desk: it reads the day's exported model forecasts and market prices and applies a written policy to each game, showing a call or a pass with its reasons. A person loads the export files or the exports mirror, reads the card, desk, ledger, upcoming and today tabs, checks the shadow models, suggested parlays and profit and loss, and can tune the policy's knobs. It looks like a plain report: tabs over white cards of tables and short text on a warm off-white background, with a dark theme that follows the device.">
 <style>
 :root{
   box-sizing:border-box;
@@ -168,7 +169,7 @@ details.sig pre{max-height:220px;margin:6px 0 0}
   <div class="note" style="margin-top:4px;line-height:1.7">
     <b>SOCCER</b> — floor 4pp · pick-prob ≥ 0.50 · away/draw edges ≥ 10pp → double-chance ladder 0.5u · any edge ≥ 10pp half-units <span style="opacity:.75">(cohort 6/16: big edges anti-predictive, die by draw)</span><br>
     <b>NFL</b> — PASS all <span style="opacity:.75">(market-only since 2026-11-02, addendum 214: nfl_elo_v1 uncertified until the confirmation read)</span> · the model's numbers, divergence and quarantine stay on the page, labelled uncertified · the rules below still size the record (quarantine and value shadows unstaked; the chain's own call shown as a hold, record only): floor 4pp · divergence ≥ 15pp quarantine = never a straight play <span style="opacity:.75">(wk 1–2 mega-edges 1-5; ATL 34-3)</span> · QB-flagged games half-units<br>
-    <b>MLB</b> — floor 4pp · edge &gt; 8pp vs its reference (book close or kalshi-only mid) = QUARANTINE, never a straight play, logged as a quarantine shadow <span style="opacity:.75">(ARCHITECT 2026-10-07: &gt;8pp went 7 of 34; the 15pp caution tier is superseded)</span> · road picks unrestricted <span style="opacity:.75">(380-row read: away 56% / home 60% — watch, not penalty)</span> · totals untouched (M16 caution)<br>
+    <b>MLB</b> — PASS all <span style="opacity:.75">(market-only, addendum 744 of 2026-12-21: mlb v2 uncertified until a successor is certified and confirmed; no venue call, no Kalshi-only call)</span> · the chain's own call shown as a hold, record only; the rules below still size the record: floor 4pp · edge &gt; 8pp vs its reference (book close or kalshi-only mid) = QUARANTINE, never a straight play, logged as a quarantine shadow <span style="opacity:.75">(ARCHITECT 2026-10-07: &gt;8pp went 7 of 34; the 15pp caution tier is superseded)</span> · road picks unrestricted <span style="opacity:.75">(380-row read: away 56% / home 60% — watch, not penalty)</span> · totals untouched (M16 caution)<br>
     <b>NHL</b> — PASS all <span style="opacity:.75">(pre-gate: no production model)</span> · Base 1u · parlays 0.25u ≤3 legs, positive edge, no shared teams (model_edge only).<br>
     <b>VALUE-SIDE</b> (v1.2 CANDIDATE, shadow 2026-09-29; model sports) — edge = model − market on EVERY side · the value side is not the model's top pick and clears the 4pp floor → value_shadow at 0.25u notional, NOT staked · graded like quarantine shadows · promotion to real sizing only via version bump after ≥ 30 graded · <b id="vsProgress">graded —/30</b> <span style="opacity:.75">(MNF wk 4: CHI +13.4pp as the dog, Desk said PASS, CHI won 27-7)</span><br>
     <b>POSTSEASON</b> (sizing caution, v1.1 addendum 2026-10-01) — rows the export marks <code>stage = postseason</code> (MLB, from our gameType mapping F/D/L/W) get HALF units until 30 postseason calls are graded · <b id="psProgress">graded —/30</b> · stage unknown (null) = labelled, not halved<br>
@@ -614,13 +615,19 @@ function passKindTag(k){
     // more than the matcher's 2h under addendum 72). The Cockpit compares no clocks itself.
     :k==="kickoff_clock"?'<span class="passkind">kickoff disputed</span>'
     // addendum 214 (ARCHITECT 2026-11-02): every NFL row is PASS, "nfl_elo_v1 uncertified (addendum 214): market-only
-    // until the confirmation read" (desk_policy.NFL_MARKET_ONLY_KIND; the reason is rendered from the file)
+    // until the confirmation read" (desk_policy.NFL_MARKET_ONLY_KIND; the reason is rendered from the file). Addendum
+    // 744 item 2 (ARCHITECT 2026-12-21): every MLB row too, on the same kind (desk_policy.MLB_MARKET_ONLY_KIND)
     :k==="market_only"?'<span class="passkind">market-only · uncertified</span>'
     // addendum 305 (ARCHITECT 2026-11-09): a PLAY whose exec edge is <= 0 is PASS, "the Desk never buys above its own
     // price": the gate's or the final order's exec edge (addendum 309 item 1; desk_policy pass kind exec_non_positive;
     // the reason, naming the figure that failed, its all-in cost and the model's price, is rendered from the file).
     // The Cockpit computes no exec PASS itself.
-    :k==="exec_non_positive"?'<span class="passkind">exec ≤ 0</span>':"";
+    :k==="exec_non_positive"?'<span class="passkind">exec ≤ 0</span>'
+    // addendum 650 item 1 (ARCHITECT 2026-12-04): a soccer PLAY or LADDER on the books' reference whose close holds
+    // fewer than four complete books is PASS, "no call on a thin reference" (desk_policy pass kind thin_close, one of
+    // NO_CALL_KINDS: no order, exec block or value shadow; the reason, naming the count, is rendered from the file).
+    // The tag is 650 item 1(f)'s second small PR (767 item 6). The Cockpit counts no books itself.
+    :k==="thin_close"?'<span class="passkind">thin close</span>':"";
 }
 // Q3 K3: the file's kalshi_only_hold — what the 2026-10-01 rule would have done, FOR THE RECORD ONLY. Never a call:
 // nothing here is counted, logged or staked.
@@ -634,6 +641,7 @@ function koHoldHTML(h){
 }
 // addendum 214: the file's market_only_hold — the call the Desk's own chain gave an NFL row before market-only turned it
 // PASS, FOR THE RECORD ONLY (the confirmation's record). Never a call: nothing here is counted, logged or staked.
+// Addendum 744 item 2(b): an MLB row's hold is the same block (its rule "addendum 744 (MLB market-only)").
 function mktOnlyHoldHTML(h){
   if(!h) return "";
   return `<div class="note">hold (record only, not a call; ${esc(String(h.certification??"uncertified"))}): the chain's call`
@@ -732,14 +740,20 @@ function fileVenue(r){ const v=r.fileDesk.venue||{};
     held:!!v.quote_age_hold}; }
 
 // The summary's PASS breakdown: each kind counted once, "other" the rest (addendum 214 added market-only, NFL;
-// addendum 305 added exec <= 0, counted on its own, never under "other").
-function passSummary(n){
+// addendum 305 added exec <= 0, counted on its own, never under "other"; addendum 650 item 1(f) added the thin close,
+// counted on its own the same way). Addendum 744 item 2: MLB is market-only too, on the same kind; `mk`, the market-only
+// count by the row's own sport, names each sport ("market-only (MLB, uncertified)"), MLB's and NFL's each counted once.
+// Without it (any argument that is not such an object), the one count reads as NFL's, as before.
+function passSummary(n,mk){
   if(!n.passes) return "";
-  const other=n.passes-n.passNoRef-n.passFloor-n.passStarted-n.passShadow-n.passKoSusp-n.passMktOnly-(n.passExecNonPos||0);
+  const mkBy=mk&&typeof mk==="object"&&!Array.isArray(mk)&&Object.keys(mk).length?mk:{NFL:n.passMktOnly};
+  const other=n.passes-n.passNoRef-n.passFloor-n.passStarted-n.passShadow-n.passKoSusp-n.passMktOnly-(n.passExecNonPos||0)
+    -(n.passThinClose||0);
   return ` (${n.passNoRef} no reference · ${n.passFloor} below floor${n.passStarted?` · ${n.passStarted} started`:""}`
     +`${n.passShadow?` · ${n.passShadow} shadow league`:""}${n.passKoSusp?` · ${n.passKoSusp} kalshi-only suspended (MLB)`:""}`
-    +`${n.passMktOnly?` · ${n.passMktOnly} market-only (NFL, uncertified)`:""}`
-    +`${n.passExecNonPos?` · ${n.passExecNonPos} exec ≤ 0`:""}${other?` · ${other} other`:""})`;
+    +(n.passMktOnly?Object.keys(mkBy).sort().filter(sp=>mkBy[sp]).map(sp=>` · ${mkBy[sp]} market-only (${sp}, uncertified)`).join(""):"")
+    +`${n.passExecNonPos?` · ${n.passExecNonPos} exec ≤ 0`:""}${n.passThinClose?` · ${n.passThinClose} thin close`:""}`
+    +`${other?` · ${other} other`:""})`;
 }
 // 647 2(9): does the slate hold a row that is not withheld? A withheld row is on the Desk table only, so a slate of
 // withheld rows alone sends no audit or ask to Claude and enables no Audit or Log control (as before, when such a file
@@ -747,7 +761,8 @@ function passSummary(n){
 function hasUnwithheldRows(){ return rows.some(r=>!r.withheld); }
 function policy(){
   renderProgress();
-  let plays=0,ladders=0,passes=0,passNoRef=0,passFloor=0,passStarted=0,passShadow=0,passKoSusp=0,passMktOnly=0,passExecNonPos=0;
+  let plays=0,ladders=0,passes=0,passNoRef=0,passFloor=0,passStarted=0,passShadow=0,passKoSusp=0,passMktOnly=0,passExecNonPos=0,passThinClose=0;
+  const mktOnlyBy={};   // addendum 744 item 2: the market-only PASS count by the row's own sport (NFL, MLB)
   const tb=$("slate").querySelector("tbody"); tb.innerHTML="";
   deskCalls=[]; deskValue=[];
   for(const r of rows){
@@ -757,7 +772,7 @@ function policy(){
     if(!r.withheld)   // 647 2(9): a withheld row is on the table and in the PASS count, never in a claim, audit or log
       deskCalls.push({r,call,units,edge,tags:tags.slice(),reasons:reasons.slice(),cls,shadowUnits,passKind,mktRef,kalOnly});
     const vs=fileValue(r); if(vs) deskValue.push({r,v:vs});
-    if(call==="PASS"){passes++; if(passKind==="noref")passNoRef++; else if(passKind==="floor")passFloor++; else if(passKind==="started")passStarted++; else if(passKind==="shadow_league")passShadow++; else if(passKind==="kalshi_only_suspended")passKoSusp++; else if(passKind==="market_only")passMktOnly++; else if(passKind==="exec_non_positive")passExecNonPos++;}
+    if(call==="PASS"){passes++; if(passKind==="noref")passNoRef++; else if(passKind==="floor")passFloor++; else if(passKind==="started")passStarted++; else if(passKind==="shadow_league")passShadow++; else if(passKind==="kalshi_only_suspended")passKoSusp++; else if(passKind==="market_only"){passMktOnly++; mktOnlyBy[r.sport]=(mktOnlyBy[r.sport]||0)+1;} else if(passKind==="exec_non_positive")passExecNonPos++; else if(passKind==="thin_close")passThinClose++;}
     else if(call==="LADDER")ladders++; else plays++;
     const tr=document.createElement("tr");
     if(r.withheld) tr.dataset.withheld="1";   // 647 2(9): the slate audit's table text skips it
@@ -789,7 +804,7 @@ function policy(){
     }});
   const corr=Object.entries(teamCount).filter(([t,n])=>n>1).map(([t,n])=>`${t}×${n}`);
   $("summary").textContent=`${sportLabel} · ${rows.length} rows → ${plays} play · ${ladders} ladder · ${passes} pass`
-    +passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos})
+    +passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos,passThinClose},mktOnlyBy)
     +(deskValue.length?` · ${deskValue.length} value shadow (not staked)`:"")
     +(corr.length?` · ⚠ correlated exposure: ${corr.join(", ")}`:"")
     +deskSourceNote();
@@ -843,7 +858,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1272 · 2026-12-08";
+const COCKPIT_BUILD="1332 · 2026-12-24";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -3135,7 +3150,8 @@ function sideName(r,k){return k==="HOME"?r.home:k==="AWAY"?r.away:"Draw";}
 // names, statuses and Claude reads are data, never markup.
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);}
 // addendum 214 (ARCHITECT 2026-11-02): a row is an uncertified shadow when its file carries `certification` (the NFL
-// export's additive label) or its Desk call is PASS market_only (desk_policy.NFL_MARKET_ONLY_KIND). Such a sport is
+// export's additive label) or its Desk call is PASS market_only (desk_policy.NFL_MARKET_ONLY_KIND; MLB's too from
+// addendum 744 item 2, desk_policy.MLB_MARKET_ONLY_KIND, the same string). Such a sport is
 // never shown LIVE: the Card shows it as it shows NHL's, not a live model; the bars stay (the confirmation's record).
 function cardUncertified(r){
   return !!(r.cert||(r.fileDesk&&r.fileDesk.pass_kind==="market_only"));

@@ -14,8 +14,9 @@ mirror (<role>/<date>/). A folder named `latest` and every symbolic link are ski
 dated files). --from / --through bound the start stamp's UTC date, both inclusive. Per file, its run's games
 (closing.match_ids) and every prediction row's desk block, as closing.desk_rows reads them:
 - an EMITTED PLAY is desk.call == "PLAY";
-- a WOULD-BE PLAY (#446, the NFL market-only record: uncertified, unstaked, never a call) is desk.call "PASS" with
-  pass_kind "market_only" and market_only_hold.would_call "PLAY", counted on its own block;
+- a WOULD-BE PLAY (#446, the NFL market-only record: uncertified, unstaked, never a call) is an NFL file's desk.call
+  "PASS" with pass_kind "market_only" and market_only_hold.would_call "PLAY", counted on its own block (an MLB
+  market-only row, addendum 744 item 2, carries the same pass kind and is not one: MLB's would-be lines are 744 3(d)'s);
 - the exec edge is desk.exec.edge_pp (its basis desk.exec.basis), the all-in cost desk.exec.cost, the model's price
   desk.model_p, never re-derived. A row with no exec edge stored is counted, never read as zero (law 4). That edge is
   the GATE's (#87 (h): the order the PLAY would place at tier size); the final order's (exec.final_edge_pp, addendum 309
@@ -178,8 +179,10 @@ def read_rows(files: list[tuple[str, str, Path]], root: Path):
             if d.get("call") == "PLAY":
                 plays.append(rec)
             h = d.get("market_only_hold")
-            if (d.get("call") == "PASS" and d.get("pass_kind") == "market_only" and isinstance(h, dict)
-                    and h.get("would_call") == "PLAY"):
+            # the would-be record is #446's, the NFL's (closing.WOULD_BE_FAMILIES); an MLB market-only row (addendum
+            # 744 item 2, the same pass kind) is no would-be PLAY here: MLB's would-be lines are 744 item 3(d)'s
+            if (fam == "NFL" and d.get("call") == "PASS" and d.get("pass_kind") == "market_only"
+                    and isinstance(h, dict) and h.get("would_call") == "PLAY"):
                 would.append(rec)
     return plays, would, bad, len(seen), superseded, starts_read
 

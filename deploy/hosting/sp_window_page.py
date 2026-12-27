@@ -11,7 +11,10 @@ run. The delta classes:
                  price, where it had none (or wasn't on the card) before
     tier         the canonical model tier changed (a new chain-slot export)
     quarantine   the quarantine flag flipped
-    stale        the venue flag changed (STALE-BOOK? appeared or cleared)
+    stale        the venue flag changed (STALE-BOOK? appeared or cleared). A
+                 second-wave league's flip (chains.WAVE_CODES; ARCHITECT
+                 2026-12-24, addendum 795 item 3(A)) never pages: it is one line
+                 in the window's log and in the receipt's `wave_flag_flips`
     kickoff      the kickoff time moved, or the status moved to
                  POSTPONED / CANCELLED
     t90_news     injury/lineup state changed for a game inside T-90; the
@@ -49,6 +52,22 @@ words it (law 4: never judged certified); "certified" prints
 the row as before 473. A Desk PASS of pass_kind market_only reads "PASS
 market-only". window.py reads the certification from the registry; this page only
 prints it, never decides it (473 item 3(a)).
+THE THIN CLOSE (ARCHITECT 2026-12-04, addendum 650 item 1(f); 767 item 6): a Desk PASS
+of pass_kind thin_close (desk_policy.THIN_CLOSE_KIND; a test pins the two) reads "PASS
+thin-close", the window card's label for a row the rule turned, and a turned call's
+delta reads "call changed: PLAY 1u -> PASS thin-close". The card carries the kind, not
+the reason, so the count of books is not printed. The Desk decides the PASS (650 item
+1(a)); this page only names it. Every other PASS kind prints as before. The closing
+run's phone page is not this page and is unchanged (650 item 1(h)).
+THE BODY (ARCHITECT 2026-12-24, addendum 798 item 3(d); 801 item 3): a page's title
+counts every change it sends, and its body shows at most BODY_MAX (25) of them: the
+urgent classes first (URGENT: quarantine, line_move), then a changed call, then the
+rest, each group in the card's order as before. The body is built to the bytes that are
+sent (sp_notify.BODY_BYTES, the one limit deliver cuts by): changes are added in that
+order while the encoded body, with room kept for the last line it would need, still
+fits. Where the body shows fewer changes than the title counts, whether the 25 or the
+bytes left them out, a last line says how many it does not show (NOT_SHOWN). The
+priority, the title, the classes and the cap are as before.
 Quiet hours are 00:00-07:00 America/New_York: everything except the
 quarantine-class deltas (quarantine flips and line moves, ruling 2026-09-29) is
 suppressed there, and still receipted. Plus ONE fixed daily digest
@@ -66,7 +85,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sp_common as c  # noqa: E402
-from chains import WINDOW_KALSHI, WINDOW_KALSHI_CAPTURE_ONLY  # noqa: E402  (plain data, as sp_run imports it)
+from chains import WAVE_CODES, WINDOW_KALSHI, WINDOW_KALSHI_CAPTURE_ONLY  # noqa: E402  (plain data, as sp_run)
 
 ET = ZoneInfo("America/New_York")
 QUIET = (0, 7)          # [00:00, 07:00) ET
@@ -75,17 +94,40 @@ CLASSES = ("new_priced", "tier", "quarantine", "stale", "kickoff", "t90_news", "
            "qb_news")
 FRESHEN_CLASSES = ("t90_news", "line_move")
 URGENT = ("quarantine", "line_move")
+# THE BODY (ARCHITECT 2026-12-24, addendum 798 item 3(d), RULED, verbatim): "a small PR, money-path: the urgent classes
+# first in the body, then a changed call, then the rest in the card's order as now; and, where the body shows fewer
+# changes than the title counts, a last line that says how many it does not show. With tests, my probe's case among
+# them. No class is added or dropped, no threshold moves, the cap stays 25." The cap is the one the body has always had
+# (send[:25]); page_body() orders and cuts, and run() sends what it returns.
+# THE BYTES (ARCHITECT 2026-12-25, addendum 801 item 3(b), RULED, verbatim): "Lines are added in the ruled order while
+# the encoded body, with the last line's room kept, still fits, and never more than 25. The last line counts every
+# change the body does not show, whether the 25 or the bytes left it out." The limit is sp_notify.BODY_BYTES, read
+# when the body is built, so deliver's cut and this body cannot part.
+BODY_MAX = 25
+NOT_SHOWN = "+ {n} more change(s) not shown"
 # NO PAGE ON A CAPTURE-ONLY LEAGUE (ARCHITECT 2026-10-24, addendum 165 item 1, RULED, verbatim): "The URGENT 6pp-in-3h
 # page exists so the operator looks at a quote the Desk can act on. PD, SA, BL1, FL1 and ELC are capture-only until a
 # PASS and its confirmation: no export, no call, nothing to act on. A page the operator cannot act on is noise, and
 # noise is what teaches someone to ignore the page that matters. So: the pager reads the live list (WINDOW_KALSHI)
 # only, never the new table. Keep the move itself: write it to the window's log as one line (series, ticker, from, to,
 # minutes to kickoff) so the capture-quality receipt of 164 item 4(b) can count large late moves per league. A logged
-# move is a receipt; a paged one is a false alarm." Only the line_move class is held back, and only for these leagues:
-# every other class, and every competition in WINDOW_KALSHI or in neither table, pages as before. sp_run calls run()
+# move is a receipt; a paged one is a false alarm." Only the line_move class is held back, and only for these leagues
+# (and, for the second wave's six, the stale flag: WAVE_LOGGED, below): every other class, and every competition in
+# WINDOW_KALSHI or in neither table, pages as before. sp_run calls run()
 # in-process as the window chain's post, so stdout is the window's log (the journal).
+# The second wave's six leagues are in the same table (chains.WAVE_CODES), so their line moves are logged the same way
+# and never paged (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q3: not paged; logged in the capture-only
+# table.").
 CAPTURE_ONLY = frozenset(WINDOW_KALSHI_CAPTURE_ONLY) - frozenset(WINDOW_KALSHI)
 CAPTURE_ONLY_MOVE = "· capture-only line move (addendum 165 item 1):"
+# THE STALE-BOOK FLAG ON THE SECOND WAVE (ARCHITECT 2026-12-24, addendum 795 item 3(A), RULED, verbatim): "HELD BACK FOR
+# THE SIX; THE FIVE STAY AS THEY ARE. A wave league can never be a call, so a page on one tells the operator nothing he
+# can act on, which is 165 item 1's reason for the line move. For the six a flip of the flag is one line in the window's
+# log, in the line move's form, and no page. The five have paged it since they joined the capture, as your body says,
+# and that stays until the operator says otherwise." Only the `stale` class, only for these leagues: every other class
+# on a wave league pages as before, and the daily digest still shows the flag on the row.
+WAVE_LOGGED = frozenset(WAVE_CODES) - frozenset(WINDOW_KALSHI)
+WAVE_FLAG_FLIP = "· wave-league venue flag (addendum 795 item 3(A)):"
 # THE LABEL (addendum 473 item 3(c)): the registry's word as window.py wrote it into the model block, read here, never
 # decided here. "certified" prints no label (the row as before 473); "uncertified" its word; anything else, an absent
 # field included, is a read that did not happen and prints "certification not read" (473 item 3(a), law 4).
@@ -95,6 +137,10 @@ NOT_READ = "certification not read"
 
 def _capture_only_move(d: dict) -> bool:
     return d["cls"] == "line_move" and str(d["g"].get("competition") or "").upper() in CAPTURE_ONLY
+
+
+def _wave_flag_flip(d: dict) -> bool:
+    return d["cls"] == "stale" and str(d["g"].get("competition") or "").upper() in WAVE_LOGGED
 
 
 def _iso_naive(v):
@@ -122,6 +168,25 @@ def capture_only_move_line(row: dict, competition: str) -> str:
     mins = f"{round((ko - at).total_seconds() / 60)}" if ko and at else "-"
     return (f"{CAPTURE_ONLY_MOVE} {competition} {series} {ticker or '-'} {f3(v.get('from'))}->{f3(v.get('to'))} "
             f"({mv}) · {mins} min to kickoff · venue {name or '-'}")
+
+
+def wave_flag_line(row: dict, competition: str, was, now, at) -> str:
+    """One log line for a wave league's STALE-BOOK? flip, in the line move's form: the competition, the series and
+    ticker of the HOME leg, the flag before and after ('ok' for none, the page's own word), the gap, minutes to kickoff
+    counted from `at` (the card's exported_at, when the flag was computed), then the two home prices compared. '-' for
+    any part the row does not carry."""
+    row = row or {}
+    ticker = ((row.get("kalshi_legs") or {}).get("HOME") or {}).get("ticker")
+    series = str(ticker).split("-", 1)[0] if ticker else "-"
+
+    def f3(x):
+        return f"{x:.3f}" if isinstance(x, (int, float)) else "-"
+    gap = f"{row['venue_gap_pp']:.1f}pp" if isinstance(row.get("venue_gap_pp"), (int, float)) else "-pp"
+    ko, t = _iso_naive(row.get("utc_date")), _iso_naive(at)
+    mins = f"{round((ko - t).total_seconds() / 60)}" if ko and t else "-"
+    book = ((row.get("market") or {}).get("fair_prob") or {}).get("HOME")
+    return (f"{WAVE_FLAG_FLIP} {competition} {series} {ticker or '-'} {was or 'ok'}->{now or 'ok'} ({gap}) · "
+            f"{mins} min to kickoff · home: books {f3(book)}, Kalshi {f3(row.get('kalshi_home_norm'))}")
 
 
 def state_path() -> Path:
@@ -364,7 +429,8 @@ def _call_text(g) -> str | None:
         return None
     if g["call"] == "PASS":
         return "PASS" + {"noref": " no-ref", "floor": " floor",
-                         "market_only": " market-only"}.get(g.get("pass_kind") or "", "")   # 473 item 3(c)
+                         "market_only": " market-only",                       # 473 item 3(c)
+                         "thin_close": " thin-close"}.get(g.get("pass_kind") or "", "")   # 650 1(f); 767 item 6
     u = g.get("units")
     return f"{g['call']} {u:g}u" if isinstance(u, (int, float)) else g["call"]
 
@@ -469,6 +535,33 @@ def digest(cur: dict) -> str:
     return "\n".join(lines)
 
 
+def body_order(send: list[dict]) -> list[dict]:
+    """addendum 798 item 3(d): the urgent classes first, then a changed call, then the rest; a stable sort, so each
+    group keeps the card's order (deltas()' order) as before."""
+    return sorted(send, key=lambda d: 0 if d["cls"] in URGENT else 1 if d["cls"] == "call" else 2)
+
+
+def page_body(send: list[dict]) -> str:
+    """The page's body (addendum 798 item 3(d); 801 item 3(b)): the changes in body_order, never more than BODY_MAX,
+    each added while the encoded body, with the room kept for the last line it would then need, still fits in
+    sp_notify.BODY_BYTES, the bytes deliver sends; and, where it shows fewer than the title counts (every change in
+    `send`), a last line that says how many it does not show, whether the 25 or the bytes left them out. The body
+    it returns is never longer than BODY_BYTES encoded, so deliver cuts nothing from it."""
+    import sp_notify
+    limit = sp_notify.BODY_BYTES
+    lines: list[str] = []
+    for d in body_order(send)[:BODY_MAX]:
+        nxt = line(d)
+        rest = len(send) - len(lines) - 1                  # what the body would not show with this change in it
+        trial = lines + [nxt] + ([NOT_SHOWN.format(n=rest)] if rest else [])
+        if len("\n".join(trial).encode()) > limit:
+            break
+        lines.append(nxt)
+    if len(lines) < len(send):
+        lines.append(NOT_SHOWN.format(n=len(send) - len(lines)))
+    return "\n".join(lines)
+
+
 def run(card_path: Path, now_utc: datetime | None = None) -> dict:
     import sp_notify
     now_utc = now_utc or c.utc_now()
@@ -490,10 +583,14 @@ def run(card_path: Path, now_utc: datetime | None = None) -> dict:
     rekey = {"carried": 0, "baseline": []} if first_run else qb_rekey(state.get("games", {}), cur)   # #458
     # addendum 165 item 1: a capture-only league's line move is logged and receipted, never paged or freshened
     held = [d for d in ds if _capture_only_move(d)]
-    ds = [d for d in ds if not _capture_only_move(d)]
+    # addendum 795 item 3(A): a wave league's STALE-BOOK? flip is logged and receipted, never paged
+    flips = [d for d in ds if _wave_flag_flip(d)]
+    ds = [d for d in ds if not (_capture_only_move(d) or _wave_flag_flip(d))]
     rows = {str(r.get("match_id")): r for r in card.get("fixtures", [])}
     moves = [capture_only_move_line(rows.get(d["id"]), str(d["g"].get("competition") or "").upper()) for d in held]
-    for m in moves:
+    flagged = [wave_flag_line(rows.get(d["id"]), str(d["g"].get("competition") or "").upper(), d["was"],
+                              d["g"]["venue_flag"], card.get("exported_at")) for d in flips]
+    for m in (*moves, *flagged):
         print(m, flush=True)
     quiet = QUIET[0] <= et.hour < QUIET[1]
     # QUARANTINE-CLASS (exempt from quiet hours, high priority): quarantine flips
@@ -503,7 +600,7 @@ def run(card_path: Path, now_utc: datetime | None = None) -> dict:
     suppressed = len(ds) - len(send)
     paged = False
     if send:
-        body = "\n".join(line(d) for d in send[:25])
+        body = page_body(send)                               # addendum 798 item 3(d)
         paged = sp_notify.deliver("card", f"Next 24h: {len(send)} change(s)", body,
                                   topic_var="NTFY_CARD_TOPIC",
                                   priority="high" if any(d["cls"] in URGENT for d in send)
@@ -524,6 +621,7 @@ def run(card_path: Path, now_utc: datetime | None = None) -> dict:
            "deltas": counts, "quiet_hours": quiet, "suppressed": suppressed,
            "qb_rekey": rekey,
            "capture_only_moves": {"count": len(moves), "lines": moves},
+           "wave_flag_flips": {"count": len(flagged), "lines": flagged},
            "paged": paged, "digest": did_digest,
            "freshen_needed": [{"id": d["id"], "sport": d["g"]["sport"],
                                "competition": d["g"]["competition"], "reason": d["cls"]}

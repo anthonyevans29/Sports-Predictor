@@ -562,6 +562,10 @@ SHADOW_NOT_STORED = "not stored: "
 # moment. No new timer, no daily league sync (declined: a metered provider call for a receipt, and R1 makes the
 # recompute the verdict, the rows only its audit). A midweek game no chain precedes gets no row and the reader counts
 # it "row missing" (R2's "rows present or missing") — accepted, not a finding."
+# 185 D2 IS AMENDED FOR THE WAVE ALONE (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q4: 185 D2 IS AMENDED
+# FOR THE WAVE ALONE: six lines on intl-daily, no new timer; no shadow export follows them."): the second wave's six
+# sync-matches lines on intl-daily (deploy/hosting/chains.py WAVE_CODES) start no export, and the three timers below
+# are unchanged.
 # The three timers that start those chains (deploy/hosting/systemd; sp-soccer-friday and sp-soccer-saturday both run
 # the soccer-prematch chain), each (timer, chain, its OnCalendar line exactly as the timer file holds it): declared
 # once here, pinned to the files by tests/test_leagues_export.py. The chain step (deploy/hosting/chains.py) runs the

@@ -1360,7 +1360,8 @@ def test_the_real_roadmap_marks_the_mlb_settings_read_done_on_749_item_2():
     """ARCHITECT 2026-12-23 08:06 ET, addendum 758 item 4, in part, verbatim: "DEV 4: one roadmap-only PR today. That
     step is done, its date 2026-12-22, its receipt 749 item 2. No date moves and no moved line is written." Lane
     mlb-retire's read of the MLB production row's configuration (owner architect, due 2026-12-23) is done 2026-12-22.
-    The registry entry mlb-v2, due 2026-12-29, is the lane's next step."""
+    The registry entry mlb-v2 (801 item 2(c)) and the Desk's MLB market-only rule (812 item 4) are done since; the lane's
+    next step is PR TWO, due 2027-01-15."""
     doc = _real()
     ln = _lane(doc, "mlb-retire")
     st = ln["steps"][2]
@@ -1376,18 +1377,23 @@ def test_the_real_roadmap_marks_the_mlb_settings_read_done_on_749_item_2():
         "DEV 4: one roadmap-only PR today. That step is done, its date 2026-12-22, its receipt 749 item 2. No date moves "
         "and no moved line is written. I read it when its CI is in.\"")}   # item 4 whole, its wraps joined
     # The registry entry mlb-v2 (due 2026-12-29) was done 2026-12-25 on #1333's merge (ARCHITECT 2026-12-25 08:10 ET,
-    # addendum 801 item 2(c)); the lane's next step is now the Desk's MLB market-only rule, due 2027-01-08
+    # addendum 801 item 2(c)), and the Desk's MLB market-only rule (due 2027-01-08) on #1332's merge the same day
+    # (ARCHITECT 2026-12-25 21:45 ET, addendum 812 item 4); the lane's next step is now PR TWO, due 2027-01-15
     assert ln["steps"][3]["what"].startswith("the registry entry mlb-v2,") and ln["steps"][3]["due"] == "2026-12-29"
     assert ln["steps"][3]["done"]["date"] == "2026-12-25"
-    assert rm.next_step(ln) == (5, ln["steps"][4]) and ln["steps"][4]["done"] is None
     assert ln["steps"][4]["what"].startswith("the Desk's MLB market-only rule,") and ln["steps"][4]["due"] == "2027-01-08"
+    assert ln["steps"][4]["done"]["date"] == "2026-12-25"
+    assert rm.next_step(ln) == (6, ln["steps"][5]) and ln["steps"][5]["done"] is None
+    assert ln["steps"][5]["what"].startswith("PR TWO: the read-only surfaces of addendum 601 item 4(f),")
+    assert ln["steps"][5]["due"] == "2027-01-15"
     assert len(ln["steps"]) == 13 and ln["moved"] == []
     assert ln["state"] == "declared" and ln["earliest_live"] is None and ln["competitions"] == ["MLB"]
     assert rm.validate(doc) == []
     lines, _ = rm.report(date(2026, 12, 23))
     mine = [x for x in lines if "the MLB production row's configuration" in x]
-    nxt = [x for x in lines if x.startswith("  next: the Desk's MLB market-only rule,")]
-    assert mine == [] and len(nxt) == 1 and nxt[0].endswith(" · code · due 2027-01-08 · in 16 days")
+    nxt = [x for x in lines if x.startswith("  next: PR TWO: the read-only surfaces of addendum 601 item 4(f),")]
+    assert mine == [] and len(nxt) == 1 and nxt[0].endswith(" · code · due 2027-01-15 · in 23 days")
+    assert not any(x.startswith("  next: the Desk's MLB market-only rule,") for x in lines)
 
 
 def test_the_real_roadmap_appends_the_soccer_injuries_feed_and_its_read():
@@ -1429,6 +1435,10 @@ _ADDENDA = {
           "   2027-01-22) done on this addendum, item 1 quoted. No date moves."),
     806: ("   (b) DEV 1 — #1357 merged before tonight's records PR, so 803 item 6's two marks ride tonight's (804 item\n"
           '       2).'),
+    812: ("4. DEV 1's Q1 OF 01:26Z: YES, MARK IT. Lane mlb-retire's step \"the Desk's MLB market-only rule, its own small\n"
+          "   PR (addendum 744 item 2(d))\", due 2027-01-08, is done on #1332's merge: 55434171, at 12:07:03Z on\n"
+          "   2026-12-25, head 53fc10ab, recorded by 801 item 2. Mark it in Saturday night's records PR with that receipt\n"
+          "   and this item quoted. No date moves."),
     8031: ('1. DEV 4 — #1357 IS READ WHOLE AT 8918f97e. IT IS SOUND, AND IT IS WHAT 762 ITEM 3 ORDERED, point by point.\n'
            '   (a) THE LIST (3(a), 3(c)): one injury_status assertion for each entry the injuries table was given, the\n'
            '       fixture under entry_fixture_id and entry_fixture_date, and the raw answer kept with its sha256 by the\n'
@@ -1475,4 +1485,23 @@ def test_the_real_roadmap_takes_801_803_and_808_on_12_25():
     assert dues == sorted(dues) and ncaa["steps"][-1]["due"] == "2027-02-01"
     assert rm.next_step(ncaa) == (len(ncaa["steps"]) - 1, new[0])
     assert len(ncaa["moved"]) == 1 and ncaa["state"] == "to declare" and ncaa["earliest_live"] is None
+    assert rm.validate(doc) == []
+
+
+def test_the_real_roadmap_takes_812_item_4_on_12_26():
+    """The records PR of addenda 812 and 813 (2026-12-26): one done mark, no date moved and no moved line. ARCHITECT
+    2026-12-25 21:45 ET, addendum 812 item 4: lane mlb-retire's step, the Desk's MLB market-only rule, due 2027-01-08,
+    is done on #1332's merge (55434171, 2026-12-25T12:07:03Z, head 53fc10ab, recorded by 801 item 2), item 4 quoted."""
+    doc = _real()
+    ln = _lane(doc, "mlb-retire")
+    desk = ln["steps"][4]
+    assert desk["what"] == "the Desk's MLB market-only rule, its own small PR (addendum 744 item 2(d))"
+    assert desk["owner"] == "code" and desk["due"] == "2027-01-08"
+    assert desk["done"] == {"date": "2026-12-25", "receipt": (
+        "#1332, merged at 55434171 2026-12-25T12:07:03Z, head 53fc10ab (the block of addendum 800 item 3, recorded by "
+        "addendum 801 item 2); done-marked by ARCHITECT 2026-12-25 21:45 ET, addendum 812 item 4, verbatim: \""
+        + _quote(812, 1, 4) + '"')}
+    assert [s["done"] is not None for s in ln["steps"]] == [True] * 5 + [False] * 8
+    assert [s["due"] for s in ln["steps"]] == sorted(s["due"] for s in ln["steps"])
+    assert len(ln["steps"]) == 13 and ln["moved"] == [] and ln["state"] == "declared" and ln["earliest_live"] is None
     assert rm.validate(doc) == []

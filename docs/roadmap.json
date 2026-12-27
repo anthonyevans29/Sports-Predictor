@@ -926,7 +926,10 @@
           "what": "the Desk's MLB market-only rule, its own small PR (addendum 744 item 2(d))",
           "owner": "code",
           "due": "2027-01-08",
-          "done": null
+          "done": {
+            "date": "2026-12-25",
+            "receipt": "#1332, merged at 55434171 2026-12-25T12:07:03Z, head 53fc10ab (the block of addendum 800 item 3, recorded by addendum 801 item 2); done-marked by ARCHITECT 2026-12-25 21:45 ET, addendum 812 item 4, verbatim: \"4. DEV 1's Q1 OF 01:26Z: YES, MARK IT. Lane mlb-retire's step \"the Desk's MLB market-only rule, its own small PR (addendum 744 item 2(d))\", due 2027-01-08, is done on #1332's merge: 55434171, at 12:07:03Z on 2026-12-25, head 53fc10ab, recorded by 801 item 2. Mark it in Saturday night's records PR with that receipt and this item quoted. No date moves.\""
+          }
         },
         {
           "what": "PR TWO: the read-only surfaces of addendum 601 item 4(f), A16, A17, A19, A20, A21, A24, A25, B7 and B8 (addendum 601 item 4(j))",

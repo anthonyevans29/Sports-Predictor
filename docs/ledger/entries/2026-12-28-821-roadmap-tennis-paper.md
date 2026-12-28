@@ -1,4 +1,4 @@
-**2026-12-28 — #838: lane tennis-market-only, the step "the first PAPER record" moves from 2026-12-28 to 2027-01-11, by its moved line (ARCHITECT 2026-12-28 08:08 ET, addendum 821 item 3(e) and (f)). A roadmap record alone. DEV 4 (Lane D), #0000.**
+**2026-12-28 — #838: lane tennis-market-only, the step "the first PAPER record" moves from 2026-12-28 to 2027-01-11, by its moved line (ARCHITECT 2026-12-28 08:08 ET, addendum 821 item 3(e) and (f)). A roadmap record alone. DEV 4 (Lane D), #1393.**
 - **The order, addendum 821 item 3(c), (e) and (f), verbatim:**
   > (c) NOTHING IS LOST BY IT. This morning's laptop console reads no open market in KXATPMATCH and none in
   >     KXWTAMATCH. By the ATP's published 2027 calendar, as I read it today, its first tournaments after the

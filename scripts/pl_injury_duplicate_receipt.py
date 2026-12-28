@@ -40,7 +40,7 @@ input_quality.injuries.<side>.{count,synced_at}, prediction.factor_breakdown.{ho
 factor_notes, match_id, utc_date, home_team, away_team, season, competition; the file's exported_at and git_sha; the
 closing block's start and run_id.
 
-THE COPY (--db COPY, required): the host's pulled .backup copy, opened only through addendum 198 item 6(ii)'s fence
+THE COPY (--db COPY, required): a .backup copy of the host's database, opened only through addendum 198 item 6(ii)'s fence
 exactly as #688 opens it (its check_copy, probe_copy and open_db: mlb_pitchers_gate.check_db, a -wal/-shm/-journal
 sidecar refused, mlb_pitchers_gate.open_ro before any read, mlb_pitchers_gate.readonly_session with
 mode=ro&immutable=1). Every refusal exits 2 with nothing read; the --exports folder checks (not a directory, latest/)

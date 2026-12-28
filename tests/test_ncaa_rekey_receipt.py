@@ -382,6 +382,13 @@ def test_the_twin_guards_two_refusals_are_counted_apart_as_find_pairs_counts_the
         m(8, 9, "52", 0, (7, 3)), m(8, 9, "53", 1, (7, 10))               # P and two scores: the placeholder's, once
         m(0, 2, "54"), m(0, 2, "54", 1)                                   # the SAME id
         m(0, 3, "55"), m(0, 3, "56", 1), m(0, 3, "57", 2)                 # 3+ rows
+        # the order of the refusals: two scores that differ never outrank the id tests or 3+ rows, and the
+        # placeholder outranks a missing id and the same id
+        m(0, 4, "58", 0, (7, 3)), m(0, 4, "58", 1, (7, 10))               # the SAME id
+        m(0, 5, None, 0, (7, 3)), m(0, 5, "59", 1, (7, 10))               # a missing id
+        m(0, 6, "60", 0, (7, 3)), m(0, 6, "61", 1, (7, 10)), m(0, 6, "62", 2, (7, 14))   # 3+ rows
+        m(0, 9, None), m(0, 9, "63", 1)                                   # P and a missing id: the placeholder's
+        m(1, 9, "64"), m(1, 9, "64", 1)                                   # P and the SAME id: the placeholder's
         cid = c.id
     db = os.environ["DATABASE_URL"][len("sqlite:///"):]
     copy = tmp_path / "copy.db"
@@ -391,19 +398,20 @@ def test_the_twin_guards_two_refusals_are_counted_apart_as_find_pairs_counts_the
     dst.close()
     before = copy.read_bytes()
     try:
-        want = {SRC: (2, 3, 1), other: (3, 0, 2)}
-        for source, (merge, ph, sc) in want.items():
+        want = {SRC: (2, 5, 1, 2, 1), other: (3, 0, 2, 3, 2)}   # mergeable, P, two scores, the same id, a missing id
+        for source, (merge, ph, sc, same, none) in want.items():
             with session_scope() as s:
                 pairs, rc = md.find_pairs(s, "RR781", source)
                 assert (len(pairs), rc["refused_placeholder_team"], rc["refused_contradicting_scores"]) == \
                     (merge, ph, sc)
-                assert rc["refused_same_or_missing_source_id"] == 1
+                assert rc["refused_same_or_missing_source_id"] == same + none
                 big = rc["refused_cluster_gt2"]
             for path in (db, str(copy)):
                 assert rr.main(["--competition", "RR781", "--source", source, "--db", path,
                                 "--now", NOW.isoformat()]) == 0
                 out = capsys.readouterr().out
-                assert f"mergeable (different ids) {merge} · SAME id 1 · missing id 0 · 3+ rows {big}\n" in out
+                assert (f"mergeable (different ids) {merge} · SAME id {same} · missing id {none} · "
+                        f"3+ rows {big}\n") in out
                 assert (f"refused by the twin guard (never merged): placeholder team on a side {ph} · "
                         f"two full scores that differ {sc}\n") in out
                 assert ("e.g. [placeholder_team]" in out) == bool(ph) and "e.g. [contradicting_scores]" in out

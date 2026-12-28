@@ -165,6 +165,7 @@ its compare verdict.
 | `v1.6.13` | 2026-11-28 17:09:39Z | `019a1e2fca4205f0bcb3bf50419dcae8fa989d0e` | `57429b5844e9130000de296f14cb133250a6fe27` | #1184 |
 | `v1.6.14` | 2026-12-01 14:56:52Z | `07de3583e5cc7ee4848232eb2f31e748b5bb49aa` | `90eb79d368c4c9b2bca4387bb35bfb03297b5c53` | #1225 |
 | `v1.6.15` | 2026-12-20 17:04:59Z | `8f071805c531b2e2f01875d675c1a75f0b12a22e` | `5105ee3b90ddcca4a7ee192acfa7da0025d4a46b` | #1326 |
+| `v1.6.16` | 2026-12-27 14:07:16Z | `e72c1edd0d5a7265e763ef7d57387d2f5bd0216b` | `76ca0d8a262f6bf86f17d43626ad2a3caa54f30b` | #1388 |
 
 - **v1.4.0** (ARCHITECT 2026-10-16, addendum 87). The commit is the ledger
   compile over 53a0e83, the #551 merge over c546168.
@@ -1193,6 +1194,161 @@ its compare verdict.
     - 741 item 5(a) names its deploy section: "The Release Issue's deploy section is item 2, whole." The body was
       updated at 19:03:09Z to quote it, and at 19:04:19Z to point its pull line to 742 item 1. 741 and 742 are placed
       whole there (7892672173 and 7892694298).
+
+- **v1.6.16** (ARCHITECT 2026-12-27 09:04 ET, addendum 814 item 3), in form a migration tag: one new migrate file,
+  `migrate_availability_source_words.py` (#1357), the feed's step (814 item 5(b)). The commit is the fold e72c1edd on
+  5fb0152b (#1378's merge): one commit made by the operator's own hand from the architect's block, with no PR, folding
+  31 changelog fragments and 31 ledger entries into BACKLOG.md and CHANGELOG.md, 62 files deleted (814 item 2). Its tree
+  fea53b9c is the tree of the architect's rehearsal on 5fb0152b (813 item 4; 814 item 2). Nothing merged between the
+  fold and the tag (814 item 3(c)). The tag was cut by the operator's block and is on origin, as Code fetched it. Its
+  tagger stamp is 2026-12-27 14:07:16Z (09:07:16 -0500). The host went from v1.6.15 to v1.6.16 in one deploy.
+  **DEPLOYED 2026-12-27 19:12Z. PRODUCTION = v1.6.16** (817 item 1).
+  - **Step 2, the fold (814 item 2, verbatim):** "2. THE FOLD, e72c1edd on 5fb0152b, one commit by the operator's own
+    hand from my block: 31 changelog fragments and 31 ledger entries into BACKLOG.md and CHANGELOG.md, 62 files deleted,
+    nothing else, committed at 12:57:45Z as the API serves it. Its tree is fea53b9c, the tree of my rehearsal on
+    5fb0152b (813 item 4), and the block pushed only on that equality. The release notes on it, by the repository's own
+    script: exit 0, 241 lines, 31 sections, no AMENDED line and no failing line."
+  - **The tag ruled, and its conditions (814 item 3, verbatim):** "3. THE TAG IS RULED: v1.6.16 on
+    e72c1edd0d5a7265e763ef7d57387d2f5bd0216b, cut by the operator's block and by nothing else. In form a migration tag:
+    one new migrate file, the feed's step (item 5(b)). (a) STEP 1, AS I HOLD IT. CI on e72c1edd, read by me: smoke and
+    smoke-py310 each a success, the later of them at 13:20:14Z; the fragments check skipped, as on a push. THE HOST's
+    RECEIPTS since the v1.6.15 deploy, by the operator's read-only block at 13:36Z: 3,809 lines from
+    2026-12-20T18:33:13Z, NO FAILING ROW; one boot in the window, on 12-25, exit 0; no chain running, no failed unit,
+    the 23 enabled timers all active and the two held ones disabled. THE DAY's COMPARE, Saturday 2026-12-26, by the
+    repository's own tool from the fold's checkout: one paired file, fixtures_NHL, 14 rows on each side in the window,
+    no difference, VERDICT CLEAN, the code-version skew named. It certifies what 740 item 3(a) said of it and no more.
+    (b) WHAT THE BLOCK READS ITSELF, and it cuts nothing unless each holds: main is the fold on both sides; CI green on
+    it; the notes file is that commit's, 241 lines and 31 sections; the tag does not exist. (c) NOTHING MERGES until the
+    tag is cut (802 item 4; 813 item 3). After it #1386 merges by my block once I have read it, and the queue is as it
+    was. (d) THE DEPLOY, the same sitting, by the operator's block, after the Premier League round's last closing page
+    (802 item 1): from 13:35 to 15:15 ET or from 16:35 to 19:30 ET, never in the first ten minutes of an hour; the block
+    reads the host's clock and refuses outside them. In order, each step only if the one before read as expected: the
+    dry run, which must name v1.6.16, exactly migrate_availability_source_words.py and no requirements install; the
+    deploy; the host's count of soccer team rows against the count of item 6, and the step does not run where they
+    differ; the step, by the command the deploy prints (807 item 4(a)); the record's state after it; the reads. NO
+    install.sh: no unit file, timer or install script changed in the span. The rest is v1.6.15's (740 item 3(d)): the
+    disk's line first, the newest backup pulled after, the host's marks counted on it. (e) DEV 1: the Release Issue when
+    the tag is on the remote, not before, and the record in docs/RELEASES.md (802 item 5)."
+  - **Step 3, the tag (815 item 1, verbatim):** "1. THE TAG IS CUT, by the operator's block: v1.6.16 on e72c1edd, the
+    tag object 76ca0d8a, tagged at 14:07:16Z as the API serves it. The block cut it only after it had read what 814 item
+    3(b) lists, and its console is with me: main the fold on both sides, smoke and smoke-py310 a success, the notes 241
+    lines and 31 sections naming the commit, no such tag here or on the remote. The tag's message is the notes file but
+    for the one blank line a tag message ends with. DEV 1: the Release Issue now (814 item 3(e))."
+  - **The tag, read from git:** tag object `76ca0d8a262f6bf86f17d43626ad2a3caa54f30b` on
+    `e72c1edd0d5a7265e763ef7d57387d2f5bd0216b` (tree `fea53b9c68a6506ed06e8d485f95262ce437f789`); tagger timestamp
+    1798380436 -0500, which is 2026-12-27 09:07:16 -0500 (14:07:16Z), the tag's day 2026-12-27. The commit has one
+    parent, `5fb0152b501825a81c6f6d176f05645e20f5e283` (#1378's merge), and its commit stamp is 2026-12-27 07:57:45
+    -0500 (12:57:45Z), the minute 814 item 2 gives. It changes 64 files: BACKLOG.md and CHANGELOG.md, and the 62
+    deleted, 31 under `changelog.d/` and 31 under `docs/ledger/entries/`.
+  - **The tag message:**
+    - Stored (`git cat-file -p v1.6.16`): 241 lines and 54,930 bytes (its final newline included; 54,859 characters); 32
+      lines begin with `#` (the header and all 31 `## ` section headings). Its first line reads "# Release notes ·
+      e72c1edd0d5a7265e763ef7d57387d2f5bd0216b (e72c1edd) · since v1.6.15".
+    - It is byte-identical to `python3 scripts/release_notes.py --to e72c1edd0d5a7265e763ef7d57387d2f5bd0216b` (241
+      lines, exit 0, run in a checkout of the tag; `cmp` silent). `git for-each-ref --format='%(contents)'` prints one
+      more newline (242 lines), as on the earlier entries. 814 item 2 and 815 item 1 give the same 241 lines and 31
+      sections. The 31 sections name exactly the 31 PRs under Carries below.
+    - No AMENDED line and no `✗`, and no line matches `FAIL`.
+  - **Step 5, the deploy (817 item 1, verbatim):** "1. DEPLOYED, by the operator's block; its console is with me whole.
+    At 19:12Z the host was on v1.6.15 at 8f071805, its checkout clean, no chain running, no reboot pending. The dry run
+    named v1.6.16 at e72c1edd and exactly the one migration, and spoke of no requirements install. The deploy left with
+    0: v1.6.15 to v1.6.16, 122 files, nothing installed. The checkout is the tag at e72c1edd and git status is empty.
+    The receipts hold the deploy's row at 19:12Z, exit 0. v1.6.16 IS PRODUCTION FROM 2026-12-27 19:12Z, 14:12 ET." And
+    (817 item 2, verbatim): "2. THE THIN-CLOSE RULE IS READ FROM 19:12Z ON 2026-12-27 (814 item 5(a); 765 item 1(f)).
+    Every page the host exported today before that minute is v1.6.15's, as the private mirror's pages say of themselves,
+    the round's last Premier League closing page among them, exported at 18:25Z. The new checkout reads thin-close on,
+    MLB market-only on, the stale-price switch off." And (817 item 3, verbatim): "3. THE FEED's STEP RAN ON THE HOST
+    (807 item 4(a)), in the same sitting, each gate met. (a) The host's soccer team rows were 1,755 with the newest id
+    2661, equal to the copy's (814 item 6(d)). (b) By the command the deploy printed, character for character: the daily
+    backup first, sports_2026-12-27_191212.db, integrity ok; then the step. The insert guard was replaced in one
+    transaction and the other seven triggers were left untouched. Exit 0, no rollback, no refusal, no traceback. (c) THE
+    RECORD AFTER, read-only: the guard names four words, the feed's last. The other seven triggers' text has the hash it
+    had on both copies and on the laptop. 2,869 observations and 1,524,720 assertions: three observations and six
+    assertions more than this morning's copy held, the three by the NHL source. (d) From now a soccer injuries sync on
+    the host is recorded. I read its first line at Monday's sitting. The payloads' keep is ruled by Mon 2027-01-04 (807
+    item 4(d)). (e) THE LAPTOP's STEP is the operator's own block today: a fresh backup, the laptop's own dry run on a
+    scratch copy of it, then the step (808 item 1(b))." And (817 item 4, verbatim): "4. AFTER THE DEPLOY, as the block
+    read: 31 receipt lines in the hour and none failing, the deploy's, the backup's and the migrations' rows each exit
+    0; the 23 enabled timers active, none missing, none stray; no failed unit; the closing watch's first tick on the new
+    checkout left with 0 at 19:14:04Z; the registry reads 29 entries and chains.py lists the wave's six codes. No
+    install.sh ran, no setting was written, no timer was touched and the web service was not restarted (814 item 4). The
+    first closing pages on the tag are tonight's NFL ones, market-only; I read them from the mirror."
+  - **The pull, the host's marks and the laptop's step (818 items 1 and 2, verbatim):** "1. THE PULL after the deploy,
+    by the operator's block: the backup the migration command took at the change of tag, sports_2026-12-27_191212.db, is
+    on the laptop since 19:26Z, its sha256 the host's own and its integrity ok. THE HOST's MARKS on it (703 item 3(c)):
+    51 rows carry the provider's orientation mark, where the copy of 12-23 held 38. Played, 50: NCAA mismatch 32, as
+    before; NCAAMB reversed 16, where it was 5; NCAAMB mismatch 2, new. Still to play, 1: the same NCAAMB row as before,
+    a mismatch, so the retire rule's ten is not near. None outside the two college competitions. The rise is in played
+    college basketball rows; the host's weekly pass was to carry its two basketball lines for the first time this
+    morning (725 item 3), and I read its receipt at Monday's sitting." "2. THE LAPTOP's STEP IS DONE (817 item 3(e)), by
+    the operator's block at 19:27Z, on main 8890cf79; its console is with me whole. (a) A fresh backup first,
+    318,701,568 bytes, integrity ok, kept among the laptop's backups. (b) The step twice on a scratch copy of that
+    backup, every line of the verdict yes. The app was shown to point at the scratch copy for that, and then, with no
+    setting, at the laptop's own file for the step. (c) THE STEP, once, on the laptop's file: exit 0, the one trigger
+    replaced, the other seven the same by hash, which is the host's hash; no row moved, the laptop's record holding
+    none; integrity ok. (d) So the guard names four words on both machines and the feed's migration has run wherever it
+    has to. 808 item 1(a) stands until the fix of #1379 is on a tag." And (818 item 5, verbatim): "5. THE RELEASE's
+    SITTING IS COMPLETE: the fold, the tag, the deploy, the step on both machines, the pull. Monday's sitting is as 814
+    item 7 lists it."
+  - **The host's web packages (814 item 4, verbatim):** "4. THE HOST's WEB PACKAGES (740 item 4): requirements.txt did
+    not change in the span, so the deploy installs nothing, and the gap stays named on #1249 as 740 item 4(c) left it.
+    The deploy restarts nothing. The host's web service has been up since 2026-12-25, the day the host booted, so it
+    serves v1.6.15's code; its restart on the new tag is Monday's sitting, and until then the admin page's new refusal
+    (#1300) is not live there."
+  - **What the span changes on the host, as the architect read it (814 item 5, verbatim):** "5. WHAT THE SPAN CHANGES ON
+    THE HOST, as I read the diff from v1.6.15 to the fold: 122 files, by 31 merged PRs and the fold, each PR read by me
+    before its merge. (a) THE THIN-CLOSE RULE IS READ FROM THE DEPLOY (765 item 1(f); the operator's yes, 766; #1358).
+    From the deploy's minute a staked soccer call that stands on fewer than four complete bookmakers at the close is a
+    PASS, typed thin_close. The first pages under it are those the host exports after the deploy; today's three Premier
+    League closing pages are v1.6.15's. No published call, ledger line or results row is rewritten (765 item 1(f)). The
+    stale-price switch stays off. The addendum that records the deploy gives its minute. (b) THE FEED RIDES (807 item 4;
+    #1357). From the deploy a soccer injuries sync notes its read for the availability record. The step adds the feed's
+    word to the record's insert guard and moves no row (807 item 1(b)). Until it has run, a sync prints its one line
+    that its reads are not recorded, which is no finding (807 item 1(c)). The payloads are kept until I rule the keep,
+    by Mon 2027-01-04 (807 item 4(d)). THE LAPTOP's step is its own OPERATOR ONLY block after the deploy, opening with
+    the laptop's own dry run on a scratch copy of a fresh backup (808 item 1(b)). (c) THE SECOND WAVE RIDES (807 item 3
+    left it to this addendum; #1305, with #1376 on main as 802 item 2 required). EL1, SCO, NED, CZE, AUT and SUI,
+    market-only capture and nothing else: one sync-matches line each at the end of the daily international chain's
+    syncs, one capture-only Kalshi step each in the window's table, no shadow export, no venue call and no Desk call. A
+    line move on them is logged and not paged. (d) ALSO ON AT THE DEPLOY: every MLB call a PASS at 0u, typed, and the
+    registry entry mlb-v2 (#1332, #1333); the retired Premier League candidate priced and scored no more (#1354); the
+    promoted set names its three clubs (#1348); the twin guard in dedupe-matches (#1303), with which an apply on the
+    college competition stays by my block alone (781 item 4(a)); the window page's body, urgent changes first and a
+    count of what it does not show (#1376); the injury factor receipt prices no game at or after the pot's cut (#1353).
+    The registry holds 29 entries, leagues-pd-v1 confirming and leagues-sa-v1 closed among them (#1337). (e) HELD AS
+    BEFORE: sp-tennis-daily.timer and sp-pl-midweek-grade.timer. (f) NOT IN THE SPAN, and each fence stands as written:
+    #1355, so nobody runs sync-odds-football by hand on the laptop (763 item 2 point 7); #1363, which waits for my word
+    after this tag (807 item 4(c)); #1325 and #1330; the fix of #1379, so 808 item 1(a) stands on both machines. (g) No
+    model's constants, no gate, no threshold and no frozen shadow's constants move by this tag."
+  - **What changed for the host, read from git (`v1.6.15..v1.6.16`, the deploy's span: 117 commits, 122 files):**
+    - One migrate file is added, `migrate_availability_source_words.py` (#1357): 28 `migrate_*.py` files at the root at
+      v1.6.15 and 29 at v1.6.16. `src/db/schema.py` and `migrate_availability_record.py` change in the same PR (#1357):
+      the record's source words gain the feed's. `requirements.txt` is unchanged (`git diff v1.6.15 v1.6.16 --
+      requirements.txt` prints nothing), so the deploy installs nothing (814 item 4).
+    - Under `deploy/`, 6 files, all changed and none new: `deploy/hosting/bulletin.py` (#1332), `chains.py` and
+      `sp_run.py` (#1305), `coverage_map.py` (#1333, #1305), `sp_notify.py` (#1376) and `sp_window_page.py` (#1376,
+      #1305, #1364). No file under `deploy/hosting/systemd/` and no install script changes in the span (814 item 3(d)).
+      The pack ships 28 timers (25 of them `Persistent=true`) and 12 services at both tags.
+    - The `SP_*` names read outside tests, by `git grep -ohE '\bSP_[A-Z0-9_]+' <tag> -- ':!tests' | sort -u`: 44 at
+      v1.6.15 and 44 at v1.6.16, the same 44 names; none is added and none removed.
+  - **Carries:** git's `v1.6.15..v1.6.16` holds 117 commits and 122 files (16,820 insertions, 1,154 deletions). 31 of
+    its 44 merge commits are "Merge pull request #N" on main's first parent: the 31 PRs the notes carry, one CHANGELOG
+    section each, each merge sha equal to the PR's merge commit as the API serves it. The one other first-parent commit
+    is the fold e72c1edd. The other 13 merge commits are merges inside PR branches. The 31: #1290, #1300, #1303, #1305,
+    #1324, #1329, #1332, #1333, #1334, #1336, #1337, #1339, #1345, #1346, #1348, #1351, #1352, #1353, #1354, #1357,
+    #1358, #1361, #1364, #1366, #1369, #1370, #1372, #1373, #1376, #1378 and #1384. Not in the tag: none.
+  - **Release Issue:** #1388 (ritual step 4), opened 2026-12-27T14:39:44Z at the tag on ARCHITECT 2026-12-27 09:04 ET,
+    addendum 814 item 3(e) ("DEV 1: the Release Issue when the tag is on the remote, not before, and the record in
+    docs/RELEASES.md (802 item 5)"), and ARCHITECT 2026-12-27 09:10 ET, addendum 815 item 1 ("DEV 1: the Release Issue
+    now (814 item 3(e))."), on the milestone v1.6.16.
+    - It is "Release v1.6.16 (e72c1edd)", labelled release, track:H, class:lane, sport:all and size:S, in the form of
+      v1.6.15's #1326. It quotes 814 items 2, 3, 4, 5 and 7 and 815 item 1 whole. The notes do not fit in its body, so
+      one comment holds them as the script printed them (8122847031). ARCHITECT 2026-12-27 11:14 ET, addendum 816 item 3
+      (verbatim in part): "DEV 1, 14:40Z — seen: 814's three placements and the Release Issue #1388 on its milestone."
+    - 817 item 5(b) (verbatim in part): "DEV 1: the Release Issue's body and the docs/RELEASES.md record now say
+      deployed at 19:12Z (802 item 5)". The body was updated at 19:34:28Z to say so and to quote 817 item 1 whole. 814
+      is placed whole on #1249, #1052 and #1108 (8122734929, 8122735354 and 8122735696); 817 on #1052 (8128694833); 818
+      on #1052, #1108 and #1186 (8128695299, 8128695809 and 8128696177).
 
 ## Hotfix path
 A hotfix gets a patch tag (`vX.Y.Z+1`) through the same ritual. There is no

@@ -59,6 +59,15 @@ delta reads "call changed: PLAY 1u -> PASS thin-close". The card carries the kin
 the reason, so the count of books is not printed. The Desk decides the PASS (650 item
 1(a)); this page only names it. Every other PASS kind prints as before. The closing
 run's phone page is not this page and is unchanged (650 item 1(h)).
+THE BODY (ARCHITECT 2026-12-24, addendum 798 item 3(d); 801 item 3): a page's title
+counts every change it sends, and its body shows at most BODY_MAX (25) of them: the
+urgent classes first (URGENT: quarantine, line_move), then a changed call, then the
+rest, each group in the card's order as before. The body is built to the bytes that are
+sent (sp_notify.BODY_BYTES, the one limit deliver cuts by): changes are added in that
+order while the encoded body, with room kept for the last line it would need, still
+fits. Where the body shows fewer changes than the title counts, whether the 25 or the
+bytes left them out, a last line says how many it does not show (NOT_SHOWN). The
+priority, the title, the classes and the cap are as before.
 Quiet hours are 00:00-07:00 America/New_York: everything except the
 quarantine-class deltas (quarantine flips and line moves, ruling 2026-09-29) is
 suppressed there, and still receipted. Plus ONE fixed daily digest
@@ -85,6 +94,17 @@ CLASSES = ("new_priced", "tier", "quarantine", "stale", "kickoff", "t90_news", "
            "qb_news")
 FRESHEN_CLASSES = ("t90_news", "line_move")
 URGENT = ("quarantine", "line_move")
+# THE BODY (ARCHITECT 2026-12-24, addendum 798 item 3(d), RULED, verbatim): "a small PR, money-path: the urgent classes
+# first in the body, then a changed call, then the rest in the card's order as now; and, where the body shows fewer
+# changes than the title counts, a last line that says how many it does not show. With tests, my probe's case among
+# them. No class is added or dropped, no threshold moves, the cap stays 25." The cap is the one the body has always had
+# (send[:25]); page_body() orders and cuts, and run() sends what it returns.
+# THE BYTES (ARCHITECT 2026-12-25, addendum 801 item 3(b), RULED, verbatim): "Lines are added in the ruled order while
+# the encoded body, with the last line's room kept, still fits, and never more than 25. The last line counts every
+# change the body does not show, whether the 25 or the bytes left it out." The limit is sp_notify.BODY_BYTES, read
+# when the body is built, so deliver's cut and this body cannot part.
+BODY_MAX = 25
+NOT_SHOWN = "+ {n} more change(s) not shown"
 # NO PAGE ON A CAPTURE-ONLY LEAGUE (ARCHITECT 2026-10-24, addendum 165 item 1, RULED, verbatim): "The URGENT 6pp-in-3h
 # page exists so the operator looks at a quote the Desk can act on. PD, SA, BL1, FL1 and ELC are capture-only until a
 # PASS and its confirmation: no export, no call, nothing to act on. A page the operator cannot act on is noise, and
@@ -515,6 +535,33 @@ def digest(cur: dict) -> str:
     return "\n".join(lines)
 
 
+def body_order(send: list[dict]) -> list[dict]:
+    """addendum 798 item 3(d): the urgent classes first, then a changed call, then the rest; a stable sort, so each
+    group keeps the card's order (deltas()' order) as before."""
+    return sorted(send, key=lambda d: 0 if d["cls"] in URGENT else 1 if d["cls"] == "call" else 2)
+
+
+def page_body(send: list[dict]) -> str:
+    """The page's body (addendum 798 item 3(d); 801 item 3(b)): the changes in body_order, never more than BODY_MAX,
+    each added while the encoded body, with the room kept for the last line it would then need, still fits in
+    sp_notify.BODY_BYTES, the bytes deliver sends; and, where it shows fewer than the title counts (every change in
+    `send`), a last line that says how many it does not show, whether the 25 or the bytes left them out. The body
+    it returns is never longer than BODY_BYTES encoded, so deliver cuts nothing from it."""
+    import sp_notify
+    limit = sp_notify.BODY_BYTES
+    lines: list[str] = []
+    for d in body_order(send)[:BODY_MAX]:
+        nxt = line(d)
+        rest = len(send) - len(lines) - 1                  # what the body would not show with this change in it
+        trial = lines + [nxt] + ([NOT_SHOWN.format(n=rest)] if rest else [])
+        if len("\n".join(trial).encode()) > limit:
+            break
+        lines.append(nxt)
+    if len(lines) < len(send):
+        lines.append(NOT_SHOWN.format(n=len(send) - len(lines)))
+    return "\n".join(lines)
+
+
 def run(card_path: Path, now_utc: datetime | None = None) -> dict:
     import sp_notify
     now_utc = now_utc or c.utc_now()
@@ -553,7 +600,7 @@ def run(card_path: Path, now_utc: datetime | None = None) -> dict:
     suppressed = len(ds) - len(send)
     paged = False
     if send:
-        body = "\n".join(line(d) for d in send[:25])
+        body = page_body(send)                               # addendum 798 item 3(d)
         paged = sp_notify.deliver("card", f"Next 24h: {len(send)} change(s)", body,
                                   topic_var="NTFY_CARD_TOPIC",
                                   priority="high" if any(d["cls"] in URGENT for d in send)

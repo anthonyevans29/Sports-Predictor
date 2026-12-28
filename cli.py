@@ -11709,6 +11709,9 @@ def availability_cmd(sport, as_of_s, clock, match_id, team, kind, show_history, 
         click.echo(f"  ({unread} assertion(s) of the sport carry no source stamp: not read under the source clock)")
     for line in rec.attributions(srcs):
         click.echo(line)
+    if "api_football_injuries" in srcs:
+        click.echo("  (api_football_injuries: these are open intervals, not a team's list: an entry that dropped off "
+                   "the provider's list stays open; the list at an instant is soccer_injuries.list_at)")
 
 
 @cli.command("availability-graph-rebuild")

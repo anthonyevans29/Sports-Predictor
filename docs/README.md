@@ -34,10 +34,11 @@ Kinds: **live runbook** (steps or a reference read today); **spec** (a declarati
 - `docs/specs/availability-record.md`: the availability record: two append-only tables, the writer, the read path, `availability`, and the nflverse depth-chart feed (section 9). **spec**. Lane availability-record (#830), addendum 252.
 - `docs/specs/cockpit-v04-pnl-organ.md`: Cockpit v0.4, the P&L / self-grading organ, committed verbatim from the 2026-09-26 rulings (policy version v1.1). **spec**. PR #30; rulings on #61 (commit 2026-09-28).
 - `docs/specs/desk-policy-v1.2.md`: Desk policy v1.2 (the unit is a fraction of the pool) and the early-entry arm (addendum 283). **spec**. #732 (addendum 179).
-- `docs/specs/exports-mirror.md`: the exports mirror (F2.5): host and laptop push `exports/` to a private repo, the compare Action, the Cockpit's "Load latest from host", the bulletins subtree. **spec**. Lane F2.5 (ARCHITECT 2026-10-03); #826, #852, #858.
+- `docs/specs/exports-mirror.md`: the exports mirror (F2.5): host and laptop push `exports/` to a private repo, the compare Action, the Cockpit's "Load latest from host", the bulletins and inferred subtrees. **spec**. Lane F2.5 (ARCHITECT 2026-10-03); #826, #852, #858; lane inferred-layer (#992).
 - `docs/specs/h2-cutover-runbook.md`: the H2 cutover runbook (the one `.backup` migration). **record**: its status line reads "CUTOVER DONE 2026-10-26 13:45:11Z" (addendum 168 item 1); its laptop routine (addendum 169 item 4) is the one README.md cites. Hosting H2; #707.
 - `docs/specs/hosting-h0.md`: the H0 draft for an always-on host. **record**: its status line reads "RULED — see `docs/specs/hosting-h1.md`" (2026-09-27). Hosting H0.
 - `docs/specs/hosting-h1.md`: the H1 unit pack and Anthony's provisioning runbook (systemd units, receipts writer, T-steps, T11's enable list). **live runbook**. Hosting H1.
+- `docs/specs/inferred-layer.md`: the inferred data layer and the host-only private store: one file per source, backup and destroy, the reader, the score and the gate; shadow only. **spec**: its status line reads "RULED by addendum 634". Lane inferred-layer (#992).
 - `docs/specs/intl-elo-v1.md`: international Elo v1, the frozen pre-commitment and its declared limitation. **spec**. #220 lane 2; registry `intl-elo-v1` (closed, FAIL).
 - `docs/specs/intl-elo-v2.md`: international Elo v2, the frozen declaration. **spec**. #220; registry `intl-elo-v2`; roadmap lane unl.
 - `docs/specs/mlb-pitchers-v1.md`: mlb-pitchers-v1, the pitcher-layer test: the ruling, the harness, the operator's sequence. **spec**. Lane mlb-pitchers (#507), addendum 190; registry `mlb-pitchers-v1` (closed, REJECT, addendum 266).
@@ -64,6 +65,10 @@ Kinds: **live runbook** (steps or a reference read today); **spec** (a declarati
 - `docs/specs/soccer-v23.md`: soccer-v23, the design of v22's joint log-linear successor; declared by addendum 449 (2026-11-23), run once on 2026-11-27 and REJECTED (addendum 573). **spec**. Lane soccer-v23 (#656), with #789.
 - `docs/specs/unl-venue-skew-test.md`: UNL venue eligibility, the favorite-skew test (v2, ratified 2026-10-06). **spec**. #286.
 - `docs/specs/venue-quote-age.md`: venue edge, the quote age (a fetch time is not a quote age). **spec**. #91 (addendum 4 E, ARCHITECT 2026-10-07).
+
+## docs/inferred/
+
+- `docs/inferred/register.json`: the inferred layer's gates, one per element, and its declared lineages; read by `python cli.py inferred-score` and `inferred-gate`, which hold no default for its numbers. **spec**. Lane inferred-layer (#992), addendum 634 item 4.
 
 ## docs/receipts/
 

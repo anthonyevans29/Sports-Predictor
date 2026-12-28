@@ -6,5 +6,5 @@
 - **exports/inferred/<element>.md**, the summary: labelled "inferred, shadow, not a fact"; counts and shares, with no goalie's name and no id.
 - **deploy/hosting/exports_mirror.py** carries `inferred/`, .md files only, by the bulletins' own rules (637 item 1(a)).
 - **`private-destroy`'s wording**: what is left of a destroyed domain now includes its line in the summary.
-- **docs:** inferred-layer.md sections 1, 3.2, 4, 7 and 8, exports-mirror.md, and two rows of CLI.md.
+- **docs:** inferred-layer.md sections 1, 3.2, 4, 7 and 8, exports-mirror.md, seven rows of CLI.md, and docs/README.md.
 - Refs #992, #1112, #1114.

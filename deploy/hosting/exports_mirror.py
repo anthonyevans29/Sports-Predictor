@@ -83,8 +83,9 @@ WHAT A PUSH PUBLISHES (ARCHITECT 2026-11-06, addendum 277 item 1, R2-1 on #847):
 its plan copied [...] The fix is the add limited to planned paths (never `git clean -fd`: the mirror deletes nothing
 it did not plan either); a leftover from a killed run is then never published and the next run's receipt names it as
 untracked-and-skipped." Never a whole-tree `add -A`: the push stages, by name (git reads the list on stdin,
-NUL-separated, as literal pathspecs), exactly the dated and latest copies of the top-level plan, the kept bulletins it
-carried (minus the skipped and the refused), tools/compare_exports.py and .github/workflows/compare.yml, with
+NUL-separated, as literal pathspecs), exactly the dated and latest copies of the top-level plan, the kept bulletins and
+the inferred summaries it carried (minus the skipped and the refused), tools/compare_exports.py and
+.github/workflows/compare.yml, with
 `--force` (the list is the plan: no ignore rule, a stray untracked .gitignore or a .git/info/exclude entry, vetoes a
 planned path or makes the add abort the push; core.protectNTFS still refuses); its planned
 deletions go through `git rm` on TRACKED paths only (the latest cleanup: a tracked <role>/latest/ file no planned kind

@@ -80,8 +80,12 @@ Code's tools cannot enable Discussions, create categories, pin or post
 (checked 2026-10-01: no Discussions tool, and direct API access is not
 permitted from Code's session).
 
-**Posted seed threads.** These links come from the first `discussions` /
-`list` dispatch receipt, pasted on #201 on 2026-10-01:
+**Posted threads.** The four seed threads' links come from the first
+`discussions` / `list` dispatch receipt, pasted on #201 on 2026-10-01. The
+operator posted four more by hand on 2026-12-25 (#1380 to #1383; ARCHITECT
+2026-12-25 10:58 ET, addendum 810 item 1), with updates appended to #197, #198
+and #200 and one reply on #199. Those texts, read back from GitHub, are in
+`docs/discussions/posted-2026-12-25.md` (810 item 4):
 
 | # | Category | Thread |
 |---|---|---|
@@ -89,11 +93,19 @@ permitted from Code's session).
 | 198 | Q&A | [api-sports american-football 2025: home/away labels inverted for Aug–Oct?](https://github.com/anthonyevans29/Sports-Predictor/discussions/198) |
 | 199 | Ideas | [Kalshi game markets: fill rates when joining the bid vs taking](https://github.com/anthonyevans29/Sports-Predictor/discussions/199) |
 | 200 | Receipts | [S14 totals: uncertain-winner under-projection +1.17 goals live (n=25), +0.18 pooled](https://github.com/anthonyevans29/Sports-Predictor/discussions/200) |
+| 1380 | Ideas | [Data we're looking for: time-stamped, with clear terms](https://github.com/anthonyevans29/Sports-Predictor/discussions/1380) |
+| 1381 | Receipts | [soccer-v23, the declared successor to v22: rejected at the unchanged gate (+0.0058 on the pot, +0.0027 and +0.0007 on the Premier League)](https://github.com/anthonyevans29/Sports-Predictor/discussions/1381) |
+| 1382 | Receipts | [College football Elo: the calibration slope failed twice, in opposite directions (1.42, then 0.698)](https://github.com/anthonyevans29/Sports-Predictor/discussions/1382) |
+| 1383 | Announcements | [Start here: what this project is, where it stands, and how to help](https://github.com/anthonyevans29/Sports-Predictor/discussions/1383) |
 
 The same receipt lists six categories: Announcements, Ideas, Polls, Q&A,
-Receipts and RFC. Announcements and Polls are GitHub's defaults and are not
-used by ruling. The `list` call succeeded with the token's current scopes,
-but a read does not prove write access. If the first `post` or `reply` is
+Receipts and RFC. Announcements and Polls are GitHub's defaults. Polls is
+not used, by ruling. Announcements is used for the operator's own notices and
+nothing else, by the operator's decision (ARCHITECT 2026-12-25 10:58 ET,
+addendum 810 item 2, which amends the ruling of 2026-10-01 in that one place);
+#1383 is the first. The fence stands whole. The `list` call
+succeeded with the token's current scopes, but a read does not prove write
+access. If the first `post` or `reply` is
 refused, the operator adds `write:discussion` to the token.
 
 **Posting through the ledger workflow (ARCHITECT 2026-10-01).** Posting

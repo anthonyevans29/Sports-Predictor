@@ -119,6 +119,14 @@ def ntfy_url(topic_var: str = "NTFY_TOPIC") -> str | None:
     return f"{base.rstrip('/')}/{topic}"
 
 
+# THE BYTES THAT ARE SENT (ARCHITECT 2026-12-25, addendum 801 item 3(b), RULED, verbatim): "page_body builds the body
+# to the bytes that are sent. ONE constant names that limit: deliver cuts by it and page_body builds to it, so the two
+# cannot part." deliver cuts every body to its first BODY_BYTES bytes, as it always has (4000); the window page's
+# page_body (sp_window_page.py) builds its body to the same constant, so nothing of that body is cut. Every other
+# page's cut stays as it is (801 item 3(e)).
+BODY_BYTES = 4000
+
+
 def deliver(kind: str, title: str, body: str, extra: dict | None = None,
             topic_var: str = "NTFY_TOPIC", priority: str = "high") -> bool:
     url = ntfy_url(topic_var)
@@ -127,7 +135,7 @@ def deliver(kind: str, title: str, body: str, extra: dict | None = None,
         err = "invalid_topic_whitespace"
     if url:
         try:
-            req = urllib.request.Request(url, data=body.encode()[:4000], method="POST",
+            req = urllib.request.Request(url, data=body.encode()[:BODY_BYTES], method="POST",
                                          headers={"Title": title[:200], "Priority": priority})
             with urllib.request.urlopen(req, timeout=20) as r:
                 delivered = 200 <= r.status < 300

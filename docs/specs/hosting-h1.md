@@ -548,6 +548,18 @@ read-only:
      to kickoff · home: books <p>, Kalshi <p>`, and is listed in the
      `window_page` receipt's `wave_flag_flips`. The daily digest still shows
      the flag on the row.
+   - The page (ARCHITECT 2026-12-24, addendum 798 item 3(d)): its title counts
+     every change it sends; its body shows at most 25 of them, the urgent
+     classes first (quarantine flips, line moves), then a changed call, then
+     the rest, each group in the card's order. Where the body shows fewer
+     changes than the title counts, its last line is `+ <n> more change(s)
+     not shown`. The priority is high where any change sent is urgent.
+     The body is built to the bytes that are sent (addendum 801 item 3):
+     `sp_notify.BODY_BYTES` (4000) is the one limit `deliver` cuts by, and
+     changes are added in that order while the encoded body, with room kept
+     for the last line it would need, still fits. The last line counts every
+     change the body does not show, whether the 25 or the bytes left it out,
+     so nothing of the body is cut on the way to the phone.
    - One daily digest on the first run at or after 08:00 ET.
    - Quiet hours are 00:00–07:00 ET. Only the QUARANTINE-CLASS deltas page
      then, at high priority: quarantine flips, and line moves (ruling
@@ -1357,8 +1369,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
 
     | Timer | Held by | Lifts when |
     |---|---|---|
-    | `sp-tennis-daily.timer` | ARCHITECT 2026-11-08, addendum 288 item 5 | the architect's block (288 item 5). Its other condition, the tag that carries the map, is met: the map (#900, tennis-E) is in every tag from v1.6.6 on, and production is v1.6.15 from 2026-12-20 18:33Z (addendum 741 item 2(c); before it v1.6.14 from 2026-12-01 14:58Z, addendum 622 item 1(b); v1.6.13 from 2026-11-28 17:10Z, addendum 588 item 1; v1.6.12 from 2026-11-27 18:25Z, addendum 580 item 2; v1.6.10 before those, addendum 436 item 1(d)) |
-    | `sp-pl-midweek-grade.timer` | ARCHITECT 2026-12-07, addendum 669 item 3 (Q4; 356 item 2: from the merge that ships it) | the architect's OPERATOR block after a tag carries it, which reads `SP_PARALLEL_MODE`, `SP_DESIGNATED_DAYS`, `SP_SYNC_HOLD` and `SP_EXPORTS_MIRROR_REMOTE` by the repo's own reader and stops if the parallel mode is not full (669 item 3 Q6). v1.6.15 carries it, and from its deploy (2026-12-20 18:33Z) its file is installed and disabled (addendum 741 item 2(e)); the enabling is dated to the sitting of Mon 2026-12-28 (addendum 756 item 2(b), amending 743 item 2(b)) |
+    | `sp-tennis-daily.timer` | ARCHITECT 2026-11-08, addendum 288 item 5 | the architect's block (288 item 5). Its other condition, the tag that carries the map, is met: the map (#900, tennis-E) is in every tag from v1.6.6 on, and production is v1.6.16 from 2026-12-27 19:12Z (addendum 817 item 1; before it v1.6.15 from 2026-12-20 18:33Z, addendum 741 item 2(c); v1.6.14 from 2026-12-01 14:58Z, addendum 622 item 1(b); v1.6.13 from 2026-11-28 17:10Z, addendum 588 item 1; v1.6.12 from 2026-11-27 18:25Z, addendum 580 item 2; v1.6.10 before those, addendum 436 item 1(d)) |
+    | `sp-pl-midweek-grade.timer` | ARCHITECT 2026-12-07, addendum 669 item 3 (Q4; 356 item 2: from the merge that ships it) | the architect's OPERATOR block after a tag carries it, which reads `SP_PARALLEL_MODE`, `SP_DESIGNATED_DAYS`, `SP_SYNC_HOLD` and `SP_EXPORTS_MIRROR_REMOTE` by the repo's own reader and stops if the parallel mode is not full (669 item 3 Q6). v1.6.15 carries it, and from its deploy (2026-12-20 18:33Z) its file is installed and disabled (addendum 741 item 2(e)). v1.6.16, deployed 2026-12-27 19:12Z, touched no timer (addendum 817 item 4, verbatim in part: "No install.sh ran, no setting was written, no timer was touched and the web service was not restarted"), and the timer is held as before (addendum 814 item 5(e)); the enabling is dated to the sitting of Mon 2026-12-28 (addendum 756 item 2(b), amending 743 item 2(b)) |
     | `sp-inferred@.timer` | ARCHITECT 2026-12-03, addendum 634 item 5: "Every sp-inferred timer is on THE HELD LIST until my enabling block." (356 item 2: from the merge that ships it). The template's row holds every instance | that block: the architect's, OPERATOR ONLY. The block that makes the private stores comes before it and does not lift this (691 item 5: "Every sp-inferred timer stays on THE HELD LIST."); the reader's own steps are T11's paragraph "The inferred reader on a fresh host" |
 
     - **The rule that joins THE HELD LIST and `TIMERS_BY_BLOCK` (ARCHITECT 2026-11-12 12:25 ET, addendum 356 item 2,
@@ -1407,6 +1419,11 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
       LIST stands." And (741 item 2(f), verbatim in part): "the 23 names of the enabled list are the 23 active timers,
       none missing and none stray; no failed unit". So the `HELD:` line reads sp-pl-midweek-grade.timer installed and
       disabled, which passes.
+      On v1.6.16 (deployed 2026-12-27 19:12Z, from v1.6.15) (ARCHITECT 2026-12-27 14:19 ET, addendum 817 item 4,
+      verbatim in part): "the 23 enabled timers active, none missing, none stray; no failed unit" and "No install.sh
+      ran, no setting was written, no timer was touched and the web service was not restarted". And (ARCHITECT
+      2026-12-27 09:04 ET, addendum 814 item 5(e), verbatim): "HELD AS BEFORE: sp-tennis-daily.timer and
+      sp-pl-midweek-grade.timer." So the `HELD:` line reads as it read on v1.6.15, which passes.
       From the merge of lane inferred-layer's PR 2 the line reads sp-inferred@.timer too: `no unit file` until an
       `install.sh` run on a tag that carries it, then `disabled`. Both pass.
     - **`sp-availability-graph` on the host (ARCHITECT 2026-11-14 08:23 ET, addendum 378).**
@@ -1479,7 +1496,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         before." This corrects 330 item 2's "the next instance: its block says so" (Codex on #918, #920).
         - Of the 27 timers the pack ships (read at v1.6.8, b3c5fbcf; v1.6.9, 482de3fd; v1.6.10, 67f02dfc; v1.6.11, 3b63269b; v1.6.12, 412003a7; v1.6.13, 019a1e2f, and v1.6.14, 07de3583, add none), 24 carry `Persistent=true`
           (the build PR of addendum 669 item 3 adds a 28th, `sp-pl-midweek-grade.timer`, with `Persistent=true`: 28
-          and 25 from the tag that carries it, v1.6.15, 8f071805, as read there);
+          and 25 from the tag that carries it, v1.6.15, 8f071805, as read there; v1.6.16, e72c1edd, adds none, 28 and
+          25 as read there);
           `sp-closing-watch.timer`, `sp-cup-observe.timer` and `sp-availability-observe.timer` carry `Persistent=false`,
           and so does the template `sp-inferred@.timer`, a 29th (lane inferred-layer's PR 2): 29 and 25 from its merge.
           Read the unit under
@@ -1652,8 +1670,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
           `SP_SYNC_HOLD`. It shipped as its own small PR, #925 (Issue #921), merged 2026-11-11 and in every tag from
           v1.6.7; production v1.6.10 carried it (addendum 436 item 1(d)), production v1.6.12 from 2026-11-27 18:25Z
           (addendum 580 item 2), production v1.6.13 from 2026-11-28 17:10Z (addendum 588 item 1), production
-          v1.6.14 from 2026-12-01 14:58Z (addendum 622 item 1(b)), and production v1.6.15 does from 2026-12-20
-          18:33Z (addendum 741 item 2(c)). (333
+          v1.6.14 from 2026-12-01 14:58Z (addendum 622 item 1(b)), production v1.6.15 from 2026-12-20 18:33Z
+          (addendum 741 item 2(c)), and production v1.6.16 does from 2026-12-27 19:12Z (addendum 817 item 1). (333
           item 3(iii), verbatim): "SP_SYNC_HOLD (#921) honors the same path: its design covers intl-sync, or says in
           its body why not."
     - **The deploy's receipt:** 323 item 1 rules that the deploy's report of timers missing from `timers.enabled`
@@ -1756,8 +1774,9 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
       - **Where it runs.** The laptop holds from #925's merge (main, 2026-11-11). The host holds from the tag that carries
         it, v1.6.7 (deployed 2026-11-12), and so on production v1.6.10 (addendum 436 item 1(d)), production v1.6.12
         (from 2026-11-27 18:25Z; addendum 580 item 2), production v1.6.13 (from 2026-11-28 17:10Z; addendum 588
-        item 1), production v1.6.14 (from 2026-12-01 14:58Z; addendum 622 item 1(b)) and production v1.6.15 (from
-        2026-12-20 18:33Z; addendum 741 item 2(c)). Before v1.6.7 a host hold
+        item 1), production v1.6.14 (from 2026-12-01 14:58Z; addendum 622 item 1(b)), production v1.6.15 (from
+        2026-12-20 18:33Z; addendum 741 item 2(c)) and production v1.6.16 (from 2026-12-27 19:12Z; addendum 817 item
+        1). Before v1.6.7 a host hold
         was the procedure above (timers), as 332 item 3 says.
       - **THE HOST HOLDS MLB (from 2026-11-25).** Why: the operator's Baseball API plan drops to the free tier from
         2026-11-25 until the new season (ARCHITECT 2026-11-24 18:27 ET, addendum 522 item 1), and the host's
@@ -1779,7 +1798,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         2026-12-01 09:58 ET, addendum 622 item 1(c), verbatim in part: "the MLB sync hold's line still names MLB
         alone"). Of v1.6.15 (ARCHITECT 2026-12-20 13:39 ET, addendum 741 item 2(i), verbatim): "THE MLB SYNC HOLD: its
         line named MLB alone at 16:39Z, on v1.6.14, by the operator's read; the deploy writes no setting. I read the
-        line on v1.6.15 at Monday's sitting."
+        line on v1.6.15 at Monday's sitting." v1.6.16, deployed 2026-12-27 19:12Z, wrote no setting (addendum 817
+        item 4, verbatim in part: "no setting was written").
         **Its lifting condition: the host holds MLB from 2026-11-25, lifted
         only by the architect's block with the plan's renewal before the 2027 season** (531 item 1(d), whose words are
         "hosting-h1 section O and the release record say the host holds MLB from 2026-11-25, lifted only by my block

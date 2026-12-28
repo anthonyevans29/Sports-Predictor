@@ -73,6 +73,12 @@ SOURCES = {
     "nflverse_depth_charts": "Depth charts: nflverse (CC BY 4.0)",
     "nhl_api_landing": None,
     "sportsdataio_goalies": None,
+    # THE SOCCER INJURIES FEED (ARCHITECT 2026-12-23, addendum 762 item 3; src/availability/soccer_injuries.py). No
+    # attribution line is ruled for it (3(d)). IT IS NOT A SNAPSHOT SOURCE and is not in SNAPSHOT_SOURCES below (3(b)):
+    # an entry that drops off the provider's list closes nothing, so THE OPEN INTERVALS as_of GIVES FOR THIS SOURCE ARE
+    # NOT A LIST, and nothing reads them as one. The list at an instant is soccer_injuries.list_at: the team's latest
+    # observation at or before it whose status is complete or empty, its assertions read through history().
+    "api_football_injuries": None,
 }
 assert tuple(SOURCES) == AVAILABILITY_SOURCES
 STATUSES = AVAILABILITY_STATUSES

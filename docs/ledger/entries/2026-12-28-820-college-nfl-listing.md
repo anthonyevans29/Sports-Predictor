@@ -1,4 +1,4 @@
-**2026-12-28 — #1072: the one college listing that names NFL teams, its team rows by day; refused as built, nothing written (ARCHITECT 2026-12-28 07:49 ET, addendum 820 item 1(b)). A record alone: no code, no stored row. DEV 4 (Lane D), #0000.**
+**2026-12-28 — #1072: the one college listing that names NFL teams, its team rows by day; refused as built, nothing written (ARCHITECT 2026-12-28 07:49 ET, addendum 820 item 1(b)). A record alone: no code, no stored row. DEV 4 (Lane D), #1391.**
 - **The order, addendum 820 item 1(b), verbatim:**
   > (b) DEV 4 — the one listing the college match sync refuses each day for its NFL-member teams named our team
   >     rows 1089 and 1065 on Saturday and on Sunday, and names 1076 and 1066 today. Refused as built, nothing

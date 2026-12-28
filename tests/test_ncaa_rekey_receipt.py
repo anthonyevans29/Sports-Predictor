@@ -343,3 +343,72 @@ def test_post_backup_row_dangling_on_the_merged_id_is_review(tmp_path, capsys):
     with session_scope() as s:
         s.query(Odds).filter(Odds.match_id == live).delete(synchronize_session=False)
     _drop(cid)
+
+
+def test_the_twin_guards_two_refusals_are_counted_apart_as_find_pairs_counts_them(tmp_path, capsys):
+    """Addendum 781 item 2(d): "It counts the two refusals apart by the guard's own two tests, imported and not
+    copied." Before it, a placeholder-side pair and a pair of two different full scores both read "mergeable", which
+    find_pairs refuses (#1303). The receipt's counts are held to find_pairs' own on the same rows, live and copy, and
+    with a source the guard does not serve (service.REKEY_SOURCES) no team is a placeholder on either side."""
+    import sqlite3
+
+    from src.ingestion import match_dedupe as md
+    from src.ingestion.placeholder import PLACEHOLDER_TEAM_ID
+
+    assert rr._has_placeholder_side is md._has_placeholder_side and rr._scores_contradict is md._scores_contradict
+    other = "api_hockey"
+    init_db()
+    with session_scope() as s:
+        c = Competition(sport=Sport.NFL, code="RR781", name="RR781", area="US", type="LEAGUE")
+        ts = [Team(sport=Sport.NFL, name=f"RR781 T{i}", external_ids={SRC: f"rr781{i}", other: f"rr781{i}"})
+              for i in range(9)]
+        ts.append(Team(sport=Sport.NFL, name="RR781 P", external_ids={SRC: PLACEHOLDER_TEAM_ID,
+                                                                  other: PLACEHOLDER_TEAM_ID}))
+        s.add(c)
+        s.add_all(ts)
+        s.flush()
+        t = [x.id for x in ts]
+
+        def m(h, a, sid, dh=0, score=(None, None)):
+            s.add(Match(sport=Sport.NFL, competition_id=c.id, season="2092", utc_date=NOW + timedelta(hours=dh),
+                        status=MatchStatus.SCHEDULED, home_team_id=t[h], away_team_id=t[a],
+                        external_ids={SRC: sid, other: sid}, home_score=score[0], away_score=score[1]))
+
+        m(0, 1, "41"), m(0, 1, "42", 1)                                   # mergeable: no score
+        m(2, 3, "43", 0, (7, 3)), m(2, 3, "44", 1, (7, 3))                # mergeable: the same score
+        m(4, 5, "45", 0, (7, 3)), m(4, 5, "46", 1, (7, 10))               # two full scores that differ
+        m(6, 9, "47"), m(6, 9, "48", 1)                                   # P away
+        m(9, 7, "49"), m(9, 7, "50", 1), m(9, 7, "51", 2)                 # P home, 3 rows: the placeholder's count
+        m(8, 9, "52", 0, (7, 3)), m(8, 9, "53", 1, (7, 10))               # P and two scores: the placeholder's, once
+        m(0, 2, "54"), m(0, 2, "54", 1)                                   # the SAME id
+        m(0, 3, "55"), m(0, 3, "56", 1), m(0, 3, "57", 2)                 # 3+ rows
+        cid = c.id
+    db = os.environ["DATABASE_URL"][len("sqlite:///"):]
+    copy = tmp_path / "copy.db"
+    src, dst = sqlite3.connect(db), sqlite3.connect(copy)
+    src.backup(dst)                                                       # the .backup API, into tmp (never data/)
+    src.close()
+    dst.close()
+    before = copy.read_bytes()
+    try:
+        want = {SRC: (2, 3, 1), other: (3, 0, 2)}
+        for source, (merge, ph, sc) in want.items():
+            with session_scope() as s:
+                pairs, rc = md.find_pairs(s, "RR781", source)
+                assert (len(pairs), rc["refused_placeholder_team"], rc["refused_contradicting_scores"]) == \
+                    (merge, ph, sc)
+                assert rc["refused_same_or_missing_source_id"] == 1
+                big = rc["refused_cluster_gt2"]
+            for path in (db, str(copy)):
+                assert rr.main(["--competition", "RR781", "--source", source, "--db", path,
+                                "--now", NOW.isoformat()]) == 0
+                out = capsys.readouterr().out
+                assert f"mergeable (different ids) {merge} · SAME id 1 · missing id 0 · 3+ rows {big}\n" in out
+                assert (f"refused by the twin guard (never merged): placeholder team on a side {ph} · "
+                        f"two full scores that differ {sc}\n") in out
+                assert ("e.g. [placeholder_team]" in out) == bool(ph) and "e.g. [contradicting_scores]" in out
+        assert copy.read_bytes() == before and [x.name for x in tmp_path.iterdir()] == ["copy.db"]
+    finally:
+        with session_scope() as s:
+            s.query(Match).filter(Match.competition_id == cid).delete(synchronize_session=False)
+            s.query(Team).filter(Team.name.like("RR781 %")).delete(synchronize_session=False)

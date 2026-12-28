@@ -19,8 +19,11 @@ source's own player id, the pairs that are the same person by name once accents 
 many rows and sides carry such a pair; whether the two entries of a pair carry two source ids or one. Counts and the
 rule used.
 
-THE ROWS (--exports DIR, required): a flat directory of closing_*.json (the host's exports/, the laptop's
-exports/host/) or a tree of dated folders <YYYY-MM-DD>/ (the mirror's host/), read through
+THE SOURCE (addendum 478 item 1(c)): the host's own exports directory for the season (a read of the whole season runs
+there, on a daily backup, by the architect's block), the mirror for 14 days, the laptop's exports/host "not kept current, never the season".
+
+THE ROWS (--exports DIR, required): a flat directory of closing_*.json (the host's exports/) or a tree of dated
+folders <YYYY-MM-DD>/ (the mirror's host/), read through
 scripts/qb_hold_receipt.read_closings over src/walters/redated.closing_rows (the one reader); latest/ is refused (by
 name, resolved, or behind a dated-named link) and any other subfolder never read; not a directory is refused. The
 population is every closing row of family SOCCER whose row competition is "PL" and row season is "2026/27", one row

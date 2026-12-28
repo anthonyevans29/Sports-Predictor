@@ -15,3 +15,19 @@ with the operator's yes on the list (562 item 4(e)).
 - `scripts/ncaa_phase0_probe.py` — last commit ca58cc2f (2026-09-25). The NCAA Phase 0 probe, a one-off read of the American football provider; nothing imports or runs it (768 item 2(c); #1122, comment 7999474606).
 - `scripts/nhl_phase0_probe.py` — last commit afdddfe3 (2026-09-23). The NHL Phase 0 probe, a one-off read of the hockey provider; nothing imports or runs it (768 item 2(c); #1122, comment 7999474606).
 - `scripts/nhl_score_probe.py` — last commit 2621433c (2026-09-23). The NHL score-shape probe, a one-off read of the hockey provider for the null-scores defect; nothing imports or runs it (768 item 2(c); #1122, comment 7999474606).
+
+### PR 2: the eleven migrations (768 item 4(b))
+
+Each one's last commit is the shared missing-database guard's (addendum 112 item 1). A fresh init-db makes all it adds, and by the architect's run on a throwaway database at cb13e74c each exited 0 there and changed nothing; no code, test, CI step, deploy script, spec or runbook names one (768 item 2(b)).
+
+- `migrate_phase2.py` — last commit f66feea8 (2026-10-17). Its docstring: the one-shot bring-up of a pre-Phase-2 database: adds the columns and tables that were missing then. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase3.py` — last commit f66feea8 (2026-10-17). Its docstring: adds the `injuries` table. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase4.py` — last commit f66feea8 (2026-10-17). Its docstring: adds the `lineups` table. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase5.py` — last commit f66feea8 (2026-10-17). Its docstring: adds the `match_participants` table. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase6a.py` — last commit f66feea8 (2026-10-17). Its docstring: adds the `player_season_stats` table. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase7.py` — last commit f66feea8 (2026-10-17). Its docstring: adds `to_advance_home_prob` and `to_advance_away_prob` to `predictions`. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase10.py` — last commit f66feea8 (2026-10-17). Its docstring: adds `source` and `line` to `odds`. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase11.py` — last commit f66feea8 (2026-10-17). Its docstring: adds the `pitcher_season_stats` table and the CLV columns of `prediction_outcomes`. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase12_2.py` — last commit f66feea8 (2026-10-17). Its docstring: adds the `bullpen_season_stats` table. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_phase12_4.py` — last commit f66feea8 (2026-10-17). Its docstring: adds the recent-form columns of `bullpen_season_stats`. Spent: the mapped schema makes it (768 item 2(b)).
+- `migrate_bullpen_effectiveness.py` — last commit f66feea8 (2026-10-17). Its docstring: adds the per-appearance effectiveness columns of `pitcher_appearances`. Spent: the mapped schema makes it (768 item 2(b)).

@@ -1015,6 +1015,7 @@ def merge_teams_cmd(db_path, apply, pairs, backup_path):
     cannot read in one line. Each of these exits 2. (Beside a live file in WAL mode that nothing else holds open, SQLite
     itself leaves its -wal and -shm on a read-only open, as every mode=ro read of the live DB does.)"""
     import json as _json
+    import os as _os
     import sqlite3
     from pathlib import Path
 
@@ -1041,7 +1042,7 @@ def merge_teams_cmd(db_path, apply, pairs, backup_path):
     if apply:                                    # and the file the app's sessions open, where the backup check counts
         url = _db.SessionLocal.kw["bind"].url
         if url.get_backend_name() == "sqlite" and url.database and url.database != ":memory:":
-            needed.append(Path(url.database.removeprefix("file:")))
+            needed.append(Path(_os.path.abspath(url.database.removeprefix("file:"))))     # as SQLAlchemy opens it
     if apply:
         # addendum 50 item 5(a): "--apply without a pair is refused"; the pairs are read before anything is opened
         if not pairs:
@@ -1077,6 +1078,9 @@ def merge_teams_cmd(db_path, apply, pairs, backup_path):
             con = db_copy.connect_copy(path)
         except db_copy.CopyRefused as e:
             refused(str(e).removeprefix("REFUSED: "))
+        except (OSError, RuntimeError) as e:     # the live path cannot be compared with: never read as "another file"
+            refused(f"--db {db_path}: the live DB's path cannot be checked against it ({type(e).__name__}: {e}); "
+                    "nothing read")
     try:
         try:
             p = tm.plan(con)

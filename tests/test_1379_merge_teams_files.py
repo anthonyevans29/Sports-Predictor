@@ -340,6 +340,35 @@ def test_apply_refuses_when_the_file_the_sessions_open_is_absent(live, tmp_path,
     eng.dispose()
 
 
+def test_the_sessions_file_is_checked_as_sqlalchemy_opens_it(live, tmp_path, monkeypatch):
+    """link/../live.db: the system follows the link before the '..', SQLAlchemy drops both as text. Here the first is
+    the live file and the second is absent; a session's open would create it."""
+    path, (keep, other) = live
+    good = backup(path, tmp_path / "good.backup")
+    (path.parent / "real").mkdir()
+    here = tmp_path / "here"
+    here.mkdir()
+    (here / "link").symlink_to(path.parent / "real")
+    odd = f"{here}/link/../live.db"
+    assert Path(odd).samefile(path)
+    monkeypatch.setattr(cli, "settings", dataclasses.replace(cli.settings, database_url=f"sqlite:///{odd}"))
+    eng = create_engine(f"sqlite:///{odd}")
+    monkeypatch.setattr(dbm, "SessionLocal", sessionmaker(bind=eng))
+    rc, out = run("--apply", "--pair", f"{keep}:{other}", "--backup", str(good))
+    assert rc == 2 and "never creates one" in flat(out) and names(here) == ["link"]
+    eng.dispose()
+
+
+@pytest.mark.parametrize("err", [PermissionError(13, "Permission denied"), RuntimeError("Symlink loop")])
+def test_a_copy_that_cannot_be_compared_with_the_live_file_is_refused(live, tmp_path, monkeypatch, err):
+    def boom():
+        raise err
+    copy = backup(live[0], tmp_path / "copy.db")
+    monkeypatch.setattr(cli, "_live_db_files", boom)
+    rc, out = run("--db", str(copy))
+    assert rc == 2 and f"cannot be checked against it ({type(err).__name__}: " in flat(out)
+
+
 def test_the_applys_own_open_never_creates_a_file(live, tmp_path, monkeypatch):
     """The live file goes between the check and the apply's own open (mode=rw): refused, not made again."""
     path, (keep, other) = live

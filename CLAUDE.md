@@ -223,11 +223,12 @@ become MORE binding under an income goal, never less."
   SP_SKIP_FAMILIES and the sync hold: quiet only while no unfinished MLB
   game is stored on the host (533 item 4(d)). The hold stood on v1.6.14,
   production from 2026-12-01 14:58Z: "the MLB sync hold's line still names
-  MLB alone" (addendum 622 item 1(c)). Production is v1.6.15 from
+  MLB alone" (addendum 622 item 1(c)). Production was v1.6.15 from
   2026-12-20 18:33Z (addendum 741 item 2(c)); of the hold, 741 item 2(i):
   "its line named MLB alone at 16:39Z, on v1.6.14, by the operator's read;
   the deploy writes no setting. I read the line on v1.6.15 at Monday's
-  sitting."
+  sitting." Production is v1.6.16 from 2026-12-27 19:12Z (addendum 817
+  item 1); of its deploy, 817 item 4: "no setting was written".
   MLB 2027 (addendum 744): MARKET-ONLY, no Desk call from v2, by a typed
   Desk rule in the NFL's form (its PR's head 2027-01-08). v2 is the frozen
   reference arm a successor is measured against: pitcher-less (601) and,

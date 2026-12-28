@@ -153,8 +153,8 @@ def test_two_files_with_no_difference_print_these_lines_and_no_other(pair):
         f"--laptop sports_laptop.db · sha256 {sha['laptop']} (the same after the read)",
         f"--host sports_host.db · sha256 {sha['host']} (the same after the read)",
         "1. IDS",
-        "  (a) ids on the laptop's file only: 0",
-        "  (a) ids on the host's file only: 0",
+        "  (a) base-set ids on the laptop's file only: 0",
+        "  (a) base-set ids on the host's file only: 0",
         "  (b) ids on both that fail the guard: 0",
         "  (c) host rows, not STALE_ORPHAN, with no api_baseball: 0",
         "2. STATUSES (joined rows; laptop / host)",
@@ -172,7 +172,7 @@ def test_two_files_with_no_difference_print_these_lines_and_no_other(pair):
         "      5218 · not in the host's base set",
         "      5308 · not in the host's base set",
         "4. START TIMES",
-        "  (a) joined rows, utc_date against utc_date: 1014",
+        "  (a) joined rows, utc_date against utc_date:",
         "      under 1 minute: 1014",
         "      1 to 59 minutes: 0",
         "      60 to 719 minutes: 0",
@@ -225,10 +225,10 @@ def test_1_ids(pair):
     g12, g1, g2 = game(12), game(60001), game(60002)
     assert code == 0
     assert part(text, "1. IDS").split("\n") == [
-        "  (a) ids on the laptop's file only: 2",
+        "  (a) base-set ids on the laptop's file only: 2",
         f"      12 · FINISHED · 2026-04-02T12:00:00Z · teams {g12['home_team_id']}, {g12['away_team_id']}",
         f"      60001 · POSTPONED · {start(60001).isoformat()}Z · teams {g1['home_team_id']}, {g1['away_team_id']}",
-        "  (a) ids on the host's file only: 1",
+        "  (a) base-set ids on the host's file only: 1",
         f"      60002 · FINISHED · {start(60002).isoformat()}Z · teams {g2['home_team_id']}, {g2['away_team_id']}",
         "  (b) ids on both that fail the guard: 3",
         "      13 · home_team_id differs",
@@ -238,11 +238,11 @@ def test_1_ids(pair):
         "      16 · FINISHED · api_baseball_note 'apisports-unavailable': yes",
         "      17 · FINISHED · api_baseball_note 'apisports-unavailable': no",
         "      18 · FINISHED · api_baseball_note 'apisports-unavailable': no"]
-    # what the join does not take enters no other count: 1,014 less 12, 13, 14 and 15; row 11 joins by its list
-    assert "  (a) joined rows, utc_date against utc_date: 1010" in text
+    # what the join does not take enters no count over joined rows: 1,014 less 12, 13, 14 and 15; 11 joins by its list
+    assert "      under 1 minute: 1010" in text.split("  (b) the host's file, not")[0]
 
 
-def test_a_failed_guard_enters_no_other_count(pair):
+def test_a_failed_guard_enters_no_count_over_joined_rows(pair):
     def host(s):
         patch(s, 13, home_team_id=2, status=P, home_score=RUNS, utc_date=start(13) + timedelta(days=3))
     _, text = run(pair(host=host))
@@ -250,6 +250,27 @@ def test_a_failed_guard_enters_no_other_count(pair):
     for head in ("2. ", "3. ", "4. "):
         assert " 13" not in part(text, head)
     assert "/ POSTPONED" not in part(text, "2. ")
+
+
+def test_the_counts_of_one_file_alone_read_a_row_the_join_did_not_take(pair):
+    """"Each file alone", "Host file alone": 3(b) and 4(b) read the host's rows whole. A row the host alone holds and
+    one that fails the guard are in both, and in no count over joined rows."""
+    def host(s):
+        add(s, 60002, utc_date=start(1), external_ids={"mlb_stats_api": "700001", "api_baseball": "9",
+                                                       "api_baseball_utc": start(9).isoformat()})
+        patch(s, 7, ext={"mlb_stats_api": "5", "api_baseball_utc": start(4).isoformat()})
+    _, text = run(pair(host=host))
+    assert "      gamePk 700001 · 1, 60002 · DIFFER" in part(text, "3. ")
+    alone = part(text, "4. ").split("  (b) the host's file, ")[1]
+    assert "      60 to 719 minutes: 1: 7\n      720 or more minutes: 1: 60002" in alone
+    assert "  FINISHED / FINISHED: 1011" in part(text, "2. ")                  # 1,012 less row 7
+
+
+def test_1a_an_id_the_other_file_gives_to_another_row(pair):
+    """The machines give out ids apart: an id is on a file where that file's base set holds it."""
+    _, text = run(pair(laptop=lambda s: add(s, 60002, competition_id=2), host=lambda s: add(s, 60002)))
+    assert "  (a) base-set ids on the laptop's file only: 0" in text
+    assert "  (a) base-set ids on the host's file only: 1\n      60002 · FINISHED" in text
 
 
 def test_the_base_set_is_mlb_of_2026_alone(pair):
@@ -330,14 +351,19 @@ def test_3b_and_3c_the_pairs_on_the_host_and_the_game_each_took(pair):
         add(s, 1502, utc_date=start(1218), home_team_id=30, away_team_id=29)                # other clubs
         add(s, 1503, utc_date=start(1308), home_team_id=b["home_team_id"], away_team_id=b["away_team_id"], status=S,
             home_score=None, away_score=None)                                    # no score to compare
-        patch(s, 1502, ext={"mlb_stats_api": "700001"})                          # a third pair on the host
-        patch(s, 1502, home_score=game(1)["home_score"], away_score=game(1)["away_score"])
+        g = game(1)                                  # two more pairs: the clubs reversed with the same runs, and not
+        for i, runs in ((1504, (g["away_score"], g["home_score"])), (1505, (g["home_score"], g["away_score"]))):
+            add(s, i, home_team_id=g["away_team_id"], away_team_id=g["home_team_id"], home_score=runs[0],
+                away_score=runs[1], external_ids={"mlb_stats_api": f"70000{i - 1503}", "api_baseball": str(i)})
+        patch(s, 2, home_team_id=g["home_team_id"], away_team_id=g["away_team_id"], home_score=g["home_score"],
+              away_score=g["away_score"])
     _, text = run(pair(laptop, host))
     got = part(text, "3. ").split("\n")
     assert got[5:] == [
         "  (b) the laptop's file: gamePks held by two or more FINISHED rows: 0",
-        "  (b) the host's file: gamePks held by two or more FINISHED rows: 3",
-        "      gamePk 700001 · 1, 1502 · SAME",
+        "  (b) the host's file: gamePks held by two or more FINISHED rows: 4",
+        "      gamePk 700001 · 1, 1504 · SAME",
+        "      gamePk 700002 · 2, 1505 · DIFFER",
         "      gamePk 704390 · 4390, 5218 · DIFFER",
         "      gamePk 704446 · 4446, 5308 · DIFFER",
         "  (c) the host's file: rows of the same two clubs at the row's api_baseball_utc:",
@@ -368,7 +394,7 @@ def test_4_the_classes_at_their_edges(pair):
         patch(s, 57, ext={"api_baseball_utc": "2026-04-08T03:00:00+00:00"})     # an offset is read as one
     _, text = run(pair(host=host))
     assert part(text, "4. ").split("\n") == [
-        "  (a) joined rows, utc_date against utc_date: 1014",
+        "  (a) joined rows, utc_date against utc_date:",
         "      under 1 minute: 1007",
         "      1 to 59 minutes: 2",
         "      60 to 719 minutes: 3: 44, 45, 46",
@@ -428,6 +454,19 @@ def test_5_a_tie_at_the_last_row_gives_both_id_orders(pair):
             "  (d) the same for each club's latest 10 rows (ids ascending): 0\n"
             "  (c) team ids whose games, runs for or runs against differ (ids descending): 0\n"
             "  (d) the same for each club's latest 10 rows (ids descending): 0\n") in tail
+
+
+@pytest.mark.parametrize("row,tied", [(13, 0), (12, 1)])
+def test_5a_reads_the_instant_and_not_its_stored_spelling(pair, row, tied):
+    """One instant stored without its fraction ("2026-04-02 15:00:00") sorts apart in SQL and is the same start: the
+    last row spelt so is no tie, and a row outside spelt so is one."""
+    from sqlalchemy import text as sql
+
+    def host(s):
+        s.execute(sql("UPDATE matches SET utc_date = '2026-04-02 15:00:00' WHERE id = :i"), {"i": row})
+    assert start(13) == datetime(2026, 4, 2, 15)
+    _, text = run(pair(host=host))
+    assert f"  (a) the host's file: FINISHED rows at the last row's start that fall outside: {tied}" in text
 
 
 def test_5_a_tie_on_both_files_gives_both_orders_though_they_agree(pair):

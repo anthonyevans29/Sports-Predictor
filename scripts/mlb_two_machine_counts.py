@@ -6,7 +6,7 @@ THE DEFINITION is DEV 4's comment on #97, 7953296699 (2026-12-22), and this file
 2(c): "It prints what the comment says each count prints, in the comment's order, and nothing more." The numbers the
 comment expects, and what each count decides, stand there; this receipt prints neither and judges nothing. Counts and
 our own match and team ids, the gamePk of counts 2 and 3(b) and the host's club key of count 6: no score, no price, no
-probability, no name.
+probability, no name. Beside the counts it prints a title, each file's name and sha256, and an END line.
 
 THE TWO FILES (822 item 2(b)): --laptop, the laptop's own backup, and --host, the host's pulled copy. Each is a
 .backup copy. Each passes mlb_pitchers_gate.check_db (an existing file, never created; never under the repo's data/ by
@@ -21,18 +21,25 @@ COMMON TO ALL (the comment's words):
 - the join: `matches.id`, accepted only where the guard agrees: the same home_team_id, the same away_team_id and the
   same gamePk (external_ids.mlb_stats_api, or any element of the list mlb_stats_api_prev where the first is absent:
   src/ingestion/mlb_twins.py moves a retired row's id there);
-- what the join does not take is listed under count 1 and enters no other count. No second join is tried.
+- what the join does not take is listed under count 1 and enters no other count over joined rows (2, 3(a), 4(a)). No
+  second join is tried.
 
 READINGS THE COMMENT LEAVES OPEN, each settled here and named in the PR:
+- "enters no other count" and "each file alone" / "host file alone": the counts the comment gives to one file (1(c),
+  3(b), 3(c), 4(b), 5, 6 and 7) read that file's rows whole, a row the join did not take among them.
+- 1(a): an id is on a file where that file's base set holds it. The machines give out ids apart since 2026-10-26, so
+  the other file can hold the same number for another competition's row.
+- an empty key is an absent key, as the fallback reads its own.
 - "null-safe" is SQL's IS: two nulls are equal. A SAME or DIFFER over a null score says so in brackets.
 - 3(a): NULL ON ONE SIDE is a score null in one file and not in the other; "a null score on both" is a row with a
   null home_score or away_score in each file.
-- 3(c): the same two clubs in either orientation; the runs are compared club by club.
+- 3(b) and 3(c): a score is each club's runs, so a game stored with its clubs reversed and the same runs is SAME; 3(c)
+  takes the same two clubs in either orientation.
 - 4: a difference is absolute, in whole seconds; "the ids from 60 up" are printed for (a) and for (b) ("the same
   classes"). An api_baseball_utc that cannot be read is counted on its own and enters no class.
 - 5: a row without both scores is dropped before (c) and (d), as the path drops it. Where (a) is above 0 in either
   file, (c) and (d) are given for both id orders. They are given for both as well where the two orders disagree with
-  (a) at 0: a club's tenth and eleventh latest rows can share one start.
+  (a) at 0: a club's tenth and eleventh latest rows can share one start. (b) is read in the statement's own order.
 - 7: a prediction's place is its match row, in any MLB competition and any season, as evaluate_finished takes it.
 
 EXIT 0 when the read reached its end; 2 on a refusal, nothing reported. Python 3.10 is the floor (CONTRIBUTING.md).
@@ -175,9 +182,9 @@ def _null(m) -> bool:
     return m.home_score is None or m.away_score is None
 
 
-def same(rows: list, runs=_runs) -> str:
-    """SAME or DIFFER over the rows' scores, null-safe; a null score is said."""
-    word = "SAME" if len({runs(m) for m in rows}) == 1 else "DIFFER"
+def same(rows: list) -> str:
+    """SAME or DIFFER over the rows' scores, club by club and null-safe; a null score is said."""
+    word = "SAME" if len({frozenset(zip((m.home_team_id, m.away_team_id), _runs(m))) for m in rows}) == 1 else "DIFFER"
     return word + (" (a null score)" if any(_null(m) for m in rows) else "")
 
 
@@ -250,18 +257,16 @@ def _differ(a: dict, b: dict) -> int:
 def path_rows(s) -> dict:
     """Count 5 for one file: the statement's rows, how many tie with the last and fall outside, and the 1,000 rows
     in each id order."""
-    from sqlalchemy import func, select
+    from sqlalchemy import select
 
     from src.db.schema import Competition, Match, Sport
     q = path_statement(s.execute(select(Competition.id).where(Competition.sport == Sport.MLB,
                                                               Competition.code == CODE)).scalar_one())
     rows = list(s.execute(q).scalars())
-    tied = 0
-    if len(rows) == PATH_ROWS:
-        last = rows[-1].utc_date
-        total = s.execute(select(func.count()).select_from(
-            q.order_by(None).limit(None).where(Match.utc_date == last).subquery())).scalar_one()
-        tied = total - sum(1 for m in rows if m.utc_date == last)
+    # the starts are compared as datetimes, never as the stored text: SQLite keeps one instant in two spellings
+    inside = {m.id for m in rows}
+    every = s.execute(q.order_by(None).limit(None).with_only_columns(Match.id, Match.utc_date))
+    tied = sum(1 for i, d in every if i not in inside and d == rows[-1].utc_date) if rows else 0
     return {"rows": rows, "tied": tied,
             "asc": list(s.execute(q.order_by(None).order_by(Match.utc_date.desc(), Match.id.asc())).scalars()),
             "desc": list(s.execute(q.order_by(None).order_by(Match.utc_date.desc(), Match.id.desc())).scalars())}
@@ -356,8 +361,7 @@ def read_counts(s: dict) -> dict:
         elif start is None:
             c["3c"][i] = "its api_baseball_utc cannot be read"
         else:
-            c["3c"][i] = [(o.id, same([m, o], lambda r: frozenset(zip((r.home_team_id, r.away_team_id), _runs(r)))))
-                          for o in host.values() if o.id != i and o.utc_date == start
+            c["3c"][i] = [(o.id, same([m, o])) for o in host.values() if o.id != i and o.utc_date == start
                           and {o.home_team_id, o.away_team_id} == {m.home_team_id, m.away_team_id}]
 
     c["4a"] = {k: [] for k in CLASSES}
@@ -397,7 +401,7 @@ def _ids(ids) -> str:
 def render(c: dict, out: Callable[[str], None]) -> None:
     out("1. IDS")
     for f in FILES:
-        out(f"  (a) ids on the {f}'s file only: {len(c['1a'][f])}")
+        out(f"  (a) base-set ids on the {f}'s file only: {len(c['1a'][f])}")
         for m in c["1a"][f]:
             out(f"      {m.id} · {m.status.name} · {m.utc_date.isoformat()}Z · teams {m.home_team_id}, "
                 f"{m.away_team_id}")
@@ -429,9 +433,10 @@ def render(c: dict, out: Callable[[str], None]) -> None:
                                "; ".join(f"{o} {word}" for o, word in got) or "none"))
 
     out("4. START TIMES")
+    n = sum(len(v) for v in c["4b"].values()) + len(c["4bad"])
     for part, title in (("4a", "(a) joined rows, utc_date against utc_date:"),
-                        ("4b", "(b) the host's file, not STALE_ORPHAN, api_baseball_utc against utc_date:")):
-        out(f"  {title} {sum(len(v) for v in c[part].values()) + (len(c['4bad']) if part == '4b' else 0)}")
+                        ("4b", f"(b) the host's file, not STALE_ORPHAN, api_baseball_utc against utc_date: {n}")):
+        out(f"  {title}")
         for k in CLASSES[:2]:
             out(f"      {k}: {len(c[part][k])}")
         for k in CLASSES[2:]:

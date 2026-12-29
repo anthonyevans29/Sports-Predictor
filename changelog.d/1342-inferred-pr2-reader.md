@@ -7,5 +7,5 @@
 - **The prompt** is prompts/nhl_goalie/v1.md; the goalie, market and book lists are in src/private/inferred_text.py. Each is part of the lineage, by the prompt's sha256 or the builder's version.
 - **deploy/hosting:** the templated unit sp-inferred@ and its timer; the two caps' names in host.env.example; sp_receipts' key line for the private backup and prune; the private backup rolls back what a crash inside a commit left before it reads a store.
 - **The same roll-back in `private-destroy`**, which refused such a store as one of an unreadable type.
-- **docs:** hosting-h1.md's Schedule row, T11's fresh-host paragraph and THE HELD LIST (three entries from this merge); inferred-layer.md where addendum 634 overtakes it (650 item 5's two sentences with it); one line of SOURCES.md.
+- **docs:** hosting-h1.md's Schedule row, T11's fresh-host paragraph and THE HELD LIST (two entries from this merge); inferred-layer.md where addendum 634 overtakes it (650 item 5's two sentences with it); one line of SOURCES.md.
 - Refs #992, #1112, #1114, #1341.

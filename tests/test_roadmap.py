@@ -1505,3 +1505,31 @@ def test_the_real_roadmap_takes_812_item_4_on_12_26():
     assert [s["due"] for s in ln["steps"]] == sorted(s["due"] for s in ln["steps"])
     assert len(ln["steps"]) == 13 and ln["moved"] == [] and ln["state"] == "declared" and ln["earliest_live"] is None
     assert rm.validate(doc) == []
+
+
+def test_the_real_roadmap_moves_the_first_tennis_paper_record_to_january():
+    """ARCHITECT 2026-12-28 08:08 ET, addendum 821 item 3(e), verbatim in part: "MOVED LINE, lane tennis-market-only,
+    the step "the first PAPER record": its due goes from 2026-12-28 to 2027-01-11. [...] Its text and its owner are
+    unchanged, and it is not marked done." Item 3(f): the moved line quotes (e) and (c). The line names the step word
+    for word, was and now as ruled; the check against a base that holds the old date passes with the line and fails
+    without it."""
+    doc = _real()
+    lane = _lane(doc, "tennis-market-only")
+    st, mv = lane["steps"][2], lane["moved"][0]
+    assert st["what"].startswith("the first PAPER record: the first KXATPMATCH / KXWTAMATCH event the chain captures ")
+    assert (mv["moved_on"], mv["which"], mv["was"], mv["now"]) == ("2026-12-28", st["what"], "2026-12-28", "2027-01-11")
+    assert mv["ruling"].startswith("ARCHITECT 2026-12-28 08:08 ET, addendum 821 item 3(e) (MOVED LINE; the step is not "
+                                   "marked done by it), verbatim: \"(c) NOTHING IS LOST BY IT. This morning's laptop "
+                                   "console reads no open market in KXATPMATCH and none in KXWTAMATCH.")
+    assert (" [...] (e) MOVED LINE, lane tennis-market-only, the step \"the first PAPER record\": its due goes from "
+            "2026-12-28 to 2027-01-11.") in mv["ruling"]
+    assert mv["ruling"].endswith("Its text and its owner are unchanged, and it is not marked done.\"")
+    assert "821 item 3(e)" in mv["why"]
+    assert rm.validate(doc) == []
+    base, bare = copy.deepcopy(doc), copy.deepcopy(doc)
+    _lane(base, "tennis-market-only")["steps"][2].update(due="2026-12-28", done=None)
+    _lane(base, "tennis-market-only")["moved"] = []
+    _lane(bare, "tennis-market-only")["steps"][2].update(due="2027-01-11", done=None)
+    _lane(bare, "tennis-market-only")["moved"] = []
+    assert rm.check_moves(base, doc) == []
+    assert len(rm.check_moves(base, bare)) == 1

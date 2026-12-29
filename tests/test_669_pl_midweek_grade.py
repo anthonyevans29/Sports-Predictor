@@ -8,8 +8,8 @@ carries it and my OPERATOR block enables it."
 Pinned here: the chain's four steps (morning-after's PL steps alone, in its order, the host's tally LAST); no shadow
 export, no expansion league, no `go_on`; backup daily; one metered step; the timer file's lines; the two calendars
 disjoint (Sun to Fri graded mornings, Saturday none); off SYNC_CHAIN_TIMERS (so the shadow export's window is
-unchanged); on T11's TIMERS_BY_BLOCK and THE HELD LIST, never TIMERS; the hold search marks it held. Read-only: no
-database is opened."""
+unchanged); on T11's TIMERS_BY_BLOCK, never TIMERS; off THE HELD LIST since the architect's block enabled it on
+2026-12-28 (addendum 824 item 2), so the hold search prints it plain. Read-only: no database is opened."""
 from __future__ import annotations
 
 import re
@@ -98,20 +98,23 @@ def test_off_sync_chain_timers_so_the_shadow_window_is_unchanged():
     assert (got["at"], got["timer"]) == (datetime(2026, 11, 6, 14, 0), "sp-soccer-friday.timer")
 
 
-def test_on_timers_by_block_and_the_held_list_never_timers():
+def test_on_timers_by_block_off_the_held_list_never_timers():
+    """ARCHITECT 2026-12-28 08:41 ET, addendum 824 item 2(b): "the midweek row leaves the list with this item quoted".
+    It keeps its class (356 item 2: "a timer keeps that class after it is enabled")."""
     lists = t11_lists(RUNBOOK)
     assert TIMER in lists["TIMERS_BY_BLOCK"]
     assert TIMER not in lists["TIMERS"]
     assert not any(TIMER in v for k, v in lists.items() if k != "TIMERS_BY_BLOCK")
     rb = RUNBOOK.read_text(encoding="utf-8")
     held = re.search(r'^ *HELD="([^"]*)"', rb, re.M).group(1).split()
-    assert TIMER in held
+    assert TIMER not in held
     sec = rb[rb.index("  - **THE HELD LIST (addendum 323 item 1).**"):]
     sec = sec[:sec.index("    - **Lifted:")]
-    assert re.search(rf"^    \| `{re.escape(TIMER)}` \|", sec, re.M)
+    assert not re.search(rf"^    \| `{re.escape(TIMER)}` \|", sec, re.M)
+    assert rb.count(f"    - **Lifted: `{TIMER}`**") == 1
 
 
-def test_the_hold_search_marks_it_held_on_a_pl_hold():
+def test_the_hold_search_prints_it_plain_on_a_pl_hold():
     from tests.test_hold_search_recipe import recipe
     import subprocess
     body = recipe().replace("python3 -", f"{sys.executable} -", 1)
@@ -119,7 +122,7 @@ def test_the_hold_search_marks_it_held_on_a_pl_hold():
     assert r.returncode == 0, r.stderr
     hit = [ln for ln in r.stdout.splitlines() if ln.startswith(f"{NAME}: ")]
     assert hit == [f"{NAME}: sync-matches --competition PL --season 2026/27 (1 step(s)) · "
-                   f"{TIMER} (on THE HELD LIST: not enabled on the host)"], r.stdout
+                   f"{TIMER}"], r.stdout
 
 
 def test_the_host_tally_line_names_both_chains_on_one_line():

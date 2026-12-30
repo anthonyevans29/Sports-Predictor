@@ -340,7 +340,7 @@
         {
           "what": "ELC's confirmation (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 3(b) and 4(c); leagues-elc-v1's window was read ONCE on 12-09 and PASSED, status confirming): the 60th qualifying ELC 2026/27 game after the opening (match 9834, kickoff 2026-12-06T12:00:00Z), in the window's order (447 C1), is final, at the same bar, read once by leagues-confirmation-read the day after it; the due date is the count of the stored schedule from the opening on the host's copy of 2026-12-09 (ARCHITECT 2026-12-09 10:38 ET, addendum 688 item 2(b), #1092 comment 7556515353, verbatim): \"THE 60th: MATCH 9894, KICKOFF 2026-12-29 20:15:00Z, SCHEDULED. The 61st is match 9895 at 2027-01-01 12:30:00Z, so no tie sits at the boundary.\" The caveat stands with the date, as BL1's step carries one (688 item 2(d), verbatim): \"every game assumed to get a three-way close and a stored prospective row; a game moved or lost moves the date with a moved line.\" The confirmation's one read is allowed from 2026-12-30 (688 item 2(d)); the fence stands from the opening's kickoff, inclusive, until the confirmation is recorded (685 item 3(c)); ELC stays market-only on the Desk until its own addendum (685 items 3(a) and 4(b))",
           "owner": "calendar",
-          "due": "2026-12-29",
+          "due": "2026-12-31",
           "done": null
         },
         {
@@ -375,6 +375,14 @@
           "now": "2026-12-20",
           "why": "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c), verbatim in part: \"step (c) keeps its text and its due moves from 2026-12-06 to 2026-12-20, the next league's, with its moved line (this addendum; ELC read 12-09, PASS).\" ELC's window was read once on 12-09 and PASSED (685 item 2); PD's and SA's 60th (2026-12-20) is the next league's; no bar moves",
           "ruling": "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c)"
+        },
+        {
+          "moved_on": "2026-12-29",
+          "which": "ELC's confirmation (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 3(b) and 4(c); leagues-elc-v1's window was read ONCE on 12-09 and PASSED, status confirming): the 60th qualifying ELC 2026/27 game after the opening (match 9834, kickoff 2026-12-06T12:00:00Z), in the window's order (447 C1), is final, at the same bar, read once by leagues-confirmation-read the day after it; the due date is the count of the stored schedule from the opening on the host's copy of 2026-12-09 (ARCHITECT 2026-12-09 10:38 ET, addendum 688 item 2(b), #1092 comment 7556515353, verbatim): \"THE 60th: MATCH 9894, KICKOFF 2026-12-29 20:15:00Z, SCHEDULED. The 61st is match 9895 at 2027-01-01 12:30:00Z, so no tie sits at the boundary.\" The caveat stands with the date, as BL1's step carries one (688 item 2(d), verbatim): \"every game assumed to get a three-way close and a stored prospective row; a game moved or lost moves the date with a moved line.\" The confirmation's one read is allowed from 2026-12-30 (688 item 2(d)); the fence stands from the opening's kickoff, inclusive, until the confirmation is recorded (685 item 3(c)); ELC stays market-only on the Desk until its own addendum (685 items 3(a) and 4(b))",
+          "was": "2026-12-29",
+          "now": "2026-12-31",
+          "why": "the read is made at the first host sitting after the 60th game, Thu 2026-12-31, which 688 item 2(d) allows (832 item 3(b)); the step's text and its owner are unchanged",
+          "ruling": "ARCHITECT 2026-12-29 17:19 ET, addendum 832 item 3(b) (the step is not marked done by it), verbatim: \"(b) MOVED LINE, lane leagues, the step \"ELC's confirmation\": its due goes from 2026-12-29 to 2026-12-31. Why: the step's text has the read on the day after the 60th game, and the read is made at the first host sitting after that game, Thu 2026-12-31, which 688 item 2(d) allows; whether the game is final with its close and its stored row is what Thursday's preflight reads. Its text and its owner are unchanged, and it is not marked done.\""
         }
       ]
     },

@@ -190,7 +190,8 @@ def test_220_the_leagues_lane_the_11_06_step_done_bl1_moved_and_step_c_recounted
                                 "off after the declarations' stamp 2026-11-02T18:10:00Z is played, ELC first; "
                                 "RECOUNTED 11-03")
     assert "A PROJECTION pending its receipt" not in c["what"]
-    assert len(ln["moved"]) == 2               # BL1's line and 685's for step (c): the recount moved no date
+    # BL1's line, 685's for step (c) and 832 item 3(b)'s for ELC's confirmation: the recount moved no date
+    assert len(ln["moved"]) == 3
     assert ln["moved"][1]["which"] == c["what"] and (ln["moved"][1]["was"], ln["moved"][1]["now"]) == (
         "2026-12-06", "2026-12-20")
     # step (c) done (addendum 752 item 4(f)): ELC's confirmation, the step after it, is next

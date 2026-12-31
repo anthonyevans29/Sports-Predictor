@@ -1,4 +1,4 @@
-**2026-12-31 — #1421: the bulk read of MLB's book odds takes each game's start in UTC, not in the machine's own clock (ARCHITECT 2026-12-31 09:48 ET, addendum 844 item 5). DEV 4 (Lane D).**
+**2026-12-31 — #1421: the bulk read of MLB's book odds takes each game's start in UTC, not in the machine's own clock (ARCHITECT 2026-12-31 09:48 ET, addendum 844 item 5). DEV 4 (Lane D), #1424.**
 - **The ruling, verbatim (844 item 5(a) to (c)):**
 
   > (a) THE CURE IS YOURS: one small PR, the one line to UTC, with a test that runs under both clocks. A head

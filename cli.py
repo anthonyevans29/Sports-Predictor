@@ -6817,7 +6817,7 @@ def unl_shadow_grade_cmd(days):
 def unl_provenance_receipt_cmd(export_dirs, db):
     """THE UNL PROVENANCE RECEIPT (ARCHITECT 2026-10-23, addendum 159 item 2; #336), read-only: per fixture of the
     intl-elo-v2 confirmation cohort the stored result, the stored neutral_v3 and its ingest time, and the last shadow
-    file written before the kickoff with the flag it priced on; the fixtures whose stored flag changed after that file,
+    file written before the kickoff with the flag it priced on; the fixtures whose stored flag is not that file's,
     with the frozen method's replayed price beside the saved one; the missing files. A material difference is named TO
     THE ARCHITECT ("nobody picks the better set"). It runs by the architect's block, on a pulled copy. It holds results
     and provider flags, so it goes to the architect and never on an Issue or a PR."""
@@ -6973,9 +6973,11 @@ def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db
             return
         both, sha_before = {}, None
         if before_db is not None:                      # the stored side first: its flags as that copy holds them
-            games, sha_before = us.read_on_copy(before_db, lambda s: ie.load(s, rule="v3")[0], option="--before",
-                                                note="the stored side: its flags alone are used", echo=click.echo)
-            both = {"before": games, "venues_dir": venues_dir, "by_id_dir": by_id_dir}
+            if db is not None:
+                us.check_copy(db)                      # a bad --db refuses before the other copy is read
+            side, sha_before = us.read_on_copy(before_db, lambda s: bw.before_side(s, venues_dir, by_id_dir),
+                                               option="--before", note="the stored side", echo=click.echo)
+            both = {"before": side, "venues_dir": venues_dir, "by_id_dir": by_id_dir}
         if db is None:
             r = us.confirmation_read(**both)
         else:

@@ -596,10 +596,12 @@ def test_453_substitute_on_a_copy_with_nothing_due_writes_nothing(world, monkeyp
 # ------------------------------------------------------- intl-elo-confirm untouched --
 
 def test_453_intl_elo_confirm_keeps_its_own_refusals():
-    """453 item 3(d): "intl-elo-confirm is not touched": its --db still serves the no-flag read and --record only."""
+    """453 item 3(d): "intl-elo-confirm is not touched": its --db still serves the no-flag read and --record only. The
+    last three options are the read both ways' (#336; 160 item 3, 857 item 1(i))."""
     import cli
     params = {p.name for p in cli.cli.commands["intl-elo-confirm"].params}
-    assert params == {"freeze_cohort", "substitute", "record", "ruling", "no_fetch", "db"}
+    assert params == {"freeze_cohort", "substitute", "record", "ruling", "no_fetch", "db", "before_db", "venues_dir",
+                      "by_id_dir"}
     out = CliRunner().invoke(cli.cli, ["intl-elo-confirm", "--substitute", "--db", "/nonexistent/copy.db"])
     assert out.exit_code == 2 and out.output.startswith("REFUSED: --db reads a copy; --substitute is a registry "
                                                         "decision made on the writer of record's own store")

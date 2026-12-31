@@ -612,9 +612,10 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
         src = Sources(lines, answers, two_grounds(lists))
     except (VenueError, vb.ByIdRefused) as e:
         raise OverrideRefused(f"{str(e).removeprefix('REFUSED: ')}; nothing written") from None
-    out = {"rows_read": len(rows), "flag_changed": [], "left": [], "rule_only": 0, "unchanged": 0, "applied": False,
+    out = {"rows_read": len(rows), "flag_changed": [], "rule_only": 0, "unchanged": 0, "applied": False,
            "lines": lines, "bases": Counter(), "ids": defaultdict(set), "fails": defaultdict(Counter),
-           "kept_in": kept_in, "venues_dir": venues_dir, "two_grounds": src.two_grounds}
+           "kept_in": kept_in, "venues_dir": venues_dir, "two_grounds": src.two_grounds,
+           "left": [], "pending": []}         # match ids, for the read both ways (#336): left as stored, to be written
     if cohort_ids is None:
         cohort_ids, out["cohort"] = vb.cohort_ids()
     else:
@@ -642,6 +643,7 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
             out["unchanged"] += 1
             continue
         writes.append((v, flag, rule))
+        out["pending"].append(mid)
         if flag == v.neutral_v3:
             out["rule_only"] += 1
             continue

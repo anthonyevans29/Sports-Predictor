@@ -83,7 +83,8 @@ def world(tmp_path, monkeypatch):
                                  rule=iv.NEUTRAL_V3_RULE, derived_at=datetime(2095, 1, 1)))
     vd = tmp_path / "venues"
     (vd / "by_id").mkdir(parents=True)
-    (vd / "venues_alba.json").write_text(json.dumps({"response": []}))
+    for country in ("Alba", "Borduria", "Ruritania", "Syldavia"):
+        (vd / f"venues_{country.lower()}.json").write_text(json.dumps({"response": []}))
     for vid, country in ((990011, "Borduria"), (990012, "Elsewhere"), (990013, "Syldavia")):
         (vd / "by_id" / f"venue_id_{vid}.json").write_text(json.dumps(
             {"response": [{"id": vid, "name": "Ground", "city": "Town", "country": country}]}))
@@ -147,8 +148,16 @@ def _games(path=None):
     return games
 
 
-def _read(w, before, s=None):
-    return us.confirmation_read(now=NOW, s=s, before=before, venues_dir=str(w.vd))
+def _side(w, path=None):
+    """The --before copy's side, of a copy or of the store as it stands."""
+    from src.db.database import session_scope
+    from src.walters import mlb_pitchers_gate as mp
+    with (mp.readonly_session(path) if path else session_scope()) as s:
+        return bw.before_side(s, str(w.vd), None)
+
+
+def _read(w, before):
+    return us.confirmation_read(now=NOW, before=before, venues_dir=str(w.vd))
 
 
 def _confirm(w, *args):
@@ -180,14 +189,14 @@ def _by_hand(games, scored, flags=None):
 
 def test_each_line_is_the_frozen_method_on_its_own_flags_the_naive_rates_included(world):
     w = world
-    before = _games()
+    before, games0 = _side(w), _games()
     r = _apply(w)
     assert {x["match_id"]: (x["before"], x["after"]) for x in r["flag_changed"]} == {
         w.ids[k]: (True, False) for k in (*MOVED, "x1")}
     got = _read(w, before)
     b, after = got["both"], _games()
     ll, naive, prices = _by_hand(after, w.cohort)
-    ll0, naive0, prices0 = _by_hand(before, w.cohort)
+    ll0, naive0, prices0 = _by_hand(games0, w.cohort)
     assert ll != pytest.approx(ll0) and naive != pytest.approx(naive0)
     assert b["corrected"]["log_loss"] == pytest.approx(ll) and b["corrected"]["naive_log_loss"] == pytest.approx(naive)
     assert b["stored"]["log_loss"] == pytest.approx(ll0) and b["stored"]["naive_log_loss"] == pytest.approx(naive0)
@@ -205,7 +214,7 @@ def test_each_line_is_the_frozen_method_on_its_own_flags_the_naive_rates_include
 
 def test_the_corrected_line_is_the_reads_own_and_nothing_else_of_the_read_changes(world):
     w = world
-    before = _games()
+    before = _side(w)
     _apply(w)
     plain, both = us.confirmation_read(now=NOW), _read(w, before)
     b = both.pop("both")
@@ -219,7 +228,7 @@ def test_the_stored_side_is_the_copys_flag_column_never_the_stored_country(world
     stored line is read on; the copy's countries, rule and table are not asked."""
     w = world
     _edit(w.ids["c2"], neutral_v3=True)
-    before = _games()
+    before = _side(w)
     _edit(w.ids["c2"], neutral_v3=False)
     _apply(w)
     b = _read(w, before)["both"]
@@ -229,28 +238,55 @@ def test_the_stored_side_is_the_copys_flag_column_never_the_stored_country(world
 
 
 def test_both_lines_use_the_read_stores_games_and_a_difference_beyond_the_flags_is_named(world):
-    """The flag is the only thing that differs between the two lines. A score corrected between the two copies, a game
-    that one of them lacks and a kickoff that moved are named; a game the --before copy lacks has no flag there."""
+    """The flag is the only thing that differs between the two lines. Named: a score that was corrected in between, a
+    game that one of the two lacks, and one whose kickoff left the games the read walks. Not named: a game that the
+    read never reaches on either, one at the last fixture's own kickoff but after it in the walk among them."""
     w = world
-    before = _games()
-    before = [replace(g, hg=5) if g.id == w.ids["t2"] else g for g in before if g.id != w.ids["t3"]]
-    gone = replace(before[0], id=777_777, kickoff=datetime(2019, 7, 1))
-    late = replace(before[0], id=777_778, kickoff=NOW)                    # after the last cohort fixture
+    before = _side(w)
+    games = {g.id: g for g in before["games"]}
+    one, end = games[w.ids["t2"]], games[w.ids["c3"]].kickoff
+    del games[w.ids["t4"]]
+    games[one.id] = replace(one, hg=5)
+    games[w.ids["x1"]] = replace(games[w.ids["x1"]], kickoff=datetime(2096, 2, 1, 12))     # after c3 where it is read
+    for i, at in ((777_777, datetime(2019, 7, 1)), (777_778, NOW), (777_779, end)):
+        games[i] = replace(one, id=i, kickoff=at)
+    before["games"] = list(games.values())
     _apply(w)
-    b = _read(w, before + [gone, late])["both"]
-    assert b["apart"] == sorted([w.ids["t2"], w.ids["t3"], 777_777])
+    b = _read(w, before)["both"]
+    assert b["apart"] == sorted([w.ids["t2"], w.ids["t4"], w.ids["x1"], 777_777])
+    ll0, naive0, _ = _by_hand(_games(), w.cohort, {w.ids[k]: True for k in MOVED})
+    assert b["stored"]["log_loss"] == pytest.approx(ll0) and b["stored"]["naive_log_loss"] == pytest.approx(naive0)
+    assert any(x.startswith("    TO THE ARCHITECT: the two stores differ in more than the flags at 4 of the games up "
+                            "to the last cohort fixture") for x in bw.lines(b, 3, 1.0986))
+
+
+def test_the_column_counts_whatever_else_the_copy_knows_of_the_game(world):
+    """c3 is played between the two copies: its flag stood on the --before copy, and is no change. A game with no venue
+    row there is unknown, as the read itself takes it."""
+    from src.db.database import session_scope
+    from src.db.schema import IntlMatchVenue, MatchStatus
+    w = world
+    _edit(w.ids["c3"], "match", status=MatchStatus.SCHEDULED, status_raw="NS", home_score=None, away_score=None)
+    with session_scope() as s:
+        row = s.get(IntlMatchVenue, w.ids["t3"])
+        kept = {k: getattr(row, k) for k in ("venue_id", "venue_country", "home_country", "neutral_v3", "rule")}
+        s.delete(row)
+    before = _side(w)
+    _edit(w.ids["c3"], "match", status=MatchStatus.FINISHED, status_raw="FT", home_score=1, away_score=2)
+    with session_scope() as s:
+        s.add(IntlMatchVenue(match_id=w.ids["t3"], **kept))
+    _apply(w)
+    b = _read(w, before)["both"]
+    assert b["moved"] == {("neutral", "home"): 3, ("unknown", "neutral"): 1} and b["moved_cohort"] == [w.ids["c1"]]
     ll0, naive0, _ = _by_hand(_games(), w.cohort, {**{w.ids[k]: True for k in MOVED}, w.ids["t3"]: None})
     assert b["stored"]["log_loss"] == pytest.approx(ll0) and b["stored"]["naive_log_loss"] == pytest.approx(naive0)
-    assert b["moved"] == {("neutral", "home"): 3, ("unknown", "neutral"): 1}
-    text = bw.lines(b, 3, 1.0986)
-    assert any(x.startswith("    TO THE ARCHITECT: the two copies differ in more than the flags at 3 of those games")
-               and f"{w.ids['t2']}, {w.ids['t3']}, 777777" in x for x in text)
+    assert b["apart"] == [w.ids["c3"]]
 
 
 @pytest.mark.parametrize("change", [{"home_score": 1}, {"away_score": 4}, {"utc_date": datetime(2019, 6, 2, 1)}])
 def test_each_part_of_a_game_but_its_flag_is_compared(world, change):
     w = world
-    before = _games()
+    before = _side(w)
     _edit(w.ids["t2"], "match", **change)
     b = _read(w, before)["both"]
     assert b["apart"] == [w.ids["t2"]]
@@ -259,7 +295,7 @@ def test_each_part_of_a_game_but_its_flag_is_compared(world, change):
 def test_the_guard_reads_only_the_games_the_read_uses(world):
     """429 item 1(d). x1 is after the last cohort fixture: a flag there prices nothing in this read."""
     w = world
-    before = _games()
+    before = _side(w)
     _apply(w)
     _edit(w.ids["x1"], neutral_v3=True)
     b = _read(w, before)["both"]
@@ -269,21 +305,87 @@ def test_the_guard_reads_only_the_games_the_read_uses(world):
     assert b["not_applied"] == [w.ids["t4"]] and f"({w.ids['t4']})" in bw.refusal(b)
 
 
-def test_a_ground_not_asked_and_no_country_answers_are_not_the_ruled_flags(world):
+def test_a_ground_not_asked_and_a_missing_country_answer_are_not_the_ruled_flags(world):
+    """Which ids name different grounds (480 item 1(d)) is read from every home country's answer: one that is missing
+    is named, wherever that country's games stand."""
     w = world
-    before = _games()
+    before = _side(w)
     _apply(w)
     (w.vd / "by_id" / "venue_id_990013.json").unlink()
     b = _read(w, before)["both"]
     assert b["not_asked"] == [w.ids["t4"]] and b["not_applied"] == []
-    assert bw.refusal(b).startswith(f"1 stand at a ground with no line and no by-id answer kept here ({w.ids['t4']})")
-    (w.vd / "venues_alba.json").unlink()
-    assert "no saved country answer (venues_*.json) under --venues-dir" in bw.refusal(_read(w, before)["both"])
+    assert bw.refusal(b) == (f"1 of the games the read uses stand at a ground with no line and no by-id answer kept "
+                             f"here ({w.ids['t4']})")
+    (w.vd / "venues_ruritania.json").unlink()
+    b = _read(w, before)["both"]
+    assert b["unsaved"] == ["Ruritania"]
+    assert "; no saved country answer (venues_<country>.json) under --venues-dir for Ruritania: which" in bw.refusal(b)
+    _edit(w.ids["x1"], home_country="Farland")                            # one game, after the cohort
+    assert _read(w, before)["both"]["unsaved"] == ["Farland", "Ruritania"]
+
+
+def test_a_used_game_with_no_venue_row_is_not_the_tables(world):
+    """The re-derivation reads rows alone, so it cannot see one; a row that names no ground is unknown as ruled, and
+    refuses nothing."""
+    from src.db.database import session_scope
+    from src.db.schema import IntlMatchVenue
+    w = world
+    before = _side(w)
+    _apply(w)
+    _edit(w.ids["t4"], venue_id=None, venue_country=None, neutral_v3=None)
+    with session_scope() as s:
+        s.delete(s.get(IntlMatchVenue, w.ids["x1"]))                      # after the cohort: not the read's
+    b = _read(w, before)["both"]
+    assert b["no_row"] == [] and bw.refusal(b) is None
+    with session_scope() as s:
+        s.delete(s.get(IntlMatchVenue, w.ids["c2"]))
+    b = _read(w, before)["both"]
+    assert b["no_row"] == [w.ids["c2"]]
+    assert bw.refusal(b) == (f"1 of the games the read uses have no venue row on this store ({w.ids['c2']}): "
+                             "`intl-venue-sync` has never read their ground")
+
+
+def test_a_before_copy_with_nothing_left_to_write_was_not_made_before_apply(world):
+    """857 item 1(i): "a copy made before --apply". A flag that --apply leaves as it is still gets the line's rule, so
+    a copy made before it always has something left to write at a ruled ground."""
+    w = world
+    for k in (*MOVED, "x1"):
+        _edit(w.ids[k], neutral_v3=False)                                 # the flags right already, the rules not
+    before = _side(w)
+    _apply(w)
+    b = _read(w, before)["both"]
+    assert sum(b["moved"].values()) == 0 and b["was_pending"] == 3 and bw.refusal(b) is None
+    after = _side(w)
+    after["ruled"]["pending"].append(w.ids["x1"])                         # after the cohort: not the read's
+    assert bw.refusal(_read(w, after)["both"]) == (
+        "on the --before copy the ruled table has nothing left to write for the games the read uses: it was made after "
+        "`intl-venue-override --apply`, or --apply changes none of those games (then to the architect)")
+
+
+def test_a_before_copy_made_between_two_applies_is_named_to_the_architect(world):
+    """A line is ruled after a first --apply: the copy taken then has that line left to write, and the first one's
+    corrections in its flag column already. A game not asked, and one the table wrote before its kickoff, are not
+    counted."""
+    w = world
+    assert _read(w, _side(w))["both"]["late"] == []
+    _apply(w)
+    _edit(w.ids["x1"], derived_at=datetime(2097, 1, 1))                   # after the cohort: not the read's
+    _edit(w.ids["c1"], derived_at=datetime(2096, 1, 31))
+    _edit(w.ids["t2"], rule=f"{iv.RULED_TAG}: {iv.NOT_ASKED}", derived_at=datetime(2097, 1, 1))
+    two = {**LINE, "venue_id": 990013, "country": "Alba", "addendum": 902}
+    w.table.write_text(json.dumps({"lines": [LINE, two]}))
+    between = _side(w)
+    _apply(w)
+    b = _read(w, between)["both"]
+    assert bw.refusal(b) is None and b["moved"] == {("home", "neutral"): 1} and b["late"] == [w.ids["t1"], w.ids["t5"]]
+    assert ("    TO THE ARCHITECT: on the --before copy the ruled table had already written 2 of the games the read "
+            f"uses after their kickoff ({w.ids['t1']}, {w.ids['t5']}): was that copy made after an `intl-venue-override "
+            "--apply`?") in bw.lines(b, 3, 1.0986)
 
 
 def test_the_lines_print_each_line_whole(world):
     w = world
-    before = _games()
+    before = _side(w)
     _apply(w)
     r = _read(w, before)
     b = r["both"]
@@ -310,16 +412,16 @@ def test_the_lines_print_each_line_whole(world):
 def test_two_copies_with_the_same_flags_say_so(world):
     w = world
     _apply(w)
-    b = _read(w, _games())["both"]
+    b = _read(w, _side(w))["both"]
     text = bw.lines(b, 3, 1.0986)
     assert "    cohort fixtures priced differently: 0 of 3 · largest single difference in a probability: none" in text
-    assert ("    flags that differ between the two, over the 8 games the read uses: 0: the two lines are one; was the "
-            "--before copy made before `intl-venue-override --apply`?") in text
+    assert "    flags that differ between the two, over the 8 games the read uses: 0: the two lines are one" in text
+    assert text[-1].startswith("    the ruled venue table (1 line(s)): --record REFUSES: on the --before copy")
 
 
 def test_an_unlabelled_cohort_prints_the_rates_and_no_figure(world, monkeypatch):
     w = world
-    before = _games()
+    before = _side(w)
     _apply(w)
     monkeypatch.setattr(us, "_labelled", lambda cohort_ids, games: set())
     b = _read(w, before)["both"]
@@ -339,11 +441,11 @@ def test_the_command_reads_two_copies_and_records_the_corrected_line(world):
     out = _confirm(w, "--db", new, "--before", old)
     assert out.exit_code == 0, out.output
     L = out.output.splitlines()
-    assert L[0] == (f"--before {old} · sha256 {shas[0]} · a .backup copy, opened mode=ro&immutable=1 (the stored side: "
-                    "its flags alone are used)")
+    assert L[0] == (f"--before {old} · sha256 {shas[0]} · a .backup copy, opened mode=ro&immutable=1 (the stored "
+                    "side)")
     assert L[1] == (f"--db {new} · sha256 {shas[1]} · a .backup copy, opened mode=ro&immutable=1 (the app's database "
                     "is not read)")
-    r = _read(w, _games(old))
+    r = _read(w, _side(w, old))
     assert L[4:] == bw.lines(r["both"], 3, 1.0986)
     rec = _confirm(w, "--db", new, "--before", old, "--record", "--ruling", "ARCHITECT: a test")
     assert rec.exit_code == 0 and rec.output.startswith(out.output) and "  RECORDED: " in rec.output
@@ -364,10 +466,51 @@ def test_without_db_the_corrected_side_is_the_apps_own_store(world):
     assert a.output.splitlines()[1:] == b.output.splitlines()[2:]
 
 
+def test_the_answers_kept_elsewhere_are_read_for_both_copies_and_an_unknown_ground_is_no_home_flag(world):
+    """The laptop keeps the by-id answers outside --venues-dir. No line here, so 480 item 1(b)'s condition alone moves
+    a flag: c2's ground is served under another country, and reads unknown. It is priced as home is, and is counted."""
+    w = world
+    w.table.write_text(json.dumps({"lines": []}))
+    kept = w.tmp / "kept"
+    (w.vd / "by_id").rename(kept)
+    for vid, country in ((990001, "Syldavia"), (990011, "Elsewhere")):
+        (kept / f"venue_id_{vid}.json").write_text(json.dumps(
+            {"response": [{"id": vid, "name": "Ground", "city": "Town", "country": country}]}))
+    old = _copy(w, "before")
+    assert iv.rederive(apply=True, cohort_ids=set(w.cohort), venues_dir=str(w.vd), by_id_dir=str(kept))["applied"]
+    new, record = _copy(w, "after"), ("--record", "--ruling", "ARCHITECT: a test")
+    _refused(w, _confirm(w, "--db", new, "--before", old, *record), "REFUSED: 8 of the games the read uses stand at a "
+             "ground with no line and no by-id answer kept here")
+    out = _confirm(w, "--db", new, "--before", old, "--by-id-dir", kept, *record)
+    assert out.exit_code == 0 and "  RECORDED: " in out.output, out.output
+    assert "priced differently: 0 of 3 · largest single difference in a probability: none" in out.output
+    assert (f"over the 8 games the read uses: 2 (home -> unknown 2) · cohort fixtures among them 1 ({w.ids['c2']})"
+            ) in out.output
+
+
 def _refused(w, out, why):
     assert out.exit_code == 2 and why in out.output, out.output
     assert "RECORDED" not in out.output and not (w.ids_dir / "intl-elo-v2.confirm.txt").exists()
     assert "confirmation" not in json.loads(w.ledger.read_text())[0]
+
+
+def test_a_bad_db_copy_is_refused_before_the_other_is_read(world):
+    w = world
+    out = _confirm(w, "--db", w.tmp / "nowhere.db", "--before", _copy(w, "before"))
+    assert out.exit_code == 2 and out.output.startswith(f"REFUSED: --db {w.tmp / 'nowhere.db'}")
+    assert "sha256" not in out.output
+
+
+def test_a_before_copy_with_no_neutral_training_game_is_refused_never_a_traceback(world):
+    w = world
+    for k in ("t1", "t3", "t5"):
+        _edit(w.ids[k], neutral_v3=None)
+    old = _copy(w, "before")
+    _edit(w.ids["t3"], neutral_v3=True)
+    _apply(w)
+    out = _confirm(w, "--before", old)
+    assert out.exit_code == 2
+    assert "REFUSED: --before: its flags give no naive rates (naive baseline needs both" in out.output
 
 
 def test_record_is_refused_where_the_line_it_would_take_is_not_the_corrected_one_read_both_ways(world):
@@ -381,9 +524,12 @@ def test_record_is_refused_where_the_line_it_would_take_is_not_the_corrected_one
     _refused(w, _confirm(w, "--db", old, "--before", new, *record), "REFUSED: 3 of the games the read uses hold a flag "
              "that the ruled table does not give")                                              # the two swapped
     _refused(w, _confirm(w, "--db", new, "--before", new, *record), "REFUSED: --before and --db are the same copy")
+    _edit(w.ids["x1"], "match", away_score=7)
+    _refused(w, _confirm(w, "--db", new, "--before", _copy(w, "next_morning"), *record), "REFUSED: on the --before "
+             "copy the ruled table has nothing left to write")
     (w.vd / "by_id" / "venue_id_990011.json").unlink()
-    _refused(w, _confirm(w, "--db", new, "--before", old, *record), "REFUSED: 2 stand at a ground with no line and no "
-             "by-id answer kept here")
+    _refused(w, _confirm(w, "--db", new, "--before", old, *record), "REFUSED: 2 of the games the read uses stand at a "
+             "ground with no line and no by-id answer kept here")
     w.table.write_text("{}")
     _refused(w, _confirm(w, "--db", new, *record), "the ruled venue table lines.json cannot be read")
     _refused(w, _confirm(w, "--db", new, "--before", old, *record), "the ruled venue table lines.json cannot be read")
@@ -394,7 +540,8 @@ def test_with_no_line_in_the_table_record_stands_as_it_did_and_before_still_guar
     w.table.write_text(json.dumps({"lines": []}))
     old = _copy(w, "before")                          # 990001 has no line and no by-id answer: not the table's flags
     record = ("--record", "--ruling", "ARCHITECT: a test")
-    _refused(w, _confirm(w, "--before", old, *record), "REFUSED: 3 stand at a ground with no line")
+    _refused(w, _confirm(w, "--before", old, *record), "REFUSED: 3 of the games the read uses stand at a ground with "
+             "no line")
     out = _confirm(w, *record)
     assert out.exit_code == 0 and "  RECORDED: " in out.output
 
@@ -435,12 +582,20 @@ def test_a_before_copy_that_changes_while_it_is_read_is_refused(world, monkeypat
 
 # ---- the provenance receipt ------------------------------------------------------------------------------------------
 
-def _file(folder: Path, at: datetime, rows, name=None):
+def _teams(mid):
+    from src.db.database import session_scope
+    from src.db.schema import Match
+    with session_scope() as s:
+        m = s.get(Match, mid)
+        return (m.home_team.name, m.away_team.name) if m else ("Nobody", "Nobody")
+
+
+def _file(folder: Path, at: datetime, rows, teams=None):
     """A shadow file: rows are (match id, kickoff, flag, the three prices)."""
     folder.mkdir(parents=True, exist_ok=True)
-    f = folder / (name or f"unl_shadow_{at:%Y-%m-%d_%H%M}.json")
+    f = folder / f"unl_shadow_{at:%Y-%m-%d_%H%M}.json"
     f.write_text(json.dumps({"engine": us.ENGINE, "exported_at": at.isoformat(), "predictions": [
-        {"match_id": mid, "utc_date": ko.isoformat(),
+        {"match_id": mid, "utc_date": ko.isoformat(), **dict(zip(("home_team", "away_team"), teams or _teams(mid))),
          "prediction": {"neutral_v3": flag, **dict(zip(ip.PRICES, prices))}} for mid, ko, flag, prices in rows]}))
     return f
 
@@ -470,11 +625,17 @@ def test_the_receipt_replays_the_changed_fixture_and_lists_the_missing(world):
     _file(host / "latest", _at_nine("c3"), [(w.ids["c3"], GAMES["c3"][2], True, [0.5, 0.3, 0.2])])    # never read
     r = _receipt(laptop, host)
     assert _state(r, w) == {"c1": "same", "c2": "same", "c3": "missing"} and r["files"] == 2
-    assert ip.lines(r)[-1] == "  no material difference"
+    assert ip.lines(r)[-2:] == [
+        "  no material difference on the 0 fixture(s) whose flag is not the file's",
+        "  not judged: 1 with nothing to compare, and 2 with the same flag (never replayed: other games' flags can "
+        "still move their price)"]
     _apply(w)
     r = _receipt(laptop, host)
     assert _state(r, w) == {"c1": "changed", "c2": "same", "c3": "missing"}
     c1 = r["rows"][0]
+    assert sum(" · no later ingest on this store" in z for z in ip.lines(r)) == 1      # written by today's clock
+    _edit(w.ids["c1"], derived_at=datetime(2096, 2, 20))
+    r = _receipt(laptop, host)
     _, _, now = _by_hand(_games(), w.cohort)
     assert c1["replayed"] == pytest.approx([now[w.ids["c1"]][o] for o in "HDA"]) and list(c1["saved"]) == saved
     assert c1["off"] == pytest.approx(max(abs(a - b) for a, b in zip(c1["replayed"], saved))) and c1["off"] > 0.01
@@ -483,19 +644,22 @@ def test_the_receipt_replays_the_changed_fixture_and_lists_the_missing(world):
                        "FROZEN (3/3 fixtures)")
     assert "never on an Issue or a PR" in text[1]
     assert text[2].startswith("  the frozen method: c_mult 1.5 · k_mult 2.0 (the registry's run record) · mu 1.0000 ")
-    assert text[3] == f"  shadow files: 2 read from {laptop}, {host}, {host / '2096-02-02'}"
+    assert text[3] == f"  shadow files: 2 found in {laptop}, {host}, {host / '2096-02-02'}"
     row = next(x for x in text if x.startswith(f"    {w.ids['c1']} · UNL"))
-    assert row.startswith(f"    {w.ids['c1']} · UNL · 2096-02-01 18:00Z · FT · 90-minute result H · neutral_v3 home, "
-                          "ingested ")
-    assert row.endswith(f", by the ruled venue table · file {f1} (2096-02-01 09:00Z) priced it neutral")
+    assert row.startswith(f"    {w.ids['c1']} · UNL · 2096-02-01 18:00Z · FT · 90-minute result H (2-1) · neutral_v3 "
+                          "home, ingested ")
+    assert ", RULED VENUE TABLE: venue 990001 -> Alba (" in row
+    assert row.endswith(f") · file {f1} (2096-02-01 09:00Z) priced it neutral")
     assert next(x for x in text if x.startswith(f"    {w.ids['c3']} · ")).endswith(" · file MISSING")
+    assert "RULED VENUE TABLE" not in next(x for x in text if x.startswith(f"    {w.ids['c2']} · "))
     assert f"  missing shadow files: 1 ({w.ids['c3']})" in text
-    assert f"  stored flag changed after the pre-kickoff file: 1 ({w.ids['c1']})" in text
+    assert f"  stored flag not the pre-kickoff file's: 1 ({w.ids['c1']})" in text
     assert (f"    {w.ids['c1']} · priced neutral, stored now home · replayed "
             + "/".join(f"{p:.4f}" for p in c1["replayed"]) + " · saved " + "/".join(f"{p:.4f}" for p in saved)
             + f" · largest difference {c1['off']:.6f}") in text
-    assert text[-1] == (f"  TO THE ARCHITECT: a material difference on 1 ({w.ids['c1']}); nobody picks the better set "
+    assert text[-2] == (f"  TO THE ARCHITECT: a material difference on 1 ({w.ids['c1']}); nobody picks the better set "
                         "(159 item 2)")
+    assert text[-1].startswith("  not judged: 1 with nothing to compare, and 1 with the same flag ")
 
 
 def test_the_saved_files_own_rounding_is_no_material_difference(world):
@@ -507,9 +671,17 @@ def test_the_saved_files_own_rounding_is_no_material_difference(world):
     _file(w.tmp / "x", _at_nine("c2"), [(w.ids["c2"], GAMES["c2"][2], False, [round(p, 4) for p in exact])])
     r = _receipt(w.tmp / "x")
     assert _state(r, w)["c2"] == "changed" and 0 < r["rows"][1]["off"] <= 5e-5
-    assert ip.lines(r)[-1] == "  no material difference"
+    assert ip.lines(r)[-2] == "  no material difference on the 1 fixture(s) whose flag is not the file's"
     _file(w.tmp / "x", _at_nine("c2"), [(w.ids["c2"], GAMES["c2"][2], False, [round(exact[0], 4) + 1e-4, *exact[1:]])])
-    assert ip.lines(_receipt(w.tmp / "x"))[-1].startswith("  TO THE ARCHITECT: a material difference on 1 ")
+    assert ip.lines(_receipt(w.tmp / "x"))[-2].startswith("  TO THE ARCHITECT: a material difference on 1 ")
+
+
+def test_a_price_that_is_no_number_is_a_material_difference(world):
+    w = world
+    _file(w.tmp / "x", _at_nine("c1"), [(w.ids["c1"], GAMES["c1"][2], False, [0.5, float("nan"), 0.2])])
+    r = _receipt(w.tmp / "x")
+    assert _state(r, w)["c1"] == "changed" and r["rows"][0]["off"] is None
+    assert ip.lines(r)[-2].startswith("  TO THE ARCHITECT: a material difference on 1 ")
 
 
 def test_the_replay_walks_what_was_played_before_the_file_and_never_the_fixture_itself(world):
@@ -549,21 +721,73 @@ def test_what_cannot_be_compared_is_said_and_never_guessed(world):
     del doc["predictions"][0]["prediction"]["neutral_v3"]                  # a file that names no flag
     f.write_text(json.dumps(doc))
     _file(x, _at_nine("c3"), [(w.ids["c3"], GAMES["c3"][2], False, [None, 0.3, 0.2])])
-    (x / "unl_shadow_2096-02-03_1000.json").write_text("{not json")
+    bad = [x / f"unl_shadow_2096-02-03_10{i:02}.json" for i in range(12)]
+    at = '"exported_at": "2096-02-03T10:00:00"'
+    for g, text in zip(bad, ("{not json", "[]", '{"engine": "model_shadow", "exported_at": 5}',
+                             f'{{"engine": "model_shadow", {at}, "predictions": [7]}}',
+                             f'{{"engine": "model_shadow", {at}, "predictions": 7}}',
+                             f'{{"engine": "model_shadow", {at}, "predictions": [{{"match_id": 1, "utc_date": "2096", '
+                             '"prediction": "x"}]}',
+                             f'{{"engine": "another", {at}, "predictions": []}}',
+                             '{"engine": "model_shadow", "predictions": []}',
+                             '{"engine": "model_shadow", "exported_at": "2096-02-03 9h", "predictions": []}',
+                             f'{{"engine": "model_shadow", {at}, "predictions": [{{"match_id": [1], "utc_date": "x"}}]}}',
+                             f'{{"engine": "model_shadow", {at}, "predictions": [{{"match_id": 1, "utc_date": 5}}]}}',
+                             f'{{"engine": "model_shadow", {at}}}')):
+        g.write_text(text)
     with session_scope() as s:
         s.delete(s.get(IntlMatchVenue, w.ids["c3"]))                       # no venue row: unknown, as the read takes it
     _edit(w.ids["c1"], derived_at=datetime(2096, 2, 20))                   # ingested again, the flag the same
     r = _receipt(x)
     assert _state(r, w) == {"c1": "same, ingested later", "c2": "not compared", "c3": "changed"}
     text = ip.lines(r)
-    assert f"  shadow files that cannot be read: 1 ({x / 'unl_shadow_2096-02-03_1000.json'})" in text
-    assert f"  ingested after the file with the same flag (no change): 1 ({w.ids['c1']})" in text
+    assert (f"  of them no shadow file, or one that cannot be read: 12 ({', '.join(map(str, bad))})") in text
+    assert f"  same flag, ingested after the file: 1 ({w.ids['c1']})" in text
     assert f"  not compared (no flag in the file, or the fixture is not stored): 1 ({w.ids['c2']})" in text
     assert next(z for z in text if z.startswith(f"    {w.ids['c2']} · ")).endswith(" priced it on no flag it names")
     assert " · no venue row (unknown) · file " in next(z for z in text if z.startswith(f"    {w.ids['c3']} · "))
-    assert next(z for z in text if z.startswith(f"    {w.ids['c3']} · priced")).endswith(" · saved price not in the "
-                                                                                         "file")
-    assert text[-1].startswith(f"  TO THE ARCHITECT: a material difference on 1 ({w.ids['c3']})")
+    assert next(z for z in text if z.startswith(f"    {w.ids['c3']} · priced")).endswith(
+        " · saved price not in the file · no later ingest on this store: it did not change here after the file")
+    assert text[-2].startswith(f"  TO THE ARCHITECT: a material difference on 1 ({w.ids['c3']})")
+    assert text[-1].startswith("  not judged: 1 with nothing to compare, and 1 with the same flag ")
+
+
+def test_a_row_that_names_other_teams_is_left_out_and_goes_to_the_architect(world):
+    """Match ids are each machine's own: the later file names other teams, and the fixture's own file stands. Where no
+    other row is left (c2: a team renamed since looks the same) the fixture is not called missing."""
+    w = world
+    own = _file(w.tmp / "x", _at_nine("c1"), [(w.ids["c1"], GAMES["c1"][2], True, [0.4, 0.3, 0.3])])
+    _file(w.tmp / "x", _at_nine("c1") + timedelta(hours=1), [(w.ids["c1"], GAMES["c1"][2], False, [0.5, 0.3, 0.2])],
+          teams=("Alba XI", "Borduria XI"))
+    _file(w.tmp / "x", _at_nine("c2"), [(w.ids["c2"], GAMES["c2"][2], False, [0.5, 0.3, 0.2])], teams=("A", "B"))
+    r = _receipt(w.tmp / "x")
+    assert r["rows"][0]["file"] == str(own) and _state(r, w) == {"c1": "same", "c2": "other names", "c3": "missing"}
+    text = ip.lines(r)
+    n = next(i for i, z in enumerate(text) if z.startswith("  TO THE ARCHITECT: rows left out at 2 "))
+    assert text[n].startswith(f"  TO THE ARCHITECT: rows left out at 2 ({w.ids['c1']}, {w.ids['c2']}): they name ")
+    x = w.tmp / "x"
+    assert text[n + 1:n + 3] == [
+        f"    {w.ids['c1']} · {x / 'unl_shadow_2096-02-01_1000.json'} names Alba XI - Borduria XI · stored Alba XI - "
+        "Syldavia XI",
+        f"    {w.ids['c2']} · {x / 'unl_shadow_2096-02-02_0900.json'} names A - B · stored Borduria XI - Ruritania XI"]
+    assert f"  missing shadow files: 1 ({w.ids['c3']})" in text
+    assert next(z for z in text if z.startswith(f"    {w.ids['c2']} · UNL")).endswith(" · file left out, by its teams' "
+                                                                                     "names")
+    assert text[-1].startswith("  not judged: 2 with nothing to compare, and 1 with the same flag ")
+
+
+def test_the_result_is_the_one_the_read_takes_and_a_late_file_says_so(world):
+    from src.db.schema import MatchStatus
+    w = world
+    _edit(w.ids["c1"], "match", status=MatchStatus.CANCELLED, status_raw="ABD", home_score_90=2, away_score_90=1)
+    _edit(w.ids["c2"], "match", utc_date=datetime(2096, 2, 2, 8))          # moved to before its file was written
+    _file(w.tmp / "x", _at_nine("c2"), [(w.ids["c2"], GAMES["c2"][2], False, [0.5, 0.3, 0.2])])
+    text = ip.lines(_receipt(w.tmp / "x"))
+    assert " · ABD · 90-minute result none · " in next(z for z in text if z.startswith(f"    {w.ids['c1']} · "))
+    late = next(z for z in text if z.startswith(f"    {w.ids['c2']} · "))
+    assert " · 90-minute result D (0-0) · " in late
+    assert late.endswith(" priced it home, written after the kickoff stored now (its own row said a later one)")
+    assert sum("written after the kickoff" in z for z in text) == 1
 
 
 def test_a_cohort_fixture_that_is_not_stored_is_named(world, monkeypatch):
@@ -573,7 +797,8 @@ def test_a_cohort_fixture_that_is_not_stored_is_named(world, monkeypatch):
     _file(w.tmp / "x", _at_nine("c1"), [(777_778, GAMES["c1"][2], False, [0.5, 0.3, 0.2])])
     r = _receipt(w.tmp / "x")
     assert [x["state"] for x in r["rows"]] == ["missing", "missing", "not compared"]
-    assert ip.lines(r)[5:8][1:] == ["    777777 · NOT STORED here", "    777778 · NOT STORED here"]
+    text = ip.lines(r)
+    assert [z for z in text if "NOT STORED" in z] == ["    777777 · NOT STORED here", "    777778 · NOT STORED here"]
 
 
 def test_the_receipt_refuses_what_it_must_not_read(world):
@@ -589,11 +814,13 @@ def test_the_receipt_command_is_the_same_on_the_store_and_on_a_copy_and_writes_n
     from cli import cli
     w = world
     _file(w.tmp / "x", _at_nine("c1"), [(w.ids["c1"], GAMES["c1"][2], True, [0.4, 0.3, 0.3])])
+    _file(w.tmp / "y", _at_nine("c2"), [(w.ids["c2"], GAMES["c2"][2], False, [0.5, 0.3, 0.2])])
     copy = _copy(w, "copy")
     shas = us.copy_sha256(copy), us.copy_sha256(w.store)
-    args = ["unl-provenance-receipt", "--export-dir", str(w.tmp / "x")]
+    args = ["unl-provenance-receipt", "--export-dir", str(w.tmp / "x"), "--export-dir", str(w.tmp / "y")]
     a, b = CliRunner().invoke(cli, args), CliRunner().invoke(cli, [*args, "--db", str(copy)])
     assert a.exit_code == b.exit_code == 0 and b.output.split("\n", 1)[1] == a.output
+    assert f"  missing shadow files: 1 ({w.ids['c3']})\n" in a.output
     assert b.output.startswith(f"--db {copy} · sha256 {shas[0]} · a .backup copy, opened mode=ro&immutable=1 (the "
                                "app's database is not read)")
     assert (us.copy_sha256(copy), us.copy_sha256(w.store)) == shas

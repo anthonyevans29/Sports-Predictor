@@ -275,24 +275,22 @@ def last_calls(export_dir: str = "exports") -> dict[int, dict]:
     return calls_from_files(sorted(Path(export_dir).glob(f"{FILE_PREFIX}*.json")))
 
 
-def calls_from_files(files, label=lambda f: f.name, unread: list | None = None) -> dict[int, dict]:
+def calls_from_files(files, label=lambda f: f.name, keep=lambda row: True) -> dict[int, dict]:
     """last_calls over the files given, in their order (at one exported_at the later file stands). `label(f)` is each
-    row's source_file; a file that cannot be read is passed over, and named in `unread` where the caller lists it (the
-    provenance receipt, #336)."""
+    row's source_file; a row that `keep` refuses is passed over before the last one is chosen (the provenance receipt,
+    #336)."""
     out: dict[int, dict] = {}
     for f in files:
         try:
             doc = json.loads(f.read_text())
         except (OSError, ValueError):
-            if unread is not None:
-                unread.append(label(f))
             continue
         if doc.get("engine") != ENGINE:
             continue
         at = doc.get("exported_at") or ""
         for r in doc.get("predictions") or []:
             mid, ko = r.get("match_id"), r.get("utc_date") or ""
-            if mid is None or not at or at >= ko:
+            if mid is None or not at or at >= ko or not keep(r):
                 continue
             if mid not in out or at >= out[mid]["exported_at"]:
                 out[mid] = {**r, "exported_at": at, "source_file": label(f)}
@@ -557,16 +555,16 @@ def _walk(games, want, train, mu: float, c_mult: float, k_mult: float) -> dict:
     return out
 
 
-def confirmation_read(now: datetime | None = None, s=None, before: list | None = None, venues_dir=None,
+def confirmation_read(now: datetime | None = None, s=None, before: dict | None = None, venues_dir=None,
                       by_id_dir=None) -> dict:
     """The plan's read so far: the first-60 set priced predict-then-update
     (walk-forward over the whole stream), model log-loss vs naive − 0.010.
     `s`: a session to read through (intl-elo-confirm --db: the copy's mode=ro + immutable=1 session, addendum 346); None
     reads the app's database, as before.
-    `before`: the games of a copy made before `intl-venue-override --apply` (intl_elo.load, rule v3). Given, `both` adds
-    the same read on that copy's flags and the guard on this store's (intl_both_ways, #336), read with the answers kept
-    under `venues_dir` and `by_id_dir`; every other key stays this store's own: the corrected line, which --record
-    takes (161 item 2)."""
+    `before`: what intl_both_ways.before_side read on a copy made before `intl-venue-override --apply`. Given, `both`
+    adds the same read on that copy's flags and the guard on this store's (#336), read with the answers kept under
+    `venues_dir` and `by_id_dir`; every other key stays this store's own: the corrected line, which --record takes (161
+    item 2)."""
     from src.walters import intl_elo as ie
 
     now = now or utc_now_naive()
@@ -576,22 +574,19 @@ def confirmation_read(now: datetime | None = None, s=None, before: list | None =
         games, _ = ie.load(s, rule="v3")
         co = cohort(e, s)
         elig = eligible_fixtures(s, e)
-        ruled = None
+        here = None
         if before is not None:
-            from src.ingestion import intl_venues as iv
-            try:
-                ruled = iv.rederive(s=s, cohort_ids=set(co["ids"]), venues_dir=venues_dir, by_id_dir=by_id_dir)
-            except iv.OverrideRefused as err:
-                raise ShadowRefused(str(err)) from None
-        return games, co, elig, ruled
+            from src.walters import intl_both_ways as bw
+            here = bw.side(s, co["ids"], venues_dir, by_id_dir)
+        return games, co, elig, here
 
     if s is None:
         from src.db.database import session_scope
         with session_scope() as s2:
-            games, co, elig, ruled = read(s2)
+            games, co, elig, here = read(s2)
             s2.rollback()
     else:
-        games, co, elig, ruled = read(s)
+        games, co, elig, here = read(s)
     status = {f["id"]: f["status"] for f in elig}
     unscoreable = {f["id"]: f["unscoreable"] for f in elig}
     train = [g for g in games if ie.TRAIN_FROM <= g.kickoff < ie.TRAIN_TO]
@@ -617,8 +612,8 @@ def confirmation_read(now: datetime | None = None, s=None, before: list | None =
                     "reference_log_loss": ll_n / n - ie.LL_MARGIN})
     if before is not None:
         from src.walters import intl_both_ways as bw
-        out["both"] = bw.both(games, train, w, before, lambda gs, tr: _walk(gs, want, tr, mu, c_mult, k_mult), ruled,
-                              co["ids"])
+        out["both"] = bw.both(games, train, w, here, before,
+                              lambda gs, tr: _walk(gs, want, tr, mu, c_mult, k_mult), co["ids"])
     return out
 
 

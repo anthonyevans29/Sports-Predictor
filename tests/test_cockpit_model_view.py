@@ -591,15 +591,23 @@ def test_two_rows_of_one_game_in_one_file(tmp_path, flip):
 
 
 def test_the_laptops_files_lift_no_hold_by_being_loaded(tmp_path):
-    """A hold of the host's stands on the laptop's comparison of the same game, which was made before it; and the laptop's own
-    mark counts in the laptop's own comparisons."""
+    """865 item 2(a): a laptop's later comparison never lifts the host's hold, nor its word that a game is off; the host's own
+    does. The laptop's own mark counts in the laptop's own comparisons."""
     lap = lambda doc, n="soccer_PL": {f"laptop/latest/{n}.json": doc}            # noqa: E731
     slate = desk([game(41, "Aldmere", "Brackwell", **GOOD)])
     got = sitting(tmp_path, (DAY, (hourly(mark="reversed"), HOST), None), (lap(slate), None, None), (lap(desk([game(41, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=20))), None, None))
-    assert HELD in got[0][0] and HELD in got[1][0] and "%" not in got[1][0] and HELD not in got[2][0]
+    assert all(HELD in x[0] for x in got) and "%" not in got[1][0] + got[2][0]
+    later = lap(desk([game(41, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=20)))
+    for said in ({"host/latest/a.json": compared(14, mark="reversed")}, {"host/latest/a.json": compared(14)}):    # held in a comparison still loaded; and not held
+        assert (HELD in sitting(tmp_path, ({**said, **later}, None, None))[0][0]) == (said["host/latest/a.json"]["predictions"][0]["prediction"] is None)
+    off = (hourly(status="postponed"), HOST)
+    got = sitting(tmp_path, (DAY, off, None), (later, None, None), ({"host/latest/b.json": compared(14, 30)}, None, None))
+    assert OFF in got[0][0] and OFF in got[1][0] and "61.2%" in got[2][0]
     marked = desk([game(41, "Aldmere", "Brackwell", **GOOD, mark="reversed")], AS_OF.replace(hour=14, minute=20))
     out = sitting(tmp_path, ({**lap(marked), **lap(run_of(10)["closing_SOCCER.json"], "closing_SOCCER")}, None, None))[0][0]
     assert HELD in out and "%" not in out
+    clear = lap(desk([game(41, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=30)), "soccer_PL_later")
+    assert HELD not in sitting(tmp_path, ({**lap(marked), **clear}, None, None))[0][0]
 
 
 @pytest.mark.parametrize("status,sentence", [
@@ -735,6 +743,17 @@ def test_each_files_word_goes_by_its_own_time(tmp_path):
         assert HELD in sitting(tmp_path, (docs, card, None))[0][0]
     got = sitting(tmp_path, ({}, (hourly(None, mark="reversed"), HOST), None), (DAY, None, None))
     assert HELD not in got[1][0] and "61.2%" in got[1][0]
+
+
+@pytest.mark.parametrize("mark,held", [("a kind not known yet", True), ("", False), (None, False), (True, False), (1, False), (["reversed"], False)])
+def test_what_counts_as_a_mark(tmp_path, mark, held):
+    """A written reason, whichever it is: in a comparison and in the hourly card alike. A shadow's file marks nothing."""
+    slate, card = compared(9, 5), hourly()
+    slate["predictions"][0]["prediction_withheld"] = card["fixtures"][0]["prediction_withheld"] = mark
+    assert (HELD in sitting(tmp_path, ({"host/latest/a.json": slate}, None, None))[0][0]) == held
+    assert (HELD in after(tmp_path, (card, HOST))) == held
+    shadow = {"host/latest/b.json": {**compared(14, 20, mark="reversed"), "engine": "model_shadow"}}
+    assert all("61.2%" in x[0] for x in sitting(tmp_path, ({**DAY, **shadow}, None, None), (DAY, None, None)))
 
 
 @pytest.mark.parametrize("minutes,lifted", [(15, True), (60, True), (61, False)])

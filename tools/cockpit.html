@@ -3417,14 +3417,15 @@ function keepCardStatuses(doc,name){
   if(!mvLaptop(name)) for(const f of doc.fixtures) if(f&&typeof f==="object") keepWord(mvWordOf(f,f.competition,f.family,utcMs(doc.exported_at))); }
 function takeCardStatuses(doc,name){ try{ keepCardStatuses(doc,name); }catch(e){ console.log("model view", e); } if(!$("modelView").hidden) drawModelCards(); }
 // The words on one game (`its`: the rows that are it), oldest first: those above, and a run before kick-off or a day's list
-// that found it off, each unless a comparison loaded is later. Those two name an id of the host's and no team; a word that
+// that found it off, each unless a comparison of the host's loaded is later. Those two name an id of the host's and no team; a word that
 // names the teams is of the same game by mvSame. A card that lists the game at another start (over an hour away) lifts
 // nothing said of this one.
 function mvSaid(off,its,rows,code,fam){ const p=mvNewest(its).p;
   return off.filter(o=>(o.comp===code||o.sport===fam)&&its.some(r=>o.home_team===undefined?!r.laptop&&r.p.match_id===o.id:mvSame(r.p,o))
-    &&!(o.held===false&&!o.compared&&!mvDead({p:o})&&redatedLabel(o.utc_date,p.utc_date))&&!rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at); }
-// a mark that no later word without it follows: where one file gives a game two rows, the marked one holds it
-function mvHeld(words){ const said=words.filter(o=>o.held!==undefined); return said.some(r=>r.held&&!said.some(q=>!q.held&&q.at>r.at)); }
+    &&!(o.held===false&&!o.compared&&!mvDead({p:o})&&redatedLabel(o.utc_date,p.utc_date))&&!rows.some(r=>!r.laptop&&r.at>o.at)).sort((a,b)=>a.at-b.at); }
+// a mark that no later word without it follows: where one file gives a game two rows, the marked one holds it. The laptop's
+// later comparison lifts nothing that the host said (865 item 2(a))
+function mvHeld(words){ const said=words.filter(o=>o.held!==undefined); return said.some(r=>r.held&&!said.some(q=>!q.held&&q.at>r.at&&(r.laptop||!q.laptop))); }
 function mvGames(rows,off){
   const games=[];
   for(const r of rows){ const g=games.find(x=>x.comp===r.comp&&x.rows.some(y=>mvSame(y.p,r.p))); if(g) g.rows.push(r); else games.push({comp:r.comp,rows:[r]}); }

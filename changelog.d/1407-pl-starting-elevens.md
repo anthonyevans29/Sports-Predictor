@@ -1,0 +1,4 @@
+## 2026-12-30 (#1407: pl-starting-elevens — the Premier League's starting elevens kept in the live line-up store (ARCHITECT 2026-12-30, addendum 836 item 1))
+- **`observe-cup-lineups`:** the default set is the four cups and the Premier League, so the host's `sp-cup-observe` tick takes the league from the tag that carries this. No unit, timer, enabling block or migration. The same store, polls (T-15, T-5, T+10), statuses, append-only rule and lock.
+- **The player's own id:** `list_lineup_confirmed` gives the provider's id of each player beside what it gave, and the store keeps it beside the name, for every competition it takes. The generic line-up sync writes the same rows with and without it.
+- **What did not change:** no row of the `lineups` table, no price, export, page, bulletin or Desk rule. `sync-lineups-history` keeps its four cups. Refs #1406.

@@ -30,7 +30,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import requests
@@ -294,7 +294,7 @@ class APIBaseballClient:
                 game_dt_raw.replace("Z", "+00:00")
             )
             if commence_time.tzinfo is not None:
-                commence_time = commence_time.astimezone(tz=None).replace(tzinfo=None)
+                commence_time = commence_time.astimezone(timezone.utc).replace(tzinfo=None)     # UTC, not local (#1421)
         except (ValueError, AttributeError):
             drop("unreadable date", game_id)
             return

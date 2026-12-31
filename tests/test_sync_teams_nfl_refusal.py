@@ -13,6 +13,7 @@ never data/."""
 import sys
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 from sqlalchemy import event, select, text
 
@@ -334,19 +335,42 @@ def test_the_cli_prints_no_line_at_zero(fresh_db, monkeypatch):
     assert not any("nfl_member_team_refused" in ln for ln in lines), lines
 
 
-def test_the_admin_sync_teams_job_carries_the_line(fresh_db, monkeypatch):
-    """The summary's text only, with the admin's router stubbed. The admin's own router sends every non-MLB code
-    to the soccer adapter, which raises on NCAA before sync_teams runs, so this line reaches the admin only once
-    the admin routes the college competition (#1152, for the architect's ruling)."""
+def test_the_admin_sync_teams_job_refuses_the_college_competition(fresh_db, monkeypatch):
+    """#1152 RULED (ARCHITECT 2026-11-25 18:46 ET, addendum 555 item 3): the admin page refuses the college competition
+    with one line and writes nothing, so this line reaches the admin no more; the CLI carries it (tested above). The
+    admin's real router, no stub: a refused job builds no adapter."""
     from src.web.routes import admin
     _team("1021", "Pro Twenty-One", memberships=[("NFL", SEASON)])
     _comps()
-    monkeypatch.setattr(admin, "_adapter_for_competition", lambda c: _Fake([("1021", "P"), ("2011", "C")]))
+    monkeypatch.delenv("SP_SYNC_HOLD", raising=False)
+    monkeypatch.setattr(admin, "get_adapter", lambda **k: pytest.fail("the admin built an adapter for NCAA"))
+    before = _team_ids_with("1021")
     out = admin._job_sync_teams(competition_code="NCAA", season=SEASON)
-    assert out == "created=1 updated=0 skipped=1 · nfl_member_team_refused 1: 1021", out
-    monkeypatch.setattr(admin, "_adapter_for_competition", lambda c: _Fake([("2012", "C2")]))
-    out = admin._job_sync_teams(competition_code="NCAA", season=SEASON)
-    assert out == "created=1 updated=0 skipped=0", out
+    assert out == ("REFUSED: the admin page has no adapter for NCAA; nothing written. The sync is the CLI's: "
+                   f"python cli.py sync-teams --competition NCAA --season {SEASON}"), out
+    assert _team_ids_with("1021") == before
+
+
+def test_the_admin_sync_teams_summary_carries_the_line_on_a_code_it_routes(monkeypatch):
+    """The admin's sync-teams summary composes the count line after the counts (addendum 542 item 1(a): "counted on its
+    own receipt line"). The college competition is refused (#1152), so the composition is driven on a code the admin
+    routes, with a stand-in service."""
+    from src.web.routes import admin
+
+    class Svc:
+        def __init__(self, *a, **k):
+            pass
+
+        def sync_teams(self, code, season):
+            return SyncResult(created=1, skipped=1, nfl_member_team_refused=["1021"])
+
+    monkeypatch.delenv("SP_SYNC_HOLD", raising=False)
+    monkeypatch.setattr(admin, "IngestionService", Svc)
+    monkeypatch.setattr(admin, "_adapter_for_competition", lambda c: None)
+    assert admin._job_sync_teams(competition_code="PL", season="2026/27") == (
+        "created=1 updated=0 skipped=1 · nfl_member_team_refused 1: 1021")
+    Svc.sync_teams = lambda self, code, season: SyncResult(created=1)
+    assert admin._job_sync_teams(competition_code="PL", season="2026/27") == "created=1 updated=0 skipped=0"
 
 
 # ------------------------------------------------------------------------------------------ the readers -------

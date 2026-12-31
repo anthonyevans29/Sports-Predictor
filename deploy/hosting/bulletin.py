@@ -739,7 +739,7 @@ def section_market(row: dict, fam: str, books: dict | None) -> list[str]:
 META_RULES = ("exec_addendum", "started_rule", "venue_quote_age_rule", "mlb_quarantine_above_pp",
               "mlb_kalshi_only_suspended", "default_rating_rule", "injuries_one_sided_rule",
               "nfl_injury_list_empty_rule", "kickoff_clock_rule", "kickoff_clock_hold_h", "host_fence_rule",
-              "nfl_market_only_rule", "kalshi_leg_guard")
+              "nfl_market_only_rule", "mlb_market_only_rule", "kalshi_leg_guard")
 
 
 def section_maths(row: dict, d: dict, meta: dict) -> list[str]:

@@ -10,8 +10,12 @@ behaviour (iii): "no call on that row, Desk-only, placed LAST"):
   (addendum 650)."
 - (d) soccer alone; placed last, it turns a staked call and nothing else.
 - (f) its switch OFF in base_v11, the golden unmoved, its own desk_meta flag, its rescore verdict and counter.
-- (g) the architect turns it on by an addendum: the switch ships off. The rule's own pins run with the switch on through
-  the `on` fixture; the shipped default is pinned to turn nothing.
+- (g) the architect turns it on by an addendum: the switch shipped off (#1261).
+- THE SWITCH IS ON (ARCHITECT 2026-12-23, addendum 765 item 1(d) and (e), and 766 item 1, the operator's yes): "The
+  switch's line on; the files' flag reading on; the golden and the rule's tests as the switch needs them." The shipped
+  default is pinned to turn a thin PLAY and LADDER; the rule's own pins keep the `on` fixture so each arm is explicit,
+  and a test of the Desk before the rule holds the switch off itself (thin_close_rule_off). A page as published before
+  the tag is built under thin_close_rule_off (765 item 1(f): "The page as published stands").
 
 Synthetic rows only (tests/test_1102_stale_price_rule.py's shapes, with invented counts). No database, no network.
 """
@@ -34,7 +38,8 @@ REASON = ("PASS: {} complete bookmaker(s) at the close, fewer than four; no call
 
 @pytest.fixture
 def on(monkeypatch):
-    """The rule with its switch on, as the architect's addendum would turn it (the shipped switch is off)."""
+    """The rule with its switch on, as addenda 765 item 1(d) and 766 turned it (the shipped switch is on; the fixture
+    keeps the arm explicit)."""
     monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", True)
 
 
@@ -63,19 +68,35 @@ def thin(d, n):
 
 # =========================================================================================== the shipped switch ==
 
-def test_the_rule_ships_off_and_turns_nothing():
-    """650 item 1(g): "I TURN IT ON by an addendum that names the tag". The switch's line is {"on": False}; a PLAY and
-    a LADDER on one, two and three books call exactly as on nine, and every file says false."""
+def test_the_switch_is_on_and_turns_a_thin_close():
+    """765 item 1(e): "The switch's line on; the files' flag reading on". The switch's line is {"on": True}: with no
+    fixture, a PLAY and a LADDER on one, two and three books are PASS thin_close with the ruled reason, on four and nine
+    they call as before, and every file says true."""
     tree = ast.parse(Path(dp.__file__).read_text())
     line = next(n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) ==
                 "THIN_CLOSE_RULE")
-    assert ast.literal_eval(line.value) == {"on": False} and dp.THIN_CLOSE_RULE == {"on": False}
-    for few in (0, 1, 2, 3):
-        rows = [books(soccer_play(), few), books(soccer_ladder(), few)]
-        doc = annotate(rows)
+    assert ast.literal_eval(line.value) == {"on": True} and dp.THIN_CLOSE_RULE == {"on": True}
+    for few in (1, 2, 3):
+        doc = annotate([books(soccer_play(), few), books(soccer_ladder(), few)])
+        assert all(thin(d, few) for d in desks(doc).values())
+        assert doc["desk_meta"]["thin_close_rule"] is True
+    for enough in (4, 9):
+        doc = annotate([books(soccer_play(), enough), books(soccer_ladder(), enough)])
         assert [d["call"] for d in desks(doc).values()] == ["PLAY", "LADDER"]
-        assert desks(doc) == desks(annotate([books(soccer_play(), 9), books(soccer_ladder(), 9)]))
-        assert doc["desk_meta"]["thin_close_rule"] is False
+        assert doc["desk_meta"]["thin_close_rule"] is True
+
+
+def test_held_off_the_desk_is_the_desk_before_the_rule():
+    """thin_close_rule_off() is the Desk before the rule (the comparison arm): a PLAY and a LADDER on none, one, two
+    and three books call exactly as on nine, the file says false, and the switch is on again after it."""
+    with dp.thin_close_rule_off():
+        for few in (0, 1, 2, 3):
+            rows = [books(soccer_play(), few), books(soccer_ladder(), few)]
+            doc = annotate(rows)
+            assert [d["call"] for d in desks(doc).values()] == ["PLAY", "LADDER"]
+            assert desks(doc) == desks(annotate([books(soccer_play(), 9), books(soccer_ladder(), 9)]))
+            assert doc["desk_meta"]["thin_close_rule"] is False
+    assert dp.THIN_CLOSE_RULE == {"on": True}
 
 
 def test_the_constants_as_ruled():
@@ -155,6 +176,8 @@ def test_a_pass_keeps_its_own_kind(on):
     assert (got[2]["call"], got[2]["pass_kind"]) == ("PASS", dp.INJURIES_BOTH_EMPTY_KIND)
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_another_sport_is_never_turned(on):
     """650 item 1(d): "Not MLB (K1 stands as it is) and not the NFL (market-only)." An MLB PLAY on one book stays a
     PLAY; an NFL row on one book stays PASS market_only; the same rows read as soccer would turn (the guard is the
@@ -199,6 +222,8 @@ def test_the_export_files_say_the_switch(on):
     keys = list(annotate([soccer_play()])["desk_meta"])
     assert keys.index("thin_close_rule") == keys.index("stale_price_rule") + 1
     assert annotate([soccer_play()])["desk_meta"]["thin_close_rule"] is True
+    with dp.thin_close_rule_off():
+        assert annotate([soccer_play()])["desk_meta"]["thin_close_rule"] is False
     assert "thin_close_rule" not in dp.parlays_doc([("a", annotate([soccer_play()]))], now=NOW)["desk_meta"]
 
 
@@ -218,10 +243,12 @@ def test_base_v11_holds_the_switch_off_and_restores_it(on):
 
 
 def test_the_desk_golden_holds_with_the_switch_on_and_off(monkeypatch):
-    """650 item 1(f): "the golden unmoved". The battery runs under base_v11, which holds the switch off."""
+    """650 item 1(f): "the golden unmoved"; 765 item 1(e): "the golden [...] as the switch needs" it. The battery runs
+    under base_v11, which holds the switch off, so the golden holds with the switch on as shipped and held off alike."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import desk_battery as b
-    assert all(n > 0 and not bad for _, n, bad in b.check_against_golden())
+    with dp.thin_close_rule_off():
+        assert all(n > 0 and not bad for _, n, bad in b.check_against_golden())
     monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", True)
     assert all(n > 0 and not bad for _, n, bad in b.check_against_golden())
 
@@ -229,8 +256,9 @@ def test_the_desk_golden_holds_with_the_switch_on_and_off(monkeypatch):
 # ========================================================================================== rescore and counter ==
 
 def _published(r, sport="soccer"):
-    doc = annotate([r], sport)
-    assert doc["predictions"][0]["desk"]["call"] == "PLAY"       # the switch is off by default
+    with dp.thin_close_rule_off():         # a page as published before the tag turned the rule on (765 item 1(f))
+        doc = annotate([r], sport)
+    assert doc["predictions"][0]["desk"]["call"] == "PLAY"
     return doc
 
 
@@ -262,8 +290,9 @@ def test_desk_rescore_counts_thin_close_apart(monkeypatch, tmp_path):
     assert out.read_text().count("THIN CLOSE") == 1
 
 
-def test_desk_rescore_with_the_switch_off_prints_no_thin_close_line(tmp_path):
+def test_desk_rescore_with_the_switch_off_prints_no_thin_close_line(monkeypatch, tmp_path):
     import cli
+    monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", False)          # the switch held off in the rescoring process
     f = tmp_path / "closing.json"
     f.write_text(json.dumps(_published(books(soccer_play(), 1))))
     r = CliRunner().invoke(cli.cli, ["desk-rescore", str(f), "--out", str(tmp_path / "r.md")])
@@ -282,7 +311,8 @@ def test_rescore_counts_a_published_ladder_the_rule_turns_and_no_other_ladder(mo
     """650 item 1(g) reads "how many published calls it turns", and the rule turns a LADDER (item 1(a)). A published
     LADDER is re-scored only where the current Desk turns it PASS thin_close; with the switch off, or on four books,
     the receipt reads the published PLAYs alone, as since #87."""
-    assert [x.get("published_call") for x in dp.rescore(_published_pair(2))] == ["PLAY"]           # switch off
+    with dp.thin_close_rule_off():                                                               # switch off
+        assert [x.get("published_call") for x in dp.rescore(_published_pair(2))] == ["PLAY"]
     monkeypatch.setitem(dp.THIN_CLOSE_RULE, "on", True)
     rows = dp.rescore(_published_pair(2))
     assert [(x["published_call"], x["verdict"], x["addendum_call"]) for x in rows] == [

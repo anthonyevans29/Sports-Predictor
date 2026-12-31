@@ -188,7 +188,9 @@ def test_220_the_real_registry_declares_sa_fl1_elc_at_the_stamp_and_bl1_at_its_o
     (ARCHITECT 2026-11-02 16:35 ET, addendum 222 item 4(b)): leagues-pd-v1
     is in DECLARATION_IDS, checked() reads it though PD is the surviving set, and its cut is the same stamp. Every
     other competition and season is never fenced. ELC's one read is recorded (PASS, ARCHITECT 2026-12-09, addendum
-    685): confirming, its cut the confirmation's opening (447 C2, 448 item 1(a)), the rest of its entry as declared."""
+    685): confirming, its cut the confirmation's opening (447 C2, 448 item 1(a)), the rest of its entry as declared.
+    PD's and SA's one reads are recorded (ARCHITECT 2026-12-22, addenda 751 and 752 item 1(a)): PD PASSED, confirming,
+    its cut the opening (match 16299's kickoff, inclusive); SA was REJECTED, closed, its fence lifted (448 item 1(b))."""
     stamp = datetime(2026, 11, 2, 18, 10)
     assert lw.PRE_DECLARATION_CUT == datetime(2026, 10, 30, 15, 0)
     assert lw.surviving() == ["PD"] and "PD" in lw.SURVIVING_RULED
@@ -198,13 +200,29 @@ def test_220_the_real_registry_declares_sa_fl1_elc_at_the_stamp_and_bl1_at_its_o
     cut = datetime(2026, 12, 6, 12, 0) - lw.OPENING_INCLUSIVE
     assert lw.fence_cutoff("ELC", SEASON) == cut == lw.fence_cutoff("ELC", None)
     assert lw.fence_cutoff("ELC", "2025/26") is None
-    for code in ("PD", "SA", "FL1"):
-        e = lw.declaration(code)
-        assert e is not None and e["declared_at"] == "2026-11-02T18:10:00Z" and e["status"] == "declared"
-        assert lw.checked(code, e) == (stamp, FROZEN)
-        assert not lw.verdict_recorded(e)
-        assert lw.fence_cutoff(code, SEASON) == stamp and lw.fence_cutoff(code, None) == stamp
-        assert lw.fence_cutoff(code, "2025/26") is None
+    pd_ = lw.declaration("PD")      # read ONCE 2026-12-22 and PASSED (ARCHITECT 2026-12-22, addendum 751): confirming
+    assert pd_ is not None and pd_["declared_at"] == "2026-11-02T18:10:00Z"
+    assert (pd_["status"], pd_["run"]["run_at"], pd_["verdict"]["verdict"], pd_["verdict"]["at"]) == (
+        "confirming", "2026-12-22T13:14:12Z", "PASS", "2026-12-22T13:23:35Z")
+    assert lw.checked("PD", pd_) == (stamp, FROZEN) and lw.verdict_recorded(pd_) and not lw.lifted(pd_)
+    assert lw.opening(pd_) == (datetime(2026, 12, 20, 17, 30), 16299)
+    cut = datetime(2026, 12, 20, 17, 30) - lw.OPENING_INCLUSIVE                  # match 16299's kickoff
+    assert lw.fence_cutoff("PD", SEASON) == cut == lw.fence_cutoff("PD", None)
+    assert lw.fence_cutoff("PD", "2025/26") is None
+    sa = lw.declaration("SA")       # read ONCE 2026-12-22 and REJECTED (ARCHITECT 2026-12-22, addendum 751): closed
+    assert sa is not None and sa["declared_at"] == "2026-11-02T18:10:00Z"
+    assert (sa["status"], sa["run"]["run_at"], sa["verdict"]["verdict"], sa["verdict"]["at"]) == (
+        "closed", "2026-12-22T13:14:22Z", "REJECT", "2026-12-22T13:23:36Z")
+    assert lw.checked("SA", sa) == (stamp, FROZEN) and lw.verdict_recorded(sa) and lw.lifted(sa)
+    assert lw.opening(sa) == (datetime(2026, 12, 20, 19, 45), 17428)
+    for season in (SEASON, None, "2025/26"):
+        assert lw.fence_cutoff("SA", season) is None                            # lifted: a REJECT (448 item 1(b))
+    fl1 = lw.declaration("FL1")     # declared and unrun: its pins as declared
+    assert fl1 is not None and fl1["declared_at"] == "2026-11-02T18:10:00Z" and fl1["status"] == "declared"
+    assert lw.checked("FL1", fl1) == (stamp, FROZEN)
+    assert not lw.verdict_recorded(fl1)
+    assert lw.fence_cutoff("FL1", SEASON) == stamp and lw.fence_cutoff("FL1", None) == stamp
+    assert lw.fence_cutoff("FL1", "2025/26") is None
     # ARCHITECT 2026-11-09 09:45 ET, addendum 303 item 1: BL1 declared (leagues-bl1-v1, declared_at
     # 2026-11-09T14:45:00Z): "The pre-declaration fence (cut 2026-10-30T15:00:00Z, 181 item 1(b)) is REPLACED by the
     # entry's declared_at from that instant". The pre-declaration branch itself is pinned on a registry without the

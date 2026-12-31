@@ -1,0 +1,1345 @@
+{
+ "a capped side": {
+  "results page": {
+   "competition_code": "PL",
+   "count": 1,
+   "end_date": "2026-11-09T15:00:00",
+   "graded_exports": {
+    "closing": 0,
+    "closing_files": 0,
+    "none": 1,
+    "slate": 0,
+    "slate_files": 0,
+    "unreadable": []
+   },
+   "record": {
+    "games": 1,
+    "hits": 1,
+    "redated": 0,
+    "vs_close": {
+     "ci95": null,
+     "close_log_loss": 0.7489,
+     "close_minus_model": 0.1793,
+     "games": 1,
+     "kalshi_only_closes": 0,
+     "model_beat_close": 1,
+     "model_log_loss": 0.5696,
+     "resamples": 10000,
+     "seed": 20261013
+    }
+   },
+   "sport": "soccer",
+   "start_date": "2026-11-07T15:00:00",
+   "totals_pulse": {
+    "blowup_count": 0,
+    "blowup_threshold": 6.0,
+    "games": 1,
+    "mean_error": -0.11,
+    "median_error": -0.11,
+    "non_blowup_mae": 0.11,
+    "non_blowup_mean_error": -0.11,
+    "trimmed_mean_error": -0.11
+   }
+  },
+  "results row": {
+   "actual": {
+    "away_score": 0,
+    "home_score": 2,
+    "result": "H",
+    "total_runs": 2
+   },
+   "away_team": "PL Beta",
+   "date": "2026-11-08T15:00:00",
+   "graded": {
+    "brier_score": 0.0975346542386,
+    "close_at": "2026-11-08T14:00:00",
+    "close_book_stamp_age_h": null,
+    "close_books": 2,
+    "close_fair": {
+     "AWAY": 0.2489,
+     "DRAW": 0.2782,
+     "HOME": 0.4729
+    },
+    "close_minutes_before_start": 60,
+    "close_reference": "books",
+    "close_source": "close_1x2: last pre-kickoff capture session, complete books de-vigged then averaged (#167/#207)",
+    "closing_price": null,
+    "log_loss": 0.569594154834,
+    "model_close_divergence": null,
+    "top_pick_hit": true,
+    "total_correct": null,
+    "total_error": -0.11
+   },
+   "graded_export": {
+    "exported_at": null,
+    "file": null,
+    "kind": null,
+    "run_id": null
+   },
+   "home_team": "PL Alpha",
+   "match_id": 13,
+   "predicted": {
+    "away_win_prob": 0.14729813396,
+    "draw_prob": 0.286946864995,
+    "home_win_prob": 0.565755001045,
+    "over_prob": 0.351798447062,
+    "over_under_line": 2.5,
+    "projected_total": 2.11,
+    "top_pick": "home_win",
+    "top_pick_prob": 0.5658
+   }
+  },
+  "slate page": {
+   "competition_code": "PL",
+   "count": 1,
+   "end_date": "2026-11-09T15:00:00",
+   "sport": "soccer",
+   "start_date": "2026-11-07T15:00:00"
+  },
+  "slate row": {
+   "actual_away_score": null,
+   "actual_home_score": null,
+   "away_ask": null,
+   "away_bid": null,
+   "away_form": {
+    "draws": 2,
+    "goals_conceded": 8,
+    "goals_scored": 4,
+    "last_5": "LDWDL",
+    "losses": 2,
+    "wins": 1
+   },
+   "away_team": "PL Beta",
+   "competition": "PL",
+   "exec_cost_maker": null,
+   "exec_cost_maker_away": null,
+   "exec_cost_taker": null,
+   "exec_cost_taker_away": null,
+   "home_form": {
+    "draws": 2,
+    "goals_conceded": 3,
+    "goals_scored": 8,
+    "last_5": "WDDWW",
+    "losses": 0,
+    "wins": 3
+   },
+   "home_team": "PL Alpha",
+   "injuries": {
+    "away_count": 1,
+    "away_names": [
+     "E"
+    ],
+    "home_count": 8,
+    "home_names": [
+     "Fwd0",
+     "Fwd1",
+     "Fwd2",
+     "Fwd3",
+     "Fwd4",
+     "Fwd5",
+     "Fwd6",
+     "Q"
+    ]
+   },
+   "input_quality": {
+    "book_odds": 2,
+    "current_season_matches": 12,
+    "injuries": {
+     "away": {
+      "count": 1,
+      "synced_at": "2026-11-07T09:00:00"
+     },
+     "home": {
+      "count": 8,
+      "synced_at": "2026-11-07T09:00:00"
+     }
+    },
+    "injuries_synced_at": "2026-11-07T09:00:00",
+    "kalshi": "absent",
+    "lineups": "none",
+    "new_to_league": {
+     "away": false,
+     "home": false
+    },
+    "promoted_this_season": {
+     "away": false,
+     "home": false
+    },
+    "rating_source": {
+     "away": "model",
+     "home": "model"
+    },
+    "strengths_backfilled": true,
+    "strengths_source": {
+     "away": "matches",
+     "home": "matches"
+    }
+   },
+   "kalshi_ask": null,
+   "kalshi_bid": null,
+   "kalshi_legs": null,
+   "kalshi_legs_captured_at": null,
+   "late_news_flag": null,
+   "line_move": null,
+   "market": {
+    "bookmaker_count": 2,
+    "bookmaker_count_quoted": 2,
+    "books_captured_at": "2026-11-08T14:00:00Z",
+    "books_source_updated_at": null,
+    "overround_pct": 5.73,
+    "selections": {
+     "AWAY": {
+      "best_bookmaker": "bk1",
+      "best_price": 3.8,
+      "edge_pp": -10.16,
+      "fair_prob": 0.2489,
+      "model_prob": 0.1473
+     },
+     "DRAW": {
+      "best_bookmaker": "bk1",
+      "best_price": 3.4,
+      "edge_pp": 0.88,
+      "fair_prob": 0.2782,
+      "model_prob": 0.2869
+     },
+     "HOME": {
+      "best_bookmaker": "bk1",
+      "best_price": 2.0,
+      "edge_pp": 9.28,
+      "fair_prob": 0.4729,
+      "model_prob": 0.5658
+     }
+    }
+   },
+   "match_id": 13,
+   "outcome": null,
+   "prediction": {
+    "actionable": true,
+    "expected_away": 0.631,
+    "expected_home": 1.475,
+    "factor_breakdown": {
+     "away_attack": 0.754,
+     "away_baseline_attack": null,
+     "away_baseline_defense": null,
+     "away_defense": 1.062,
+     "away_elo": 1540.0,
+     "away_injuries_count": 1,
+     "away_league": "PL",
+     "away_league_bonus": null,
+     "away_rating_source": "model",
+     "away_strengths_source": "matches",
+     "away_xi_attack": null,
+     "away_xi_defense": null,
+     "current_season_matches": 12,
+     "factor_notes": [
+      "home missing 8 (-25% xG)",
+      "away missing 1 (-6% xG)"
+     ],
+     "home_attack": 1.062,
+     "home_baseline_attack": null,
+     "home_baseline_defense": null,
+     "home_defense": 0.689,
+     "home_elo": 1610.0,
+     "home_injuries_count": 8,
+     "home_league": "PL",
+     "home_league_bonus": null,
+     "home_rating_source": "model",
+     "home_strengths_source": "matches",
+     "home_xi_attack": null,
+     "home_xi_defense": null,
+     "is_cup_mode": false,
+     "is_knockout": false,
+     "lineup_kind": null,
+     "most_likely_score": [
+      1,
+      0
+     ],
+     "strengths_backfilled": true
+    },
+    "model_version": "v22",
+    "over_prob": null,
+    "over_under_line": null,
+    "probabilities": {
+     "away_win": 0.1473,
+     "draw": 0.2869,
+     "home_win": 0.5658
+    },
+    "stronger_expression": "total",
+    "tier": "lean",
+    "to_advance_away_prob": null,
+    "to_advance_home_prob": null,
+    "top_pick": "home_win",
+    "top_pick_prob": 0.5658,
+    "totals_available": false
+   },
+   "season": "2026/27",
+   "status": "scheduled",
+   "unused_context": null,
+   "utc_date": "2026-11-08T15:00:00",
+   "venue": null
+  },
+  "stored": {
+   "away_win_prob": 0.14729813396,
+   "best_value_edge_pct": null,
+   "best_value_market": null,
+   "best_value_selection": null,
+   "draw_prob": 0.286946864995,
+   "expected_away_score": 0.630520421896,
+   "expected_home_score": 1.47477722226,
+   "factor_breakdown": {
+    "away_attack": 0.754,
+    "away_baseline_attack": null,
+    "away_baseline_defense": null,
+    "away_defense": 1.062,
+    "away_elo": 1540.0,
+    "away_injuries_count": 1,
+    "away_league": "PL",
+    "away_league_bonus": null,
+    "away_rating_source": "model",
+    "away_strengths_source": "matches",
+    "away_xi_attack": null,
+    "away_xi_defense": null,
+    "current_season_matches": 12,
+    "factor_notes": [
+     "home missing 8 (-25% xG)",
+     "away missing 1 (-6% xG)"
+    ],
+    "home_attack": 1.062,
+    "home_baseline_attack": null,
+    "home_baseline_defense": null,
+    "home_defense": 0.689,
+    "home_elo": 1610.0,
+    "home_injuries_count": 8,
+    "home_league": "PL",
+    "home_league_bonus": null,
+    "home_rating_source": "model",
+    "home_strengths_source": "matches",
+    "home_xi_attack": null,
+    "home_xi_defense": null,
+    "is_cup_mode": false,
+    "is_knockout": false,
+    "lineup_kind": null,
+    "most_likely_score": [
+     1,
+     0
+    ],
+    "strengths_backfilled": true
+   },
+   "home_win_prob": 0.565755001045,
+   "id": 1,
+   "match_id": 13,
+   "model_version": "v22",
+   "over_prob": 0.351798447062,
+   "over_under_line": 2.5,
+   "predicted_spread": null,
+   "predicted_total": null,
+   "recommended_unit_size": null,
+   "to_advance_away_prob": null,
+   "to_advance_home_prob": null,
+   "under_prob": 0.648201552938
+  }
+ },
+ "mixed lists": {
+  "results page": {
+   "competition_code": "PL",
+   "count": 1,
+   "end_date": "2026-11-09T15:00:00",
+   "graded_exports": {
+    "closing": 0,
+    "closing_files": 0,
+    "none": 1,
+    "slate": 0,
+    "slate_files": 0,
+    "unreadable": []
+   },
+   "record": {
+    "games": 1,
+    "hits": 1,
+    "redated": 0,
+    "vs_close": {
+     "ci95": null,
+     "close_log_loss": 0.7489,
+     "close_minus_model": 0.2456,
+     "games": 1,
+     "kalshi_only_closes": 0,
+     "model_beat_close": 1,
+     "model_log_loss": 0.5033,
+     "resamples": 10000,
+     "seed": 20261013
+    }
+   },
+   "sport": "soccer",
+   "start_date": "2026-11-07T15:00:00",
+   "totals_pulse": {
+    "blowup_count": 0,
+    "blowup_threshold": 6.0,
+    "games": 1,
+    "mean_error": -0.21,
+    "median_error": -0.21,
+    "non_blowup_mae": 0.21,
+    "non_blowup_mean_error": -0.21,
+    "trimmed_mean_error": -0.21
+   }
+  },
+  "results row": {
+   "actual": {
+    "away_score": 0,
+    "home_score": 2,
+    "result": "H",
+    "total_runs": 2
+   },
+   "away_team": "PL Beta",
+   "date": "2026-11-08T15:00:00",
+   "graded": {
+    "brier_score": 0.0813910809912,
+    "close_at": "2026-11-08T14:00:00",
+    "close_book_stamp_age_h": null,
+    "close_books": 2,
+    "close_fair": {
+     "AWAY": 0.2489,
+     "DRAW": 0.2782,
+     "HOME": 0.4729
+    },
+    "close_minutes_before_start": 60,
+    "close_reference": "books",
+    "close_source": "close_1x2: last pre-kickoff capture session, complete books de-vigged then averaged (#167/#207)",
+    "closing_price": null,
+    "log_loss": 0.503298223557,
+    "model_close_divergence": null,
+    "top_pick_hit": true,
+    "total_correct": null,
+    "total_error": -0.21
+   },
+   "graded_export": {
+    "exported_at": null,
+    "file": null,
+    "kind": null,
+    "run_id": null
+   },
+   "home_team": "PL Alpha",
+   "match_id": 13,
+   "predicted": {
+    "away_win_prob": 0.128514071385,
+    "draw_prob": 0.266952447232,
+    "home_win_prob": 0.604533481383,
+    "over_prob": 0.380765944736,
+    "over_under_line": 2.5,
+    "projected_total": 2.21,
+    "top_pick": "home_win",
+    "top_pick_prob": 0.6045
+   }
+  },
+  "slate page": {
+   "competition_code": "PL",
+   "count": 1,
+   "end_date": "2026-11-09T15:00:00",
+   "sport": "soccer",
+   "start_date": "2026-11-07T15:00:00"
+  },
+  "slate row": {
+   "actual_away_score": null,
+   "actual_home_score": null,
+   "away_ask": null,
+   "away_bid": null,
+   "away_form": {
+    "draws": 2,
+    "goals_conceded": 8,
+    "goals_scored": 4,
+    "last_5": "LDWDL",
+    "losses": 2,
+    "wins": 1
+   },
+   "away_team": "PL Beta",
+   "competition": "PL",
+   "exec_cost_maker": null,
+   "exec_cost_maker_away": null,
+   "exec_cost_taker": null,
+   "exec_cost_taker_away": null,
+   "home_form": {
+    "draws": 2,
+    "goals_conceded": 3,
+    "goals_scored": 8,
+    "last_5": "WDDWW",
+    "losses": 0,
+    "wins": 3
+   },
+   "home_team": "PL Alpha",
+   "injuries": {
+    "away_count": 2,
+    "away_names": [
+     "Lerma",
+     "Nobody"
+    ],
+    "home_count": 4,
+    "home_names": [
+     "Araujo",
+     "Scott",
+     "Doucoure",
+     "James"
+    ]
+   },
+   "input_quality": {
+    "book_odds": 2,
+    "current_season_matches": 12,
+    "injuries": {
+     "away": {
+      "count": 2,
+      "synced_at": "2026-11-07T09:00:00"
+     },
+     "home": {
+      "count": 4,
+      "synced_at": "2026-11-07T09:00:00"
+     }
+    },
+    "injuries_synced_at": "2026-11-07T09:00:00",
+    "kalshi": "absent",
+    "lineups": "none",
+    "new_to_league": {
+     "away": false,
+     "home": false
+    },
+    "promoted_this_season": {
+     "away": false,
+     "home": false
+    },
+    "rating_source": {
+     "away": "model",
+     "home": "model"
+    },
+    "strengths_backfilled": true,
+    "strengths_source": {
+     "away": "matches",
+     "home": "matches"
+    }
+   },
+   "kalshi_ask": null,
+   "kalshi_bid": null,
+   "kalshi_legs": null,
+   "kalshi_legs_captured_at": null,
+   "late_news_flag": null,
+   "line_move": null,
+   "market": {
+    "bookmaker_count": 2,
+    "bookmaker_count_quoted": 2,
+    "books_captured_at": "2026-11-08T14:00:00Z",
+    "books_source_updated_at": null,
+    "overround_pct": 5.73,
+    "selections": {
+     "AWAY": {
+      "best_bookmaker": "bk1",
+      "best_price": 3.8,
+      "edge_pp": -12.04,
+      "fair_prob": 0.2489,
+      "model_prob": 0.1285
+     },
+     "DRAW": {
+      "best_bookmaker": "bk1",
+      "best_price": 3.4,
+      "edge_pp": -1.12,
+      "fair_prob": 0.2782,
+      "model_prob": 0.267
+     },
+     "HOME": {
+      "best_bookmaker": "bk1",
+      "best_price": 2.0,
+      "edge_pp": 13.16,
+      "fair_prob": 0.4729,
+      "model_prob": 0.6045
+     }
+    }
+   },
+   "match_id": 13,
+   "outcome": null,
+   "prediction": {
+    "actionable": true,
+    "expected_away": 0.61,
+    "expected_home": 1.603,
+    "factor_breakdown": {
+     "away_attack": 0.754,
+     "away_baseline_attack": null,
+     "away_baseline_defense": null,
+     "away_defense": 1.062,
+     "away_elo": 1540.0,
+     "away_injuries_count": 2,
+     "away_league": "PL",
+     "away_league_bonus": null,
+     "away_rating_source": "model",
+     "away_strengths_source": "matches",
+     "away_xi_attack": null,
+     "away_xi_defense": null,
+     "current_season_matches": 12,
+     "factor_notes": [
+      "home missing 4 (-18% xG)",
+      "away missing 2 (-9% xG)"
+     ],
+     "home_attack": 1.062,
+     "home_baseline_attack": null,
+     "home_baseline_defense": null,
+     "home_defense": 0.689,
+     "home_elo": 1610.0,
+     "home_injuries_count": 4,
+     "home_league": "PL",
+     "home_league_bonus": null,
+     "home_rating_source": "model",
+     "home_strengths_source": "matches",
+     "home_xi_attack": null,
+     "home_xi_defense": null,
+     "is_cup_mode": false,
+     "is_knockout": false,
+     "lineup_kind": null,
+     "most_likely_score": [
+      1,
+      0
+     ],
+     "strengths_backfilled": true
+    },
+    "model_version": "v22",
+    "over_prob": null,
+    "over_under_line": null,
+    "probabilities": {
+     "away_win": 0.1285,
+     "draw": 0.267,
+     "home_win": 0.6045
+    },
+    "stronger_expression": "side",
+    "tier": "strong",
+    "to_advance_away_prob": null,
+    "to_advance_home_prob": null,
+    "top_pick": "home_win",
+    "top_pick_prob": 0.6045,
+    "totals_available": false
+   },
+   "season": "2026/27",
+   "status": "scheduled",
+   "unused_context": null,
+   "utc_date": "2026-11-08T15:00:00",
+   "venue": null
+  },
+  "stored": {
+   "away_win_prob": 0.128514071385,
+   "best_value_edge_pct": null,
+   "best_value_market": null,
+   "best_value_selection": null,
+   "draw_prob": 0.266952447232,
+   "expected_away_score": 0.610397429707,
+   "expected_home_score": 1.60259124819,
+   "factor_breakdown": {
+    "away_attack": 0.754,
+    "away_baseline_attack": null,
+    "away_baseline_defense": null,
+    "away_defense": 1.062,
+    "away_elo": 1540.0,
+    "away_injuries_count": 2,
+    "away_league": "PL",
+    "away_league_bonus": null,
+    "away_rating_source": "model",
+    "away_strengths_source": "matches",
+    "away_xi_attack": null,
+    "away_xi_defense": null,
+    "current_season_matches": 12,
+    "factor_notes": [
+     "home missing 4 (-18% xG)",
+     "away missing 2 (-9% xG)"
+    ],
+    "home_attack": 1.062,
+    "home_baseline_attack": null,
+    "home_baseline_defense": null,
+    "home_defense": 0.689,
+    "home_elo": 1610.0,
+    "home_injuries_count": 4,
+    "home_league": "PL",
+    "home_league_bonus": null,
+    "home_rating_source": "model",
+    "home_strengths_source": "matches",
+    "home_xi_attack": null,
+    "home_xi_defense": null,
+    "is_cup_mode": false,
+    "is_knockout": false,
+    "lineup_kind": null,
+    "most_likely_score": [
+     1,
+     0
+    ],
+    "strengths_backfilled": true
+   },
+   "home_win_prob": 0.604533481383,
+   "id": 1,
+   "match_id": 13,
+   "model_version": "v22",
+   "over_prob": 0.380765944736,
+   "over_under_line": 2.5,
+   "predicted_spread": null,
+   "predicted_total": null,
+   "recommended_unit_size": null,
+   "to_advance_away_prob": null,
+   "to_advance_home_prob": null,
+   "under_prob": 0.619234055264
+  }
+ },
+ "mixed lists, lineups and XI live": {
+  "results page": {
+   "competition_code": "PL",
+   "count": 1,
+   "end_date": "2026-11-09T15:00:00",
+   "graded_exports": {
+    "closing": 0,
+    "closing_files": 0,
+    "none": 1,
+    "slate": 0,
+    "slate_files": 0,
+    "unreadable": []
+   },
+   "record": {
+    "games": 1,
+    "hits": 1,
+    "redated": 0,
+    "vs_close": {
+     "ci95": null,
+     "close_log_loss": 0.7489,
+     "close_minus_model": 0.0469,
+     "games": 1,
+     "kalshi_only_closes": 0,
+     "model_beat_close": 1,
+     "model_log_loss": 0.702,
+     "resamples": 10000,
+     "seed": 20261013
+    }
+   },
+   "sport": "soccer",
+   "start_date": "2026-11-07T15:00:00",
+   "totals_pulse": {
+    "blowup_count": 0,
+    "blowup_threshold": 6.0,
+    "games": 1,
+    "mean_error": 0.16,
+    "median_error": 0.16,
+    "non_blowup_mae": 0.16,
+    "non_blowup_mean_error": 0.16,
+    "trimmed_mean_error": 0.16
+   }
+  },
+  "results row": {
+   "actual": {
+    "away_score": 0,
+    "home_score": 2,
+    "result": "H",
+    "total_runs": 2
+   },
+   "away_team": "PL Beta",
+   "date": "2026-11-08T15:00:00",
+   "graded": {
+    "brier_score": 0.130975390018,
+    "close_at": "2026-11-08T14:00:00",
+    "close_book_stamp_age_h": null,
+    "close_books": 2,
+    "close_fair": {
+     "AWAY": 0.2489,
+     "DRAW": 0.2782,
+     "HOME": 0.4729
+    },
+    "close_minutes_before_start": 60,
+    "close_reference": "books",
+    "close_source": "close_1x2: last pre-kickoff capture session, complete books de-vigged then averaged (#167/#207)",
+    "closing_price": null,
+    "log_loss": 0.702005543508,
+    "model_close_divergence": null,
+    "top_pick_hit": true,
+    "total_correct": null,
+    "total_error": 0.16
+   },
+   "graded_export": {
+    "exported_at": null,
+    "file": null,
+    "kind": null,
+    "run_id": null
+   },
+   "home_team": "PL Alpha",
+   "match_id": 13,
+   "predicted": {
+    "away_win_prob": 0.177096321034,
+    "draw_prob": 0.327313300591,
+    "home_win_prob": 0.495590378376,
+    "over_prob": 0.281409237226,
+    "over_under_line": 2.5,
+    "projected_total": 1.84,
+    "top_pick": "home_win",
+    "top_pick_prob": 0.4956
+   }
+  },
+  "slate page": {
+   "competition_code": "PL",
+   "count": 1,
+   "end_date": "2026-11-09T15:00:00",
+   "sport": "soccer",
+   "start_date": "2026-11-07T15:00:00"
+  },
+  "slate row": {
+   "actual_away_score": null,
+   "actual_home_score": null,
+   "away_ask": null,
+   "away_bid": null,
+   "away_form": {
+    "draws": 2,
+    "goals_conceded": 8,
+    "goals_scored": 4,
+    "last_5": "LDWDL",
+    "losses": 2,
+    "wins": 1
+   },
+   "away_team": "PL Beta",
+   "competition": "PL",
+   "exec_cost_maker": null,
+   "exec_cost_maker_away": null,
+   "exec_cost_taker": null,
+   "exec_cost_taker_away": null,
+   "home_form": {
+    "draws": 2,
+    "goals_conceded": 3,
+    "goals_scored": 8,
+    "last_5": "WDDWW",
+    "losses": 0,
+    "wins": 3
+   },
+   "home_team": "PL Alpha",
+   "injuries": {
+    "away_count": 2,
+    "away_names": [
+     "Lerma",
+     "Nobody"
+    ],
+    "home_count": 4,
+    "home_names": [
+     "Araujo",
+     "Scott",
+     "Doucoure",
+     "James"
+    ]
+   },
+   "input_quality": {
+    "book_odds": 2,
+    "current_season_matches": 12,
+    "injuries": {
+     "away": {
+      "count": 2,
+      "synced_at": "2026-11-07T09:00:00"
+     },
+     "home": {
+      "count": 4,
+      "synced_at": "2026-11-07T09:00:00"
+     }
+    },
+    "injuries_synced_at": "2026-11-07T09:00:00",
+    "kalshi": "absent",
+    "lineups": "none",
+    "new_to_league": {
+     "away": false,
+     "home": false
+    },
+    "promoted_this_season": {
+     "away": false,
+     "home": false
+    },
+    "rating_source": {
+     "away": "model",
+     "home": "model"
+    },
+    "strengths_backfilled": true,
+    "strengths_source": {
+     "away": "matches",
+     "home": "matches"
+    }
+   },
+   "kalshi_ask": null,
+   "kalshi_bid": null,
+   "kalshi_legs": null,
+   "kalshi_legs_captured_at": null,
+   "late_news_flag": null,
+   "line_move": null,
+   "market": {
+    "bookmaker_count": 2,
+    "bookmaker_count_quoted": 2,
+    "books_captured_at": "2026-11-08T14:00:00Z",
+    "books_source_updated_at": null,
+    "overround_pct": 5.73,
+    "selections": {
+     "AWAY": {
+      "best_bookmaker": "bk1",
+      "best_price": 3.8,
+      "edge_pp": -7.18,
+      "fair_prob": 0.2489,
+      "model_prob": 0.1771
+     },
+     "DRAW": {
+      "best_bookmaker": "bk1",
+      "best_price": 3.4,
+      "edge_pp": 4.91,
+      "fair_prob": 0.2782,
+      "model_prob": 0.3273
+     },
+     "HOME": {
+      "best_bookmaker": "bk1",
+      "best_price": 2.0,
+      "edge_pp": 2.27,
+      "fair_prob": 0.4729,
+      "model_prob": 0.4956
+     }
+    }
+   },
+   "match_id": 13,
+   "outcome": null,
+   "prediction": {
+    "actionable": false,
+    "expected_away": 0.623,
+    "expected_home": 1.222,
+    "factor_breakdown": {
+     "away_attack": 0.754,
+     "away_baseline_attack": null,
+     "away_baseline_defense": null,
+     "away_defense": 1.062,
+     "away_elo": 1540.0,
+     "away_injuries_count": 2,
+     "away_league": "PL",
+     "away_league_bonus": null,
+     "away_rating_source": "model",
+     "away_strengths_source": "matches",
+     "away_xi_attack": null,
+     "away_xi_defense": null,
+     "current_season_matches": 12,
+     "factor_notes": [
+      "home missing 4 (-18% xG)",
+      "away missing 2 (-9% xG)",
+      "home XI missing 11 regular(s) (-15% xG)",
+      "home: XI attack 8.9 vs season-avg 29.9 (−21.0) → −10.3% own xG",
+      "home: XI defense 6.3 vs season-avg 10.4 (−4.1) → +2.0% opp xG"
+     ],
+     "home_attack": 1.062,
+     "home_baseline_attack": 29.9,
+     "home_baseline_defense": 10.4,
+     "home_defense": 0.689,
+     "home_elo": 1610.0,
+     "home_injuries_count": 4,
+     "home_league": "PL",
+     "home_league_bonus": null,
+     "home_rating_source": "model",
+     "home_strengths_source": "matches",
+     "home_xi_attack": 8.9,
+     "home_xi_defense": 6.3,
+     "is_cup_mode": false,
+     "is_knockout": false,
+     "lineup_kind": "confirmed",
+     "most_likely_score": [
+      1,
+      0
+     ],
+     "strengths_backfilled": true
+    },
+    "model_version": "v22",
+    "over_prob": null,
+    "over_under_line": null,
+    "probabilities": {
+     "away_win": 0.1771,
+     "draw": 0.3273,
+     "home_win": 0.4956
+    },
+    "stronger_expression": "total",
+    "tier": "toss-up",
+    "to_advance_away_prob": null,
+    "to_advance_home_prob": null,
+    "top_pick": "home_win",
+    "top_pick_prob": 0.4956,
+    "totals_available": false
+   },
+   "season": "2026/27",
+   "status": "scheduled",
+   "unused_context": null,
+   "utc_date": "2026-11-08T15:00:00",
+   "venue": null
+  },
+  "stored": {
+   "away_win_prob": 0.177096321034,
+   "best_value_edge_pct": null,
+   "best_value_market": null,
+   "best_value_selection": null,
+   "draw_prob": 0.327313300591,
+   "expected_away_score": 0.622757160947,
+   "expected_home_score": 1.22206593944,
+   "factor_breakdown": {
+    "away_attack": 0.754,
+    "away_baseline_attack": null,
+    "away_baseline_defense": null,
+    "away_defense": 1.062,
+    "away_elo": 1540.0,
+    "away_injuries_count": 2,
+    "away_league": "PL",
+    "away_league_bonus": null,
+    "away_rating_source": "model",
+    "away_strengths_source": "matches",
+    "away_xi_attack": null,
+    "away_xi_defense": null,
+    "current_season_matches": 12,
+    "factor_notes": [
+     "home missing 4 (-18% xG)",
+     "away missing 2 (-9% xG)",
+     "home XI missing 11 regular(s) (-15% xG)",
+     "home: XI attack 8.9 vs season-avg 29.9 (−21.0) → −10.3% own xG",
+     "home: XI defense 6.3 vs season-avg 10.4 (−4.1) → +2.0% opp xG"
+    ],
+    "home_attack": 1.062,
+    "home_baseline_attack": 29.9,
+    "home_baseline_defense": 10.4,
+    "home_defense": 0.689,
+    "home_elo": 1610.0,
+    "home_injuries_count": 4,
+    "home_league": "PL",
+    "home_league_bonus": null,
+    "home_rating_source": "model",
+    "home_strengths_source": "matches",
+    "home_xi_attack": 8.9,
+    "home_xi_defense": 6.3,
+    "is_cup_mode": false,
+    "is_knockout": false,
+    "lineup_kind": "confirmed",
+    "most_likely_score": [
+     1,
+     0
+    ],
+    "strengths_backfilled": true
+   },
+   "home_win_prob": 0.495590378376,
+   "id": 1,
+   "match_id": 13,
+   "model_version": "v22",
+   "over_prob": 0.281409237226,
+   "over_under_line": 2.5,
+   "predicted_spread": null,
+   "predicted_total": null,
+   "recommended_unit_size": null,
+   "to_advance_away_prob": null,
+   "to_advance_home_prob": null,
+   "under_prob": 0.718590762774
+  }
+ },
+ "no injuries": {
+  "results page": {
+   "competition_code": "PL",
+   "count": 1,
+   "end_date": "2026-11-09T15:00:00",
+   "graded_exports": {
+    "closing": 0,
+    "closing_files": 0,
+    "none": 1,
+    "slate": 0,
+    "slate_files": 0,
+    "unreadable": []
+   },
+   "record": {
+    "games": 1,
+    "hits": 1,
+    "redated": 0,
+    "vs_close": {
+     "ci95": null,
+     "close_log_loss": 0.7489,
+     "close_minus_model": 0.3495,
+     "games": 1,
+     "kalshi_only_closes": 0,
+     "model_beat_close": 1,
+     "model_log_loss": 0.3993,
+     "resamples": 10000,
+     "seed": 20261013
+    }
+   },
+   "sport": "soccer",
+   "start_date": "2026-11-07T15:00:00",
+   "totals_pulse": {
+    "blowup_count": 0,
+    "blowup_threshold": 6.0,
+    "games": 1,
+    "mean_error": -0.64,
+    "median_error": -0.64,
+    "non_blowup_mae": 0.64,
+    "non_blowup_mean_error": -0.64,
+    "trimmed_mean_error": -0.64
+   }
+  },
+  "results row": {
+   "actual": {
+    "away_score": 0,
+    "home_score": 2,
+    "result": "H",
+    "total_runs": 2
+   },
+   "away_team": "PL Beta",
+   "date": "2026-11-08T15:00:00",
+   "graded": {
+    "brier_score": 0.0563092087925,
+    "close_at": "2026-11-08T14:00:00",
+    "close_book_stamp_age_h": null,
+    "close_books": 2,
+    "close_fair": {
+     "AWAY": 0.2489,
+     "DRAW": 0.2782,
+     "HOME": 0.4729
+    },
+    "close_minutes_before_start": 60,
+    "close_reference": "books",
+    "close_source": "close_1x2: last pre-kickoff capture session, complete books de-vigged then averaged (#167/#207)",
+    "closing_price": null,
+    "log_loss": 0.399325013287,
+    "model_close_divergence": null,
+    "top_pick_hit": true,
+    "total_correct": null,
+    "total_error": -0.64
+   },
+   "graded_export": {
+    "exported_at": null,
+    "file": null,
+    "kind": null,
+    "run_id": null
+   },
+   "home_team": "PL Alpha",
+   "match_id": 13,
+   "predicted": {
+    "away_win_prob": 0.108303547659,
+    "draw_prob": 0.220923796446,
+    "home_win_prob": 0.670772655895,
+    "over_prob": 0.490845662531,
+    "over_under_line": 2.5,
+    "projected_total": 2.64,
+    "top_pick": "home_win",
+    "top_pick_prob": 0.6708
+   }
+  },
+  "slate page": {
+   "competition_code": "PL",
+   "count": 1,
+   "end_date": "2026-11-09T15:00:00",
+   "sport": "soccer",
+   "start_date": "2026-11-07T15:00:00"
+  },
+  "slate row": {
+   "actual_away_score": null,
+   "actual_home_score": null,
+   "away_ask": null,
+   "away_bid": null,
+   "away_form": {
+    "draws": 2,
+    "goals_conceded": 8,
+    "goals_scored": 4,
+    "last_5": "LDWDL",
+    "losses": 2,
+    "wins": 1
+   },
+   "away_team": "PL Beta",
+   "competition": "PL",
+   "exec_cost_maker": null,
+   "exec_cost_maker_away": null,
+   "exec_cost_taker": null,
+   "exec_cost_taker_away": null,
+   "home_form": {
+    "draws": 2,
+    "goals_conceded": 3,
+    "goals_scored": 8,
+    "last_5": "WDDWW",
+    "losses": 0,
+    "wins": 3
+   },
+   "home_team": "PL Alpha",
+   "injuries": {
+    "away_count": 0,
+    "away_names": [],
+    "home_count": 0,
+    "home_names": []
+   },
+   "input_quality": {
+    "book_odds": 2,
+    "current_season_matches": 12,
+    "injuries": {
+     "away": {
+      "count": 0,
+      "synced_at": null
+     },
+     "home": {
+      "count": 0,
+      "synced_at": null
+     }
+    },
+    "injuries_synced_at": null,
+    "kalshi": "absent",
+    "lineups": "none",
+    "new_to_league": {
+     "away": false,
+     "home": false
+    },
+    "promoted_this_season": {
+     "away": false,
+     "home": false
+    },
+    "rating_source": {
+     "away": "model",
+     "home": "model"
+    },
+    "strengths_backfilled": true,
+    "strengths_source": {
+     "away": "matches",
+     "home": "matches"
+    }
+   },
+   "kalshi_ask": null,
+   "kalshi_bid": null,
+   "kalshi_legs": null,
+   "kalshi_legs_captured_at": null,
+   "late_news_flag": null,
+   "line_move": null,
+   "market": {
+    "bookmaker_count": 2,
+    "bookmaker_count_quoted": 2,
+    "books_captured_at": "2026-11-08T14:00:00Z",
+    "books_source_updated_at": null,
+    "overround_pct": 5.73,
+    "selections": {
+     "AWAY": {
+      "best_bookmaker": "bk1",
+      "best_price": 3.8,
+      "edge_pp": -14.06,
+      "fair_prob": 0.2489,
+      "model_prob": 0.1083
+     },
+     "DRAW": {
+      "best_bookmaker": "bk1",
+      "best_price": 3.4,
+      "edge_pp": -5.73,
+      "fair_prob": 0.2782,
+      "model_prob": 0.2209
+     },
+     "HOME": {
+      "best_bookmaker": "bk1",
+      "best_price": 2.0,
+      "edge_pp": 19.79,
+      "fair_prob": 0.4729,
+      "model_prob": 0.6708
+     }
+    }
+   },
+   "match_id": 13,
+   "outcome": null,
+   "prediction": {
+    "actionable": true,
+    "expected_away": 0.671,
+    "expected_home": 1.966,
+    "factor_breakdown": {
+     "away_attack": 0.754,
+     "away_baseline_attack": null,
+     "away_baseline_defense": null,
+     "away_defense": 1.062,
+     "away_elo": 1540.0,
+     "away_injuries_count": 0,
+     "away_league": "PL",
+     "away_league_bonus": null,
+     "away_rating_source": "model",
+     "away_strengths_source": "matches",
+     "away_xi_attack": null,
+     "away_xi_defense": null,
+     "current_season_matches": 12,
+     "factor_notes": [],
+     "home_attack": 1.062,
+     "home_baseline_attack": null,
+     "home_baseline_defense": null,
+     "home_defense": 0.689,
+     "home_elo": 1610.0,
+     "home_injuries_count": 0,
+     "home_league": "PL",
+     "home_league_bonus": null,
+     "home_rating_source": "model",
+     "home_strengths_source": "matches",
+     "home_xi_attack": null,
+     "home_xi_defense": null,
+     "is_cup_mode": false,
+     "is_knockout": false,
+     "lineup_kind": null,
+     "most_likely_score": [
+      2,
+      0
+     ],
+     "strengths_backfilled": true
+    },
+    "model_version": "v22",
+    "over_prob": null,
+    "over_under_line": null,
+    "probabilities": {
+     "away_win": 0.1083,
+     "draw": 0.2209,
+     "home_win": 0.6708
+    },
+    "stronger_expression": "side",
+    "tier": "strong",
+    "to_advance_away_prob": null,
+    "to_advance_home_prob": null,
+    "top_pick": "home_win",
+    "top_pick_prob": 0.6708,
+    "totals_available": false
+   },
+   "season": "2026/27",
+   "status": "scheduled",
+   "unused_context": null,
+   "utc_date": "2026-11-08T15:00:00",
+   "venue": null
+  },
+  "stored": {
+   "away_win_prob": 0.108303547659,
+   "best_value_edge_pct": null,
+   "best_value_market": null,
+   "best_value_selection": null,
+   "draw_prob": 0.220923796446,
+   "expected_away_score": 0.670766406272,
+   "expected_home_score": 1.96636962968,
+   "factor_breakdown": {
+    "away_attack": 0.754,
+    "away_baseline_attack": null,
+    "away_baseline_defense": null,
+    "away_defense": 1.062,
+    "away_elo": 1540.0,
+    "away_injuries_count": 0,
+    "away_league": "PL",
+    "away_league_bonus": null,
+    "away_rating_source": "model",
+    "away_strengths_source": "matches",
+    "away_xi_attack": null,
+    "away_xi_defense": null,
+    "current_season_matches": 12,
+    "factor_notes": [],
+    "home_attack": 1.062,
+    "home_baseline_attack": null,
+    "home_baseline_defense": null,
+    "home_defense": 0.689,
+    "home_elo": 1610.0,
+    "home_injuries_count": 0,
+    "home_league": "PL",
+    "home_league_bonus": null,
+    "home_rating_source": "model",
+    "home_strengths_source": "matches",
+    "home_xi_attack": null,
+    "home_xi_defense": null,
+    "is_cup_mode": false,
+    "is_knockout": false,
+    "lineup_kind": null,
+    "most_likely_score": [
+     2,
+     0
+    ],
+    "strengths_backfilled": true
+   },
+   "home_win_prob": 0.670772655895,
+   "id": 1,
+   "match_id": 13,
+   "model_version": "v22",
+   "over_prob": 0.490845662531,
+   "over_under_line": 2.5,
+   "predicted_spread": null,
+   "predicted_total": null,
+   "recommended_unit_size": null,
+   "to_advance_away_prob": null,
+   "to_advance_home_prob": null,
+   "under_prob": 0.509154337469
+  }
+ }
+}

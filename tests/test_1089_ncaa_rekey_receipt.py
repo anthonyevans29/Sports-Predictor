@@ -18,15 +18,16 @@ NOW = "2092-10-03T16:48:00"
 
 
 def _tables(con):
-    con.execute("CREATE TABLE competitions (id INTEGER PRIMARY KEY, code TEXT)")
-    con.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT)")
+    con.execute("CREATE TABLE competitions (id INTEGER PRIMARY KEY, code TEXT, sport TEXT DEFAULT 'NFL')")
+    con.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT, sport TEXT DEFAULT 'NFL', short_name TEXT, "
+                "tla TEXT, area TEXT, founded INTEGER, venue TEXT, external_ids TEXT)")
     con.execute("CREATE TABLE matches (id INTEGER PRIMARY KEY, competition_id INTEGER, home_team_id INTEGER, "
                 "away_team_id INTEGER, utc_date TEXT, status TEXT, status_raw TEXT, home_score INTEGER, "
                 "away_score INTEGER, external_ids TEXT)")
     con.execute("CREATE TABLE odds (id INTEGER PRIMARY KEY, match_id INTEGER REFERENCES matches(id))")
     con.execute("CREATE TABLE odds_snapshots (id INTEGER PRIMARY KEY, match_id INTEGER REFERENCES matches(id))")
-    con.execute("INSERT INTO competitions VALUES (1, 'C1089')")
-    con.execute("INSERT INTO teams VALUES (1, 'Georgia 1089'), (2, 'Alabama 1089')")
+    con.execute("INSERT INTO competitions (id, code) VALUES (1, 'C1089')")
+    con.execute("INSERT INTO teams (id, name) VALUES (1, 'Georgia 1089'), (2, 'Alabama 1089')")
     con.execute("INSERT INTO matches VALUES (7, 1, 2, 1, '2092-10-03T19:48:00', 'SCHEDULED', 'NS', NULL, NULL, "
                 "'{\"api_american_football\": \"23612\"}')")
     con.commit()

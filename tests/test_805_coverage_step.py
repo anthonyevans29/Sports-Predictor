@@ -29,8 +29,11 @@ STEP = ["coverage", "--json"]
 def test_coverage_is_intl_dailys_last_step_and_on_no_other_chain():
     steps = chains.CHAINS["intl-daily"]["steps"]
     assert steps[-1] == STEP == chains.COVERAGE_STEP and steps.count(STEP) == 1
-    # after the cups' sync-teams / sync-matches pairs: every step before it is the chain's own earlier steps
-    assert [s[0] for s in steps[3:-1]] == ["sync-teams", "sync-matches"] * len(chains.CUP_SCHEDULE)
+    # after the cups' sync-teams / sync-matches pairs and the second wave's six sync-matches lines (ARCHITECT
+    # 2026-12-18, addendum 731 item 4(a) Q5): every step before it is the chain's own earlier steps
+    cups = 3 + 2 * len(chains.CUP_SCHEDULE)
+    assert [s[0] for s in steps[3:cups]] == ["sync-teams", "sync-matches"] * len(chains.CUP_SCHEDULE)
+    assert [s[:3] for s in steps[cups:-1]] == [["sync-matches", "--competition", c] for c in chains.WAVE_CODES]
     holders = sorted(n for n, ch in chains.CHAINS.items()
                      if any(s and s[0] == "coverage" for s in ch.get("steps") or []))
     assert holders == ["intl-daily"]
@@ -87,13 +90,13 @@ def test_a_failed_coverage_step_blocks_nothing_and_the_chain_exit_carries_it(san
     exit is its exit (systemd's OnFailure pages), and the exports mirror is pushed after it as after every step."""
     rc, out, steps, chain, pushed = _run(sandbox, capsys, monkeypatch, {"coverage --json": 2})
     assert rc == 2
-    assert [s["step"] for s in steps] == list(range(1, 13)) and [s["exit"] for s in steps] == [0] * 11 + [2]
-    assert chain["kind"] == "chain" and chain["exit"] == 2 and chain["steps_ok"] == 11
-    assert chain["failed_steps"] == [{"step": 12, "command": "python cli.py coverage --json", "exit": 2}]
-    assert chain["stopped_at"] == 12
-    assert pushed[-1] == (12, "coverage")
-    assert "✗ intl-daily: exit=2 steps 11/12" in out
-    assert "  ✗ step 12/12 exit=2: python cli.py coverage --json" in out
+    assert [s["step"] for s in steps] == list(range(1, 19)) and [s["exit"] for s in steps] == [0] * 17 + [2]
+    assert chain["kind"] == "chain" and chain["exit"] == 2 and chain["steps_ok"] == 17
+    assert chain["failed_steps"] == [{"step": 18, "command": "python cli.py coverage --json", "exit": 2}]
+    assert chain["stopped_at"] == 18
+    assert pushed[-1] == (18, "coverage")
+    assert "✗ intl-daily: exit=2 steps 17/18" in out
+    assert "  ✗ step 18/18 exit=2: python cli.py coverage --json" in out
 
 
 def test_a_failed_cup_sync_matches_stops_the_chain_before_coverage(sandbox, capsys, monkeypatch):
@@ -105,7 +108,7 @@ def test_a_failed_cup_sync_matches_stops_the_chain_before_coverage(sandbox, caps
     assert [s["step"] for s in steps] == list(range(1, 10))
     assert not any("coverage" in s["command"] for s in steps)
     assert chain["stopped_at"] == 9 and chain["steps_ok"] == 8
-    assert "  ✗ stopped at step 9/12" in out
+    assert "  ✗ stopped at step 9/18" in out
 
 
 def test_a_failed_sync_teams_before_it_does_not_stop_coverage(sandbox, capsys, monkeypatch):
@@ -115,4 +118,4 @@ def test_a_failed_sync_teams_before_it_does_not_stop_coverage(sandbox, capsys, m
                                     {"sync-teams --competition FAC --season 2026/27": 4})
     assert rc == 4
     assert steps[-1]["command"] == "python cli.py coverage --json" and steps[-1]["exit"] == 0
-    assert chain["stopped_at"] is None and chain["steps_ok"] == 11
+    assert chain["stopped_at"] is None and chain["steps_ok"] == 17

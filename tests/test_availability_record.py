@@ -732,7 +732,8 @@ def test_the_lane_is_in_the_roadmap_with_no_competitions_and_no_moved_date():
     item 4: one step appended, "the NBA injury report's direct-document probe on the host (553)", owner architect, due
     2026-12-15, not done; no date moved. Addendum 718 item 4(b): that step's due moves 2026-12-15 to 2026-12-17, the
     same host sitting as lane nfl-qb's receipt, its moved line appended after 492 item 4's. Addendum 728 item 4(d): that
-    step is done 2026-12-17 on 3(b)'s console; every step is done, the lane stays live, no date moves."""
+    step is done 2026-12-17 on 3(b)'s console; the lane stays live, no date moves. Addendum 762 item 3(j): two steps
+    appended, the soccer injuries feed's PR and the architect's read of it; no date moved."""
     from src import roadmap as rm
     doc = rm.load()
     (ln,) = [x for x in doc["lanes"] if x["lane"] == "availability-record"]
@@ -747,10 +748,11 @@ def test_the_lane_is_in_the_roadmap_with_no_competitions_and_no_moved_date():
         ("code", "2026-11-23"),          # the graph's node shape, an added step (ARCHITECT 2026-11-14, 379 item 7)
         ("architect", "2026-11-25"),     # the NBA injury-report probe (357 item 4); moved and its owner ruled, 492 item 4
         ("code", "2026-11-25"),
-        ("architect", "2026-12-17")]     # the NBA injury report's direct-document probe on the host, appended (553 item 4);
+        ("architect", "2026-12-17"),     # the NBA injury report's direct-document probe on the host, appended (553 item 4);
                                          # moved from 2026-12-15 by 718 item 4(b)
-    assert all(st["done"] is not None for st in ln["steps"][:-1]) and ln["steps"][7]["done"]["date"] == "2026-11-25"  # 531
-    assert ln["steps"][-1]["done"]["date"] == "2026-12-17"           # 553 item 4's probe of one document; 728 item 3(b)
+        ("code", "2027-01-15"), ("architect", "2027-01-22")]     # the soccer injuries feed and its read (762 item 3(j))
+    assert all(st["done"] is not None for st in ln["steps"][:10]) and ln["steps"][7]["done"]["date"] == "2026-11-25"  # 531
+    assert ln["steps"][9]["done"]["date"] == "2026-12-17"            # 553 item 4's probe of one document; 728 item 3(b)
     assert ln["state"] == "live" and ln["earliest_live"] is None     # 537 item 3 Q1: live, not closed; no date
     assert ln["live_needs"].startswith("ARCHITECT 2026-11-25 13:42 ET, addendum 537 item 3 Q1, verbatim: \"Q1. LANE "
                                        "availability-record IS LIVE, NOT CLOSED.")
@@ -1451,6 +1453,7 @@ def _random_history(seed):
     import random
     rnd = random.Random(seed)
     ids = random.Random(seed * 31)                       # the id changes draw apart: the history's shape is rnd's
+    inj = random.Random(seed * 53)                       # and so does the soccer injuries source's list (762 item 3)
     _migrate()
     _match_row(501, datetime(2026, 10, 20, 0, 0))
     _match_row(502, datetime(2026, 10, 9, 0, 0))
@@ -1527,6 +1530,14 @@ def _random_history(seed):
             obs = {"sport": "nfl", "source": "sportsdataio_goalies", "endpoint": "https://example.invalid/goalies",
                    "status": "complete", "fetched_at": at}
         rec.write_observation(obs, rows)
+        if inj.random() < 0.4:                                          # 762 item 3: keyed by name, entries dropping
+            listed = inj.sample(range(8), inj.randint(0, 4))            # off with nothing closing them
+            rec.write_observation(
+                {"sport": "nfl", "source": "api_football_injuries", "endpoint": "https://example.invalid/injuries?team=1",
+                 "status": "complete" if listed else "empty", "fetched_at": at + timedelta(minutes=1)},
+                [{"kind": "injury_status", "player_name": f"Syn BAL {i}", "source_team": "BAL", "team_id": tid["BAL"],
+                  "attrs": {"type": inj.choice(["Missing Fixture", "Questionable"]), "entry_fixture_id": "9"}}
+                 for i in listed])
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3, 4])

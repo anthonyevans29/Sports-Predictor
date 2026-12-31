@@ -1,4 +1,4 @@
-**2026-12-31 — #1430: the NHL observer asks its provider with no lock held, and so does the nflverse command, though not yet inside its chain (ARCHITECT 2026-12-31 10:20 ET, addendum 849 item 5(a)). DEV 4 (Lane D), #NNNN.**
+**2026-12-31 — #1430: the NHL observer asks its provider with no lock held, and so does the nflverse command, though not yet inside its chain (ARCHITECT 2026-12-31 10:20 ET, addendum 849 item 5(a)). DEV 4 (Lane D), #1436.**
 - **The order, verbatim:**
 
   > (a) YOUR QUESTION UNDER 5: YES. "A job that prices nothing never makes a closing wait on the provider" (842

@@ -1,0 +1,5 @@
+## 2026-12-31 (#1436: the NHL observer asks its provider with no lock held; the nflverse command too, but not yet inside its chain)
+- **src/availability/nhl_landing.py:** a tick asks each due poll with no lock held and writes each row under the chains' DB lock taken for it alone, then asks what fell due meanwhile; a held lock delays the write and not the stamp (ARCHITECT 2026-12-31 10:20 ET, addendum 849 item 5(a)).
+- **src/availability/nflverse.py:** a fetched file is asked for, kept and parsed before the lock is taken; what is stored is read again under it, for the write, and a read that another run overtook stores no row. On the host the chain's own run still holds the lock around this step.
+- **tests/test_availability_nhl_landing.py, tests/test_availability_nflverse.py:** the lock is free while the provider is asked, a held lock delays the write and not the stamp, two runs at once store no poll and no row twice. **cli.py** (one help text), **docs/CLI.md, docs/specs/availability-record.md:** the same words.
+- No model, export, Desk, unit or timer change. Refs #1430.

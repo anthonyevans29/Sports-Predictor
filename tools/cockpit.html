@@ -901,7 +901,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1445 · 2026-12-31";
+const COCKPIT_BUILD="1447 · 2026-12-31";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -3416,12 +3416,15 @@ function keepComparisonWords(docs){
 function keepCardStatuses(doc,name){
   if(!mvLaptop(name)) for(const f of doc.fixtures) if(f&&typeof f==="object") keepWord(mvWordOf(f,f.competition,f.family,utcMs(doc.exported_at))); }
 function takeCardStatuses(doc,name){ try{ keepCardStatuses(doc,name); }catch(e){ console.log("model view", e); } if(!$("modelView").hidden) drawModelCards(); }
-// The newest of those words on one game (`its`: the rows that are it), or of a run before kick-off or a day's list that found
-// it off, unless a comparison loaded is later. Those two name an id of the host's and no team; a word that names the teams is
-// of the same game by mvSame. A card that lists the game at another start (over an hour away) lifts nothing said of this one.
+// The words on one game (`its`: the rows that are it), oldest first: those above, and a run before kick-off or a day's list
+// that found it off, each unless a comparison loaded is later. Those two name an id of the host's and no team; a word that
+// names the teams is of the same game by mvSame. A card that lists the game at another start (over an hour away) lifts
+// nothing said of this one.
 function mvSaid(off,its,rows,code,fam){ const p=mvNewest(its).p;
   return off.filter(o=>(o.comp===code||o.sport===fam)&&its.some(r=>o.home_team===undefined?!r.laptop&&r.p.match_id===o.id:mvSame(r.p,o))
-    &&!(o.held===false&&!o.compared&&!mvDead({p:o})&&redatedLabel(o.utc_date,p.utc_date))&&!rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at).pop()||null; }
+    &&!(o.held===false&&!o.compared&&!mvDead({p:o})&&redatedLabel(o.utc_date,p.utc_date))&&!rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at); }
+// a mark that no later word without it follows: where one file gives a game two rows, the marked one holds it
+function mvHeld(words){ const said=words.filter(o=>o.held!==undefined); return said.some(r=>r.held&&!said.some(q=>!q.held&&q.at>r.at)); }
 function mvGames(rows,off){
   const games=[];
   for(const r of rows){ const g=games.find(x=>x.comp===r.comp&&x.rows.some(y=>mvSame(y.p,r.p))); if(g) g.rows.push(r); else games.push({comp:r.comp,rows:[r]}); }
@@ -3432,11 +3435,11 @@ function mvPickRow(g,off){
   const newest=mvNewest(g.rows), kick=newest.kick;
   const before=g.rows.filter(r=>isFinite(r.at)&&!(isFinite(kick)&&r.at>=kick)), last=before.filter(r=>r.last&&!redatedLabel(r.p.utc_date,newest.p.utc_date));   // a run for an old date is no run for the new one
   const row=mvNewest(last.length?last:before);
-  const said=mvSaid(off,g.rows,g.rows,g.comp,newest.sport);
-  // held (646 item 5(c)): the row shown carries the mark, or a mark that no later word without it follows
-  const words=said&&said.held!==undefined?g.rows.concat(said):g.rows, held=!!(row&&row.held)||words.some(r=>r.held&&!words.some(q=>!q.held&&q.at>r.at));
-  // called off, until a later comparison of the game follows, or a card that lists it again
-  const gone=mvDead(newest)?newest.p:said&&(said.held===undefined||mvDead({p:said}))?said:null;
+  const said=mvSaid(off,g.rows,g.rows,g.comp,newest.sport), now=said.filter(o=>o.at===said[said.length-1].at);
+  // held (646 item 5(c)): the row shown carries the mark, or the newest word on it does
+  const held=!!(row&&row.held)||mvHeld(g.rows.concat(said));
+  // called off, until a later comparison of the game follows, or a card that lists it again: of two rows in one file, one still to be played
+  const gone=mvDead(newest)?newest.p:now.length&&now.every(o=>o.held===undefined||mvDead({p:o}))?now[0]:null;
   // `run`: the row is the run before THIS start (852 item 1(b)); one for a start moved since names nothing called off at the new one
   return {comp:g.comp,newest,kick,row,run:last.length>0&&row.kick===kick,held,gone:gone?String(gone.status||"").toUpperCase():null};
 }
@@ -3655,10 +3658,10 @@ function mvRecordHTML(code,tally){
 // own), where the match day's own list says LIVE
 function mvLastLive(cover,lists,x){ const s=mvStatus(cover,x.code); return (s==null?mvStatus(lists[x.day],x.code):s)==="LIVE"; }
 function mvLastHTML(st){
-  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), games=mvGames(mvRows(st.docs),st.off);
-  // held before its start: by the files loaded, and by the newest word kept where the next day's list no longer names the game
-  const isHeld=code=>x=>{ const p={home_team:x.home_team,away_team:x.away_team,match_id:x.match_id,utc_date:x.date}, its=games.filter(g=>g.comp===code&&mvSame(p,g.newest.p));
-    return its.length?its.some(g=>g.held):!!(mvSaid((st.off||[]).filter(o=>o.held!==undefined),[{p}],[],code,null)||{}).held; };
+  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), loaded=mvRows(st.docs);
+  // held before its start, by the newest word on the mark: the next day's list no longer names the game, so the words kept say it
+  const isHeld=code=>x=>{ const p={home_team:x.home_team,away_team:x.away_team,match_id:x.match_id,utc_date:x.date};
+    return mvHeld(loaded.filter(r=>r.comp===code&&mvSame(p,r.p)).concat(mvSaid(st.off||[],[{p}],[],code,null))); };
   let h="", said=false;
   for(const code of codes){
     const x=have.filter(y=>y.code===code).sort((a,b)=>a.day<b.day?1:-1)[0]; if(!mvLastLive(st.cover,st.lists,x)) continue;

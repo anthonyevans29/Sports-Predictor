@@ -566,6 +566,30 @@ def test_a_word_on_either_id_of_one_game_counts(tmp_path, last):
     assert HELD in after(tmp_path, (hourly(mark="reversed"), HOST), docs=twins)
 
 
+@pytest.mark.parametrize("flip", [False, True])
+def test_two_rows_of_one_game_in_one_file(tmp_path, flip):
+    """The provider's fixture came again under a new id, so one file lists the game twice at one time. A mark on either row
+    holds it; a row called off beside one still to be played is a listing withdrawn, and the game is on."""
+    def card(**kw):
+        both = [hourly(**kw)["fixtures"][0], {**hourly()["fixtures"][0], "match_id": 7}]
+        return {**hourly(), "fixtures": both[::-1] if flip else both}
+    held = (card(mark="mismatch"), HOST)
+    assert HELD in after(tmp_path, held)
+    twin = [game(1, "Aldmere", "Brackwell", **GOOD, mark="mismatch"), game(7, "Aldmere", "Brackwell", **GOOD)]
+    run = {"closing_SOCCER.json": desk(twin[::-1] if flip else twin, AS_OF.replace(hour=14, minute=20), True)}
+    got = sitting(tmp_path, ({**DAY, **run}, None, None), ({**DAY, **NEXT}, None, None), (SUNDAY, None, PLAYED))
+    assert HELD in got[0][0] and HELD in got[1][0] and WAS_HELD in got[2][1]
+    for status in ("cancelled", "stale_orphan"):
+        first, second = card(status=status), card()
+        second["fixtures"] = [{**f, "status": status if f["match_id"] == 7 else f["status"]} for f in second["fixtures"]]
+        for one in (first, second):
+            out = after(tmp_path, (one, HOST))
+            assert "61.2%" in out and "no forecast is shown" not in out
+    off = card(status="postponed")
+    off["fixtures"] = [{**f, "status": "postponed"} for f in off["fixtures"]]
+    assert OFF in after(tmp_path, (off, HOST))
+
+
 def test_the_laptops_files_lift_no_hold_by_being_loaded(tmp_path):
     """A hold of the host's stands on the laptop's comparison of the same game, which was made before it; and the laptop's own
     mark counts in the laptop's own comparisons."""
@@ -690,6 +714,13 @@ def test_the_last_match_day_goes_by_the_newest_word_on_the_mark(tmp_path):
     assert WAS_HELD not in sitting(tmp_path, (DAY, held, None), (DAY, clear, None), (SUNDAY, None, PLAYED))[2][1]
     listed = {**COVER, "now": "2027-01-16T14:40:00Z", "competitions": [{"code": "PL", "status": "LIVE", "void": [[1, "POSTPONED"]]}]}
     assert WAS_HELD in sitting(tmp_path, (DAY, held, None), (SUNDAY, None, PLAYED), cover=listed)[1][1]       # a word on its status is none on the mark
+    got = sitting(tmp_path, (DAY, (hourly("2027-01-16T14:39:00Z", mark="reversed", status="postponed"), HOST), None), (DAY, None, PLAYED), cover=listed)
+    assert OFF in got[0][0] and WAS_HELD in got[1][1]                   # with the slate still loaded too
+    moved = KO + timedelta(hours=2, minutes=30)                         # cleared, at the start it was then played at
+    there = results([result(1, "Aldmere", "Brackwell", GOOD["p"], (2, 1), date=moved.isoformat())], "2027-01-16")
+    late = (hourly(TWO, start=moved.isoformat()), HOST)
+    got = sitting(tmp_path, (DAY, (hourly(TEN, mark="mismatch"), HOST), None), (DAY, late, None), (DAY, None, there), (SUNDAY, None, there), now="2027-01-16T21:00:00Z")
+    assert [WAS_HELD in x[1] for x in got] == [False] * 4 and "61.2%" in got[2][1] and "61.2%" in got[3][1]
     elsewhere = (hourly(TWO, mark="reversed", home="Garston", away="Hexby"), HOST)
     assert WAS_HELD not in sitting(tmp_path, (DAY, elsewhere, None), (SUNDAY, None, PLAYED))[1][1]
 

@@ -1,4 +1,4 @@
-**2026-12-31 — #1405: a card goes back when what moved it ends: a PR closed unmerged, a closing line edited out, a merge without the limitation's phrase; and a reopened Issue's card leaves Done (ARCHITECT 2026-12-31 09:14 ET, addendum 841 item 3(a)). The ledger's script, its tests and its doc. DEV 1 (Lane A), #000.**
+**2026-12-31 — #1405: a card goes back when what moved it ends: a PR closed unmerged, a closing line edited out, a merge without the limitation's phrase; and a reopened Issue's card leaves Done (ARCHITECT 2026-12-31 09:14 ET, addendum 841 item 3(a)). The ledger's script, its tests and its doc. DEV 1 (Lane A), #1420.**
 - **The order, addendum 841 item 3(a), verbatim:**
   > 3. #1405 RULED (836 item 5(b); DEV 1's three questions on the Issue).
   >    (a) Q1: (A) AND (B). The two cards by the operator's hand now. And DEV 1 — one small PR: scripts/ledger.py,

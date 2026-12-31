@@ -14,7 +14,8 @@ $0 and off-provider.
   no -shm beside it; addendum 68 item 2, #517).
 - Only then renames it into place (mode 0600) and appends a receipt
   (kind "pull") to this machine's receipts log.
-- Already pulled with the same sha = a receipted no-op.
+- Already pulled with the same sha = a receipted no-op, which writes the sum's file
+  beside the copy where that is missing (addendum 857 item 2(c)).
 - Refuses a --dest under the checkout's data/ (law 5).
 - The laptop copy is never pruned automatically.
 Installed as a launchd job by scripts/setup_backup_pull.sh.
@@ -68,7 +69,12 @@ THE NIGHT (ARCHITECT 2026-12-31, addendum 845 item 2, the plan on #1053 as accep
 - Where sftp fails on the present way for a reason that is not the line, or brings
   nothing at all from a host that answers, the run makes the call it made until now,
   scp, once (845 item 2(c)(i)). With bytes of the copy already here the line is given
-  its tries first. What scp brought before its line broke, sftp goes on from.
+  its tries first, and where the login answers scp is called at the last of them: a
+  transport can die like a line (857 item 2(a)). The last is the fourth, or the one
+  after which the night has no time for the next. What scp brought before its line
+  broke, sftp goes on from.
+- The run's last line names a door that failed, and sftp where scp was called for,
+  with what scp did (857 item 2(b)): neither hides behind the way that worked.
 - THE SUM JUDGES. A continued copy with a wrong sum is thrown away and fetched once
   from nothing.
 - LIMITS. With sftp a dead line is noticed after about 75 seconds of silence, and a
@@ -80,7 +86,8 @@ THE NIGHT (ARCHITECT 2026-12-31, addendum 845 item 2, the plan on #1053 as accep
   killed run left.
 - The receipt adds: "way", "tries", "fetch_s", "fetched_bytes", "continued_at" (the
   byte each continued transfer began at), "door" (what the door said when it
-  failed) and "sftp" (what sftp said when scp was used), both scrubbed as the rest;
+  failed) and "sftp" (what sftp said when scp was called for), both scrubbed as the
+  rest; "scp", what the one call did ("brought" the copy, or "broke");
   "refetched" when a continued copy was thrown away; "not_removed", the parts that
   would not go.
 """
@@ -191,8 +198,9 @@ def copy_time(name: str) -> datetime | None:
 def newest_verified(dest: Path) -> str | None:
     """552 item 3(c): "a daily name with its sha256 beside it, never a partial". By the names alone: no database is
     opened and nothing is hashed again (the sidecar is put in place only after the copy's sha256 and integrity check
-    passed, verify_and_place; #1053 P5). A name whose date does not read is passed over. A folder that cannot be read
-    raises (OSError): it is not a folder holding no copy."""
+    passed, verify_and_place, #1053 P5; or beside a copy found here without one, by its sha256 alone, 857 item 2(c)).
+    A name whose date does not read is passed over. A folder that cannot be read raises (OSError): it is not a folder
+    holding no copy."""
     if not dest.exists():
         return None
     names = [p.name for p in dest.iterdir()]
@@ -429,6 +437,11 @@ class Night:
             raise PullError("the host's sidecar holds no sha256")
         self.sidecar_text, self.want, self.size = f"{words[0]}  {self.name}\n", words[0], size
 
+    def last_try(self, way) -> bool:
+        """No try of this way follows the one at hand: it is the fourth, or the night would be over before the next."""
+        tried = self.rec["tries"][way.key]
+        return tried > len(WAITS_S) or _clock() + WAITS_S[tried - 1] >= self.until
+
     def drop(self) -> None:
         self.part.unlink(missing_ok=True)
         self.in_one = False
@@ -544,25 +557,27 @@ class Present:
         except (StepFailed, subprocess.TimeoutExpired) as e:
             self.got += n.rec["fetched_bytes"] - before
             self.begun = _size(n.part) > 0
-            last = n.rec["tries"][self.key] > len(WAITS_S)
-            if self.scp or _is_line(e) and (self.got or self.begun and not last):
-                raise                                  # the line broke during the copy; or scp had its one call
+            if self.scp or _is_line(e) and (self.got or self.begun) and not n.last_try(self):
+                raise                                  # scp had its one call; or the line broke, and a try follows
             n.rec["sftp"] = _said(e, n)
             self.by_scp(n)
 
     def by_scp(self, n: Night) -> None:
         """845 item 2(c)(i): "the run falls back once to the present call, so that no night and no sitting is worse
-        than today's". The call as it was, from nothing, inside what is left of the night."""
-        self.scp = True
-        print("  · sftp did not bring the copy on the present way: scp, once, as until now", flush=True)
-        n.drop()
-        n.make_ready()
+        than today's". The call as it was, from nothing, inside what is left of the night; at the last try also where
+        every try ended like a broken line (857 item 2(a))."""
         left = n.until - _clock()
         if left <= 0:
             raise PullError(OVER, ends=True)
+        self.scp = True
+        n.drop()
+        n.make_ready()
+        print("  · sftp did not bring the copy on the present way: scp, once, as until now", flush=True)
+        n.rec["scp"] = "broke"                         # until it has ended well
         cmd = ["scp", "-q", *SSH_OPTS, f"{self.remote}:{REMOTE_DIR}/{n.name}", str(n.part)]
         try:
             n.transfer(lambda: _run(cmd, min(SCP_KILL_S, left)))
+            n.rec["scp"] = "brought"
         finally:
             self.begun = _size(n.part) > 0             # what it brought before it broke, sftp can go on from
 
@@ -604,10 +619,16 @@ def _steps(way, n: Night) -> None:
     if n.want is None:
         rec["stage"] = "sidecar"
         way.read_sum(n)
-    final = n.dest / n.name
+    final, sidecar = n.dest / n.name, n.dest / f"{n.name}.sha256.partial"
     if not n.looked:
         rec["stage"] = "verify"                      # hashing a copy already here is a verify (Codex on #1154)
         if final.exists() and c.sha256_file(final) == n.want:
+            beside = final.with_name(final.name + ".sha256")
+            if not beside.exists():                  # a run killed between its last two renames left it so
+                rec.update(stage="place", sha256=n.want)
+                sidecar.write_text(n.sidecar_text)
+                sidecar.rename(beside)
+                print(f"  · {n.name}: here and right, and its sum's file was missing: written", flush=True)
             rec.update(exit=0, sha256=n.want, note="already present", stage="done")
             return
         n.looked = True
@@ -616,7 +637,6 @@ def _steps(way, n: Night) -> None:
         rec["stage"] = "copy"
         fetch(n)
         rec["stage"] = "verify"
-        sidecar = n.dest / f"{n.name}.sha256.partial"
         sidecar.write_text(n.sidecar_text)           # from the text already read: no new connection after a long copy
         try:
             rec.update(verify_and_place(n.part, sidecar, final, rec), exit=0, stage="done")
@@ -841,16 +861,22 @@ def bounded_tell(newest: dict | None, rec: dict, copy: str | None, step) -> dict
 
 
 def _way_words(rec: dict) -> str:
-    """The way in the printed line: which one ended the run, its tries, what was fetched, and a door that failed."""
+    """The way in the printed line: which one ended the run, its tries, what was fetched, a door that failed, and sftp
+    where scp was called for, with what scp did (857 item 2(b))."""
     if rec["stage"] == "lock":
         return f" · {rec.get('reason') or 'no lock'}"
-    way, door = rec.get("way"), rec.get("door")
+    way, door, sftp = rec.get("way"), rec.get("door"), rec.get("sftp")
     tries = rec["tries"].get(way, 0)
     out = f" · by {'the door' if way == 'door' else 'the present way'}, {tries} {'try' if tries == 1 else 'tries'}"
     if rec["fetched_bytes"]:
         out += f", {rec['fetched_bytes'] / 1e6:,.1f} MB in {rec['fetch_s']:,.0f} s"
     if door:
         out += f" · the door failed at {door['stage']} ({door.get('exit', door['error_class'])})"
+    if sftp:
+        did = {("brought", 0): "scp saved the night", ("broke", 0): "scp broke too, a further try ended it",
+               ("brought", 1): "scp's copy was not placed", ("broke", 1): "scp broke too"}
+        out += (f" · sftp failed at {sftp['stage']} ({sftp.get('exit', sftp['error_class'])}), "
+                + did.get((rec.get("scp"), rec["exit"]), "scp was not called"))
     return out
 
 

@@ -23,7 +23,8 @@
   again. The present way gets one, and more only when its line breaks during the copy. The night ends two hours after
   its start, by the wall clock.
 - **Condition (i).** Where sftp fails on the present way for a reason that is not the line, the run makes the scp call it
-  made until now, once. So it does where sftp brings nothing from a host that answers.
+  made until now, once. So it does where sftp brings nothing from a host that answers, and at the last try, where every
+  try ended like a broken line (addendum 857 item 2(a), below).
 - **Condition (ii).** The name is chosen once, by the first list, for both ways and every try.
 - **Condition (iii).** The transfer's own process is named `sftp`. A plain kill of it is enough: the run prints that the
   line broke, waits a minute and prints from which byte it goes on.
@@ -34,7 +35,27 @@
 - **Four readers went through it before it was opened,** each with the real programs or a stand-in host. They found among
   others that `sftp -q` keeps ssh's own words back, that a plain kill of sftp ends with exit 1 and not by signal, and
   that a closed window left the transfer running. All they found is cured, but for one thing that was there before.
-- **Left as it was, and said here.** A copy whose `.sha256` was never put beside it is receipted "already present" each
-  night and never counts as a verified copy. It takes a run killed between two renames.
+- **Read by the architect at 223c140c, no P1; one fix round, verbatim (ARCHITECT 2026-12-31 11:52 ET, addendum 857 item
+  2(a) to (c)):**
+
+  > (a) THE PRESENT CALL AT THE LAST TRY. 845 item 2(c)(i) is AMENDED so far; you built its letter. A night
+  >     whose transfer ends like a broken line four times never makes the present call, and your own test holds
+  >     that. The program cannot tell a line from a transport that dies like one, and (i) is there "so that no
+  >     night and no sitting is worse than today's". At the last try, where scp has not had its call, the run
+  >     makes it, once, inside what is left of the night. The test changes with it.
+  > (b) A NIGHT THAT scp SAVED SAYS SO IN THE RUN's LAST LINE, for 845 item 2(b)'s own reason: a transport that
+  >     fails every night must not hide behind a fallback that works. Today the receipt and one progress line
+  >     hold it, and the last line reads as a good night by the present way.
+  > (c) THE COPY WITHOUT ITS SUM's FILE, older than this PR and named in your body ("It is one line to cure, if
+  >     you want it"): yes. Where a run finds the copy present and right, it writes the sum's file if it is
+  >     missing. One test.
+- **Built so.** The last try is the fourth, or the one after which the night has no time for the next. The last line says
+  "sftp failed at copy (…), scp saved the night" only where scp brought the whole copy; else it says that scp broke too,
+  that its copy was not placed, or that it was not called. The receipt's new field `scp` holds the same. A right copy
+  without its `.sha256` gets it on the next run and then counts as verified.
+- **Two readers went through the round before the push.** They found that the first draft's last line credited scp also on
+  a night that sftp had ended.
+- **Two ends without scp stay, as they were at 223c140c:** a login that does not answer the run's own question, since scp
+  uses the same login; and two continued copies with a wrong sum in one night.
 - **It merges after v1.6.17 is deployed, not before (845 item 2(c)).** No host file, unit, timer, key, model, export or
   Desk change.

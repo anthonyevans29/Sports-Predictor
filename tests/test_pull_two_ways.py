@@ -317,13 +317,82 @@ def test_where_sftp_fails_on_the_present_way_the_run_makes_the_present_call_once
     assert host.kills[-1] == 1800
     assert r["sftp"] == {"stage": "copy", "error_class": "StepFailed", "exit": answer[1], "words": answer[2]}
     assert "scp, once, as until now" in out and r["tries"] == {"present": 1}
+    assert r["scp"] == "brought" and f" · sftp failed at copy ({answer[1]}), scp saved the night · " in _last(out)
 
 
-def test_a_line_that_breaks_during_the_copy_is_no_reason_for_the_present_call(host):
-    host.plan["present", "copy"] = [(1000, 255, GONE), (1000, 255, GONE), (1000, 255, GONE), (1000, 255, GONE)]
+def _last(out) -> str:
+    return out.splitlines()[-1]
+
+
+def test_a_line_that_breaks_during_the_copy_gets_its_tries_before_the_present_call(host, capsys):
+    host.plan["present", "copy"] = [(1000, 255, GONE)] * 3
+    exit_, r, out = _pull(host, capsys)
+    assert exit_ == 0 and ("present", "scp") not in host.calls and r["tries"] == {"present": 4}
+    assert r["continued_at"] == [1000, 2000, 3000] and "sftp" not in r and "scp" not in out
+
+
+@pytest.mark.parametrize("cut", [(1000, 255, GONE), (1000, -9, ""), (1000, 1, "")])
+def test_a_transfer_that_ends_like_a_broken_line_at_every_try_gets_the_present_call_at_the_last(host, capsys, cut):
+    """857 item 2(a): "The program cannot tell a line from a transport that dies like one ... At the last try, where scp
+    has not had its call, the run makes it, once, inside what is left of the night"."""
+    host.plan["present", "copy"] = [cut] * 4
+    exit_, r, out = _pull(host, capsys)
+    assert exit_ == 0 and [s for _, s in host.calls] == ["list", "sidecar"] + ["copy"] * 4 + ["scp"]
+    _placed(host)
+    assert r["tries"] == {"present": 4} and r["sftp"]["exit"] == cut[1] and host.kills[-1] == 1800
+    assert host.now - host.start == 60 + 300 + 900 and "ssh_tail" not in r
+    assert r["scp"] == "brought" and f" · sftp failed at copy ({cut[1]}), scp saved the night · " in _last(out)
+
+
+@pytest.mark.parametrize("answer", [(0, 255, GONE), HELD])
+def test_the_present_call_at_the_last_try_is_the_last_word(host, capsys, answer):
+    host.plan["present", "copy"], host.plan["present", "scp"] = [(1000, 255, GONE)] * 4, [answer]
+    exit_, r, out = _pull(host, capsys)
+    assert exit_ == 1 and [s for _, s in host.calls].count("scp") == 1 and host.calls[-1] == ("present", "scp")
+    assert r["stage"] == "copy" and r["tries"] == {"present": 4} and _files(host.dest) == []
+    assert r["scp"] == "broke" and " · sftp failed at copy (255), scp broke too · " in _last(out)
+
+
+def test_a_transfer_that_ends_after_the_night_calls_no_scp_and_says_so(host, capsys):
+    """A laptop that slept through its night: nothing is left to make the call in."""
+    host.takes, host.plan["present", "copy"] = pb.NIGHT_S + 1, [(1000, 255, GONE)]
+    exit_, r, out = _pull(host, capsys)
+    assert exit_ == 1 and ("present", "scp") not in host.calls and "scp, once" not in out and "scp" not in r
+    assert r["reason"] == pb.OVER and " · sftp failed at copy (255), scp was not called · " in _last(out)
+
+
+def test_a_copy_of_scp_s_that_does_not_pass_is_not_said_to_be_missing(host, monkeypatch, capsys):
+    monkeypatch.setattr(pb.c, "copy_integrity", lambda p: "*** in database main ***")
+    host.plan["present", "copy"] = [1]
+    exit_, r, out = _pull(host, capsys)
+    assert exit_ == 1 and r["scp"] == "brought" and "PullError at verify" in _last(out)
+    assert " · sftp failed at copy (1), scp's copy was not placed · " in _last(out)
+
+
+def test_a_present_call_made_before_the_last_try_is_not_made_again_at_it(host):
+    host.plan["present", "copy"] = [(0, 1, "failed")] + [(1000, 255, GONE)] * 4
+    host.plan["present", "scp"] = [(1000, 255, GONE)] * 2
     exit_, r, _ = _pull(host)
-    assert exit_ == 1 and ("present", "scp") not in host.calls and r["tries"] == {"present": 4}
-    assert r["stage"] == "copy" and r["error"] == "StepFailed at copy, exit 255" and r["ssh_tail"] == GONE
+    assert exit_ == 1 and [s for _, s in host.calls].count("scp") == 1 and r["tries"] == {"present": 4}
+
+
+@pytest.mark.parametrize("left,calls", [(301, ["copy", "copy", "copy"]), (300, ["copy", "copy", "scp"])])
+def test_the_last_try_is_also_the_one_after_which_the_night_has_no_time_for_the_next(host, left, calls):
+    """The second try ends with `left` seconds of the night to come and the next wait is 300: with no third try to come
+    the present call is made now, and it may take what is left."""
+    real, took = host._copy, [pb.NIGHT_S - 60 - left]
+
+    def copy(*a, **k):
+        if len([s for _, s in host.calls if s == "copy"]) == 1:
+            host.now += took.pop() if took else 0
+        return real(*a, **k)
+    host._copy = copy
+    host.plan["present", "copy"] = [(1000, 255, GONE)] * 2
+    exit_, r, _ = _pull(host)
+    assert exit_ == 0 and [s for _, s in host.calls] == ["list", "sidecar"] + calls
+    if calls[-1] == "scp":
+        assert host.kills[-1] == left and host.now - host.start == pb.NIGHT_S - left
+    _placed(host)
 
 
 def test_the_present_call_is_made_once_and_the_present_way_waits_for_nothing_else(host):
@@ -374,10 +443,11 @@ def test_the_door_s_part_is_kept_through_a_blip_and_the_present_call_is_still_ow
 @pytest.mark.parametrize("brought", [4000, 10 ** 9])
 @pytest.mark.parametrize("ends", [(255, GONE), (1, "Connection to a-host closed by remote host.\nlost connection"),
                                   (1, "")])
-def test_what_the_present_call_brought_before_it_broke_sftp_goes_on_from(host, brought, ends):
-    """scp says a broken line in more than one way (tried on the real program)."""
+def test_what_the_present_call_brought_before_it_broke_sftp_goes_on_from(host, capsys, brought, ends):
+    """scp says a broken line in more than one way (tried on the real program). The night is not scp's then."""
     host.plan["present", "copy"], host.plan["present", "scp"] = [255], [(brought, *ends)]
-    exit_, r, _ = _pull(host)
+    exit_, r, out = _pull(host, capsys)
+    assert r["scp"] == "broke" and "sftp failed at copy (255), scp broke too, a further try ended it" in _last(out)
     whole = len(host.files[D2])
     assert exit_ == 0 and r["fetched_bytes"] == whole and r["tries"] == {"present": 2}
     assert r["continued_at"] == ([4000] if brought < whole else [])          # with every byte here nothing is asked
@@ -458,6 +528,16 @@ def test_a_continued_copy_with_a_wrong_sum_is_fetched_once_from_nothing(host, ca
     exit_, r, out = _pull(host, capsys)
     assert exit_ == 0 and host.calls[-3:] == [(way, "copy")] * 3 and r["refetched"] is True
     assert r["fetched_bytes"] == 2 * len(host.files[D2]) and "thrown away, fetched once from nothing" in out
+    _placed(host)
+
+
+def test_a_line_that_breaks_at_the_first_byte_of_the_second_fetch_is_still_a_line(host):
+    """sftp has brought the copy's bytes once, so the line gets its tries here too, and scp is not called for it."""
+    _bad_first(host, "present")
+    host.plan["present", "copy"] = [(3000, 255, GONE), None, (0, 255, GONE)]
+    exit_, r, _ = _pull(host)
+    assert exit_ == 0 and [s for _, s in host.calls] == ["list", "sidecar"] + ["copy"] * 4 and r["refetched"] is True
+    assert r["tries"] == {"present": 3}
     _placed(host)
 
 
@@ -600,6 +680,33 @@ def test_a_copy_already_here_is_not_fetched_again_and_nothing_is_left_beside_it(
     assert _pull(host)[0] == 0
     exit_, r, _ = _pull(host)
     assert exit_ == 0 and r["note"] == "already present" and r["fetched_bytes"] == 0 and host.calls[-1][1] == "sidecar"
+
+
+def test_a_right_copy_without_its_sum_s_file_gets_it_and_counts_as_verified(host, monkeypatch, capsys):
+    """857 item 2(c). A run killed between its last two renames leaves one; it never counted (552 item 3(c))."""
+    assert _pull(host)[0] == 0
+    beside = host.dest / f"{D2}.sha256"
+    beside.unlink()
+    assert pb.newest_verified(host.dest) is None
+    capsys.readouterr()
+    exit_, r, out = _pull(host, capsys)
+    assert exit_ == 0 and r["note"] == "already present" and r["fetched_bytes"] == 0
+    assert r["newest_copy"]["name"] == D2 and f"· {D2}: here and right, and its sum's file was missing" in out
+    _placed(host)
+    # written beside it first and then given its name, so that a kill leaves no half of it
+    beside.unlink()
+    with monkeypatch.context() as m:
+        m.setattr(pb.Path, "rename", lambda *a: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+        exit_, r, _ = _pull(host)
+    assert exit_ == 1 and not beside.exists() and r["error"] == "OSError at place" and r["sha256"] == host.sha(D2)
+    assert _pull(host)[0] == 0
+    # one that is there is left as it is, and a copy that is not right gets none
+    beside.write_text("as it was\n")
+    assert _pull(host, capsys)[0] == 0 and beside.read_text() == "as it was\n"
+    beside.unlink()
+    (host.dest / D2).write_bytes(b"not the copy")
+    host.plan["present", "copy"], host.plan["present", "scp"] = [1], [1]
+    assert _pull(host)[0] == 1 and not beside.exists()
 
 
 # ---------------------------------------------------------------- the words

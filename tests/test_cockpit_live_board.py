@@ -17,10 +17,11 @@ import pytest
 
 from src.walters import close, window
 from tests import cockpit_words as words
+from tests.nfl_v2_world import fresh
 from tests.test_cockpit_model_view import COVER, GOOD, desk, game, page
 from tests.test_cockpit_withheld_row_647 import _cockpit, _fn
 from tests.test_window_card import NOW as CARD_NOW
-from tests.test_window_card import _exports, seeded  # noqa: F401  (the fixture)
+from tests.test_window_card import _exports, seed
 
 AT = "2027-01-16T14:05:00.000000Z"            # Saturday, 9:05 a.m. in New York
 NOW = "2027-01-16T14:30:00Z"
@@ -468,8 +469,11 @@ def test_the_board_reads_named_fields_alone_and_writes_nothing(tmp_path):
     assert draw(tmp_path, noisy) == draw(tmp_path, doc)
 
 
-def test_the_card_as_its_own_writer_makes_it(seeded, tmp_path):                             # noqa: F811
-    """The names this view reads are the names window.build_card writes (law 1), on a stored game with books and Kalshi."""
+def test_the_card_as_its_own_writer_makes_it(tmp_path, monkeypatch):
+    """The names this view reads are the names window.build_card writes (law 1), on a stored game with books and Kalshi.
+    On a database file of its own: rows left in the shared one break the cup tests, which run later and add their own."""
+    fresh(tmp_path / "card.db", monkeypatch)
+    seeded = seed()
     exports = tmp_path / "exports"
     exports.mkdir()
     _exports(exports, seeded)

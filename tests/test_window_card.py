@@ -31,8 +31,7 @@ def _team(s, sport, name):
     return t
 
 
-@pytest.fixture(scope="module")
-def seeded():
+def seed():
     init_db()
     with session_scope() as s:
         pl, nfl = _comp(s, Sport.SOCCER, "PL"), _comp(s, Sport.NFL, "NFL")
@@ -64,6 +63,11 @@ def seeded():
                            devig_prob=0.55, captured_at=cap))
         ids = {"soc": g_soc.id, "nfl": g_nfl.id, "out": g_out.id}
     return ids
+
+
+@pytest.fixture(scope="module")
+def seeded():
+    return seed()
 
 
 def _exports(tmp_path, ids):

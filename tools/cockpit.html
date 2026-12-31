@@ -46,6 +46,7 @@ body{margin:0;background:var(--bg);color:var(--ink);
   font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   padding:14px}
 h1{font-size:20px;margin:0 0 2px}
+.logo{vertical-align:-7px;margin-right:9px}
 h2{font-size:15px;margin:18px 0 8px}
 .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
@@ -189,7 +190,8 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 </style>
 </head>
 <body>
-<h1>Cockpit <span class="chip">today + next 24h + model + live board + desk + ledger + card · policy v1.2 · reads the mirror through your GitHub connector</span> <span class="chip" id="buildChip"></span></h1>
+<!-- the operator's logo, docs/assets/logo.svg as it is (842 item 6(b)); tests/test_logo_842.py holds the shapes to the file -->
+<h1><svg class="logo" role="img" viewBox="0 0 1254 1254" width="28" height="28"><title>Sports Predictor</title><rect width="1254" height="1254" rx="260" fill="#061327"/><path fill="#FFFFFF" d="M706 400 665 508H378Q361 508 355 524L343 557Q339 570 352 570H538C603 570 641 618 617 682L580 773C559 826 505 854 445 854H110L177 731H456Q469 731 474 718L488 682Q491 674 483 674H289C226 674 187 630 208 564L224 514C246 446 304 400 376 400Z"/><path fill="#20F4C0" d="M738 400H1045C1122 400 1171 454 1143 534L1117 607C1092 680 1040 722 966 722H782L732 855H579L632 712 872 625 972 578 1006 611 1043 483 887 493 924 529 646 658Z"/></svg>Cockpit <span class="chip">today + next 24h + model + live board + desk + ledger + card · policy v1.2 · reads the mirror through your GitHub connector</span> <span class="chip" id="buildChip"></span></h1>
 <div class="row" style="margin-bottom:10px">
   <button id="tabToday" class="ghost">Today</button>
   <button id="tabNext" class="ghost">Next 24h</button>

@@ -122,7 +122,7 @@ def test_226_lane_leagues_pd_in_competitions_the_title_and_step_c_text():
     assert "19476" not in c["what"]
     assert [(m["moved_on"], m["was"], m["now"], m["ruling"]) for m in ln["moved"] if m["which"] == c["what"]] == [
         ("2026-12-09", "2026-12-06", "2026-12-20", "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c)")]
-    assert len(ln["moved"]) == 2
+    assert len(ln["moved"]) == 4      # BL1's, step (c)'s above, and ELC's confirmation's two (832 item 3(b), 839 item 2(f))
 
 
 def test_226_lane_pl_availability_the_two_moved_lines_and_the_count():

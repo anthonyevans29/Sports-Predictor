@@ -243,13 +243,19 @@ SOCCER_PLAYS = [   # a home PLAY at 7pp and an away LADDER at 30pp, on the live 
 
 
 @pytest.mark.parametrize("few", [1, 2, 3])
-def test_as_built_a_model_play_or_ladder_is_blind_to_the_count(few):
-    """590 item 7(c), AS BUILT, ruling nothing: the same rows on one (two, three) book(s) and on nine give the same
-    desk block byte for byte. desk_policy reads the count in the model chain only in PASSCLASS, which relabels a floor
-    PASS (desk_policy.py:1739-1742); no floor on books stands before a PLAY or a LADDER."""
-    one, nine = _desks(SOCCER_PLAYS, few, "soccer"), _desks(SOCCER_PLAYS, 9, "soccer")
+def test_as_built_the_model_chain_is_blind_to_the_count_and_the_last_rule_reads_it(few):
+    """590 item 7(c), AS BUILT, ruling nothing: before the thin-close rule (held off), the same rows on one (two, three)
+    book(s) and on nine give the same desk block byte for byte. desk_policy reads the count in the model chain only in
+    PASSCLASS, which relabels a floor PASS; no floor on books stands before a PLAY or a LADDER. The thin-close rule
+    (650 item 1), last on desk_call's return and ON since addenda 765 item 1(d) and 766, is where a staked call reads
+    it: on fewer than four complete books both calls are PASS thin_close; on nine they are as before."""
+    with dp.thin_close_rule_off():
+        one, nine = _desks(SOCCER_PLAYS, few, "soccer"), _desks(SOCCER_PLAYS, 9, "soccer")
     assert [d["call"] for d in nine] == ["PLAY", "LADDER"]
     assert json.dumps(one, sort_keys=True, default=str) == json.dumps(nine, sort_keys=True, default=str)
+    on_few, on_nine = _desks(SOCCER_PLAYS, few, "soccer"), _desks(SOCCER_PLAYS, 9, "soccer")
+    assert [(d["call"], d["pass_kind"]) for d in on_few] == [("PASS", "thin_close")] * 2
+    assert json.dumps(on_nine, sort_keys=True, default=str) == json.dumps(nine, sort_keys=True, default=str)
 
 
 def test_as_built_the_floor_pass_is_where_the_count_is_read():

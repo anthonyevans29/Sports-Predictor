@@ -416,6 +416,10 @@ def migration_plan(before: str, after: str, changed: list[str]) -> dict:
       (migrate_score_90.py needs migrate_status_raw.py first). A new migration
       the history does not place is appended and flagged. Migrations that were
       only modified are listed separately, never as runnable.
+    - A migration the range DELETES (at `before`, absent at `after`) is never listed as modified
+      (ARCHITECT 2026-12-28, addendum 820 item 3(c); #1392): `git diff --name-only` names
+      a deleted file, and the deletion line already names it, so it was announced twice,
+      once wrongly. The lineage rule below is unchanged.
     - THE SCHEMA WARNING (ARCHITECT 2026-11-12 10:55 ET, addendum 354 item 2(b), #950): on a FORWARD deploy where
       a schema file (SCHEMA_FILES: src/db/schema.py, and src/private/schema.py from inferred-layer PR 1) changed and
       the plan lists no new migration, `schema_changed_no_migration` is True and the
@@ -448,7 +452,9 @@ def migration_plan(before: str, after: str, changed: list[str]) -> dict:
         raise SystemExit(f"✗ ancestry check {before}..{after} failed ({err or f'git exit {rc}'}) — "
                          "refusing to plan migrations.")
     before_migrations = _root_migrations(before)
-    new = _root_migrations(after) - before_migrations
+    after_migrations = _root_migrations(after)
+    new = after_migrations - before_migrations
+    gone = before_migrations - after_migrations            # the deletion line names every one of these
     # a RENAME is not a new migration (it already ran under its old name): reported as modified, only when its
     # source was a migration at `before`. An UNCHANGED COPY of a prior migration is not one either (running it
     # would apply a one-shot twice). Copies are decided by CONTENT, not by git's copy detection: the new file's
@@ -551,7 +557,8 @@ def migration_plan(before: str, after: str, changed: list[str]) -> dict:
     listed = ordered + sorted(ambiguous) + unplaced
     return {"forward": True, "run": [] if undetermined else ordered, "undetermined": undetermined,
             "new": listed, "renamed": renamed,
-            "modified": [m for m in found if m not in new and m not in renamed] + sorted(renamed),
+            # a deleted migration is named on the deletion line alone (820 item 3(c))
+            "modified": [m for m in found if m not in new and m not in renamed and m not in gone] + sorted(renamed),
             "skipped": [], "unordered": unplaced, "lineage_unknown": lineage_unknown,
             "deleted_migrations": deleted_migrations,
             "schema_changed_no_migration": schema_changed and not listed}

@@ -60,9 +60,12 @@ v7"."
                    not LIVE, the reason kept on the line, and the derivation goes on. A registry entry whose
                    `model_version` is the resolved model and whose certification is UNCERTIFIED (registry.
                    uncertified_live; ARCHITECT 2026-11-02, addendum 214 item 4(b), and addendum 217 item 5: "the tile
-                   reads the registry") withholds it: not LIVE, the entry named on the line, and the competition is
-                   MARKET-ONLY from that entry (addendum 214 item 2: "NFL goes MARKET-ONLY"); its shadow is judged as
-                   any lane's (a confirming lane on the confirming entry: `MARKET-ONLY · shadow v1`). Its slate and
+                   reads the registry"), its `family` the closing family or not recorded (the family is passed:
+                   ARCHITECT 2026-12-21 14:44 ET, addendum 746 item 2(b), "A version string is not unique across
+                   families"; an entry with no family still withholds, law 4) withholds it: not LIVE, the entry
+                   named on the line, and the competition is MARKET-ONLY from that entry (addendum 214 item 2: "NFL
+                   goes MARKET-ONLY"); its shadow is judged as any lane's (a confirming lane on the confirming entry:
+                   `MARKET-ONLY · shadow v1`). Its slate and
                    its prediction rows are still watched as a LIVE model's (the SLATE gap and the rows gap; addendum
                    214 item 3: "its predictions keep being exported on every NFL page"), beside the PAPER line. Not
                    judged when the registry cannot be read (read_ledgers gives None, a missing file included; a
@@ -96,9 +99,11 @@ v7"."
                    skips it, or fails it on a malformed setting): no schedule that day, the gate named on the line.
       MARKET-ONLY  the code's own market-only sets, imported (market_only_sets): desk_policy.SHADOW_VENUE_COMPS (the set
                    cli._refuse_shadow_league refuses), chains.EXPANSION_CODES, chains.KALSHI_CAPTURE_ONLY,
-                   export._MARKET_ONLY_REASON (the market-only fixtures file's NHL, NCAA, UNL, NBA, NCAAMB, ATP, WTA) and cup_coeff.EXAM_COMPS
-                   (the cup track's competitions, market-only until its gate passes; EL is the adapter's alias for
-                   UEL). SHADOW and MARKET-ONLY both: `MARKET-ONLY · shadow <tag>`.
+                   export._MARKET_ONLY_REASON (the market-only fixtures file's NHL, NCAA, UNL, NBA, NCAAMB, ATP, WTA,
+                   and the second wave's EL1, SCO, NED, CZE, AUT, SUI: ARCHITECT 2026-12-18, addendum 731 item 4(b),
+                   verbatim: "With the export's entry the six read MARKET-ONLY.") and cup_coeff.EXAM_COMPS (the cup
+                   track's competitions, market-only until its gate passes; EL is the adapter's alias for UEL).
+                   SHADOW and MARKET-ONLY both: `MARKET-ONLY · shadow <tag>`.
       UNKNOWN      none applies (law 4), with every reason: no closing family or no live model, no lane names it or
                    none qualifies, in none of the market-only sets. A roadmap or registry that cannot be read judges no
                    shadow (MARKET-ONLY still holds from code, the line says the shadow was not judged).
@@ -107,9 +112,17 @@ v7"."
     whose model step writes them ("— soccer-prematch has not run"), derived from chains.py: the closing chain's step
     whose command writes prediction rows (PREDICT_COMMANDS), found word for word in a chain that is neither a closing
     nor a freshen chain; no chain found, no hint. No chain runs a predict step for a SHADOW or MARKET-ONLY competition
-    (its shadow, if any, prices in its own export), so no row is expected and no gap is claimed. A LIVE competition
-    whose family this machine refuses (MLB on the host: a laptop duty) claims no gap either; its line shows the
-    refusal. UNKNOWN competitions are named once, in capitals, with no gap judged for them.
+    (its shadow, if any, prices in its own export), so no row is expected and no gap is claimed. A row stored for one
+    anyway still prints on its line (`rows: <model_version> <n> (...)`, and the --json file's rows and rows_text), and
+    raises no gap line, but for the second wave's six (chains.WAVE_CODES), where it raises one, naming the games: "EL1:
+    2 GAMES, 1 PREDICTION ROW, FOR 801 — NONE IS EXPECTED ON A WAVE LEAGUE: A FINDING FOR THE ARCHITECT THE SAME DAY"
+    (ARCHITECT 2026-12-18, addendum 731 item 4(a), verbatim: "Q7: none, as CL has none; a prediction row on a wave
+    league is a finding for me the same day, and the map prints it."; ARCHITECT 2026-12-24, addendum 795 item 3(B),
+    verbatim: "YES, A CAPITALS LINE, FOR THE SIX ALONE, keyed on chains.WAVE_CODES as you propose. [...] a finding that
+    sits inside a league's own line is one nobody reads. No generic MARKET-ONLY line: the cups' and the five's stored
+    rows are not read for this."). Like every count here it is of the day's games that are not void. A LIVE
+    competition whose family this machine refuses (MLB on the host: a laptop duty) claims no gap either; its line shows
+    the refusal. UNKNOWN competitions are named once, in capitals, with no gap judged for them.
 
 THE SLATE LINE (ARCHITECT 2026-10-18, addendum 126 item 2(b), #590), verbatim: "`coverage` gains a SLATE line per LIVE
 competition: the newest exports file of that family's slate kind that covers EVERY game of the day by match id, with
@@ -235,7 +248,8 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import closing as cl  # noqa: E402
 import sp_common as c  # noqa: E402
-from chains import CHAINS, CLOSING_FAMILIES, EXPANSION_CODES, FRESHEN_FAMILY, KALSHI_CAPTURE_ONLY  # noqa: E402
+from chains import (CHAINS, CLOSING_FAMILIES, EXPANSION_CODES, FRESHEN_FAMILY, KALSHI_CAPTURE_ONLY,  # noqa: E402
+                    WAVE_CODES)
 
 STATUSES = ("LIVE", "SHADOW", "MARKET-ONLY", "UNKNOWN")       # the order the lines are printed in
 NO_ROWS_EXPECTED = ("SHADOW", "MARKET-ONLY")
@@ -639,7 +653,11 @@ def model_status(code: str, lanes: list[dict], entries: dict | None, prod, unrea
     held = None                       # the registry entry that withholds the family's model (addendum 214 item 4(b))
     if fam:
         model, src = live_model(fam, prod)
-        held = reg.uncertified_live(model, entries.values()) if model and entries is not None else None
+        # keyed by the family as well as the version (ARCHITECT 2026-12-21 14:44 ET, addendum 746 item 2(b), verbatim:
+        # "THE COVERAGE TILE's MATCH ON A BARE VERSION: pass the family, in #1333, with a test. A version string is not
+        # unique across families, and this entry is what makes "v2" a registry key."): an entry of another family
+        # naming the same version withholds nothing here; one with no family recorded still does (law 4)
+        held = reg.uncertified_live(model, entries.values(), family=fam) if model and entries is not None else None
         if model and not held:
             if entries is None:       # law 4: a certification that was not read is never a silent LIVE
                 src = f"{src}; certification not judged: {unread or 'the registry cannot be read'}"
@@ -1312,6 +1330,11 @@ def gap_lines(comps: list[dict]) -> list[str]:
             out.append(line)
         if x.get("slate") and not x["slate"]["file"]:    # addendum 126 item 2(b), a refused family's too (item 1)
             out.append(f"{x['code']}: {_n(len(x['games']), 'GAME')}, ROWS {rows}, NO SLATE FILE")
+        if x["code"] in WAVE_CODES and rows:             # addendum 795 item 3(B): the six alone, whatever wrote the row
+            have = [i for i in x["games"] if i not in x["without_rows"]]
+            out.append(f"{x['code']}: {_n(len(x['games']), 'GAME')}, {_n(rows, 'PREDICTION ROW')}, FOR "
+                       f"{', '.join(map(str, have))} — NONE IS EXPECTED ON A WAVE LEAGUE: A FINDING FOR THE ARCHITECT "
+                       "THE SAME DAY")
     unknown = [x["code"] for x in comps if x["status"] == "UNKNOWN"]
     if unknown:
         one = len(unknown) == 1

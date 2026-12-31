@@ -12,7 +12,7 @@ line's closing clause ends "none left to run").
 
 The scratch day: PL (LIVE: one production soccer_elo_poisson row; two games with rows, one without, one postponed),
 NFL (LIVE: predict-nfl; no rows, a gap), NHL (MARKET-ONLY, shadow v7 where nhl-daily runs), NCAA (MARKET-ONLY) and
-EL1 (UNKNOWN).
+POR (UNKNOWN: held out of the second wave, ARCHITECT 2026-12-18, addendum 731 item 4(b)).
 """
 import json
 import os
@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 NY = ZoneInfo("America/New_York")
-COMPS = [(1, "SOCCER", "PL"), (2, "NFL", "NFL"), (3, "NHL", "NHL"), (4, "NFL", "NCAA"), (5, "SOCCER", "EL1")]
+COMPS = [(1, "SOCCER", "PL"), (2, "NFL", "NFL"), (3, "NHL", "NHL"), (4, "NFL", "NCAA"), (5, "SOCCER", "POR")]
 
 
 def scratch_day(now: datetime | None = None):

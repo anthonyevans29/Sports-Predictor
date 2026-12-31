@@ -911,7 +911,8 @@ def _schema_refusal(e):
 @click.option("--orphans", is_flag=True,
               help="ARCHITECT 2026-10-03: resolve stale/twinned SCHEDULED rows' ids at the provider — NOT FOUND + a "
                    "live twin within 48h -> merge; NOT FOUND + no twin -> relink to the provider's live id for the "
-                   "pair (±2d) or mark STALE_ORPHAN (never deleted). Dry-run unless --apply.")
+                   "pair (±2d) or mark STALE_ORPHAN (never deleted). A row with the provider's placeholder team on a "
+                   "side is refused before any search and stays SCHEDULED (#1108). Dry-run unless --apply.")
 def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orphans):
     """ARCHITECT 2026-10-03 (priority): duplicate fixtures from a resync that
     missed re-keyed provider ids. Pairs = same competition, same home AND away
@@ -920,7 +921,9 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
     odds and snapshots reference): fresh status/scores/kickoff, new id (old
     kept as <source>_prev), every referencing row re-pointed, then the empty
     newer row deleted. Clusters of 3+, swapped pairs and unique-table
-    conflicts are reported, never merged. Every run (the pair path and
+    conflicts are reported, never merged; so are a pair with the provider's
+    placeholder team on a side and a pair whose two scores differ (the twin
+    guard, #1108, addendum 533 item 1). Every run (the pair path and
     --orphans) prints one record line (addendum 254 item 2(4)): "record
     rows on retired match ids: N", or n/a with its reason; a SELECT only.
     Then its outcome lines, last (addendum 497 step (1), _dedupe_outcome):
@@ -988,6 +991,9 @@ def _dedupe_outcome(r, orphans):
 
 
 @cli.command("merge-teams")
+@click.option("--db", "db_path", default=None, metavar="COPY",
+              help="Dry run a .backup copy instead of the live DB (mode=ro + immutable=1; never under data/, never the "
+                   "live DB, no sidecar beside it). Never with --apply.")
 @click.option("--apply", is_flag=True, help="MERGE the named pairs (default: dry run, writes nothing).")
 @click.option("--pair", "pairs", multiple=True, metavar="KEPT:MERGED",
               help="With --apply: a pair to merge, by its two ids as the dry run printed them (repeatable). "
@@ -995,25 +1001,48 @@ def _dedupe_outcome(r, orphans):
 @click.option("--backup", "backup_path", default=None,
               help="Required with --apply: a .backup file taken just before (integrity checked; its teams count "
                    "must equal the live DB's), as dedupe-matches has it.")
-def merge_teams_cmd(apply, pairs, backup_path):
+def merge_teams_cmd(db_path, apply, pairs, backup_path):
     """ONE PROGRAM IS ONE TEAM ROW (ARCHITECT 2026-10-12, addendum 44 item 3; #426, #358). Two team rows are a
     candidate pair only when their names are equal once unescaped and reduced to letters and digits without case,
     their sport is the same, no stored game has the two playing each other, and no day holds a game of each.
     --apply: the lower id keeps its row, every reference to the other is re-pointed, the other row's provider id is
     recorded on it, and the emptied row is deleted. Anything else is listed and left; a unique-table conflict or a
     reference the command does not know refuses the pair, naming the table. Nothing is applied before the
-    architect has read the dry run."""
+    architect has read the dry run.
+    The file (ARCHITECT 2026-12-25, addendum 808 item 2(a); #1379): the dry run opens the live DB read-only (mode=ro),
+    or with --db COPY a .backup copy (mode=ro + immutable=1); --apply writes the live DB only. A database file that is
+    absent is refused before anything is opened, the backup included, and never created. The dry run refuses a file it
+    cannot read in one line. Each of these exits 2. (Beside a live file in WAL mode that nothing else holds open, SQLite
+    itself leaves its -wal and -shm on a read-only open, as every mode=ro read of the live DB does.)"""
     import json as _json
+    import os as _os
     import sqlite3
+    from pathlib import Path
 
+    from src.db import database as _db
     from src.db.schema import Team as _T
     from src.ingestion import team_merge as tm
     from src.timeutil import utc_now_naive
 
     if not settings.database_url.startswith("sqlite:///"):
         raise click.ClickException("merge-teams reads a SQLite database only")
+    if db_path is not None and apply:
+        raise click.UsageError("REFUSED: --db reads a copy and a copy is never written; --apply runs on the live DB "
+                               "only, after the dry run.")
     if pairs and not apply:
         raise click.UsageError("--pair names a pair to merge and is read only with --apply")
+
+    def refused(why):
+        click.echo(f"MERGE-TEAMS REFUSED: {why}")
+        raise SystemExit(2)
+
+    # the live file as this command has always named it: the URL's own text, percent escapes kept (_live_db_files)
+    live = Path(settings.database_url.replace("sqlite:///", ""))
+    needed = [live]
+    if apply:                                    # and the file the app's sessions open, where the backup check counts
+        url = _db.SessionLocal.kw["bind"].url
+        if url.get_backend_name() == "sqlite" and url.database and url.database != ":memory:":
+            needed.append(Path(_os.path.abspath(url.database.removeprefix("file:"))))     # as SQLAlchemy opens it
     if apply:
         # addendum 50 item 5(a): "--apply without a pair is refused"; the pairs are read before anything is opened
         if not pairs:
@@ -1023,10 +1052,42 @@ def merge_teams_cmd(apply, pairs, backup_path):
             named = [tm.parse_pair(x) for x in pairs]
         except ValueError as e:
             raise click.UsageError(f"REFUSED: {e}")
-        _verify_backup(backup_path, "teams", _T)
-    con = sqlite3.connect(settings.database_url.replace("sqlite:///", ""), isolation_level=None)
+    if db_path is None:
+        for f in needed:                         # 808 item 2(a)(i) and (iii): before the backup's open too
+            try:
+                f = f.resolve()
+                found = f.is_file()
+            except (OSError, RuntimeError) as e:                    # an unreadable folder, a symlink loop
+                refused(f"{f} cannot be read ({type(e).__name__}: {e}); nothing read")
+            if not found:
+                refused(f"no database at {f}; merge-teams never creates one (law 5); nothing read")
+        if apply:
+            _verify_backup(backup_path, "teams", _T)
+        path, mode = live.resolve(), "rw" if apply else "ro"        # neither mode creates a database
+        try:
+            con = sqlite3.connect(path.as_uri() + f"?mode={mode}", uri=True, isolation_level=None)
+        except sqlite3.Error as e:
+            refused(f"{path} cannot be read ({type(e).__name__}: {e}); nothing written")
+    else:
+        from src.walters import db_copy
+        try:
+            path = db_copy.check_copy(db_path)
+            if any(path.samefile(f) for f in _live_db_files()):
+                raise db_copy.CopyRefused(f"REFUSED: --db {db_path} is the live DB: --db reads a .backup copy only; "
+                                          "nothing read")
+            con = db_copy.connect_copy(path)
+        except db_copy.CopyRefused as e:
+            refused(str(e).removeprefix("REFUSED: "))
+        except (OSError, RuntimeError) as e:     # the live path cannot be compared with: never read as "another file"
+            refused(f"--db {db_path}: the live DB's path cannot be checked against it ({type(e).__name__}: {e}); "
+                    "nothing read")
     try:
-        p = tm.plan(con)
+        try:
+            p = tm.plan(con)
+        except sqlite3.DatabaseError as e:       # not a database, empty, behind the code, or locked: SQLite says which
+            refused(f"{path} cannot be read ({type(e).__name__}: {e}); nothing written")
+        if db_path is not None:
+            click.echo(f"MERGE-TEAMS · reads the copy {path} (mode=ro + immutable=1)")
         click.echo(f"MERGE-TEAMS · {'APPLY' if apply else 'DRY RUN (nothing written)'} · candidate pairs "
                    f"{len(p['candidates'])} · listed and left {len(p['left'])}")
         ent = p["entity_names"]
@@ -1035,7 +1096,7 @@ def merge_teams_cmd(apply, pairs, backup_path):
         for sp, v in sorted(ent.items()):
             for tid, name in v:
                 click.echo(f"    {sp} team {tid} {name!r}")
-        click.echo(f"  references read from the live DB: {', '.join(p['refs'])}")
+        click.echo(f"  references read from the {'live DB' if db_path is None else 'copy'}: {', '.join(p['refs'])}")
         if p["unknown_refs"]:
             click.echo(f"  columns the command does not know (a pair with rows there is refused): "
                        f"{', '.join(p['unknown_refs'])}")
@@ -6239,8 +6300,14 @@ def desk_rescore_cmd(files, out_path):
                 continue
             n += 1
             halved += x["verdict"] == "halved"
-            quarantined += x["verdict"] == "quarantined"     # its own transition, never "halved" (Codex on #328)
-            suspended += x["verdict"] == "kalshi-only suspended"     # Q3 K1 (ARCHITECT 2026-10-08): its own too
+            quarantined += x["verdict"] == "quarantined" or (  # its own transition, never "halved" (Codex on #328)
+                # addendum 744: an MLB row market-only now holds is counted where its chain put it, as K1's is below
+                x["verdict"] == "mlb market-only" and bool(x.get("chain_quarantined")))
+            # addendum 744 item 2(e), K1 not changed: an MLB row market-only now holds counts where its chain put it,
+            # so a Kalshi-only MLB row K1 suspended is still counted suspended (its verdict reads "mlb market-only")
+            ko = x["verdict"] == "kalshi-only suspended" or (
+                x["verdict"] == "mlb market-only" and x.get("chain_pass_kind") == dp.KALSHI_ONLY_SUSPENDED_KIND)
+            suspended += ko                                           # Q3 K1 (ARCHITECT 2026-10-08): its own too
             fenced += x["verdict"] == "host fence"                   # addendum 109 item 3 (#410): its own too
             non_positive += x["verdict"] == "exec non-positive"      # addendum 305: its own too
             both_empty += x["verdict"] == "injuries both empty"      # addendum 503 item 1 Q3: its own too
@@ -6248,7 +6315,7 @@ def desk_rescore_cmd(files, out_path):
             thin += x["verdict"] == "thin close"                     # addendum 650 item 1(f): its own too
             xe = "—" if x["exec_edge_pp"] is None else f"{x['exec_edge_pp']:+.1f}pp"
             xc = "no executable quote" if x["exec_cost"] is None else f"cost {x['exec_cost']:.3f}"
-            if x["verdict"] == "kalshi-only suspended":     # addendum 15 item 2: a suspended row is not priced
+            if ko:                                          # addendum 15 item 2: a suspended row is not priced
                 xe, xc = "—", "not priced: no order under the suspension"
             if x["verdict"] == "host fence":                # nor a fenced one: the fence's reason names the role
                 xe, xc = "—", f"not priced: {x['pass_reason']}"
@@ -11700,6 +11767,9 @@ def availability_cmd(sport, as_of_s, clock, match_id, team, kind, show_history, 
         click.echo(f"  ({unread} assertion(s) of the sport carry no source stamp: not read under the source clock)")
     for line in rec.attributions(srcs):
         click.echo(line)
+    if "api_football_injuries" in srcs:
+        click.echo("  (api_football_injuries: these are open intervals, not a team's list: an entry that dropped off "
+                   "the provider's list stays open; the list at an instant is soccer_injuries.list_at)")
 
 
 @cli.command("availability-graph-rebuild")

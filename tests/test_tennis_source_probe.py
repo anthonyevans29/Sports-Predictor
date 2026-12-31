@@ -424,7 +424,8 @@ def test_the_script_opens_no_database_and_writes_nothing(tmp_path):
 def test_the_lane_is_appended_with_261s_dates_and_one_date_moved_since():
     """Addendum 261 item 3: "The roadmap gains the two lanes with the dates above (no existing date moves)"; item 2's
     dates: the probe 11-14, the wiring 12-12, the first PAPER record at the United Cup 12-28, the history pot 01-10. The
-    PAPER record's date moved once since, to 2027-01-11 (821 item 3(e); tests/test_roadmap.py reads its line)."""
+    PAPER record's date moved once since, to 2027-01-11 (821 item 3(e)), and the step is done on 2026-12-31 (842 item 5;
+    tests/test_roadmap.py reads the line and the mark)."""
     from src import roadmap as rm
     doc = rm.load()
     names = [x["lane"] for x in doc["lanes"]]
@@ -434,8 +435,8 @@ def test_the_lane_is_appended_with_261s_dates_and_one_date_moved_since():
     assert ln["state"] in rm.STATES and ln["state"] == "to declare"
     # addendum 269 item 5 / 270 item 6 (the records PR): "the 11-14 probe step DONE on the stage-1 receipt"
     assert [(s["owner"], s["due"], s["done"] and s["done"]["date"]) for s in ln["steps"]] == [
-        ("code", "2026-11-14", "2026-11-06"), ("code", "2026-12-12", "2026-11-07"), ("operator", "2027-01-11", None),
-        ("architect", "2027-01-19", None)]
+        ("code", "2026-11-14", "2026-11-06"), ("code", "2026-12-12", "2026-11-07"),
+        ("operator", "2027-01-11", "2026-12-31"), ("architect", "2027-01-19", None)]
     # addendum 695 item 8(b): Form A's ruling appended, owner architect, due 2027-01-19, in 8(b)'s words; and the
     # live_needs note on the archive's reopening (518 item 2) at the string's end, nothing else
     assert ln["steps"][3]["what"] == ("Form A (#838, 7150800815 (h)): a declaration with its name, cohort, bar and "

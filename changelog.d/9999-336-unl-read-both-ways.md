@@ -5,4 +5,4 @@
   - Without `--before` the read's console is what it was, byte for byte.
 - **cli.py `unl-provenance-receipt --export-dir DIR [...] [--db COPY]`:** new, read-only: the read's inputs per cohort fixture, the last shadow file before each kickoff, the fixtures whose stored flag is not that file's with the replayed price beside the saved one, the missing files, and what it did not judge.
 - **src/walters/intl_both_ways.py, src/walters/intl_provenance.py:** new. **src/walters/intl_shadow.py:** the walk (both lines of the read) and the read of a copy (both commands) are functions of their own; the frozen method is untouched. **src/ingestion/intl_venues.py:** the re-derivation's result lists the rows it leaves as stored and those `--apply` would write; what it writes is unchanged.
-- **tests/test_unl_read_both_ways.py:** @@N@@ cases, with invented countries, grounds and games. Nothing was run on a stored game.
+- **tests/test_unl_read_both_ways.py:** 39 cases, with invented countries, grounds and games. Nothing was run on a stored game.

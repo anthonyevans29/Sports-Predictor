@@ -379,8 +379,8 @@ def test_a_before_copy_made_between_two_applies_is_named_to_the_architect(world)
     b = _read(w, between)["both"]
     assert bw.refusal(b) is None and b["moved"] == {("home", "neutral"): 1} and b["late"] == [w.ids["t1"], w.ids["t5"]]
     assert ("    TO THE ARCHITECT: on the --before copy the ruled table had already written 2 of the games the read "
-            f"uses after their kickoff ({w.ids['t1']}, {w.ids['t5']}): was that copy made after an `intl-venue-override "
-            "--apply`?") in bw.lines(b, 3, 1.0986)
+            f"uses after their kickoff ({w.ids['t1']}, {w.ids['t5']}): was that copy made after an "
+            "`intl-venue-override --apply`?") in bw.lines(b, 3, 1.0986)
 
 
 def test_the_lines_print_each_line_whole(world):
@@ -651,7 +651,8 @@ def test_the_receipt_replays_the_changed_fixture_and_lists_the_missing(world):
     assert ", RULED VENUE TABLE: venue 990001 -> Alba (" in row
     assert row.endswith(f") · file {f1} (2096-02-01 09:00Z) priced it neutral")
     assert next(x for x in text if x.startswith(f"    {w.ids['c3']} · ")).endswith(" · file MISSING")
-    assert "RULED VENUE TABLE" not in next(x for x in text if x.startswith(f"    {w.ids['c2']} · "))
+    assert " · neutral_v3 home, ingested 2095-01-01 00:00Z · file " in next(    # a rule of no line of the table's: none
+        x for x in text if x.startswith(f"    {w.ids['c2']} · "))
     assert f"  missing shadow files: 1 ({w.ids['c3']})" in text
     assert f"  stored flag not the pre-kickoff file's: 1 ({w.ids['c1']})" in text
     assert (f"    {w.ids['c1']} · priced neutral, stored now home · replayed "
@@ -721,7 +722,7 @@ def test_what_cannot_be_compared_is_said_and_never_guessed(world):
     del doc["predictions"][0]["prediction"]["neutral_v3"]                  # a file that names no flag
     f.write_text(json.dumps(doc))
     _file(x, _at_nine("c3"), [(w.ids["c3"], GAMES["c3"][2], False, [None, 0.3, 0.2])])
-    bad = [x / f"unl_shadow_2096-02-03_10{i:02}.json" for i in range(12)]
+    bad = [x / f"unl_shadow_2096-02-03_10{i:02}.json" for i in range(13)]
     at = '"exported_at": "2096-02-03T10:00:00"'
     for g, text in zip(bad, ("{not json", "[]", '{"engine": "model_shadow", "exported_at": 5}',
                              f'{{"engine": "model_shadow", {at}, "predictions": [7]}}',
@@ -731,7 +732,8 @@ def test_what_cannot_be_compared_is_said_and_never_guessed(world):
                              f'{{"engine": "another", {at}, "predictions": []}}',
                              '{"engine": "model_shadow", "predictions": []}',
                              '{"engine": "model_shadow", "exported_at": "2096-02-03 9h", "predictions": []}',
-                             f'{{"engine": "model_shadow", {at}, "predictions": [{{"match_id": [1], "utc_date": "x"}}]}}',
+                             '{"engine": "model_shadow", "exported_at": 20960203, "predictions": []}',
+                             f'{{"engine": "model_shadow", {at}, "predictions": [{{"match_id": [], "utc_date": ""}}]}}',
                              f'{{"engine": "model_shadow", {at}, "predictions": [{{"match_id": 1, "utc_date": 5}}]}}',
                              f'{{"engine": "model_shadow", {at}}}')):
         g.write_text(text)
@@ -741,7 +743,7 @@ def test_what_cannot_be_compared_is_said_and_never_guessed(world):
     r = _receipt(x)
     assert _state(r, w) == {"c1": "same, ingested later", "c2": "not compared", "c3": "changed"}
     text = ip.lines(r)
-    assert (f"  of them no shadow file, or one that cannot be read: 12 ({', '.join(map(str, bad))})") in text
+    assert (f"  of them no shadow file, or one that cannot be read: 13 ({', '.join(map(str, bad))})") in text
     assert f"  same flag, ingested after the file: 1 ({w.ids['c1']})" in text
     assert f"  not compared (no flag in the file, or the fixture is not stored): 1 ({w.ids['c2']})" in text
     assert next(z for z in text if z.startswith(f"    {w.ids['c2']} · ")).endswith(" priced it on no flag it names")

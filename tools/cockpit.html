@@ -3407,6 +3407,7 @@ function mvCompName(code){ const c=MODEL_COMPETITIONS[code]; return c?c.name:`Co
 
 // --- which rows, and which one row a game --------------------------------------------------------------------------
 function mvLaptop(name){ return String(name||"").startsWith("laptop/"); }
+function mvMarked(p){ return typeof p.prediction_withheld==="string"&&p.prediction_withheld!==""; }
 function mvDead(r){ return ["postponed","cancelled","stale_orphan"].includes(r.p.status); }   // the row's own status
 function mvRows(docs){
   const out=[];
@@ -3417,7 +3418,7 @@ function mvRows(docs){
       out.push({p,laptop:mvLaptop(d.name),certified:doc.certification==null,sport:String(doc.sport||"").toUpperCase(),
         comp:String(p.competition||doc.competition_code||doc.sport||"").toUpperCase(),
         last:!!doc.closing,at:utcMs(doc.desk_meta&&doc.desk_meta.as_of),kick:utcMs(p.utc_date),
-        held:typeof p.prediction_withheld==="string"&&p.prediction_withheld!==""}); } }
+        held:mvMarked(p)}); } }
   return out;
 }
 // one game: the same id and teams; or the same teams and the same start (two machines give one game two ids)
@@ -3429,6 +3430,10 @@ function mvCalledOff(docs,cover){
   for(const d of docs){ const c=d.doc&&d.doc.closing; if(!c||!Array.isArray(c.called_off)||mvLaptop(d.name)) continue;
     for(const x of c.called_off) off.push({id:x.match_id,sport:String(c.family||"").toUpperCase(),status:x.status,at:utcMs(d.doc.desk_meta&&d.doc.desk_meta.as_of)}); }
   for(const c of comps) if(c&&Array.isArray(c.void)) for(const v of c.void) off.push({id:v[0],comp:c.code,status:v[1],at:utcMs(cover.now)});
+  // the mark that holds a forecast is such a word too (646 item 5(c)): the next kick-off's file replaces the one that carried it. In the shape keepCardStatuses keeps
+  for(const {name,doc} of docs) if(doc&&doc.engine!=="model_shadow"&&Array.isArray(doc.predictions)&&!mvLaptop(name)) for(const p of doc.predictions) if(p&&mvMarked(p))
+    off.push({id:p.match_id,comp:String(p.competition||doc.competition_code||"").toUpperCase(),sport:String(doc.sport||"").toUpperCase(),status:p.status,
+      at:utcMs((doc.desk_meta||{}).as_of||doc.exported_at),kick:utcMs(p.utc_date),home_team:p.home_team,away_team:p.away_team,held:true});
   return off;
 }
 // The next kick-off's file replaces the one that named the game, so what a file said is kept for the sitting: loadDocs
@@ -3444,7 +3449,7 @@ function keepCardStatuses(doc,name){
   for(const f of doc.fixtures) if(f&&typeof f==="object"&&f.match_id!=null){
     const comp=String(f.competition||"").toUpperCase(), kick=utcMs(f.utc_date), k=[comp,f.match_id,f.home_team,f.away_team,kick].join("|"), had=modelCardSaid[k];
     if(!had||at>=had.at) modelCardSaid[k]={id:f.match_id,comp,sport:String(f.family||"").toUpperCase(),status:f.status,at,kick,home_team:f.home_team,away_team:f.away_team,
-      held:typeof f.prediction_withheld==="string"&&f.prediction_withheld!==""}; } }
+      held:mvMarked(f)}; } }
 // The newest word that a file other than a comparison said of a game, for both views: a card lists it, or a run before
 // kick-off or the day's list found it off. A later comparison of the game lifts it. A card that lists the game at another
 // start lifts nothing said of this one.
@@ -3686,7 +3691,7 @@ function mvRecordHTML(code,tally){
 // own), where the match day's own list says LIVE
 function mvLastLive(cover,lists,x){ const s=mvStatus(cover,x.code); return (s==null?mvStatus(lists[x.day],x.code):s)==="LIVE"; }
 function mvLastHTML(st){
-  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), games=mvGames(mvRows(st.docs));
+  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), games=mvGames(mvRows(st.docs),st.off);
   const isHeld=code=>x=>games.some(g=>g.comp===code&&g.held&&mvSame({home_team:x.home_team,away_team:x.away_team,match_id:x.match_id,utc_date:x.date},g.newest.p));
   let h="", said=false;
   for(const code of codes){
@@ -3746,7 +3751,7 @@ async function modelFindLast(){
     end(!found.length?"none":live?"done":"unlisted",found);
   }catch(e){ console.log("model view: the last match day", e); end("failed"); }
 }
-function modelState(){ return {docs:modelDocs,cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast}; }
+function modelState(){ return {docs:modelDocs,cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast,off:keepModelCalledOff()}; }
 // A part is redrawn only where its words change, and an expander the reader opened is open again after it. A file this
 // view cannot draw says so here and stops nothing else on the page.
 function mvGuard(id,make){
@@ -3817,7 +3822,7 @@ function bdRow(f,st){
   const mine=st.games.find(g=>g.comp===code&&g.rows.some(r=>!r.laptop&&r.p.match_id===f.match_id&&mvSame(p,r.p)));
   const said=st.laptop?null:mvSaid(st.off.filter(o=>st.host||mine||o.home_team!==undefined),mine?mine.rows:[],p,code,fam), later=said&&said.at>at?said:null;
   const word=later?String(later.status).toLowerCase():null, gone=BD_WORDS[f.status]||BD_WORDS[word]||null;
-  const held=(typeof f.prediction_withheld==="string"&&f.prediction_withheld!=="")||!!(later&&later.held)||st.games.some(g=>g.held&&mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
+  const held=mvMarked(f)||!!(later&&later.held)||st.games.some(g=>g.held&&mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
   const fair=!gone&&f.market&&f.market.fair_prob||null, books={}, kal={}, kp=gone?null:kalFromFixture(f.kalshi,fair||{});
   for(const s of BD_SIDES){ books[s]=fair?mvTen(fair[s]):null; kal[s]=kp?mvTen(kp[s]):null; }
   const priced=BD_SIDES.some(s=>books[s]!=null), from=priced?books:kal, best=Math.max(...BD_SIDES.map(s=>from[s]??-1));

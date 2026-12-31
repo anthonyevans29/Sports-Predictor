@@ -493,6 +493,29 @@ def test_a_game_called_off_stays_so_when_the_file_that_said_it_is_replaced(tmp_p
         assert got[2] == 1 and "postponed" not in got[3] and got[3].count("Recommendation:") == 2
 
 
+def test_a_held_game_stays_held_when_the_file_that_said_it_is_replaced(tmp_path):
+    """646 item 5(c): "A WITHHELD GAME shows no forecast from this or any earlier file". The mark came with the run before
+    kick-off; the next kick-off's file takes that run's place, and the day's list, made before the mark, is still loaded."""
+    day = desk([game(1, "Aldmere", "Brackwell", **GOOD), game(2, "Corley", "Dunmore", **GOOD)])
+    marked = desk([game(1, "Aldmere", "Brackwell", **GOOD, mark="reversed")], AS_OF.replace(hour=14, minute=25), True)
+    after = desk([game(2, "Corley", "Dunmore", **GOOD)], AS_OF.replace(hour=14, minute=30), True)
+    again = desk([game(1, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=40))
+    played = results([result(1, "Aldmere", "Brackwell", GOOD["p"], (2, 1), date=KO.isoformat())], "2027-01-16")
+    laptop = "laptop/latest/a.json"
+    got = page(tmp_path, f"""const put=(docs,name)=>{{ keepModelCalledOff(); modelDocs=docs.map((doc,i)=>({{name:name||"host/latest/"+i,doc}})); drawModelCards(); out.push(box.innerHTML); }};
+      const box=$("modelCards"), out=[], fresh=()=>{{ modelOff=[]; modelDocs=[]; }}; coverageDoc={json.dumps(COVER)}; Date.now=()=>Date.parse("2027-01-16T15:45:00Z");
+      put({json.dumps([day, marked])}); put({json.dumps([day, after])}); put({json.dumps([day, after])}); out.push(modelOff.length);
+      put({json.dumps([again, after])}); put({json.dumps([day, after])});
+      takeModelResults({json.dumps(played)},"host/latest/x.json"); modelLast={{state:"done",found:[]}}; drawModelLast(); out.push($("modelLastDay").innerHTML);
+      fresh(); modelResults=[]; put({json.dumps([marked])},"{laptop}"); put({json.dumps([day, after])}); say(out);""")
+    first, second, third, kept, lifted, back, done, _, other = got
+    for shown in (first, second, third, back):
+        assert HELD in shown and shown.count("Recommendation:") == 1
+    assert kept == 1 and HELD not in lifted and lifted.count("Recommendation:") == 2
+    assert "The forecast for this game was held before kick-off." in done and "61.2%" not in done
+    assert HELD not in other                                            # another machine's id is another game's
+
+
 def test_a_kick_off_passes_with_the_view_open(tmp_path):
     doc = desk([game(1, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=25), True)
     got = page(tmp_path, f"""modelDocs=[{{name:"f",doc:{json.dumps(doc)}}}]; coverageDoc={json.dumps(COVER)}; const box=$("modelCards"), out=[ticks.length];

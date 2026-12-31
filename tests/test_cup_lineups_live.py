@@ -311,7 +311,7 @@ def test_a_tick_with_no_poll_due_takes_no_lock_and_still_refuses_an_unmigrated_s
 
         def __exit__(self, *a):
             return False
-    monkeypatch.setattr(live, "_db_lock", Lock)
+    monkeypatch.setattr(live, "_db_lock", lambda wait=True: Lock())
     t = live.tick(KO - timedelta(hours=1), adapter=FakeAdapter([]))        # every poll still ahead
     assert t.due == 0 and t.remaining == 3 and taken == [] and _rows() == []
     t = live.tick(KO - timedelta(hours=5), adapter=FakeAdapter([]))        # no fixture within 3 h
@@ -467,14 +467,15 @@ def _two_games():
 
 def test_842_the_provider_is_asked_with_the_lock_free_and_each_row_takes_it_alone(monkeypatch):
     """4(b): "the tick asks the provider outside the DB lock and takes the lock for each write alone", the cups' polls
-    as the league's. While a poll is asked, a closing could take the lock: the probe takes it, waiting for nothing."""
+    as the league's. While a poll is asked, a closing could take the lock: the probe takes it, waiting for nothing. With
+    the lock free, each answer is written before the next poll is asked."""
     from contextlib import contextmanager
     _two_games()
     real, log = live._db_lock, []
 
     @contextmanager
-    def lock():
-        with real():
+    def lock(wait=True):
+        with real(wait):
             log.append(("lock", len(_rows())))
             yield
             log.append(("let go", len(_rows())))
@@ -490,7 +491,47 @@ def test_842_the_provider_is_asked_with_the_lock_free_and_each_row_takes_it_alon
             return super().list_lineup_confirmed(fid)
     t = live.tick(KO - timedelta(minutes=15), adapter=Probe([FULL, FULL]))
     assert [(r["competition"], r["status"]) for r in t.rows] == [("CL", "complete"), ("PL", "complete")]
-    assert log == [("ask", "1500100"), ("ask", "1500101"), ("lock", 0), ("let go", 1), ("lock", 1), ("let go", 2)]
+    assert log == [("ask", "1500100"), ("lock", 0), ("let go", 1), ("ask", "1500101"), ("lock", 1), ("let go", 2)]
+
+
+def test_842_a_run_stopped_while_it_asks_keeps_what_it_asked_before():
+    """A tick killed at its second call (the unit's time limit, a reboot) has already stored the first game's row."""
+    _two_games()
+
+    class Killed(FakeAdapter):
+        def list_lineup_confirmed(self, fid):
+            if self.calls:
+                raise KeyboardInterrupt
+            return super().list_lineup_confirmed(fid)
+    with pytest.raises(KeyboardInterrupt):
+        live.tick(KO - timedelta(minutes=15), adapter=Killed([FULL]))
+    assert [(r.match_id, r.poll_label, r.status) for r in _rows()] == [(900, "T-15", "complete")]
+
+
+def test_842_a_lock_another_process_holds_is_waited_for_only_when_all_are_asked(monkeypatch):
+    """The lock file held by another process, as a chain on the host holds it: both games are asked while it is held,
+    then the tick waits, and writes both when it comes free. A lock that never comes free raises, never a silent loss."""
+    import fcntl
+    _two_games()
+    live._db_lock()                                    # puts deploy/hosting on the path
+    import sp_common
+    ad = FakeAdapter([FULL, FULL, FULL, FULL])
+    sp_common.lock_path().parent.mkdir(parents=True, exist_ok=True)
+    with open(sp_common.lock_path(), "a+") as other:
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        waits = []
+
+        def comes_free(seconds):
+            waits.append((len(ad.calls), len(_rows())))
+            fcntl.flock(other, fcntl.LOCK_UN)
+        monkeypatch.setattr(sp_common.time, "sleep", comes_free)
+        t = live.tick(KO - timedelta(minutes=15), adapter=ad)
+        assert waits == [(2, 0)] and len(t.rows) == 2 and not t.already
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        monkeypatch.setattr(sp_common, "sync_lock", lambda on_wait=None: sp_common.db_lock(timeout_s=0))
+        with pytest.raises(TimeoutError):
+            live.tick(KO - timedelta(minutes=5), adapter=ad)
+    assert len(ad.calls) == 4 and len(_rows()) == 2
 
 
 def test_842_a_held_lock_delays_the_write_and_not_the_stamp(monkeypatch):
@@ -573,8 +614,8 @@ def test_842_a_row_is_placed_against_what_another_run_stored_while_it_was_asked(
 
 
 def test_842_a_game_whose_row_went_while_it_was_asked_gets_no_row_and_is_counted():
-    """The lock no longer covers the asking, so a dedupe can retire the match row meanwhile. The app runs with
-    foreign_keys off: without the check the store would keep a row that points at no game."""
+    """A dedupe takes no DB lock and can retire the match row at any moment. The app runs with foreign_keys off:
+    without the check the store would keep a row that points at no game."""
     from src.db.database import session_scope
     from src.db.schema import Match
     _two_games()
@@ -588,6 +629,25 @@ def test_842_a_game_whose_row_went_while_it_was_asked_gets_no_row_and_is_counted
     t = live.tick(KO - timedelta(minutes=15), adapter=Deduped([FULL, FULL]))
     assert t.gone == 1 and [r.match_id for r in _rows()] == [901]
     assert "not stored 1 (the match row went while the provider was asked)" in live.tick_lines(t, False)[0]
+
+
+def test_842_a_dedupe_still_in_progress_at_the_write_is_seen(fresh_db):
+    """The dedupe has deleted the match row and not committed yet when the tick writes. The insert waits for it (SQLite
+    has one writer), and the check that follows the insert finds the game gone."""
+    import sqlite3
+    import threading
+    _setup(code="PL")
+    con = sqlite3.connect(fresh_db, isolation_level=None, check_same_thread=False)
+
+    class Deduping(FakeAdapter):
+        def list_lineup_confirmed(self, fid):
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("DELETE FROM matches WHERE id = 900")
+            threading.Timer(0.5, lambda: con.execute("COMMIT")).start()
+            return super().list_lineup_confirmed(fid)
+    t = live.tick(KO - timedelta(minutes=15), adapter=Deduping([FULL]))
+    con.close()
+    assert (t.gone, t.rows, _rows()) == (1, [], [])
 
 
 def test_842_an_insert_that_meets_the_unique_key_is_counted_and_a_different_error_is_raised(fresh_db):

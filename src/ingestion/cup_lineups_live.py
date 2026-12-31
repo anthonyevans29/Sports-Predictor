@@ -54,14 +54,16 @@ How it reads and writes (law 1: every name is the code's own):
   file is refused before any session opens: the app's session would create it (law 5; Codex on #662).
 - THE LOCK (ARCHITECT 2026-12-31, addendum 842 item 4(b)): "A JOB THAT PRICES NOTHING NEVER MAKES A CLOSING WAIT ON THE
   PROVIDER [...] the tick asks the provider outside the DB lock and takes the lock for each write alone. The stored
-  observed time stays the answer's." So a tick reads its due polls mode=ro, asks them all with no lock held, and then
-  appends row by row, each under the chains' DB lock (sp_common.sync_lock, #569) taken for that row and let go. A run
-  that finds it held waits, printing one line; what it asked keeps the time of its answer. All are asked before the
-  first is written, so a held lock delays no poll of the tick.
+  observed time stays the answer's." So a tick reads its due polls mode=ro and asks each with no lock held. After each
+  answer it writes what it has in hand, row by row, each row under the chains' DB lock (sp_common.sync_lock, #569) taken
+  for that row and let go. While another run holds the lock the tick does not wait: it keeps the row and asks on, so a
+  held lock delays no poll. When all are asked it waits for the lock, printing one line, and writes what is left. Every
+  row keeps the time of its answer. A run stopped midway loses only what it asked while the lock was held elsewhere.
 - Two overlapping runs can ask one poll twice and never store it twice: the insert that meets the unique key is skipped
-  and counted "already observed", the first row standing. is_first_complete and differs_from_first are set under the
-  lock, from what is stored then. A game whose stored match row went while the provider was asked (a dedupe) gets no
-  row and is counted.
+  and counted "already observed", the first row written standing, whatever its status. So the command is not for a run
+  by hand beside the host's timer. is_first_complete and differs_from_first are set under the lock, from what is stored
+  then. A game whose stored match row went while the provider was asked (a dedupe takes no DB lock) gets no row and is
+  counted.
 - The adapter is built before any poll is asked or any row written whenever a due poll needs a provider call, so a
   missing key refuses with nothing written (Codex on #662).
 - A tick with no poll due takes no lock: it reads mode=ro, refuses an unmigrated store as a real tick does, and ends
@@ -177,15 +179,19 @@ def status_of(lineup: dict, unmapped: int) -> str:
     return "complete" if n["home"] == ELEVEN and n["away"] == ELEVEN and not unmapped else "partial"
 
 
-def _db_lock():
+def _db_lock(wait: bool = True):
     """The chains' DB lock (#569 RULED, addendum 153 item 2), as service._db_lock and cli._sync_lock take it:
-    sp_common.sync_lock, a no-op when the caller already holds it (a chain step). Waiting prints one line."""
+    sp_common.sync_lock, a no-op when the caller already holds it (a chain step). Waiting prints one line. With wait
+    False a lock another run holds raises TimeoutError at once."""
     import sys
+    from contextlib import nullcontext
     from pathlib import Path
     hosting = str(Path(__file__).resolve().parents[2] / "deploy" / "hosting")
     if hosting not in sys.path:
         sys.path.insert(0, hosting)
     import sp_common
+    if not wait:
+        return nullcontext() if sp_common.lock_held_by_caller() else sp_common.db_lock(timeout_s=0)
     return sp_common.sync_lock(on_wait=lambda p: print(f"… waiting for the DB lock {p} (a chain or closing run holds "
                                                        "it)", flush=True))
 
@@ -193,7 +199,8 @@ def _db_lock():
 def tick(now: datetime, codes=COMPETITIONS, *, dry_run: bool = False, adapter=None, clock=None) -> Tick:
     """One read-due-ask-append pass (the module docstring). Returns what it wrote (or would). Refuses a missing DB
     file before any session opens (law 5). The provider is asked with no lock held; each row is written under the
-    chains' DB lock, taken for that row alone (ARCHITECT 2026-12-31, addendum 842 item 4(b))."""
+    chains' DB lock, taken for that row alone (ARCHITECT 2026-12-31, addendum 842 item 4(b)): after its answer where
+    the lock is free, and once all are asked where it is not."""
     from src.walters.venue_quote_age import db_file_path
     path = db_file_path()
     if path is None or not path.is_file():
@@ -208,12 +215,15 @@ def tick(now: datetime, codes=COMPETITIONS, *, dry_run: bool = False, adapter=No
             adapter = APIFootballAdapter()
         except ValueError as e:                           # no key: the message names the variable only
             raise Refused(f"REFUSED: {e}") from None
-    rows = [_observe(f, label, sched, now, adapter, clock, dry_run) for f, label, sched in plan]   # no lock is held
+    unwritten: list = []
+    for f, label, sched in plan:
+        unwritten.append(_observe(f, label, sched, now, adapter, clock, dry_run))    # no lock is held
+        if not dry_run:
+            _write(t, unwritten, wait=False)
     if dry_run:
-        t.rows = rows
-        return t
-    for row in rows:
-        _append(t, row)
+        t.rows = unwritten
+    else:
+        _write(t, unwritten, wait=True)
     return t
 
 
@@ -279,20 +289,31 @@ def _observe(f: dict, label: str, sched: datetime, now: datetime, adapter, clock
     return row
 
 
+def _write(t: Tick, unwritten: list[dict], *, wait: bool) -> None:
+    """Append the rows in hand in order, taking them off the list, each under the chains' DB lock taken for it alone.
+    With wait False it stops where another run holds the lock, the rows staying in hand."""
+    while unwritten:
+        try:
+            with _db_lock(wait):
+                _append(t, unwritten[0])
+        except TimeoutError:                              # the lock's own; SQLite's is an OperationalError
+            if wait:
+                raise
+            return
+        unwritten.pop(0)
+
+
 def _append(t: Tick, row: dict) -> None:
-    """Append one row under the chains' DB lock, taken for this row alone and let go. The row's place against the
-    kickoff's first complete one is set from what is stored now. A poll another run stored meanwhile meets the unique
-    key: its row stands, and this one is counted."""
+    """Append one row; the caller holds the DB lock. The row's place against the kickoff's first complete one is set
+    from what is stored now. A poll another run stored meanwhile meets the unique key: its row stands, and this one is
+    counted."""
     from sqlalchemy import select
     from sqlalchemy.exc import IntegrityError
 
     from src.db.database import session_scope
     from src.db.schema import CupLineupObservation as Obs, Match
     try:
-        with _db_lock(), session_scope() as s:
-            if s.get(Match, row["match_id"]) is None:         # the app runs with foreign_keys off: checked here
-                t.gone += 1
-                return
+        with session_scope() as s:
             prior = s.execute(select(Obs).where(Obs.match_id == row["match_id"], Obs.kickoff_at == row["kickoff_at"])
                               .order_by(Obs.scheduled_at)).scalars().all()
             if row["status"] == "complete":
@@ -303,6 +324,11 @@ def _append(t: Tick, row: dict) -> None:
                     row["differs_from_first"] = any(
                         _starter_set(row["lineup"], sd) != _starter_set(first.lineup, sd) for sd in ("home", "away"))
             s.add(Obs(**row))
+            s.flush()                                         # the write is open: no dedupe is halfway from here on
+            if s.execute(select(Match.id).where(Match.id == row["match_id"])).first() is None:   # foreign_keys is off
+                s.rollback()
+                t.gone += 1
+                return
     except IntegrityError as e:
         if "UNIQUE" not in str(e.orig):
             raise

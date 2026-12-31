@@ -50,8 +50,8 @@ How it reads and writes (law 1: every name is the code's own):
   pricing's), no candidate input, no forecast: the T-35 inputs and forecast of a declared candidate live apart from
   this T-15 label (158 item 3(a)).
 - It writes only when migrate_cup_lineup_observations.py has run (the table AND its marker); --dry-run prints the due
-  polls and makes no call and no write. Every read is mode=ro (venue_quote_age.readonly_session), and a missing DB
-  file is refused before any session opens: the app's session would create it (law 5; Codex on #662).
+  polls and makes no call and no write. The due polls are read mode=ro (venue_quote_age.readonly_session), so a
+  missing DB file is refused before the app's session, which would create it, opens (law 5; Codex on #662).
 - THE LOCK (ARCHITECT 2026-12-31, addendum 842 item 4(b)): "A JOB THAT PRICES NOTHING NEVER MAKES A CLOSING WAIT ON THE
   PROVIDER [...] the tick asks the provider outside the DB lock and takes the lock for each write alone. The stored
   observed time stays the answer's." So a tick reads its due polls mode=ro and asks each with no lock held. After each
@@ -60,10 +60,10 @@ How it reads and writes (law 1: every name is the code's own):
   held lock delays no poll. When all are asked it waits for the lock, printing one line, and writes what is left. Every
   row keeps the time of its answer. A run stopped midway loses only what it asked while the lock was held elsewhere.
 - Two overlapping runs can ask one poll twice and never store it twice: the insert that meets the unique key is skipped
-  and counted "already observed", the first row written standing, whatever its status. So the command is not for a run
-  by hand beside the host's timer. is_first_complete and differs_from_first are set under the lock, from what is stored
-  then. A game whose stored match row went while the provider was asked (a dedupe takes no DB lock) gets no row and is
-  counted.
+  and counted "already observed", the first row written standing, whatever its status. So a run that writes is not for
+  use by hand beside the host's timer; a --dry-run is. is_first_complete and differs_from_first are set under the
+  lock, from what is stored then. A game whose stored match row went while the provider was asked (a dedupe takes no DB
+  lock) gets no row and is counted.
 - The adapter is built before any poll is asked or any row written whenever a due poll needs a provider call, so a
   missing key refuses with nothing written (Codex on #662).
 - A tick with no poll due takes no lock: it reads mode=ro, refuses an unmigrated store as a real tick does, and ends

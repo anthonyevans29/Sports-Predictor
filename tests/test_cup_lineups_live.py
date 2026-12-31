@@ -279,8 +279,8 @@ def test_codex_662_the_unique_key_holds_the_kickoff_instance():
 
 
 def test_codex_662_an_insert_another_run_beat_is_counted_already_observed_not_a_crash():
-    """P1: a row stored for the same (match, kickoff, poll) between our due-check and our insert (a writer outside
-    the lock) is skipped and counted, never a crash; its row stands and later polls compare against it."""
+    """P1: a poll another run stored between our due-check and our insert is skipped and counted, never a crash; the
+    row stored first stands."""
     from src.db.database import session_scope
     from src.db.schema import CupLineupObservation as Obs
     _setup()
@@ -510,11 +510,22 @@ def test_842_a_run_stopped_while_it_asks_keeps_what_it_asked_before():
 
 def test_842_a_lock_another_process_holds_is_waited_for_only_when_all_are_asked(monkeypatch):
     """The lock file held by another process, as a chain on the host holds it: both games are asked while it is held,
-    then the tick waits, and writes both when it comes free. A lock that never comes free raises, never a silent loss."""
+    then the tick waits, and writes both when it comes free, each row still under a take of its own. A lock that never
+    comes free raises, never a silent loss."""
     import fcntl
+    from contextlib import contextmanager
     _two_games()
     live._db_lock()                                    # puts deploy/hosting on the path
     import sp_common
+    real, takes = live._db_lock, []
+
+    @contextmanager
+    def lock(wait=True):
+        with real(wait):
+            before = len(_rows())
+            yield
+            takes.append((before, len(_rows())))
+    monkeypatch.setattr(live, "_db_lock", lock)
     ad = FakeAdapter([FULL, FULL, FULL, FULL])
     sp_common.lock_path().parent.mkdir(parents=True, exist_ok=True)
     with open(sp_common.lock_path(), "a+") as other:
@@ -527,6 +538,7 @@ def test_842_a_lock_another_process_holds_is_waited_for_only_when_all_are_asked(
         monkeypatch.setattr(sp_common.time, "sleep", comes_free)
         t = live.tick(KO - timedelta(minutes=15), adapter=ad)
         assert waits == [(2, 0)] and len(t.rows) == 2 and not t.already
+        assert takes == [(0, 1), (1, 2)]
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
         monkeypatch.setattr(sp_common, "sync_lock", lambda on_wait=None: sp_common.db_lock(timeout_s=0))
         with pytest.raises(TimeoutError):
@@ -572,6 +584,40 @@ def test_842_a_held_lock_delays_the_write_and_not_the_stamp(monkeypatch):
         (900, KO - timedelta(minutes=14, seconds=40), False), (901, KO - timedelta(minutes=14, seconds=20), False)]
 
 
+def test_842_a_failed_a_missed_and_an_empty_poll_take_the_lock_too_and_keep_their_time(monkeypatch):
+    """Every status is a write under the lock, each with a take of its own, and a failed call is stamped with the time
+    it failed, never with the tick's."""
+    from contextlib import contextmanager
+    _setup(code="PL")
+    real, takes, at = live._db_lock, [], {"now": KO + timedelta(minutes=20)}
+
+    @contextmanager
+    def lock(wait=True):
+        with real(wait):
+            takes.append(len(_rows()))
+            yield
+    monkeypatch.setattr(live, "_db_lock", lock)
+
+    class Slow(FakeAdapter):
+        def list_lineup_confirmed(self, fid):
+            at["now"] += timedelta(seconds=40)
+            return super().list_lineup_confirmed(fid)
+    live.tick(at["now"], adapter=Slow([RuntimeError("no answer"), []]), clock=lambda: at["now"])
+    assert takes == [0, 1, 2]
+    assert [(r.poll_label, r.status, r.observed_at) for r in _rows()] == [
+        ("T-15", "missed", None), ("T-5", "failed", KO + timedelta(minutes=20, seconds=40)),
+        ("T+10", "empty", KO + timedelta(minutes=21, seconds=20))]
+
+
+def test_842_a_dry_run_takes_no_lock(monkeypatch):
+    def never(wait=True):
+        raise AssertionError("a dry run took the DB lock")
+    _setup(code="PL")
+    monkeypatch.setattr(live, "_db_lock", never)
+    t = live.tick(KO - timedelta(minutes=5), dry_run=True)
+    assert t.due == 2 and _rows() == []
+
+
 def test_842_two_ticks_at_once_never_store_one_poll_twice():
     """4(b): both ticks have planned and asked the same poll before either writes. One row is stored; the other tick
     counts the poll as already observed and changes nothing of the row."""
@@ -611,6 +657,34 @@ def test_842_a_row_is_placed_against_what_another_run_stored_while_it_was_asked(
     assert t.already == 1 and [r["poll_label"] for r in t.rows] == ["T-5"]
     assert [(r.poll_label, r.is_first_complete, r.differs_from_first) for r in _rows()] == [
         ("T-15", True, None), ("T-5", False, True)]
+
+
+def test_842_a_row_is_placed_against_what_the_locks_holder_stored_before_letting_go(monkeypatch):
+    """The place is read under the lock: the run that held it stored a complete row last, and the row that waited is
+    set against that one."""
+    import fcntl
+
+    from src.db.database import session_scope
+    from src.db.schema import CupLineupObservation as Obs
+    _setup(code="PL")
+    live.tick(KO - timedelta(minutes=15), adapter=FakeAdapter([[]]))
+    import sp_common
+    changed = _slots(HOME_SRC, ELEVEN_H[:10] + ["H-late-change"]) + _slots(AWAY_SRC, ELEVEN_A)
+    with open(sp_common.lock_path(), "a+") as other:
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        def stores_and_lets_go(seconds):
+            with session_scope() as s:
+                s.add(Obs(match_id=900, competition="PL", fixture_source_id="1500100", kickoff_at=KO, poll_label="T+10",
+                          scheduled_at=KO + timedelta(minutes=10), observed_at=KO + timedelta(minutes=10),
+                          status="complete", lineup=live.lineup_of(FULL, live._fixtures(s, ("PL",), KO)[0])[0],
+                          home_starters=11, away_starters=11, unmapped_sides=0, is_first_complete=True))
+            fcntl.flock(other, fcntl.LOCK_UN)
+        monkeypatch.setattr(sp_common.time, "sleep", stores_and_lets_go)
+        live.tick(KO - timedelta(minutes=5), adapter=FakeAdapter([changed]))
+    assert [(r.poll_label, r.status, r.is_first_complete, r.differs_from_first) for r in
+            sorted(_rows(), key=lambda r: r.scheduled_at)] == [
+        ("T-15", "empty", False, None), ("T-5", "complete", False, True), ("T+10", "complete", True, None)]
 
 
 def test_842_a_game_whose_row_went_while_it_was_asked_gets_no_row_and_is_counted():

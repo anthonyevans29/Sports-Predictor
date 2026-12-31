@@ -1997,3 +1997,70 @@ def test_849_a_later_answer_that_stored_no_row_overtakes_nothing(monkeypatch):
     ing = nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(first + _chart(D2, "BAL", 3)))),
                  now_fn=lambda: F1 + timedelta(minutes=2))
     assert (ing.status, ing.rows_asserted, _counts()) == ("complete", 3, (3, 6))
+
+
+def test_860_a_lock_that_never_comes_free_is_a_refusal_that_says_what_was_kept(monkeypatch, tmp_path):
+    """860 item 1(b): "It ends in one line as a refusal, and the line says what was kept." The file asked for is kept,
+    also one that is kept again and one whose ETag could not be; an unchanged or failed answer and a --file keep none.
+    A read that had brought no file says why, since no observation carries its error."""
+    import fcntl
+    _teams("BAL")
+    sp_common, chart = _sp_common(), _chart(D1, "BAL", 3)
+    first = nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(chart), '"etag-1"')), now_fn=lambda: F1)
+    first_kept = nv.PAYLOAD_BASE / first.got.payload_path
+    before, real = _counts(), nv.fetch
+    monkeypatch.setattr(sp_common, "sync_lock", lambda on_wait=None: sp_common.db_lock(timeout_s=0))
+    local = tmp_path / "carried.csv"
+    local.write_bytes(_body(chart + _chart(D2, "BAL", 3)))
+
+    def command(*args, answer=None):
+        monkeypatch.setattr(nv, "fetch", lambda season, prev, **kw: real(
+            season, prev, http_get=FakeHTTP(answer), now_fn=lambda: F1 + timedelta(minutes=9)))
+        r = CliRunner().invoke(_cli(), ["availability-nflverse", *args])
+        assert r.exit_code == 2 and _counts() == before, r.output
+        line = r.output.splitlines()[-1]
+        assert line.startswith("AVAILABILITY-NFLVERSE REFUSED: DB lock ") and "no observation written, " in line
+        return line
+    with open(sp_common.lock_path(), "a+") as other:
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        body = _body(chart + _chart(D2, "BAL", 3))
+        line = command("--season", "2026", answer=FakeResp(200, body))
+        kept = line.split("is kept as ")[1].split(" (sha256 ")[0]
+        assert (nv.PAYLOAD_BASE / kept).read_bytes() == body
+        assert line.endswith(f"(sha256 {hashlib.sha256(body).hexdigest()[:16]})")
+        for answer in (FakeResp(304), FakeResp(200, _body(chart), '"etag-1"')):
+            assert command("--season", "2026", answer=answer).endswith("no observation written, no file kept")
+        line = command("--season", "2026", answer=FakeResp(503))
+        assert "no observation written, no file kept; the read had failed: " in line and "503" in line
+        assert command("--file", str(local)).endswith("no observation written, no file kept")
+        first_kept.unlink()                                                # its bytes are asked for and kept again
+        line = command("--season", "2026", answer=FakeResp(200, _body(chart), '"etag-1"'))
+        again = nv.PAYLOAD_BASE / line.split("is kept as ")[1].split(" (sha256 ")[0]
+        assert again.read_bytes() == _body(chart)
+        write = Path.write_text
+
+        def full(self, *a, **k):
+            if self.suffix == ".etag":
+                raise OSError("no space left")
+            return write(self, *a, **k)
+        monkeypatch.setattr(Path, "write_text", full)
+        line = command("--season", "2026", answer=FakeResp(200, _body(chart + _chart(D3, "BAL", 3)), '"etag-3"'))
+        assert "no observation written, the file it fetched is kept as " in line
+
+
+def test_860_only_the_lock_s_own_time_out_is_its_refusal(monkeypatch):
+    """A time-out raised by something else once the lock is had leaves as itself, and the lock is let go."""
+    def late(s):
+        raise TimeoutError("something else")
+    _teams("BAL")
+    monkeypatch.setattr(nv, "watermark", late)
+    with pytest.raises(TimeoutError, match="something else"):
+        nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(_chart(D1, "BAL", 3)))), now_fn=lambda: F1)
+    with _sp_common().db_lock(timeout_s=0):
+        pass
+
+
+def test_860_the_command_s_help_says_what_a_run_by_hand_beside_another_costs():
+    text = " ".join(CliRunner().invoke(_cli(), ["availability-nflverse", "--help"]).output.split())
+    assert ("By hand beside another run (a chain's, say) the file is asked for twice, no row is lost or stored twice, "
+            "and this run can end `failed` where the other stored a later answer first") in text

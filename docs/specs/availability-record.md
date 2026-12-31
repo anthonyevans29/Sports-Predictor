@@ -765,11 +765,12 @@ too. `nflverse.previous_observation` reads the row `previous_payload` names, wit
   the last complete groups) is read again under it (mode=ro), so two reads at once store no row twice. An unchanged
   answer takes the status of the payload it was asked against. Inside a chain step `sync_lock` is a no-op: `sp_run`
   holds the lock around every step of the chain, `availability-daily`'s one step included.
-- **Two reads at once.** Where another run stored rows stamped after a waiting fetch's answer, that fetch stores none
-  of its own: it is a `failed` observation that says so, its file kept, and the next read brings what it holds. Two
-  such reads can also cost a second copy of the file, a second download, or a `failed` observation where both keep the
-  same bytes in the same second. No row is lost or stored twice. A run stopped while it waits leaves its kept file with
-  no row.
+- **Two reads at once.** Where another run stored rows stamped after a waiting fetch's answer, that fetch stores none of
+  its own: it is a `failed` observation that says so, its file kept, and the next read brings what it holds. Two such
+  reads can also cost a second copy of the file, a second download, or a `failed` observation where both keep the same
+  bytes in the same second. No row is lost or stored twice. A run stopped while it waits leaves its kept file with no
+  row. A lock that never comes free in the lock's own three hours ends a read by hand with a refusal (exit 2) in one
+  line that names the file kept, or says that none was, and why a read had failed (addendum 860 item 1(b)).
 - A missing DB file or an unmigrated store is refused (exit 2) before any call.
 - The receipt: the observation id, its status, endpoint, `fetched_at` (a 200's: our clock after its body streamed and
   was kept, Codex on #841 round 2) and HTTP status; the error (redacted: scrubbed before the cut, printed as stored)
@@ -954,17 +955,21 @@ addendum 354 item 1: the first tick, at 15:25:02Z, wrote observation #5; the tim
 chain: no `chains.py` entry, no chain receipt per tick. A tick plans mode=ro; with no poll due it calls no game page and
 takes no lock.
 
-**The lock** (ARCHITECT 2026-12-31, addendum 849 item 5(a), #1430): "'A job that prices nothing never makes a closing wait
-on the provider' (842 item 4) is a rule for every such job [...] the provider is asked with no lock held, the lock is
-taken for each write alone". Each due poll is asked with no lock held. After each answer the tick writes what it has in
-hand, poll by poll, each under the chains' DB lock taken for it alone. While another run holds the lock it does not wait:
-it keeps the answer and asks on; when all are asked it waits, printing a line, and writes what is left. Then it plans
-again and asks what fell due meanwhile, until nothing is: the host starts no second tick beside a waiting one. The team,
-the match and the payload's file are set at the write, so a tick stopped while it asks or waits leaves no payload
-without a row and loses only what it asked while the lock was held elsewhere; one killed inside a write can leave that
-write's one payload. Two overlapping ticks can ask one poll twice; the store is read once more under the lock, so it is
-stored once, the first row standing. So a tick that writes is not for use by hand beside the host's timer; a `--dry-run`
-is.
+**The lock** (ARCHITECT 2026-12-31, addendum 849 item 5(a), #1430): "'A job that prices nothing never makes a closing
+wait on the provider' (842 item 4) is a rule for every such job [...] the provider is asked with no lock held, the lock
+is taken for each write alone". Each due poll is asked with no lock held. After each answer the tick writes what it has
+in hand, poll by poll, each under the chains' DB lock taken for it alone. While another run holds the lock it does not
+wait: it keeps the answer and asks on; when all are asked it waits, printing a line, and writes what is left. Then it
+plans again and asks what fell due meanwhile, until nothing is: the host starts no second tick beside a waiting one.
+**The five minutes still apply to a poll that falls due while a tick waits for the lock:** once it is more than five
+minutes past its time when the tick comes to it, it is written `missed` with no call (addendum 860 item 1(d)). **A tick
+asks in at most ten rounds** (`MAX_ROUNDS`, 860 item 1(a)); one is usual, two where the lock was held while a poll fell
+due. One that still has a poll due then says so, exits 1, which pages, and leaves it to the next tick, where the five
+minutes apply to it as to any other. The team, the match and the payload's file are set at the write, so a tick stopped
+while it asks or waits leaves no payload without a row and loses only what it asked while the lock was held elsewhere;
+one killed inside a write can leave that write's one payload. Two overlapping ticks can ask one poll twice; the store is
+read once more under the lock, so it is stored once, the first row standing. So a tick that writes is not for use by
+hand beside the host's timer; a `--dry-run` is.
 
 ### What this feed does NOT do
 

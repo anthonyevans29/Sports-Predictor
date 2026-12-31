@@ -944,6 +944,57 @@ def test_849_a_poll_that_falls_due_while_the_tick_waits_is_asked_when_it_is_done
     assert [p.label for p in t.due] == ["T-35", "T-30"] and http.n("/landing") == 2
 
 
+def test_860_a_tick_asks_no_page_twice_though_the_store_never_shows_its_row(monkeypatch):
+    """The tick's own list of what it has done. A store that never shows a poll as written would else have it ask the
+    same page in every round."""
+    _nhl()
+    monkeypatch.setattr(nl, "written_polls", lambda s, games: nl.Written())
+    http = FakeHTTP(_routes())
+    t = _tick(http, START - timedelta(minutes=120))
+    assert http.n("/landing") == 1 and [p.label for p in t.due] == ["T-120"] and (t.left, t.exit_code) == (0, 0)
+
+
+def test_860_a_tick_that_always_finds_more_to_ask_ends_after_its_rounds_and_says_so(monkeypatch):
+    """860 item 1(a): "A bound on the rounds of one tick, and a test that fails when the bound is passed." The store is
+    made to show a new due poll at every plan: without the bound this tick would ask without end."""
+    _nhl()
+    real, plans = nl.plan, []
+
+    def plan(games, written, now):
+        due, left = real(games, nl.Written(), now)
+        plans.append(1)
+        assert len(plans) <= nl.MAX_ROUNDS + 1, "the tick plans again past its bound"
+        due[0].scheduled_at += timedelta(seconds=len(plans))
+        return due, left
+    monkeypatch.setattr(nl, "plan", plan)
+    http = FakeHTTP(_routes())
+    t = _tick(http, START - timedelta(minutes=120))
+    assert http.n("/landing") == len(t.due) == nl.MAX_ROUNDS == 10 and (t.left, t.exit_code) == (1, 1)
+    assert "STOPPED after 10 rounds of asking: 1 due poll(s) left to the next tick" in "\n".join(t.lines())
+
+
+def test_860_the_five_minutes_apply_to_a_poll_that_fell_due_while_the_tick_waited(monkeypatch):
+    """860 item 1(d): T-35 is asked on time and waits for the lock until T-24; T-30 is then six minutes past, and is
+    written missed with no call."""
+    import contextlib
+    _nhl()
+    _seed_written({(GAME, x) for x in ("T-120", "T-90", "T-60", "T-45")})
+    at, free = {"now": START - timedelta(minutes=35)}, START - timedelta(minutes=24)
+
+    @contextlib.contextmanager
+    def lock(wait):
+        if at["now"] < free:
+            if not wait:
+                raise TimeoutError
+            at["now"] = free
+        yield
+    monkeypatch.setattr(nl, "_db_lock", lock)
+    http = FakeHTTP(_routes())
+    nl.tick(at["now"], http_get=http, now_fn=lambda: at["now"])
+    assert [(o["poll_label"], o["status"]) for o in _obs()[-2:]] == [("T-35", "complete"), ("T-30", "missed")]
+    assert http.n("/landing") == 1
+
+
 def test_849_a_start_moved_between_two_ticks_plans_stores_no_second_series(tmp_path):
     """343 item 1 across the gap the lock no longer covers: another run reads a start three minutes earlier and stores
     this T-120 against it. Its scheduled time differs, so the poll's key alone would let this one in."""

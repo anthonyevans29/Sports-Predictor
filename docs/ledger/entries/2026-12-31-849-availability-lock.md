@@ -24,6 +24,21 @@
   `availability-daily`, and `sp_run.py` holds the lock around every step of a chain. So at 08:45 UTC the lock is still
   held across that fetch. The cure is in `sp_run.py` and `chains.py`, which are not this lane's files. #1430 stays open
   for it.
-- **Left as it is.** The comment of `sp-availability-observe.service` still says that a tick holds the lock across its
-  calls: a file under `deploy/hosting`, which the order does not name.
-- No model, bar, export, Desk call, stored row, unit or timer changes.
+- **Read whole by the architect the same day, no P1, one fix round (addendum 860 item 1), verbatim in part:**
+
+  > (a) THE TICK's LOOP ENDS BY A COUNT. [...] A bound on the rounds of one tick, and a test that fails when the bound
+  >     is passed. Asking a provider without end is the one failure this job must not have, however unlikely the store
+  >     makes it.
+  > (b) A LOCK THAT NEVER COMES FREE ends the read by hand in a traceback, with no failed observation. It ends in one
+  >     line as a refusal, and the line says what was kept.
+  > (c) Q2, THE OBSERVE UNIT's COMMENT (857 item 3(c)): here. [...]
+  > (d) THE SPEC SAYS THAT THE FIVE MINUTES STILL APPLY to a poll that falls due while a tick waits for the lock [...]
+  > (e) THE READ's HELP says what a run by hand beside another run costs, as the observer's help now does.
+- **Built so.** (a) At most ten rounds in one tick (`MAX_ROUNDS`); one is usual, two where the lock was held. A tick
+  that still has a poll due after them says so, leaves it to the next tick and exits 1, which pages through the unit.
+  (b) Exit 2, one line that names the kept file, or says that none was kept, and why a read had failed. (c) The comment
+  of `sp-availability-observe.service` says what the tick does now; the installed copy takes it when the installer next
+  runs, by the architect's block. (d) and (e) in the spec and in the command's help.
+- **Standing, 860 item 1(g):** nobody runs `availability-nhl-observe` by hand without its dry run on a machine where its
+  timer is enabled.
+- No model, bar, export, Desk call, stored row, timer or unit setting changes.

@@ -79,9 +79,12 @@ beyond what the probe, the receipt and the ingest already read):
   due poll with no lock held. After each answer it writes what it has in hand, poll by poll, each under the chains' DB
   lock taken for it alone. While another run holds the lock it does not wait: it keeps the answer and asks on. When
   all are asked it waits for the lock, printing a line, and writes what is left. Then it plans again and asks what fell
-  due meanwhile, until nothing is. A row keeps the time of its answer; its team, its match and the payload's file are
-  set at the write. A tick stopped while it asks or waits loses only what it asked while the lock was held elsewhere,
-  and leaves no payload without a row; one killed inside a write can leave that write's one payload.
+  due meanwhile, until nothing is, in at most MAX_ROUNDS rounds: a tick that has more to ask by then says so, leaves it
+  to the next tick and exits 1 (addendum 860 item 1(a)). A poll that fell due meanwhile and is more than MISSED_AFTER
+  past its time when the tick comes to it is still a `missed` row with no call. A row keeps the time of its answer; its
+  team, its match and the payload's file are set at the write. A tick stopped while it asks or waits loses only what it
+  asked while the lock was held elsewhere, and leaves no payload without a row; one killed inside a write can leave that
+  write's one payload.
 - Two overlapping ticks can ask one poll twice and never store it twice: under the lock the store is read once more
   for the poll (Written.has), and the poll's key stands behind that. The second is "already observed", the first row
   standing, whatever its status. So a tick that writes is not for use by hand beside the host's timer; a --dry-run is.
@@ -124,6 +127,10 @@ MISSED_AFTER = timedelta(minutes=5)                    # 252 item 3(b): "more th
 LATE_LIMIT = timedelta(minutes=5)                      # an answer stamped more than this after its time is `late`
 AHEAD = timedelta(minutes=PREGAME[0][1])               # the first poll, T-120
 LOOKBACK = timedelta(hours=6)                          # H0-3's 04:00-05:59Z gap and the T+20 read, with room
+# a tick plans again only for what fell due while it asked and waited: one round is usual, two where the lock was held
+# meanwhile. The provider is never asked without end, whatever the store answers (ARCHITECT 2026-12-31, addendum 860
+# item 1(a))
+MAX_ROUNDS = 10
 SCHEDULE_TTL = timedelta(hours=1)                      # 340 item 4: "at most hourly, kept per NHL day"
 # THE SERIES' SCOPE (ARCHITECT 2026-11-11 14:10 ET, addendum 343 item 1, verbatim in part: "a label counts as written
 # only against a start within SIX HOURS of the game's current start; a start that moves by six hours or more (a
@@ -572,6 +579,7 @@ class Tick:
     already: int = 0
     exit_code: int = 0
     planned_at: datetime | None = None                   # the clock the due polls were planned on
+    left: int = 0                                        # due polls a tick stopped by MAX_ROUNDS did not come to
 
     def lines(self) -> list[str]:
         out = [f"AVAILABILITY-NHL-OBSERVE · {_z(self.now)} · games in the window {self.games} · polls due "
@@ -580,6 +588,9 @@ class Tick:
                   f" · written {len(self.rows)}")
                + (f" · already observed {self.already} (another run stored them first; skipped)"
                   if self.already else "")]
+        if self.left:
+            out.append(f"  STOPPED after {MAX_ROUNDS} rounds of asking: {self.left} due poll(s) left to the next tick "
+                       "(this tick exits 1)")
         for sc in self.schedules:
             out.append(f"  schedule {sc.day} · {sc.read} · {len(sc.games)} game(s) of types 2/3"
                        + (f" · sha256 {sc.sha[:16]}" if sc.sha else "")
@@ -724,7 +735,12 @@ def tick(now: datetime | None = None, *, dry_run: bool = False, http_get=None, n
         return t
     asked: list = []                                     # (poll, its answer, None for a missed one), not yet written
     done: list = []
+    rounds = 0
     while t.due:
+        if rounds == MAX_ROUNDS:
+            t.left, t.exit_code = len(t.due), 1
+            break
+        rounds += 1
         for p in t.due:
             asked.append((p, *_ask(t, p, http_get=http_get, now_fn=now_fn)))         # no lock is held
             _store(t, asked, wait=False)
@@ -872,7 +888,7 @@ def _write(t: Tick, p: Poll, obs: dict, assertions: list, created_rel: str | Non
 
 
 __all__ = ["SOURCE", "BASE", "PREGAME", "EVENTUAL", "POLLS", "DAY_CUT_UTC", "GAME_TYPES", "MISSED_AFTER",
-           "LATE_LIMIT", "AHEAD", "LOOKBACK", "SCHEDULE_TTL", "Refused", "leader", "nhl_day", "day_bounds", "days_of",
-           "schedule_url", "game_url", "get", "schedule", "day_games", "team_universe", "resolve_team",
-           "resolve_match", "read_landing", "read_boxscore", "written_polls", "plan", "poll_key_migrated", "tick",
-           "Tick"]
+           "LATE_LIMIT", "AHEAD", "LOOKBACK", "MAX_ROUNDS", "SCHEDULE_TTL", "Refused", "leader", "nhl_day",
+           "day_bounds", "days_of", "schedule_url", "game_url", "get", "schedule", "day_games", "team_universe",
+           "resolve_team", "resolve_match", "read_landing", "read_boxscore", "written_polls", "plan",
+           "poll_key_migrated", "tick", "Tick"]

@@ -121,13 +121,16 @@ How it reads and writes (law 1: every column by its name, as 259 item 1 read the
   read again under it, mode=ro, so the new rows are judged against what is stored then. The observation keeps its
   answer's time. Rows are never stored behind rows stamped later (the as-of read takes the loads in the order they
   were recorded): where another run stored such rows while this one waited, the fetch is a `failed` observation, its
-  file kept, and the next read brings the rows. A run stopped while it waits leaves its kept file with no row. Inside
-  a chain step sync_lock is a no-op: the chain's own run holds the lock around every step.
+  file kept, and the next read brings the rows. A run stopped while it waits leaves its kept file with no row; one
+  whose lock never comes free (sp_common.db_lock's three hours) is refused in one line that names that file (exit 2;
+  ARCHITECT 2026-12-31, addendum 860 item 1(b)). Inside a chain step sync_lock is a no-op: the chain's own run holds
+  the lock around every step.
   A missing DB file or an unmigrated store is refused before any call. No update or delete path (the record's triggers
   stand).
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import os
@@ -878,6 +881,17 @@ def _db_lock():
                                                        "it)", flush=True))
 
 
+def _no_lock_refusal(e: Exception, got: Got | None) -> str:
+    """The refusal of a run by hand whose DB lock never came free (ARCHITECT 2026-12-31, addendum 860 item 1(b)): "It
+    ends in one line as a refusal, and the line says what was kept". `got` is the fetch, None for a --file. A read that
+    had brought no file says why: the `failed` observation that would have carried its error is not written."""
+    if got is not None and got.changed:
+        kept = f"the file it fetched is kept as {got.payload_path} (sha256 {got.sha256[:16]})"
+    else:
+        kept = "no file kept" + (f"; the read had failed: {got.error}" if got is not None and got.error else "")
+    return f"REFUSED: {e} (a chain or closing run holds it): no observation written, {kept}"
+
+
 def _after_a_refused_write(got: Got, e: Exception, *, hand_carried: bool) -> None:
     """The writer refused a write AFTER a payload was kept (every check the writer runs on the rows is run before the
     keep: what is left is the store's own refusal). Never an orphan payload (Codex on #841, round 1): a --file's copy
@@ -963,7 +977,7 @@ def _run(season: int, local, endpoint: str, *, http_get, now_fn) -> Ingest:
     """run() past its argument checks; `local` is a --file's (name, temporary copy, its sha256), else None."""
     from src.db.database import readonly_scope
     parsed_local = read_file(local[1]) if local is not None else None    # the copy: refused before anything is kept
-    parsed_fetch = unreadable = None
+    got = parsed_fetch = unreadable = None
     if local is None:
         with readonly_scope() as s:
             prev_obs = _previous(s, endpoint)       # refused here: nothing fetched, nothing written
@@ -976,7 +990,11 @@ def _run(season: int, local, endpoint: str, *, http_get, now_fn) -> Ingest:
                 parsed_fetch = read_file(PAYLOAD_BASE / got.payload_path)
             except Refused as e:
                 unreadable = e
-    with _db_lock():
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(_db_lock())
+        except TimeoutError as e:                   # the lock's own: raised before anything under it has run
+            raise Refused(_no_lock_refusal(e, got)) from None
         overtaken = pre = None
         with readonly_scope() as s:                 # another run may have written while this one asked
             if local is not None:

@@ -4008,8 +4008,17 @@ const LEDGER_AGAIN=3;
 let ledgerAgain=0;                  // the saves in a row made for another one's sake
 let ledgerStrays=[];                // found: the next header's `kept` and `found` name them, so they are counted and the sweep reaches them
 let ledgerUnmerged=[];              // found, and could not be merged: tried again at each save while this page is open
+// 843 2(d) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "It is written into the header, so that my morning read sees it; and a
+// runtime with no queries says so in the note, where today it is silent." The look comes after the switch, so its field is
+// put into the header that stands by a merge of that one field, never by writing the header again (another device may have
+// switched meanwhile): `look_unanswered`, by the save's writer, {at, rev, why}, for 14 days. The next save's header carries
+// it too, for a store that did not take the merge either.
+let ledgerNoLook={};
+async function ledgerLookUnanswered(w){
+  ledgerNoLook[w.head.writer]={at:ledgerTime().at,rev:w.rev,why:w.unasked};
+  try{ await ledgerWithin(dbNS.doc("cockpit/ledger").update({look_unanswered:{[w.head.writer]:ledgerNoLook[w.head.writer]}})); }catch(e){}
+}
 async function ledgerStrayFind(head,old,due){
-  if(typeof dbNS.collection!=="function") return [];
   const past=old&&Array.isArray(old.kept)?old.kept:[], base=past[past.length-1]||old, from=Date.parse(base&&base.saved_at);
   const floor=past.length?Math.min(...[old].concat(past.slice(-2)).map(ledgerRevOf)):0;      // asked for from one save further back: a rev can run ahead (none known: every set)
   const known=[head].concat(head.kept.slice(-29)).map(k=>k.writer).filter(Boolean);
@@ -4031,11 +4040,12 @@ function ledgerCame(S,was,now){ const o={}, by=(L,k)=>new Map((L[k]||[]).map(x=>
   for(const k of ["calls","fills"]){ const a=by(was,k), b=by(now,k); o[k]=(S[k]||[]).filter(x=>{ const y=a.get(x.id), z=b.get(x.id); return z&&!(y&&ledgerRecBody(z)===ledgerRecBody(y))&&(at(z)===at(x)||(ledgerLoses(y,x,k)&&!ledgerLoses(z,x,k))); }).length; }
   const has=new Set((was.meta||{}).auto_claims||[]); o.claims=new Set(((S.meta||{}).auto_claims||[]).filter(k=>!has.has(k))).size; return o; }
 async function ledgerStrayTake(w,old){
+  if(typeof dbNS.collection!=="function"){ w.noQuery=true; return; }
   let found; try{ found=await ledgerStrayFind(w.head,old,w.due); w.found=found.map(s=>s.set);
     if(found.length){ const h=await ledgerWithin(ledgerHead()), on=(h?[h].concat(h.kept||[]):[]).map(k=>k.writer); if(!on.includes(w.head.writer)) w.again=true;
       else if(on[0]!==w.head.writer) await ledgerCopyBack(w,h);
       found=found.filter(s=>!on.includes(s.set.writer)); } }
-  catch(e){ w.unasked=e&&e.code||e&&e.message||String(e); return; }
+  catch(e){ w.unasked=e&&e.code||e&&e.message||String(e); await ledgerLookUnanswered(w); return; }
   found=ledgerUnmerged.filter(u=>!found.concat(w.head.kept.map(set=>({set}))).some(s=>s.set.writer===u.set.writer)).concat(found); ledgerUnmerged=[];
   let was=w.L; const more=m=>m.took||m.later;      // a stamp alone too: it decides against a version that comes later
   for(const s of found){ try{ const Lc=ledgerLocalNow(), m=ledgerMerge(s.L,Lc), lost=ledgerOthers(s.L,m.lost), n=m.calls.conflicts+m.fills.conflicts;
@@ -4072,8 +4082,9 @@ async function ledgerStorePut(L,old,opts){
   const young=x=>!known||now-Date.parse(x.at)<LEDGER_KEEP, all=ledgerWarnOf(old), warnings=all.filter(f=>!f.dismissed_at||young(f)), gone=ledgerGone(old).concat(all.filter(f=>!warnings.includes(f)).map(f=>f.id));
   if(LEDGER_COUNTS.some(([k])=>left[k]>0)) warnings.push({id:w,kind:"fall",at,rev_before:ledgerHeadRev(old),rev,before,after,left});
   const found=((old&&old.found)||[]).filter(young).concat(strays.map(k=>({at,rev:k.set.rev,writer:k.set.writer,saved_at:k.set.saved_at,...k.came})));
+  const look_unanswered=Object.fromEntries(Object.entries({...((old&&old.look_unanswered)||{}),...ledgerNoLook}).filter(([,x])=>young(x)));
   const head={rev,writer:w,chunks:n,length:txt.length,saved_at:at,clock,build:COCKPIT_BUILD,newest:ledgerNewer(COCKPIT_BUILD,ledgerNewer((old||{}).newest,(old||{}).build)),
-    policy_version:POLICY_VERSION,...after,before:{rev:ledgerHeadRev(old),...before},left,kept,warnings,gone,found};
+    policy_version:POLICY_VERSION,...after,before:{rev:ledgerHeadRev(old),...before},left,kept,warnings,gone,found,look_unanswered};
   ledgerJournalSet(ledgerJournal().map(e=>e&&known&&e.clock!==clock?{...e,at:now,clock}:e).concat([{rev,w,n,at:now,clock,tab:LEDGER_TAB}],due));
   const lose=why=>({lost:true,at,rev,n,...why}); if(lost0) return lose({leaseLost:true});
   // a failed chunk write throws here: the header still names the old rev, which reads intact; the journal keeps this set.
@@ -4101,7 +4112,7 @@ async function ledgerStorePut(L,old,opts){
   // anyway — a writer not using acquire — merge again on the next save, never drop)"
   let now2; try{ now2=ledgerHeadId(await ledgerHead()); }catch(e){ if(mute(e)) throw mute(e); return lose({unsure:e&&e.code||e&&e.message||String(e)}); }
   if(now2!==ledgerHeadId(head)){ if(mute(sent)) throw mute(sent); return lose(sent?{unsure:sent.code||sent.message||String(sent)}:{}); }
-  ledgerJournalDrop(rev,w); ledgerStoreRev=rev; ledgerSeenHead=ledgerHeadId(head); ledgerStrays=[]; const put=JSON.parse(txt); ledgerHeld=ledgerBodies(put);
+  ledgerJournalDrop(rev,w); ledgerStoreRev=rev; ledgerSeenHead=ledgerHeadId(head); ledgerStrays=[]; ledgerNoLook={}; const put=JSON.parse(txt); ledgerHeld=ledgerBodies(put);
   ledgerStand(head); fell();
   return {at,n,bytes:txt.length,rev,head,L:put,before,after,due};
 }
@@ -4236,6 +4247,7 @@ async function ledgerStoreFlush(verb){
       +ledgerCached()
       +(w.changed?` · the store changed under this write ${w.changed} time(s) (another tab or device): read and merged again`:"")+(stop?` · ⚠ ${LEDGER_AGAIN} saves in a row were made for another device's: this page stops here, and the next edit saves again`+(hold?ledgerSaid():ledgerSay):w.again?"":ledgerStorePending?ledgerSay:ledgerSaid())
       +(w.unmerged||"")+(w.unasked?` · ⚠ the store did not say whether another device saved meanwhile (${w.unasked}); the next save asks again`:"")
+      +(w.noQuery?" · ⚠ this runtime offers no queries (db.collection): whether another device saved meanwhile was not asked, and cannot be":"")
       +(w.uncopied?` · the copy of this save's lists was not written (${w.uncopied}); the next save writes it again`:"")
       +(w.swept?` · ${w.swept} chunk set(s) more than 14 days old deleted`:"")+(w.head.clock==="store"?"":" · the store's own time is not known to this save: nothing old was deleted")
       +(w.left?` · ${w.left} old chunk(s) not deleted (this browser tries again at its next save)`:"")

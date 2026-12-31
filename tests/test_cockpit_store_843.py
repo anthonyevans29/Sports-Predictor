@@ -4,6 +4,8 @@ save, by any rule, and where that count is above zero the warning stands until d
 (b) "Each such request gets a time limit; when it passes, the save reads NOT SAVED with the line that stays."
 (c) "The 14 days are measured by the store's own time, which the lease's answer carries; a save that does not know the
 store's time deletes nothing."
+(d) a look that gets no answer "is written into the header, so that my morning read sees it; and a runtime with no queries
+says so in the note, where today it is silent."
 
 The harness, its in-memory store and its tabs are those of test_cockpit_store_834. Every record is invented.
 """
@@ -60,6 +62,13 @@ S.unmarked=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const R=ma
 S.journalahead=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(hooked(db,{beforeSwitch:()=>new Promise(()=>{})})); await settle(); add(T,"n1"); await T.fireTimers(); const n=setKeys(db).length, E=device(db,15,{local:Object.fromEntries(T.store)}); db.leases.clear(); await settle(); await E.drain(); return {n,a:setKeys(db).length,held:await held(db),marks:JSON.parse(E.store.get("bd_ledger_v1_store_sets")).map(e=>e.clock)}; };
 // a fall whose set before it has no date the store gave: the line gives none
 S.falldate=async()=>{ const db=makeDb(); seeded(db,15,[twin("P1","2026-11-08"),twin("P2","2026-11-09")],["f1"]); const D=Object.assign({},db,{clock:db.clock,doc:p=>{ const d=Object.assign({},db.doc(p)); delete d.acquire; return d; }}); const T=makeTab(D); await settle(); T.edit(()=>{}); await T.drain(); return tab(T).falls; };
+// 843 2(d): the look after the switch gets no answer; another device switches before this page can say so in the header
+S.nolook=async()=>{ const o={}; for(const how of ["said","mute","moved"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const U=makeTab(db); let hush=false; const T=makeTab(how==="said"?db:Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return Object.assign({},d,{update:async x=>{
+    if(how==="mute"&&hush) return new Promise(()=>{}); if(how==="moved"&&hush){ hush=false; db.failQuery=null; db.leases.clear(); add(U,"u1"); await U.drain(); } return d.update(x); }}); }})); await settle(); hush=true; db.failQuery="resource_exhausted"; add(T,"n1"); await T.drain(); db.failQuery=null; hush=false;
+  const h=head(db), a={look:Object.entries(h.look_unanswered||{}).map(([w,x])=>[w===h.writer,x.rev,x.why]),rev:h.rev,calls:h.calls,note:T.note(),ups:db.log.filter(l=>l[0]==="update").map(l=>l[1])};
+  db.clock.now+=60000; add(T,"n2"); await T.drain(); const b=Object.values(head(db).look_unanswered).map(x=>x.rev); db.clock.now+=60000; const D=makeTab(db); await settle(); add(D,"d1"); await D.drain(); const c=Object.values(head(db).look_unanswered).map(x=>x.rev);
+  db.clock.now+=14*DAY; add(D,"d2"); await D.drain(); o[how]={a,b,c,d:Object.keys(head(db).look_unanswered).length,held:await held(db)}; } return o; };
+S.noqueries=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const v=Object.assign({},db); delete v.collection; const T=makeTab(v); await settle(); add(T,"n1"); await T.drain(); const U=makeTab(db); await settle(); db.clock.now+=60000; add(U,"u1"); await U.drain(); return {note:T.note(),other:U.note(),held:await held(db),look:head(db).look_unanswered}; };
 """
 
 
@@ -189,3 +198,27 @@ def test_c_a_write_that_never_switched_is_not_deleted_by_a_clock_set_ahead(run):
 
 def test_c_a_fall_gives_no_date_the_store_did_not_give(run):
     assert "stays in the store for 14 days at least." in run("falldate")
+
+
+# ---- (d) the look that gets no answer ----
+
+def test_d_a_look_that_gets_no_answer_is_in_the_header_for_14_days(run):
+    o = run("nolook")
+    r = o["said"]                                                                      # at once, in the header of the save that looked
+    assert r["a"]["look"] == [[True, 17, "resource_exhausted"]] and r["a"]["rev"] == 17 and r["a"]["ups"] == ["cockpit/ledger"]
+    assert "did not say whether another device saved meanwhile (resource_exhausted)" in r["a"]["note"]
+    assert o["mute"]["a"]["look"] == []                                                # the store did not take it: the next save's header says it
+    for k, r in o.items():
+        assert r["b"] == [17] and r["c"] == [17] and r["d"] == 0, k                    # carried by every device's save, then dropped
+
+
+def test_d_the_word_goes_into_the_header_that_stands_and_changes_nothing_else_in_it(run):
+    r = run("nolook")["moved"]
+    assert r["a"]["look"] == [[False, 17, "resource_exhausted"]] and r["a"]["rev"] > 17 and r["a"]["calls"] == 3
+    assert r["held"]["calls"] == ["d1", "d2", "n1", "n2", "s1", "u1"]
+
+
+def test_d_a_runtime_with_no_queries_says_so_in_the_note(run):
+    o = run("noqueries")
+    assert "this runtime offers no queries (db.collection): whether another device saved meanwhile was not asked, and cannot be" in o["note"]
+    assert "no queries" not in o["other"] and o["look"] == {} and o["held"]["calls"] == ["n1", "s1", "u1"]

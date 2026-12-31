@@ -90,6 +90,10 @@ function makeDb(opts={}){
       set: async(d)=>{ log.push(["set",path,d&&d.writer]);
         if(api.failSet&&api.failSet(path)){ const e=new Error("injected failure"); e.code="unavailable"; throw e; }
         docs.set(path, clone(d)); },
+      // "Merge-write that REQUIRES the document to exist ... Nested objects merge recursively; anything else (arrays included) replaces that field wholesale"
+      update: async(d)=>{ log.push(["update",path]); if(!docs.has(path)){ const e=new Error("no such document"); e.code="invalid_argument"; throw e; }
+        const into=(a,b)=>{ for(const [k,v] of Object.entries(b)) if(v&&typeof v==="object"&&!Array.isArray(v)&&a[k]&&typeof a[k]==="object"&&!Array.isArray(a[k])) into(a[k],v); else a[k]=v; return a; };
+        docs.set(path, into(clone(docs.get(path)), clone(d))); },
       delete: async()=>{ log.push(["delete",path]); docs.delete(path); } };
       if (opts.lease!==false) ref.acquire = async({holder, ttlMs})=>{ log.push(["acquire",path,holder]);
         const now = clock.now, cur = leases.get(path), ttl = Math.min(600000, Math.max(1000, ttlMs||30000));

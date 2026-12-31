@@ -35,11 +35,12 @@ Q.press=async()=>{ const o={}; for(const how of ["whole","torn"]){ const db=fres
 // the same file chosen again after a refusal is a change again: the control is emptied; after a load that was written it is as it was
 Q.again=async()=>{ const o={}; for(const [id,txt] of [["predFile",DESK(10,0.52)],["resultsFile",RES([11,"p"])]]){ const db=fresh(), box={on:true}, T=wtab(hooked(db,{get:async q=>{ if(box.on&&q===H) throw down("permission_denied"); }}),{local:{[KEY]:JSON.stringify(book([p()],[],{rev:15}))}}); at(db,12); await settle();
     const t={value:"C:\\f.json",files:[{name:"f.json",text:async()=>txt}]}, go=async()=>{ t.value="C:\\f.json"; const d=start(T.el(id).listeners.change[0]({target:t})); await settle(); await T.drain(); return [t.value==="",d()]; }; const a=await go(); box.on=false; o[id]=[a,await go()]; } return o; };
-// a price being typed, and the order type chosen, when a waiting act draws the tab again
-Q.typing=async()=>{ const db=fresh(), [z,T]=slow(db); at(db,12); await settle(); let boxes=[], drawn=0; const open=T.el("openList"), make=()=>["fillType","fillPx"].map(k=>({className:k,dataset:{id:"p"},value:"",focus(){ T.document.activeElement=this; }})); boxes=make();
+// a price being typed, and the order type chosen, when a waiting act draws the tab again: the act itself, and the merge before it
+// where another device saved a bet meanwhile ("newer"); "same": that merge alone redraws, since the file grades nothing
+Q.typing=async()=>{ const o={}; for(const how of ["alone","newer","same"]) o[how]=await (async()=>{ const db=fresh(), [z,T]=slow(db); at(db,12); await settle(); if(how!=="alone"){ const l=await last(db); l.calls.push(call("n1")); seedStore(db,l,40); } let boxes=[], drawn=0; const open=T.el("openList"), make=()=>["fillType","fillPx"].map(k=>({className:k,dataset:{id:"p"},value:"",focus(){ T.document.activeElement=this; }})); boxes=make();
   Object.defineProperty(open,"innerHTML",{get:()=>"",set(){ drawn++; boxes=make(); }}); T.document.querySelectorAll=s=>s.includes("fillType")||s.includes("fillPx")?boxes.filter(b=>s.includes(b.className)):[];
-  z.armed=true; const d=start(pick(T,"resultsFile",RES([12,"q"]))); await settle(); boxes[0].value="limit"; boxes[1].value="0.4"; T.document.activeElement=boxes[1]; const was=boxes[1]; z.armed=false; z.wake(); await settle(); await T.drain();
-  return {done:d(),drawn:drawn>0,moved:boxes[1]!==was,now:boxes.map(b=>b.value),on:T.document.activeElement===boxes[1]}; };
+  z.armed=true; const d=start(pick(T,"resultsFile",how==="same"?RES([99,"x"]):RES([12,"q"]))); await settle(); boxes[0].value="limit"; boxes[1].value="0.4"; T.document.activeElement=boxes[1]; const was=boxes[1]; z.armed=false; z.wake(); await settle(); await T.drain();
+  return {done:d(),drawn:drawn>0,moved:boxes[1]!==was,now:boxes.map(b=>b.value),on:T.document.activeElement===boxes[1],has:T.local().calls.some(c=>c.id==="n1")}; })(); return o; };
 // an act that throws after its read: no unsaved edit is left, and the next page says and writes nothing
 Q.mark=async()=>{ const db=fresh(), T=wtab(db); at(db,12); await settle(); await run(T,pick(T,"kalshiCsvFile","a,b\n1,2")); const mark=T.store.get("bd_ledger_v1_store_pending")??null, n=switches(db); const N=wtab(db,{local:Object.fromEntries(T.store)}); await settle(); await N.drain(); return {said:line(T).slice(0,60),mark,note:N.note()}; };
 // ... and one that throws while an edit waits to be saved keeps that edit's mark
@@ -137,7 +138,8 @@ def test_the_same_files_can_be_chosen_again_after_a_refusal(got, control):
 
 
 def test_a_price_being_typed_outlives_the_redraw_of_a_waiting_act(got):
-    assert _of(got, "typing") == {"done": True, "drawn": True, "moved": True, "now": ["limit", "0.4"], "on": True}
+    kept = {"done": True, "drawn": True, "moved": True, "now": ["limit", "0.4"], "on": True}
+    assert _of(got, "typing") == {"alone": {**kept, "has": False}, "newer": {**kept, "has": True}, "same": {**kept, "has": True}}
 
 
 def test_an_act_that_failed_leaves_no_unsaved_edit_behind(got):

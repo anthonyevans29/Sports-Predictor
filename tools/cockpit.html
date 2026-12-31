@@ -4412,7 +4412,8 @@ async function ledgerMergeSave(S,found){
 function ledgerCollapseText(c,when,at=ledgerAsideWhere()){ const g=c.gone.calls.concat(c.gone.fills);
   return c.d.total?dedupeNote(c.d)+`${when}: the page's collapse rule kept one copy per position (graded first, then the earliest capture)`+ledgerKeptText(c)
     +(at?`; the other ${g.length} copy(ies) (${g.map(x=>x.id).join("; ")}) set aside in ${at})`:""):""; }
-function ledgerRerender(){ try{ renderProgress(); if(typeof renderLedger==="function") renderLedger(); }catch(e){ console.log("ledger re-render",e); } }
+// a merge draws the tab again whenever the store answers: the fill being typed there outlives it (ledgerTyped)
+function ledgerRerender(){ try{ const back=ledgerTyped(); renderProgress(); if(typeof renderLedger==="function") renderLedger(); back(); }catch(e){ console.log("ledger re-render",e); } }
 // 834 1(b): an answer is the store's only when the runtime says so. The capability's words (db, contract 0.2.114): a
 // `fromCache: true` snapshot "marks a view the store has not confirmed, such as a copy saved on an earlier visit", and
 // "a cached snapshot can also be older than what another device saved". It is asked for again, then it is no answer.

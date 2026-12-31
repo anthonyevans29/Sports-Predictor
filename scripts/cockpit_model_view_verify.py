@@ -8,6 +8,7 @@ which holds each sentence; this script holds what only a browser shows. Checks:
 - one card for each game of the list's own day with a live model, none without the coverage file;
 - once the start passes with the tab open, only the game of the run before kick-off reads "Kicked off at";
 - the reader finds the last match day by itself once the connector is in use, and asks for no path but the mirror's;
+- "How the outlook changed" is read at its own tap, from one game's files in the dated folders (addendum 834 item 3(13));
 - the expanders are closed until they are tapped, and stay open when the last match day arrives;
 - nothing scrolls sideways at 390 pixels; no page error; the shown words hold none of the banned ones;
 - the times are New York's in a browser set to another zone.
@@ -53,8 +54,9 @@ def mirror(cover=True):
               "results_tally.json": made.TALLY}
     if cover:
         latest["coverage.json"] = {**made.COVER, "kind": "coverage_v1"}
-    day = "soccer_PL_results_{}.json".format
-    tree = made.tree(**{"2027-01-16": {day("2027-01-15"): made.results([], "2027-01-15", vs="none")},
+    day, early = "soccer_PL_results_{}.json".format, made.desk(rows, made.AS_OF.replace(hour=7))
+    tree = made.tree(**{"2027-01-16": {day("2027-01-15"): made.results([], "2027-01-15", vs="none"),
+                                       "soccer_PL_2027-01-16_to_2027-01-19.json": early, "closing_SOCCER_2027-01-16T1500Z.json": run},
                         "2027-01-10": {day("2027-01-09"): made.results()}})
     tree["host/latest"] = [{"name": n, "path": f"host/latest/{n}", "type": "file"} for n in latest]
     return {**tree, **{f"host/latest/{n}": d for n, d in latest.items()}}, len(rows)
@@ -94,6 +96,13 @@ def run(pw, width, dark, zone, shots, cover=True):
               "on another day has no card." in text and "Eastry v Fenwick" not in text)
         check("the last match day was found by the reader", "Last match day: Saturday, January 9" in text, page.evaluate("modelLast"))
         check("the opened expander stayed open when it arrived", page.locator("#modelCards details[open]").count() == 1)
+        asked = page.evaluate("window.asked.length")
+        page.locator("#modelCards button.mv-past").first.click()
+        page.wait_for_function("Object.values(modelPast).some(x=>x.state==='done')")
+        past = page.locator("#modelCards details[open] .mv-res tbody")
+        check("a tap shows how one game's outlook changed, oldest first", past.count() == 3 and "2:05 AM ET" in past.first.inner_text(), past.count())
+        check("it read that game's own files alone, and the expander stayed open", page.evaluate("n=>window.asked.slice(n)", asked) == [
+            "host", "host/2027-01-16", "host/2027-01-16/soccer_PL_2027-01-16_to_2027-01-19.json", "host/2027-01-16/closing_SOCCER_2027-01-16T1500Z.json"])
         page.evaluate("document.querySelector('#modelLastDay details').open=true")
         page.click("#tabDesk")
         page.click("#tabModel")
@@ -105,7 +114,7 @@ def run(pw, width, dark, zone, shots, cover=True):
         count = "e=>['Kicked off at','Its start time, 10:00 AM ET, has passed'].map(t=>e.innerText.split(t).length-1)"
         before = page.locator("#modelCards").evaluate(count)
         opened = page.locator("#modelCards details").first.evaluate("d=>[d.dataset.k,d.open]")
-        page.clock.run_for(8 * 3600 * 1000)
+        page.clock.fast_forward(8 * 3600 * 1000)
         after = page.locator("#modelCards").evaluate(count)
         check("the start passes with the tab open: one game's run says it kicked off, the others' cards do not",
               before == [0, 0] and after == [1, n - 2], f"{before} before, {after} after, {n} cards, one of them held")

@@ -3116,7 +3116,7 @@ async function loadDocs(fs){
   if(cov.taken){ try{ renderToday(); }catch(e){ did.coverageError=(e&&e.message)||String(e); todayFailed(did.coverageError); } }
   fs=cov.rest;
   if(!fs.length){ setTab("today"); return did; }   // a coverage file alone: the loaded slate is never reset
-  rows=[]; shadowRows=[]; fileParlays=null; refusedFiles=[]; fileMetas=[]; modelDocs=[]; const sports=new Set();
+  rows=[]; shadowRows=[]; fileParlays=null; refusedFiles=[]; fileMetas=[]; modelDocs=[]; modelPastClear(); const sports=new Set();
   did.slate=true;
   for(const f of fs){
     try{const doc=JSON.parse(f.text);
@@ -3367,11 +3367,13 @@ function ingestWindowText(text,name){
 // status LIVE on the game's own day (852 item 1(a): "the list speaks for its own day"). (2) One card a game: the row of the run before kick-off over the day's, and among one kind the newest
 // comparison; only a row compared before kick-off. (14) Each sentence is ruled; an unknown reason has none. The numbers
 // the sentences print stand here and are pinned to the Desk's own by a parity test.
-const MODEL_COMPETITIONS={PL:{name:"Premier League",said:"the Premier League",tally:"Soccer (PL)"}};
+// `day`, `last`: the names of the files the host writes for a round's days and just before a kick-off (closing.slate_file, closing_name)
+const MODEL_COMPETITIONS={PL:{name:"Premier League",said:"the Premier League",tally:"Soccer (PL)",
+  day:/^soccer_PL_(\d{4}-\d\d-\d\d)_to_(\d{4}-\d\d-\d\d)\.json$/,last:/^closing_SOCCER_(\d{4}-\d\d-\d\d)T(\d\d)(\d\d)Z\.json$/}};
 const MODEL_RULES={SOCCER:{chance:5000,gap:4,thin:3,priced:4}};
 const MODEL_OLD_H=24, MODEL_NEAR=300;
 const MODEL_ROLE="host";
-let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelCardSaid={}, modelDrawn={}, modelTimer=null;
+let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelCardSaid={}, modelDrawn={}, modelTimer=null, modelPast={}, modelPastRead=new Map();
 function mvNum(v){ return typeof v==="number"&&isFinite(v)?v:null; }
 function mvInt(v){ return Number.isInteger(v)&&v>=0?v:null; }
 function mvTen(p){ const v=mvNum(p); return v==null?null:Math.round(v*10000); }   // a chance as whole ten-thousandths
@@ -3432,7 +3434,7 @@ function mvCalledOff(docs,cover){
 // The next kick-off's file replaces the one that named the game, so what a file said is kept for the sitting: loadDocs
 // calls this before the files loaded are replaced. Only a later comparison of the game itself lifts it (mvPickRow).
 function keepModelCalledOff(){ const key=o=>[o.id,o.comp,o.sport,o.status,o.at].join("|"), have=new Set(modelOff.map(key));
-  try{ for(const o of mvCalledOff(modelDocs,coverageDoc)) if(!have.has(key(o))) modelOff.push(o); }catch(e){ console.log("model view", e); }
+  try{ for(const o of mvCalledOff(mvAllDocs(),coverageDoc)) if(!have.has(key(o))) modelOff.push(o); }catch(e){ console.log("model view", e); }
   return modelOff.concat(Object.values(modelCardSaid).filter(o=>mvDead({p:o}))); }
 // 852 item 1(b): "Keeping the hourly card's statuses, so that a postponement is named before the start, is the Live board's".
 // Each game's newest word of a card stands, whichever card is loaded last: a later card that lists it again lifts it.
@@ -3457,10 +3459,10 @@ function mvPickRow(g,off){
   const gone=mvDead(newest)?newest.p:off.filter(o=>g.rows.some(r=>!r.laptop&&r.p.match_id===o.id&&(o.comp===r.comp||o.sport===r.sport))
     &&!g.rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at).pop();
   // `run`: the row is the run before THIS start (852 item 1(b)); one for a start moved since names nothing called off at the new one
-  return {comp:g.comp,newest,kick,row,run:last.length>0&&row.kick===kick,held,gone:gone?String(gone.status||"").toUpperCase():null};
+  return {comp:g.comp,rows:g.rows,newest,kick,row,run:last.length>0&&row.kick===kick,held,gone:gone?String(gone.status||"").toUpperCase():null};
 }
-function mvShown(g){ const r=g.row||g.newest;
-  return r.certified&&!["market_only","shadow_league","host_fence"].includes(r.p.desk.pass_kind); }
+function mvLiveRow(r){ return r.certified&&!["market_only","shadow_league","host_fence"].includes(r.p.desk.pass_kind); }
+function mvShown(g){ return mvLiveRow(g.row||g.newest); }
 function mvStatus(cover,code){
   const c=cover&&Array.isArray(cover.competitions)?cover.competitions.find(x=>x&&x.code===code):null; return c?String(c.status):null; }
 function mvPlayed(results,g){ return results.some(d=>d.code===g.comp&&d.doc.results.some(x=>x&&x.actual&&x.actual.result!=null
@@ -3568,7 +3570,7 @@ function mvCompare(r,start){
 }
 function mvList(xs){ return `<ul>${xs.map(x=>`<li>${x}</li>`).join("")}</ul>`; }
 function mvPair(p,h,a){ return `${esc(p.home_team)} ${h}, ${esc(p.away_team)} ${a}`; }
-function mvWhy(r){
+function mvWhy(r,changed){
   const p=r.p, f=(p.prediction&&p.prediction.factor_breakdown)||{}, iq=p.input_quality||{}, rs=iq.rating_source||{}, ss=iq.strengths_source||{};
   const nil="not in the file", two=v=>mvNum(v)==null?nil:v.toFixed(2), used=[], out=[];
   if(!MODEL_RULES[r.sport]) used.push("Not described yet for this competition.");
@@ -3587,7 +3589,53 @@ function mvWhy(r){
     if(Array.isArray(ml)&&ml.length===2&&ml.every(v=>mvInt(v)!=null)) used.push(`Its single most likely score was ${ml[0]}–${ml[1]}. That is one score among many, so it can differ from the most likely outcome.`);
   }
   return `<details class="mv-more" data-k="${esc(`${r.comp} ${p.match_id} why`)}"><summary>Why the model saw it this way</summary><h4>What the model used</h4>${mvList(used)}`
-    +(out.length?`<h4>What it did not use</h4>${mvList(out)}`:"")+`<p><b>How the outlook changed:</b> not available yet.</p></details>`;
+    +(out.length?`<h4>What it did not use</h4>${mvList(out)}`:"")+`<h4>How the outlook changed</h4>${changed}</details>`;
+}
+// HOW THE OUTLOOK CHANGED (646 item 2(c): "since the first forecast (the model, the players reported out, bookmakers and
+// Kalshi at each stored forecast, each price with its age where it was old; where an old price hides a move, the view says
+// we cannot tell)"). Each comparison of the game the files read hold, oldest first: made before its start, for this date of
+// it. Nothing is worked out here but which two stand side by side.
+function mvKey(g){ return `${g.comp} ${g.newest.p.match_id}`; }
+function mvPastRows(g){
+  const have=new Set(), out={rows:[],moved:0};
+  for(const r of g.rows.slice().sort((a,b)=>a.at-b.at)){
+    if(!isFinite(r.at)||have.has(r.at)||!mvLiveRow(r)) continue; have.add(r.at);
+    if(redatedLabel(r.p.utc_date,g.newest.p.utc_date)) out.moved++; else if(!(r.at>=g.kick)) out.rows.push(r); }
+  return out; }
+// what stands between a comparison and the one before it and hides a move
+function mvCannotTell(r,was){
+  const xs=[], m=r.p.market||{}, none=o=>MV_KEYS.every(([k])=>o[k]==null), k=mvKalshi(r.p), made=x=>(x.p.prediction||{}).computed_at;
+  if(made(r)!=null&&made(r)===made(was)) xs.push("The model had made no new forecast since the comparison before.");
+  if(!none(mvPrices(r.p))&&!none(mvPrices(was.p))){ const at=utcMs(m.books_source_updated_at);
+    if(!isFinite(at)) xs.push("We do not know when these bookmakers' prices were updated, so we cannot tell how much they moved since the comparison before.");
+    else if(at<=was.at) xs.push(`${mvInt(m.bookmaker_count)===1?"The bookmaker's price":"At least one bookmaker's price"} had not been updated since the comparison before, so we cannot tell how much the bookmakers moved.`); }
+  if(!none(k)&&!none(mvKalshi(was.p))){ const at=utcMs((m.kalshi||{}).captured_at);
+    if(!isFinite(at)) xs.push("We did not record when Kalshi's prices were read, so we cannot tell how much they moved since the comparison before.");
+    else if(at<=was.at) xs.push("Kalshi's prices had not been read again since the comparison before, so we cannot tell how much they moved."); }
+  return xs; }
+function mvChanged(g,st){
+  const c=MODEL_COMPETITIONS[g.comp], ask=t=>` <button class="ghost mv-past" data-k="${esc(mvKey(g))}">${t}</button>`;
+  if(!c||!c.day||!isFinite(g.kick)) return `<p>Not available yet for this competition.</p>`;
+  if(!st) return `<p>The earlier comparisons of this game have not been looked for.${ask("Find them")}</p>`;
+  if(st.state==="reading") return `<p>Looking for the earlier comparisons of this game…</p>`;
+  if(st.state==="offline") return `<p>The files are read through your GitHub connector, which is not connected in this view, so the earlier comparisons were not looked for.${ask("Try again")}</p>`;
+  if(st.state==="failed") return `<p>The earlier comparisons could not be read, so nothing is said of them.${ask("Try again")}</p>`;
+  const {rows,moved}=mvPastRows(g), p=g.newest.p, says=[], line=(name,o)=>`<tr><td>${name}</td>${MV_KEYS.map(([k])=>`<td>${mvPct(o[k])}</td>`).join("")}</tr>`;
+  let h="";
+  if(rows.length<2) h=`<p>${rows.length?`Only one comparison of this game was found, made ${mvWhen(rows[0].at)}, so there is nothing to set beside it.`:"No comparison of this game made before its start was found."}</p>`;
+  else{
+    const top=mvTop(rows[rows.length-1].p), a=top&&!rows[0].held?mvChances(rows[0].p)[top.k]:null, z=top?mvChances(rows[rows.length-1].p)[top.k]:null;
+    if(a!=null&&z!=null) h+=`<p>The model gave ${esc(mvOutcome(p,top.k))} ${mvPct(a)} at the first comparison we hold and ${mvPct(z)} at the last. What moved a chance is not in the files.</p>`;
+    h+=`<div class="tablewrap"><table class="mv-res"><thead><tr><th scope="col">Chance at each comparison</th><th scope="col">${esc(p.home_team)} win</th><th scope="col">Draw</th><th scope="col">${esc(p.away_team)} win</th></tr></thead>`
+      +rows.map((r,i)=>{ const f=(r.p.prediction&&r.p.prediction.factor_breakdown)||{}, out=[mvInt(f.home_injuries_count),mvInt(f.away_injuries_count)];
+        const head=`<tbody data-at="${new Date(r.at).toISOString()}"><tr><th scope="rowgroup" colspan="4">${mvWhen(r.at)}, ${mvSpan(g.kick-r.at,true)} before the start</th></tr>`;
+        if(r.held) return head+`<tr><td colspan="4">The forecast for this game was held at this comparison.</td></tr></tbody>`;
+        const xs=[`Names on the injury list: ${mvPair(p,out[0]??"not in the file",out[1]??"not in the file")}.`,mvBooksLine(r),mvKalshiLine(r)].concat(i&&!rows[i-1].held?mvCannotTell(r,rows[i-1]):[]);
+        return head+line("The model",mvChances(r.p))+line("Bookmakers",mvPrices(r.p))+line("Kalshi",mvKalshi(r.p))+`<tr><td colspan="4" class="note">${xs.join(" ")}</td></tr></tbody>`; }).join("")+`</table></div>`; }
+  if(st.part) says.push(`Some of the files could not be read, so a comparison may be missing here.${ask("Try again")}`);
+  if(moved) says.push(`${moved===1?"One comparison":`${mvCap(mvWord(moved))} comparisons`} made for an earlier date of this game ${moved===1?"is":"are"} left out.`);
+  says.push("We keep each day's list as it was last written, and the comparison made just before each kick-off, so one made in between may be missing here.");
+  return h+says.map(t=>`<p class="note">${t}</p>`).join("");
 }
 function mvCurrent(r){
   const p=r.p, m=p.market||{}, iq=p.input_quality||{}, at=v=>mvWhen(utcMs(v))||"time not recorded", xs=[];
@@ -3601,7 +3649,7 @@ function mvCurrent(r){
   xs.push(`Forecast and prices compared: ${mvWhen(r.at)}.`);
   return `<details class="mv-more" data-k="${esc(`${r.comp} ${p.match_id} how`)}"><summary>How current the inputs were</summary>${mvList(xs)}</details>`;
 }
-function mvCard(g,now){
+function mvCard(g,now,past){
   // 852 item 1(b): only the run before kick-off names what was called off at its start, so only its own row says a game kicked
   // off; over an earlier comparison the card claims no kick-off
   const p=(g.row||g.newest).p, started=now>=g.kick, unsure=started&&!g.run, kick=mvWhen(g.kick);
@@ -3610,9 +3658,9 @@ function mvCard(g,now){
   if(g.gone!=null) return h+`<p class="mv-lead">${g.gone==="POSTPONED"?"This game was postponed":g.gone==="CANCELLED"?"This game was called off":"This game is no longer listed as one to be played"}, so no forecast is shown.</p></article>`;
   if(g.held) return h+`<p class="mv-lead">The forecast for this game is held: our data provider's listing and our own records do not agree on its teams.</p></article>`;
   if(!g.row) return h+`<p class="mv-lead">${started||isFinite(g.newest.at)?"The comparison made before kick-off was not loaded.":"When this forecast was compared with the prices is not in the file, so it is not shown."}</p></article>`;
-  return h+`<p class="mv-lead">${esc(mvLead(g.row))}</p>${started?`<p class="mv-kick">${unsure?`Its start time, ${mvWhen(g.kick,true)}, has passed, and the last comparison before it was not loaded.`:`Kicked off at ${mvWhen(g.kick,true)}.`} The comparison below was made ${mvWhen(g.row.at)}.</p>`:""}${mvCompare({...g.row,kick:g.kick},unsure?"its start time":"kick-off")}${mvWhy(g.row)}${mvCurrent(g.row)}</article>`;
+  return h+`<p class="mv-lead">${esc(mvLead(g.row))}</p>${started?`<p class="mv-kick">${unsure?`Its start time, ${mvWhen(g.kick,true)}, has passed, and the last comparison before it was not loaded.`:`Kicked off at ${mvWhen(g.kick,true)}.`} The comparison below was made ${mvWhen(g.row.at)}.</p>`:""}${mvCompare({...g.row,kick:g.kick},unsure?"its start time":"kick-off")}${mvWhy(g.row,mvChanged(g,(past||{})[mvKey(g)]))}${mvCurrent(g.row)}</article>`;
 }
-function mvCardsHTML(docs,cover,results,now,off){
+function mvCardsHTML(docs,cover,results,now,off,past){
   const intro=`<p class="note">Each card sets the model's chances beside those of bookmakers and of Kalshi, a market where people trade on the result.</p>`;
   const say=t=>`<div class="card mv-say">${esc(t)}</div>`;
   if(!docs.length) return intro+say("No forecast is loaded yet.");
@@ -3627,7 +3675,7 @@ function mvCardsHTML(docs,cover,results,now,off){
   for(const g of open.filter(g=>!isFinite(g.kick))) notes.push(`The start time of ${g.newest.p.home_team} v ${g.newest.p.away_team} is not known, so it has no card.`);
   const shown=open.filter(its).sort((a,b)=>a.kick-b.kick||String(a.newest.p.home_team).localeCompare(String(b.newest.p.home_team)));
   if(!shown.length&&!notes.length) notes.push(live.length?"Every game with a live model in the files loaded has been played.":"No game with a live model is in the files loaded.");
-  return intro+notes.map(say).join("")+shown.map(g=>mvCard(g,now)).join("");
+  return intro+notes.map(say).join("")+shown.map(g=>mvCard(g,now,past)).join("");
 }
 
 // --- the last match day (646 item 2(e); 834 item 3(10) to (12)) ---------------------------------------------------------
@@ -3736,7 +3784,36 @@ async function modelFindLast(){
     end(!found.length?"none":live?"done":"unlisted",found);
   }catch(e){ console.log("model view: the last match day", e); end("failed"); }
 }
-function modelState(){ return {docs:modelDocs,cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast}; }
+// THE SECOND READER (834 item 3(13)): "way (i), the page reads the dated folders ... read at the tap and not at the load". It
+// reads one game's files alone: the round's day files whose window holds the game's day, and the run before its kick-off, in
+// the folders of the days on which they are written (closing.soccer_window: a round's first file comes at most four days
+// before its last game). What it finds of the game stands beside the loaded files until the next load, so the card is held,
+// called off or carries the later comparison by the same rules as if it had been loaded; other games' rows are dropped.
+const MODEL_PAST_DAYS=5;
+function mvAllDocs(){ return modelDocs.concat(Object.values(modelPast).flatMap(x=>x.docs)); }
+function modelPastClear(){ modelPast={}; modelPastRead=new Map(); }
+function mvOnce(path,read){ const m=modelPastRead; if(!m.has(path)) m.set(path,read(path).catch(e=>{ m.delete(path); throw e; })); return m.get(path); }
+async function modelFindPast(key){
+  const g=mvGames(mvRows(modelDocs)).find(x=>mvKey(x)===key), c=g&&MODEL_COMPETITIONS[g.comp]; if(!c||!c.day||!isFinite(g.kick)||(modelPast[key]||{}).state==="reading") return;
+  const st=modelPast[key]={state:"reading",docs:[],part:false}, live=()=>modelPast[key]===st, day=ms=>new Date(ms).toISOString().slice(0,10);
+  const end=state=>{ if(live()){ st.state=state; drawModelCards(); } }, skip=e=>{ console.log("model view: an earlier comparison", e); st.part=true; };
+  const wanted=n=>{ const a=c.day.exec(n), z=c.last.exec(n);
+    return a?a[1]<=day(g.kick)&&mvEastern(g.kick)<=a[2]:!!z&&Math.abs(Date.parse(`${z[1]}T${z[2]}:${z[3]}:00Z`)-g.kick)<=REDATED_DRIFT_MS; };
+  drawModelCards();
+  try{
+    if(!(await ghReady(()=>{}))) return end("offline");
+    const days=(await mvOnce(MODEL_ROLE,mvNames)).filter(n=>/^\d{4}-\d\d-\d\d$/.test(n)&&n>=day(g.kick-MODEL_PAST_DAYS*86400000)&&n<=day(g.kick)).sort(), paths=[];
+    for(const d of days){ if(!live()) return;
+      try{ for(const n of await mvOnce(`${MODEL_ROLE}/${d}`,mvNames)) if(wanted(n)) paths.push(`${MODEL_ROLE}/${d}/${n}`); }catch(e){ skip(e); } }
+    let read=0;
+    for(const path of paths){ if(!live()) return;
+      try{ const doc=await mvOnce(path,mvReadDoc); if(!Array.isArray(doc.predictions)) throw new Error("no list of games");
+        const predictions=doc.predictions.filter(p=>p&&typeof p==="object"&&mvSame(p,g.newest.p)); read++;
+        if(predictions.length||doc.closing) st.docs.push({name:path,doc:{engine:doc.engine,certification:doc.certification,sport:doc.sport,competition_code:doc.competition_code,desk_meta:doc.desk_meta,closing:doc.closing,predictions}}); }catch(e){ skip(e); } }
+    end(st.part&&!read?"failed":"done");
+  }catch(e){ console.log("model view: the earlier comparisons", e); end("failed"); }
+}
+function modelState(){ return {docs:mvAllDocs(),cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast}; }
 // A part is redrawn only where its words change, and an expander the reader opened is open again after it. A file this
 // view cannot draw says so here and stops nothing else on the page.
 function mvGuard(id,make){
@@ -3747,7 +3824,7 @@ function mvGuard(id,make){
   box.innerHTML=modelDrawn[id]=h;
   for(const d of box.querySelectorAll("details")) if(open.includes(d.dataset.k)) d.open=true;
 }
-function drawModelCards(){ mvGuard("modelCards",()=>mvCardsHTML(modelDocs,coverageDoc,modelResults,Date.now(),keepModelCalledOff())); }
+function drawModelCards(){ mvGuard("modelCards",()=>mvCardsHTML(mvAllDocs(),coverageDoc,modelResults,Date.now(),keepModelCalledOff(),modelPast)); }
 function drawModelLast(){ mvGuard("modelLastDay",()=>mvLastHTML(modelState())); }
 function renderModelView(){
   drawModelCards(); drawModelLast();
@@ -3755,6 +3832,7 @@ function renderModelView(){
   // the reader runs by itself only once the connector is already in use in this sitting, once for each load and each list
   if(ghServerName&&(modelLast.seq!==ghLoadSeq||modelLast.cover!==coverageDoc)) modelFindLast();
 }
+$("modelCards").addEventListener("click",e=>{ const b=e.target; if(b&&String(b.className||"").split(" ").includes("mv-past")) modelFindPast(b.dataset.k); });
 $("modelLastDay").addEventListener("click",e=>{ if(e.target&&e.target.id==="mvFind") modelFindLast(); });
 
 
@@ -3872,7 +3950,7 @@ function bdHTML(st,now){
     return `<section class="bd-group"><h2>${esc(k)}</h2><div class="note">${mvCount(rs.length,"game","games")}${ks.length?a===b?`, ${a}`:`, ${a.replace(/ ET$/,"")} to ${b}`:""}</div>`
       +`<table class="bd-table" role="table"><thead role="rowgroup"><tr role="row">${BD_HEAD.map(h=>`<th scope="col" role="columnheader">${h}</th>`).join("")}</tr></thead><tbody role="rowgroup">${rs.map(r=>bdRowHTML(r,now)).join("")}</tbody></table></section>`; }).join("");
 }
-function boardState(){ return {doc:boardDoc,bad:boardBad,laptop:boardLaptop,cover:coverageDoc,off:keepModelCalledOff(),held:mvGames(mvRows(modelDocs)).filter(g=>g.held)}; }
+function boardState(){ return {doc:boardDoc,bad:boardBad,laptop:boardLaptop,cover:coverageDoc,off:keepModelCalledOff(),held:mvGames(mvRows(mvAllDocs())).filter(g=>g.held)}; }
 function renderBoard(){
   mvGuard("boardBody",()=>bdHTML(boardState(),Date.now()));
   if(!boardTimer) boardTimer=setInterval(()=>{ if(!$("boardView").hidden) renderBoard(); },60000);   // a start passes with the tab open

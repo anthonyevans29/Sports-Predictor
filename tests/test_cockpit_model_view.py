@@ -613,7 +613,7 @@ def test_what_the_model_used_and_how_current_it_was(tmp_path):
                  "It expected these goals: Aldmere 1.74, Brackwell 0.96.",
                  "Its single most likely score was 2–1. That is one score among many, so it can differ from the most likely outcome.",
                  "What it did not use Confirmed line-ups. Bookmakers' prices and Kalshi's prices.",
-                 "How the outlook changed: not available yet.",
+                 "How the outlook changed The earlier comparisons of this game have not been looked for. Find them",
                  "Forecast made Sat, Jan 16, 4:04 AM ET.", 
                  "Injury lists, last read: Aldmere Sat, Jan 16, 4:01 AM ET, Brackwell Sat, Jan 16, 4:01 AM ET.",
                  "Bookmakers' prices, the oldest of them last updated: Sat, Jan 16, 2:27 AM ET.",

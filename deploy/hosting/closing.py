@@ -825,7 +825,11 @@ def publish_tick(tick: dict, fams: tuple[str, ...] = (), now=None, feed_probe: d
     "A chain's exit and a closing's exit 0 do not change"): a failed push is the mirror line's, which counts as
     failing wherever receipts are counted (sp_receipts.failed), and its notice. `feed_probe`: the tick's MLB feed
     answer, when it made one; while the feed does not answer, a feed family's closing cannot start (a miss on every
-    tick, A6), so it defers nothing (slate_ahead's rule; no probe is made here). Never raises."""
+    tick, A6), so it defers nothing (slate_ahead's rule; no probe is made here).
+    ARCHITECT 2026-12-31, addendum 850 item 2: "the hold leaves out the starts of closings that the tick has recorded as
+    refused" (tick["no_chain"], _refuse's: the machine's settings; each stays open to T-5 and starts no chain on the next
+    tick either, send_resend's rule). A refusal that clears by itself is not recorded there and still defers. Never
+    raises."""
     jobs = tick.pop("mirror", None) or []
     try:
         jobs = list({j["entry"]: j for j in _mark_jobs() + jobs}.values())      # written down first, oldest first
@@ -834,7 +838,7 @@ def publish_tick(tick: dict, fams: tuple[str, ...] = (), now=None, feed_probe: d
         at = now() if now is not None else clock()
         if (feed_probe or {}).get("ok") is False:
             fams = tuple(f for f in fams if not FAMILIES[f]["feed"])
-        ahead = closing_ahead(fams, at) if fams else None
+        ahead = closing_ahead(fams, at, skip=frozenset(tick.get("no_chain", ()))) if fams else None
         if ahead is not None and ahead["run_at"] <= at + timedelta(seconds=publish_guard_s()):
             why = f"{ahead['family']} {iso_z(ahead['start'])} is open"
             _mark_edit(add=jobs)                    # already written down when queued; again, should that have failed

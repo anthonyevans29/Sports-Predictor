@@ -355,8 +355,9 @@ As built:
   entry pending, the mark kept) and a later tick publishes it. The closing's failure notice is cut at that bound
   (`NOTIFY_MAX_S`, as the slate pages' and the resends' are); a notice cut there is not taken, and the next failing
   publication sends it again (504 item 4(b)). An MLB closing that cannot start while the tick's feed probe says the
-  feed does not answer defers nothing (the slates' rule). A closing run by hand publishes once it has released the
-  lock.
+  feed does not answer defers nothing (the slates' rule), nor does a start whose closing this tick refused and recorded
+  as refused by the machine's settings (addendum 850 item 2); a refusal that clears by itself still defers. A closing run
+  by hand publishes once it has released the lock.
 - **The capture** (739 item 2 Q3): after the tick's publication; a closing run by hand takes its capture after its
   publisher, taking the lock again as the watch's captures do. A capture is skipped, coded `PUSH_FAILED`, only for a
   publication KNOWN to have failed (its own entry's state is `failed`); a publication pushed runs as before, whatever

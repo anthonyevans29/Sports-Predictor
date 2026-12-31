@@ -29,6 +29,7 @@ import exports_mirror as em  # noqa: E402  (deploy/hosting is on the path once t
 import sp_receipts  # noqa: E402
 
 REAL_PUBLISH_TICK = mc.publish_tick
+REAL_GUARD = mc.publish_guard_s
 
 pytestmark = pytest.mark.usefixtures("nfl_market_only_off")
 
@@ -541,6 +542,62 @@ def test_review_a_closing_that_cannot_start_while_the_feed_is_down_defers_no_pub
     assert "rec" in t2["mirror_result"] and [j["entry"] for j in done[0]] == [job["entry"]]
     mc.publish_tick({}, ("NFL", "MLB"), lambda: NOW)                    # struck off: nothing written down remains
     assert len(done) == 1
+
+
+def test_850_a_closing_the_tick_has_recorded_as_refused_defers_no_publication(box, monkeypatch):
+    """ARCHITECT 2026-12-31, addendum 850 item 2: "the hold leaves out the starts of closings that the tick has recorded as
+    refused". A machine's setting breaks while a publication waits: the refused closing starts no chain, on this tick or the
+    next, yet its start stayed open to T-5 and held the publication for half an hour."""
+    remote = real_mirror(box, monkeypatch)
+    monkeypatch.setattr(mc, "publish_guard_s", lambda: 20 * 60)          # NFL 305's T-35 (NOW+15m) is inside it
+    assert mc.watch(now=NOW, families=("NFL",)) == 0
+    first = runs()[-1]
+    entry = first["mirror"]["queued"]
+    monkeypatch.setattr(mc, "publish_guard_s", REAL_GUARD)
+    topic = os.environ["NTFY_CARD_TOPIC"]
+    monkeypatch.delenv("NTFY_CARD_TOPIC")
+    assert mc.watch(now=NOW + timedelta(minutes=13), families=("NFL",)) == 0          # not due yet: nothing is refused, it holds
+    assert mirror_lines() == [] and em.pending_ids() == [entry]
+    assert mc.watch(now=NOW + timedelta(minutes=15), families=("NFL",)) == 2          # due, and refused: the hold leaves it out
+    (m,) = mirror_lines()
+    assert m["exit"] == 0 and m["published"] == [entry] and em.pending_ids() == [] and mc._mark_jobs() == []
+    assert on_remote(remote, box, first["closing_file"]["file"].split("/", 1)[1]) is not None
+    monkeypatch.setenv("NTFY_CARD_TOPIC", topic)                                       # mended: the closing runs as ever
+    assert mc.watch(now=NOW + timedelta(minutes=16), families=("NFL",)) == 0
+    assert runs()[-1]["exit"] == 0 and runs()[-1]["start"] == mc.iso_z(NOW + timedelta(minutes=50))
+    assert len(mirror_lines()) == 2
+
+
+def test_850_every_other_closing_still_holds_a_publication(box, monkeypatch):
+    """The start recorded as refused is left out alone: another start of its family, and the same start of another family,
+    hold as before; and a refusal that clears by itself is not so recorded, so its closing holds (send_resend's rule)."""
+    real_mirror(box, monkeypatch)
+    done: list = []
+    monkeypatch.setattr(mc, "mirror_publish", lambda jobs, unit="closing", say=None: done.append(jobs) or
+                        {"exit": 0, "states": {j["entry"]: "published" for j in jobs}})
+    start, later = NOW + timedelta(minutes=36), NOW + timedelta(minutes=37)
+    monkeypatch.setattr(mc, "due", lambda fam, at: {"groups": [{"start": s} for s in (start, later)], "due": [], "inside": []})
+    monkeypatch.setattr(mc, "closing_open", lambda fam, s, at: True)
+    job = {"family": "NFL", "run_id": "r1", "entry": "0" * 19 + "1-1", "label": "Closing NFL"}
+
+    def held(refused, fams=("NFL",)):
+        t = {"mirror": [dict(job)], **({"no_chain": refused} if refused is not None else {})}
+        mc.publish_tick(t, fams, lambda: NOW)
+        return t["mirror_result"].get("deferred")
+    assert held(None) == held(set()) == f"NFL {mc.iso_z(start)} is open"
+    assert held({("NFL", start)}) == f"NFL {mc.iso_z(later)} is open"
+    assert held({("NFL", start), ("NFL", later)}, ("NFL", "SOCCER")) == f"SOCCER {mc.iso_z(start)} is open" and done == []
+    assert held({("NFL", start), ("NFL", later)}) is None and len(done) == 1
+
+
+def test_850_a_refusal_that_clears_by_itself_still_holds(box, monkeypatch):
+    real_mirror(box, monkeypatch)
+    monkeypatch.setattr(mc, "publish_guard_s", lambda: 20 * 60)
+    assert mc.watch(now=NOW, families=("NFL",)) == 0
+    entry = runs()[-1]["mirror"]["queued"]
+    monkeypatch.setattr(mc, "_export_path_refusal", lambda *a: "the export of another run is there")      # #442: the next tick may run it
+    assert mc.watch(now=NOW + timedelta(minutes=15), families=("NFL",)) == 2
+    assert mirror_lines() == [] and em.pending_ids() == [entry] and [j["entry"] for j in mc._mark_jobs()] == [entry]
 
 
 def test_review_the_publish_guard_covers_the_publisher_s_bound_its_drain_and_one_watch_tick(box, monkeypatch):

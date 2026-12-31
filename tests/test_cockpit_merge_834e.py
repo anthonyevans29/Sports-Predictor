@@ -125,6 +125,13 @@ S.toldonce=async()=>{ const {db,A,B}=await two(); later(db); A.edit(L=>grade(L,F
 S.machine=async()=>{ const o={}; for(const [k,x] of [["host",{match_id:12}],["claim",{match_id:12,claim_at:AT(1),claim_market_p:0.6,claim_model_p:0.7,claim_exec_cost:0.62,claim_exec_cost_maker:0.61}]]){ const {db,A,B}=await two({match_id:11,...(k==="claim"?{claim_at:AT(-90),claim_market_p:0.5,claim_model_p:0.68,claim_exec_cost:0.52,claim_exec_cost_maker:0.51}:{})}); acts(A); later(db); A.ev('recordFill("s1","limit","0.47"); executeEarly("s1")'); await A.drain(); later(db);
   B.edit(L=>Object.assign(L.calls[0],{market_p:0.6,exec_market_p:0.6,executed_at:AT(1),...x})); await B.drain(); const c=(await readStore(db)).L.calls[0]; o[k]={...await end(db,B),claim:[c.claim_at,c.claim_market_p,c.claim_model_p,c.claim_exec_cost,c.claim_exec_cost_maker],mid:c.match_id}; } return o; };
 // two games of one day under one id: the graded one stands, and the other, open and bare, is set aside
+// an import stamped later than another device's edit that this page has not read. "same": the file holds what this page holds, and an
+// older file follows it. "less": the file lacks the grade, the fill and the fee this page holds, and the other device corrected them
+S.impstamp=async()=>{ const o={}, F=(fee,m)=>({id:"k1",ticker:"T",qty:1,open_fee:fee,updated_at:AT(m)}), W={...GRADE,...FILL,legacy_join:true};
+  for(const [k,mine,edit,fee] of [["same",{},{market_p:0.6},0.17],["less",W,{...LOSS,fill_price:0.49},null]]){ const {db,A:T,B}=await two({updated_at:AT(0),...mine},[F(0.17,0)]); db.clock.now=Date.parse(AT(5));
+    B.edit(L=>{ Object.assign(L.calls[0],edit); L.fills[0].open_fee=0.2; }); await B.drain(); db.clock.now=Date.parse(AT(20)); const said=bring(T,[pos({updated_at:AT(10)})],[F(fee,10)]);
+    T.ctx.__inc={calls:[pos({updated_at:AT(1)})],fills:[F(fee,1)]}; T.ev("importLedgerDoc(__inc)"); const l=T.local(), at=[l.calls[0].updated_at,l.fills[0].updated_at]; await T.drain();
+    const L=(await readStore(db)).L, c=L.calls[0]; o[k]={said,at,p:c.market_p,result:c.result??null,fill:c.fill_price??null,fee:L.fills[0].open_fee}; } return o; };
 // a parlay ticket's two legs on two devices, each case merged with either side as the store's, and brought in by an import
 S.ticket=async()=>{ const V={status:"void",void_redated:"void: re-dated",match_id:1}, W={status:"graded",result:"win",ticket_result:"win",units_returned:1.9,ticket_legs:1}, N={status:"graded",ticket_result:"loss",units_returned:0}, E={...EARLY,exec_market_p:0.44}, at=m=>({updated_at:AT(m)});
   const cases={ single:[[{...V,...at(1)},{...W,...at(1)}],[{...FILL,...E,...at(5)},{...FILL,...E,...at(5)}]],
@@ -512,6 +519,18 @@ def test_every_record_of_one_merge_goes_by_the_rule_and_every_version_is_counted
     assert (s["n"], s["stood"]) == (6, 2)
     i = o["imp"]
     assert [c[2] for c in i["s"]] == [0.43, 0.49, 0.49] and [c[2] for c in i["aside"]["c"]] == [0.47, 0.47, 0.41] and i["n"] == 3
+
+
+def test_an_import_takes_the_files_later_stamp_on_the_same_record_alone(run):
+    """The review of #1411. The same record in the file keeps the later stamp, so another device's edit from between the two
+    does not stand over it. A file that lacks this page's grade, fill or fee gives its stamp to none of them: the other
+    device's correction of each stands."""
+    o = run("impstamp")
+    assert run("impstamp", "before")["same"]["p"] == 0.5
+    assert o["same"]["at"] == ["2026-11-09T12:10:00.000Z"] * 2 and (o["same"]["p"], o["same"]["fee"]) == (0.5, 0.17)
+    assert o["less"]["at"] == ["2026-11-09T12:00:00.000Z"] * 2
+    assert (o["less"]["result"], o["less"]["fill"], o["less"]["fee"]) == ("loss", 0.49, 0.2)
+    assert all("0 updated · 1 unchanged/kept" in v["said"] and "took a fee" not in v["said"] for v in o.values())
 
 
 def test_a_parlay_ticket_is_decided_as_one_bet(run):

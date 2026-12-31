@@ -996,7 +996,8 @@ function upsertCalls(L,fresh,opts){
       L.calls.push(opts.relog?stampTiming(c,c,true):c); added++; continue; }
     const i=idx.get(k), cur=L.calls[i], hold=(cur.status==="graded"||pushedLeg(cur)||movedLeg(cur,c))&&c.status!=="graded";   // graded history is never rewritten
     if(opts.incoming){ const f={...c,id:cur.id}, p=ledgerPick(f,cur,"calls",hold?cur:c.status==="graded"&&cur.status!=="graded"?f:null,whole.get(c.parlay_id)); lost.push(...p.lost);
-      if(ledgerRecBody(p.x)===ledgerRecBody(cur)) kept++; else { L.calls[i]=p.x; updated++; } }      // its stamp is the later of the two (#1399): the save stamps it later still
+      if(ledgerRecBody(p.x)===ledgerRecBody(cur)){ kept++; if(!p.conflict&&p.x.updated_at) cur.updated_at=p.x.updated_at; }      // the same record keeps the later of the two stamps, as at a merge (#1399); one the file differs from keeps its own
+      else { L.calls[i]=p.x; updated++; } }      // the save stamps it later still
     else if(hold){kept++;}
     else {L.calls[i]=reopened(stampTiming({...cur,...c,id:cur.id},c,false));updated++;}
   }
@@ -1983,7 +1984,7 @@ function importLedgerDoc(inc){
   let nf=0, fees=0; const lost={calls:r.lost,fills:[]};
   if(Array.isArray(inc.fills)){ L.fills=L.fills||[]; const have=new Map(L.fills.map((x,i)=>[x.id,i]));
     inc.fills.forEach(x=>{ if(!x||!x.id) return; const i=have.get(x.id); if(i===undefined){ have.set(x.id,L.fills.length); L.fills.push(x); nf++; return; }
-      const cur=L.fills[i], p=ledgerPick(x,cur,"fills",cur); lost.fills.push(...p.lost); if(p.stood&&ledgerRecBody(p.x)!==ledgerRecBody(cur)){ L.fills[i]=p.x; fees++; } }); }
+      const cur=L.fills[i], p=ledgerPick(x,cur,"fills",cur); lost.fills.push(...p.lost); if(p.stood&&ledgerRecBody(p.x)!==ledgerRecBody(cur)){ L.fills[i]=p.x; fees++; } else if(!p.conflict&&p.x.updated_at) cur.updated_at=p.x.updated_at; }); }
   // 834 1(e), 316 item 2: what this import does not keep of a grade, a fill or an execution is set aside before the save, the
   // copy the save's collapse will remove included; when that write throws, nothing is imported
   lost.calls=lost.calls.concat(ledgerCollapsed(L).calls.filter(x=>ledgerSettled(x)||ledgerFilled(x)||ledgerEarly(x)));

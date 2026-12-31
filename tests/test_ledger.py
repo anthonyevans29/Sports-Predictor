@@ -34,8 +34,7 @@ def test_taxonomy_is_the_ruled_fixed_set():
         "Offseason decisions (MLB egress/provider)", "NHL reopening (goalie source)",
         "Cup reopening (rotation R-track)", "v1.0.0"]
     assert TAX["project"]["statuses"] == ["Queue", "In progress", "Waiting on condition", "Done"]
-    assert [v["name"] for v in TAX["views"]] == ["Architect review", "Operator today", "Queue",
-                                                  "Open limitations", "Cutover checklist", "By sport"]
+    assert "views" not in TAX        # the board has one table and the workflow makes none (addenda 841 item 3(c), 843 item 6)
 
 
 def test_lint_and_prefix_and_refs():

@@ -1,4 +1,4 @@
-**2026-12-31 — #1405: a card goes back when what moved it ends: a PR closed unmerged, a closing line edited out, a merge without the limitation's phrase; and a reopened Issue's card leaves Done (ARCHITECT 2026-12-31 09:14 ET, addendum 841 item 3(a)). The ledger's script, its tests and its doc. DEV 1 (Lane A), #1420.**
+**2026-12-31 — #1405: a card goes back when what moved it ends: a PR closed unmerged, a closing line edited out, a merge without the limitation's phrase; and a reopened Issue's card leaves Done (ARCHITECT 2026-12-31 09:14 ET, addendum 841 item 3(a)). The ledger's script, its taxonomy file, its tests and its doc. DEV 1 (Lane A), #1420.**
 - **The order, addendum 841 item 3(a), verbatim:**
   > 3. #1405 RULED (836 item 5(b); DEV 1's three questions on the Issue).
   >    (a) Q1: (A) AND (B). The two cards by the operator's hand now. And DEV 1 — one small PR: scripts/ledger.py,
@@ -16,6 +16,7 @@
 - **What the board cannot tell:** who moved a card. One the operator set to In progress by hand goes back as well when a PR that declares its Issue is closed unmerged.
 - **Two limits left as they are.** A PR from a fork counts as an open PR, as the order's words have it, but a fork's run holds no board token: a card kept for such a PR is not returned when it closes. And an edit that takes the line out is lost if its run is dropped for a newer event of the same PR.
 - **What it does not do:** it goes looking for no card that stands wrong today; #620 and #322 are the operator's, by hand (841 item 3(b)). Should #322 still read Done when this is on main, the next event on the Issue takes it to Queue. The saved views in the doc change in a records PR (841 item 3(c)).
+- **The six views leave the taxonomy file too, by ARCHITECT 2026-12-31 09:37 ET, addendum 843 item 6, verbatim:** "Q1, the six views in the taxonomy file and the test that reads it: YES TO THE CHANGE, BUT NOT IN THE RECORDS PR. It changes a test, so it rides #1420 as one more commit, which I read." `.github/ledger/taxonomy.json` loses its "views" list, which no code read, and the taxonomy's test says that it holds none. The labels, the milestones and the board's fields are untouched.
 - **docs/LEDGER.md:** the table of events only.
 - **What did not change:** the workflow file, its permissions, the closing rules, the labels; no app code, database, export, model or Desk call. Refs #1405.
 track:ops,class:finding,sport:all,size:S

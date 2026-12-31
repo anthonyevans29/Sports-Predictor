@@ -148,7 +148,7 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 .mv-more{margin-top:9px;font-size:13px}
 .mv-more summary{cursor:pointer;color:var(--accent)}
 .mv-more ul{margin:4px 0;padding-left:18px}
-/* THE LIVE BOARD (#1266): a table on a wide screen; on a phone each game is a block that names its own figures */
+/* THE LIVE BOARD (#1266): a table on a wide screen; on a phone or a tablet each game is a block that names its own figures */
 .bd-up{font-size:15px;font-weight:600;margin:4px 0 10px}
 .bd-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:14px}
 .bd-tile{margin:0;font-size:13.5px}
@@ -161,15 +161,24 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 .bd-table .bd-start{white-space:nowrap}
 .bd-table .bd-n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .bd-say{font-size:13px;margin-top:3px}
-@media (max-width:760px){
+@media (max-width:999px){
   .bd-table,.bd-table tbody,.bd-table td{display:block}
   .bd-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .bd-table tr{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .bd-table tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
   .bd-table td{border:0;padding:2px 0;white-space:normal}
   .bd-table td:nth-child(n+4)::before{content:attr(data-l);display:block;color:var(--muted);font-size:11.5px}
-  .bd-table .bd-start{grid-column:1}
-  .bd-table .bd-comp{grid-column:2/4;color:var(--muted)}
-  .bd-table .bd-game,.bd-table td:nth-child(4),.bd-table .bd-age{grid-column:1/4}
+  .bd-table .bd-start{grid-column:1/4}
+  .bd-table .bd-comp{grid-column:4/7;color:var(--muted)}
+  .bd-table .bd-n{grid-column:span 2;white-space:normal}
+  .bd-table .bd-game,.bd-table td:nth-child(4),.bd-table .bd-age{grid-column:1/7}
+}
+@media (min-width:1000px){   /* one table a group: the same widths in each, so that the columns stand under one another */
+  .bd-table{table-layout:fixed}
+  .bd-table th{box-sizing:border-box;width:10%}
+  .bd-table th:nth-child(1),.bd-table th:nth-child(8){width:15%}
+  .bd-table th:nth-child(2),.bd-table th:nth-child(4){width:12%}
+  .bd-table th:nth-child(3){width:auto}
+  .bd-table th:nth-child(6){width:7%}
 }
 .mv-more p{margin:4px 0}
 .mv-last h2{margin-top:0}

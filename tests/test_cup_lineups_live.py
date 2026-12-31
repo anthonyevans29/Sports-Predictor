@@ -432,14 +432,20 @@ def test_836_the_receipt_prints_counts_and_never_a_name_or_a_players_id():
     out = "\n".join(live.tick_lines(live.tick(KO - timedelta(minutes=15), adapter=FakeAdapter([slots])), False))
     assert "PL match 900 T-15" in out and "starters home 11 away 11" in out
     assert not [s for s in slots if s["player_source_id"] in out]
-    assert not [n for n in ELEVEN_H + ELEVEN_A if f" {n} " in f" {out} "]
+    assert not [n for n in ELEVEN_H + ELEVEN_A if n in out]
 
 
 def test_836_no_module_but_its_own_reads_the_store():
     """1(f): "Nothing prices from this store and no line-up reader sees it [...] No export, page, bulletin or Desk rule
-    reads the store." Every tracked source file that names the table or its class: the table's definition, its own
-    module, its migration, and drop_db's marker line. A new name on this list is a new reader: it needs a ruling."""
+    reads the store." Every source file on disk that names the table or its class, or imports the module, and why each
+    may: the table's definition (schema.py), its own module, its command (cli.py), its migration (a count and a time),
+    drop_db's marker line (database.py), and a comment (migrate_availability_record.py). A file that only mentions the
+    store is added here; a file that would READ it needs a ruling first. The check is per file: it does not see a new
+    reader inside a file already listed, nor the generic walks over every table (dedupe-matches re-points a retired
+    row's observations as it does every table's; the deploy's row counts)."""
+    import re
     from pathlib import Path
+    imports = re.compile(r"cup_lineups_live\s+import\b|\bimport\s+(?:[\w.]+\.)?cup_lineups_live\b")
     root = Path(live.__file__).resolve().parents[2]
     files = [root / "cli.py", *root.glob("*.py"), *(p for d in ("src", "scripts", "deploy", "tools")
                                                      for p in (root / d).rglob("*") if p.is_file())]
@@ -448,7 +454,7 @@ def test_836_no_module_but_its_own_reads_the_store():
         if p.suffix in (".pyc", ".db") or "__pycache__" in p.parts:
             continue
         text = p.read_text(encoding="utf-8", errors="ignore")
-        if "CupLineupObservation" in text or live.TABLE in text:
+        if "CupLineupObservation" in text or live.TABLE in text or imports.search(text):
             named.add(p.relative_to(root).as_posix())
     assert named == {"cli.py", "migrate_availability_record.py", "migrate_cup_lineup_observations.py",
                      "src/db/database.py", "src/db/schema.py", "src/ingestion/cup_lineups_live.py"}

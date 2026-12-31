@@ -72,7 +72,8 @@ ELEVEN = 11
 MAX_CALLS = 100
 STOP_STATUSES = (401, 403, 429)  # the run stops: the key or plan refused, or a 429 after the adapter's own retry
 SOURCE = "api_football"
-# The one place the payload's keys are named, as APIFootballAdapter.list_lineup_confirmed reads them.
+# The one place the payload's keys are named, as APIFootballAdapter.list_lineup_confirmed reads them for this ingest
+# (it reads the player's "id" too since addendum 836 item 1(e), for the live store alone: no row here holds it).
 KEYS = {"response": "response", "team": "team", "team_id": "id", "formation": "formation",
         "starters": "startXI", "bench": "substitutes", "player": "player", "name": "name", "pos": "pos",
         "number": "number", "errors": "errors"}

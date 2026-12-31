@@ -550,7 +550,7 @@ def test_the_kept_empty_answer_is_none_an_empty_answer_and_stores_nothing(fresh_
 
 # --- THE PLAYER'S OWN ID (ARCHITECT 2026-12-30, addendum 836 item 1(e); #1406) ----------------------------------------
 # "Keep the id beside the name in the stored row IF that changes no value the generic line-up sync writes, shown by a
-# test." On the kept answers, by the real parser: no player is named here or in an assertion's message.
+# test." On the kept answers, by the real parser. Each comparison is made outside its assert, so a failure prints no name.
 
 BEFORE_836 = {"team_source_id", "formation", "is_starter", "player_name", "player_position", "shirt_number"}
 
@@ -571,18 +571,24 @@ def test_836_the_parser_adds_the_players_own_id_and_changes_no_other_value():
                  "player_name": s["player"]["name"].strip(), "player_position": s["player"]["pos"],
                  "shirt_number": s["player"]["number"], "player_source_id": str(s["player"]["id"])}
                 for b in p["response"] for key in ("startXI", "substitutes") for s in b[key]]
-        assert (got == want) is True, fid                                    # `is True`: a failure prints no name
-        assert all(set(r) == BEFORE_836 | {"player_source_id"} for r in got), fid
+        same = got == want
+        assert same, fid
+        keys = {k for r in got for k in r}
+        assert keys == BEFORE_836 | {"player_source_id"}, fid
         ids = [r["player_source_id"] for r in got]
-        assert all(i.isdigit() for i in ids) and len(set(ids)) == len(ids), fid
+        numeric, distinct = all(i.isdigit() for i in ids), len(set(ids)) == len(ids)
+        assert numeric and distinct, fid
 
 
 def test_836_a_slot_with_no_id_is_kept_with_none():
+    """Null, absent, empty and 0 are all no id (law 4): two unknown players never share one."""
     p = payload(770, side(HOME_SID, "H"), side(AWAY_SID, "A"))
-    p["response"][0]["startXI"][0]["player"]["id"] = None
+    xi = p["response"][0]["startXI"]
+    xi[0]["player"]["id"], xi[1]["player"]["id"], xi[2]["player"]["id"] = None, 0, ""
     del p["response"][0]["substitutes"][0]["player"]["id"]
     got = adapter_with({"770": p}).list_lineup_confirmed("770")
-    assert len(got) == 36 and [r["player_name"] for r in got if r["player_source_id"] is None] == ["H S0", "H B0"]
+    assert len(got) == 36
+    assert [r["player_name"] for r in got if r["player_source_id"] is None] == ["H S0", "H S1", "H S2", "H B0"]
 
 
 @pytest.mark.parametrize("path", ["confirmed", "projected"])
@@ -610,13 +616,15 @@ def test_836_the_generic_lineup_sync_writes_the_same_rows_with_and_without_the_i
             get(url, params=params, timeout=timeout) if url.endswith("fixtures/lineups") else Resp(200, fixtures))
         svc = IngestionService.__new__(IngestionService)
         svc.adapter, svc.source = adapter, "api_football"
-        svc.sync_lineups("PL", SEASON, only_match_id=mid)
+        r = svc.sync_lineups("PL", SEASON, only_match_id=mid)
+        # each run wrote its own rows: a run that skipped the match would leave the other's, equal to themselves
+        assert (r.updated, r.created, r.skipped) == ((1, 0, 0) if path == "confirmed" else (0, 1, 0))
         cols = [c.name for c in Lineup.__table__.columns if c.name not in ("id", "refreshed_at")]
         with session_scope() as s:
             return [tuple(getattr(x, c) for c in cols)
                     for x in s.execute(select(Lineup).where(Lineup.match_id == mid).order_by(Lineup.id)).scalars()]
     before = stored(without_the_id(adapter_with({fid: kept(fid)})))
     after = stored(adapter_with({fid: kept(fid)}))
-    assert len(before) == (37 if path == "confirmed" else 22)
-    assert {x[2] for x in before} == {path} and {x[1] for x in before} == {hid, aid}
-    assert (after == before) is True
+    n, kinds, teams, same = len(before), {x[2] for x in before}, {x[1] for x in before}, after == before
+    assert (n, kinds, teams) == (37 if path == "confirmed" else 22, {path}, {hid, aid})
+    assert same

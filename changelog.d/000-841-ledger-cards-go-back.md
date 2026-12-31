@@ -1,0 +1,4 @@
+## 2026-12-31 (#000: a ledger card goes back when what moved it ends)
+- **scripts/ledger.py:** a PR closed without merging returns each card it declares to Queue, or to Waiting on condition for a limitation, only where the card reads In progress and no other open PR declares the Issue; so does an edit that takes the closing line out, and a merge against a limitation without the phrase. A reopened Issue's card leaves Done, and a close the bot undoes sends the card by the same rule. A mistyped number in a merge's closing lines stops nothing after it. The docstring no longer speaks of saved views the API cannot make. An edit to a closed PR moves no card (ARCHITECT 2026-12-31 09:14 ET, addendum 841 item 3(a)).
+- **docs/LEDGER.md:** the table of events says so. **tests/test_ledger.py:** each rule, and each case that moves nothing.
+- No app code, database, export or workflow change. Refs #1405.

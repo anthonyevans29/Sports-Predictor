@@ -616,7 +616,8 @@ class IntlMatchVenue(Base):
     (from the saved /fixtures response), the venue's COUNTRY as served by
     /venues?country=<home country> (route B), and the home team's /teams
     country (teams.area). `neutral_v3` is OUR derivation under `rule`
-    (stated in full), NULL when either country is unknown. Never a provider
+    (stated in full), NULL when either country is unknown or the ruled venue
+    table leaves the ground unknown (addendum 480 item 1). Never a provider
     fact.
     """
 

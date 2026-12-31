@@ -3,5 +3,10 @@
 - **Ruling (841 item 5(c), in part):** "Rebuild #1055 now on the ruled table's shape (480 item 1(a) to (e)), holding the two lines that stand and no other. [...] nothing is computed on a corrected flag of a stored game (480 item 3(d)); its tests use invented ids; and it is not merged before the lines are ruled".
 - **Built:** the table as a data file with the two lines, 2618 and 3989; one derivation for the daily ingest and the receipted re-derivation; the by-id condition read from answers kept on the machine.
 - **Kept from the first build:** the receipt per row, the stop above two cohort fixtures, `--apply` by the architect's block alone, and 431 item 2(c)'s rule for a game still to come.
-- **Found while rebuilding:** which country a row is stored with depended on which home countries a day's run happened to read, since a ground is listed under more than one. A row now keeps the country it was stored with while its venue id stands.
+- **Dropped from the first build:** `--provider-check`, which 429 item 1(d) kept in PR ONE. It counted the provider's own differing answers; the by-id answers are now a condition of every row, and the receipt names each id where they differ.
+- **Found while rebuilding, three things:**
+  - Which country a row is stored with depended on which home countries a day's run happened to read, since a ground is listed under more than one. A row now keeps its country while its venue id stands, and a new row takes the one its ground already has.
+  - The daily run could fill the unknown flag of a game already played, a cohort fixture's included, with no receipt. It no longer does.
+  - The home-abroad receipt printed the stored country beside a flag that a line had decided. It now prints the line's.
+- **The author's choices, each a question in #1055 with its default:** a ground not asked yet is a state of its own; a known flag of a game to come is unknown until its ground is asked; 60 by-id calls a run; `--apply` is refused while any ground without a line has no answer kept.
 - **Next:** the architect's lines, by an addendum; then the blocks named in #1055, in its order. PR TWO (#336) follows.

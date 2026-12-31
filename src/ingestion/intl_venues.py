@@ -16,7 +16,8 @@ run on the laptop as an ingest step before v2's run; derived, labelled."
      country no home team belongs to stays unknown (counted).
 
 --plan prints the call count and stops. --max-calls refuses an over-budget
-plan. --venues-dir saves (and on a re-run replays) the /venues responses.
+plan; neither counts the by-id calls below (--max-by-id-calls caps those).
+--venues-dir saves (and on a re-run replays) the /venues responses.
 Never touches data/. Upsert; never deletes.
 
 THE RULED VENUE TABLE (ARCHITECT 2026-11-23, addendum 480 item 1; 160 item 2's keyed override), verbatim in part: "(a)
@@ -34,19 +35,23 @@ the line."
     (<venues-dir>/by_id/venue_id_<id>.json, the file `intl-venue-by-id` keeps). A failed condition is unknown, its cause
     named in the row's `rule`. An id whose answer is not kept here is "not asked": it is never read as a failure.
   - The stored venue_country stays the provider's, as served, so the flag from it alone stays computable
-    (provider_flag) for the read reported both ways (160 item 3; 161 item 2). A row keeps the country it was stored
-    with for as long as its venue id stands: which country answers a run reads depends on that run's home countries,
-    and a ground is listed under more than one (433 item 2(a)), so a later run would otherwise change it for no reason.
+    (provider_flag) for the read reported both ways (160 item 3; 161 item 2). WHICH COUNTRY A ROW HOLDS NEVER DEPENDS ON
+    THE DAY: a ground is listed under more than one country, and a run reads the answers of its own home countries (433
+    item 2(a)). A row keeps the country it was stored with while its venue id stands; a new one takes a country already
+    stored for that id, else one a saved answer names, the one the by-id answer names too where there is a choice
+    (none is stored until that answer is there).
   - A PLAYED fixture's flag moves only by the receipted, guarded `intl-venue-override --apply` (160 item 2: "the
     re-derivation is receipted per row changed"; 160 item 3's stop; confirmed by 431 item 2(a)): the daily run keeps
-    the stored flag and rule and counts the row as pending. One case is the daily run's: an unknown flag on a row whose
-    two answers agree, as the ingest has always filled it when the provider names a ground late.
+    the stored flag and rule and counts the row as pending. The one thing it writes on such a row is the end of a
+    derivation it began itself: a row it stored as "not asked", once its ground has its answer.
   - A fixture STILL TO COME (its stored kickoff after the run's clock) and a row the ingest creates are derived at once
-    (431 item 2(c): "A flag set before the kickoff is an input, not a correction of history"); sync() asks the by-id
-    answer for their grounds alone, --max-by-id-calls a run at most, and keeps each. A row with no stored kickoff
-    counts as played.
+    (431 item 2(c): "A flag set before the kickoff is an input, not a correction of history"). sync() asks the by-id
+    answer for the grounds of those and of the "not asked" rows alone, the soonest kickoff first, --max-by-id-calls a
+    run at most, and keeps each. Until its ground is asked such a game is unknown, a known flag included, and the
+    console counts it. A row with no stored kickoff counts as played.
 resolve() and intl_venue_resolved are not touched (429 item 1(d)): resolve() reads the files of <venues-dir> itself,
-never those of its by_id folder.
+never those of its by_id folder. It reads every row whose neutral_v3 is NULL, so also the ones the table makes unknown,
+into a table no price and no record reads.
 """
 from __future__ import annotations
 
@@ -56,7 +61,7 @@ import os
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from src.ingestion import intl_venue_by_id as vb
@@ -86,7 +91,7 @@ NOT_ASKED = "no by-id answer kept here"
 AGREES = "both answers name one country"
 OTHER = "the by-id answer names another country"
 FAILS = (NOT_ID, TWO_GROUNDS, OTHER, "not served by id", "refused by id", "served by id without a country",
-         "served by id under more than one country")        # unknown, and a line is what settles it
+         "served by id under more than one country")        # unknown; a line settles it, venue 0 apart (no line may)
 
 
 def load_lines(path=None) -> dict[int, dict]:
@@ -201,9 +206,9 @@ def _one_ground(a: dict, b: dict) -> bool:
     return bool(same) and all(same)
 
 
-def two_grounds(venues_dir) -> dict[int, list[str]] | None:
-    """The ids the saved country answers (venues_<country>.json) name as different grounds under different countries
-    (433 item 1(e)), each with what they name it; None when the folder holds no such answer."""
+def saved_grounds(venues_dir, unread: list | None = None) -> dict[int, list[dict]] | None:
+    """venue id -> its rows in the saved country answers (venues_<country>.json); None when the folder holds none. An
+    answer that cannot be read is refused, or named in `unread` where the caller goes on without it."""
     files = sorted(glob.glob(os.path.join(str(venues_dir), "venues_*.json"))) if venues_dir else []
     if not files:
         return None
@@ -215,7 +220,18 @@ def two_grounds(venues_dir) -> dict[int, list[str]] | None:
                     if v.get("id") is not None:
                         rows[v["id"]].append(v)
         except (OSError, ValueError, AttributeError) as err:
-            raise VenueError(f"REFUSED: the saved answer {f} cannot be read ({type(err).__name__}: {err})") from None
+            if unread is None:
+                raise VenueError(f"REFUSED: the saved answer {f} cannot be read ({type(err).__name__}: {err})"
+                                 ) from None
+            unread.append(os.path.basename(f))
+    return rows
+
+
+def two_grounds(rows: dict[int, list[dict]] | None) -> dict[int, list[str]] | None:
+    """The ids saved_grounds() names as different grounds under different countries (433 item 1(e)), each with what the
+    answers name it; None where no answer was read."""
+    if rows is None:
+        return None
     return {i: [f"{v.get('country')}: {v.get('name')}, {v.get('city')}" for v in vs] for i, vs in rows.items()
             if any(_norm(a.get("country")) != _norm(b.get("country")) and not _one_ground(a, b)
                    for n, a in enumerate(vs) for b in vs[n + 1:])}
@@ -275,13 +291,14 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
     with session_scope() as s:
         comps = [c.id for c in s.execute(select(Competition).where(Competition.code.in_(codes))).scalars()]
         area = {t.id: t.area for t in s.execute(select(Team)).scalars()}
-        stored = {mid: (vid, vc) for mid, vid, vc in s.execute(
-            select(IntlMatchVenue.match_id, IntlMatchVenue.venue_id, IntlMatchVenue.venue_country)).all()}
+        stored = {mid: (vid, vc, rule or "") for mid, vid, vc, rule in s.execute(
+            select(IntlMatchVenue.match_id, IntlMatchVenue.venue_id, IntlMatchVenue.venue_country,
+                   IntlMatchVenue.rule)).all()}
         rows = []
         for m in s.execute(select(Match).where(Match.competition_id.in_(comps))).scalars():
             sid = (m.external_ids or {}).get("api_football")
             if sid in fv:
-                rows.append((m.id, fv[sid], area.get(m.home_team_id), _to_come(m.utc_date, clock)))
+                rows.append((m.id, fv[sid], area.get(m.home_team_id), m.utc_date))
         s.rollback()
     countries = sorted({c for _, _, c, _ in rows if c})
     plan = {"matches": len(rows), "with_venue_id": sum(1 for _, v, _, _ in rows if v is not None),
@@ -290,8 +307,8 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
         return {"plan": plan}
     if venues_dir:
         os.makedirs(venues_dir, exist_ok=True)
-    need = [c for c in countries
-            if not (venues_dir and os.path.exists(os.path.join(venues_dir, f"venues_{_slug(c)}.json")))]
+    saved = {c: _saved_answer(venues_dir, c) for c in countries}      # None: none there, or one that cannot be read
+    need = [c for c in countries if saved[c] is None]
     if len(need) > max_calls:
         raise VenueError(f"REFUSED: {len(need)} /venues calls > --max-calls {max_calls}")
     if need and client is None:
@@ -300,82 +317,177 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
             client = APIFootballAdapter()
         except ValueError as e:
             raise VenueError(f"REFUSED: {e}") from None
-    venue_country, keys, calls = {}, Counter(), 0
+    named, keys, calls = defaultdict(set), Counter(), 0
     for c in countries:
-        path = os.path.join(venues_dir, f"venues_{_slug(c)}.json") if venues_dir else None
-        if path and os.path.exists(path):
-            with open(path) as fh:
-                payload = json.load(fh)
-        else:
+        payload = saved[c]
+        if payload is None:
             payload = client._get("venues", {"country": c})
             calls += 1
-            if path:
-                with open(path, "w") as fh:
-                    json.dump(payload, fh)
+            if venues_dir:
+                _save_answer(venues_dir, c, payload)
         for v in payload.get("response") or []:
             keys.update(v.keys())          # count KEYS (law-1 receipt); update(dict) would add values
             if v.get("id") is not None:
-                venue_country[v["id"]] = v.get("country")
-    if venue_country and not {"id", "country"} <= set(keys):
+                named[v["id"]].add(v.get("country"))
+    if named and not {"id", "country"} <= set(keys):
         raise VenueError("REFUSED (law 1): /venues response lacks id/country; keys served: " + ", ".join(sorted(keys)))
-    grounds = []                             # (match id, venue id, its country, home country, to come or a new row)
-    for mid, vid, hc, to_come in rows:
-        was, vc = stored.get(mid, (None, None))
-        if vid is None or was != vid or vc is None:              # else the country the row was stored with
-            vc = venue_country.get(vid) if vid is not None else None
-        grounds.append((mid, vid, vc, hc, to_come or mid not in stored))
-    src, asked = _by_id_answers(grounds, Sources(lines, {}, two_grounds(venues_dir)), kept_in, max_by_id_calls, client)
+    unread: list[str] = []
+    lists = saved_grounds(venues_dir, unread) or {}
+    held = defaultdict(set)                          # venue id -> the countries its stored rows hold
+    for vid, vc, _ in stored.values():
+        if vid is not None and vc:
+            held[vid].add(vc)
+    grounds = []
+    for mid, vid, hc, kickoff in rows:
+        was, vc, rule = stored.get(mid, (None, None, ""))
+        to_come = _to_come(kickoff, clock)
+        if vid is None and not to_come:                              # a ground no longer served is no news of a game
+            vid = was                                                # already played: the row keeps the one it has
+        if vid is None or was != vid or vc is None:                  # else the country the row was stored with
+            of = held.get(vid) or {v.get("country") for v in lists.get(vid, ())} | named.get(vid, set())
+            choice = sorted(c for c in of if c)
+        else:
+            choice = [vc]
+        grounds.append(Ground(mid, vid, hc, choice, kickoff, to_come, mid not in stored, NOT_ASKED in rule))
+    src, asked = _by_id_answers(grounds, Sources(lines, {}, two_grounds(lists)), kept_in, max_by_id_calls, client)
+    asked["unread"] = unread + asked["unread"]
     out, table = Counter(), Counter()
     with session_scope() as s:
-        for mid, vid, vc, hc, at_once in grounds:
+        for g in grounds:
+            vid, hc, vc = g.vid, g.home, g.country(src)
             flag, rule, why = derive(vid, vc, hc, src)
-            r = s.get(IntlMatchVenue, mid)
+            r = s.get(IntlMatchVenue, g.mid)
             existing = r is not None
             if not existing:
-                r = IntlMatchVenue(match_id=mid, rule=rule)      # a new row: no stored flag to move
+                r = IntlMatchVenue(match_id=g.mid, rule=rule)        # a new row: no stored flag to move
+            elif not g.at_once and why == NOT_ASKED:
+                table["played_not_asked"] += 1                       # nothing is known of the condition: as stored
+                flag, rule = r.neutral_v3, r.rule
             elif (flag, rule) != (r.neutral_v3, r.rule):
-                was = r.rule or ""
-                by_table = RULED_TAG in rule or RULED_TAG in was
-                late = r.neutral_v3 is None and why == AGREES and (RULED_TAG not in was or NOT_ASKED in was)
-                if at_once:
-                    table["to_come"] += by_table                 # derived at once, as a new row is (431 item 2(c))
-                elif (by_table or flag != r.neutral_v3) and not late:
+                if g.to_come:
+                    table["to_come"] += 1                            # derived at once (431 item 2(c))
+                elif g.unfinished:
+                    table["finished"] += 1                           # the end of a derivation this ingest began
+                else:
                     # A PLAYED row (or one with no stored kickoff): its flag and rule stay as stored until
                     # `intl-venue-override --apply` moves and receipts them; the venue it is served is stored below.
-                    table["played_not_asked" if why == NOT_ASKED else "played_pending"] += 1
+                    table["played_pending"] += 1
                     flag, rule = r.neutral_v3, r.rule
+            if g.at_once and why == NOT_ASKED:
+                table["unasked"] += 1
+                table["unasked_was_known"] += existing and r.neutral_v3 is not None
+                if len(g.choice) > 1:
+                    vc = None                                        # the answer that chooses between them is to come
             if existing and (r.venue_id, r.venue_country, r.home_country, r.neutral_v3, r.rule) != (
                     vid, vc, hc, flag, rule):
                 r.derived_at = utc_now_naive()               # the flag's ingest time moves only when the row does
             r.venue_id, r.venue_country, r.home_country, r.neutral_v3, r.rule = vid, vc, hc, flag, rule
             s.add(r)
             out["unknown" if flag is None else "neutral" if flag else "home"] += 1
-            if vid is not None and vid not in venue_country:
+            if vid is not None and vid not in named:
                 out["venue_not_in_any_queried_country"] += 1
-    return {"plan": plan, "calls": calls, "venue_keys": dict(keys), "venues_resolved": len(venue_country),
-            "neutral_v3": dict(out), "lines": len(lines), "by_id": asked,
-            "table": {k: table[k] for k in ("to_come", "played_pending", "played_not_asked")}}
+    return {"plan": plan, "calls": calls, "venue_keys": dict(keys), "venues_resolved": len(named),
+            "neutral_v3": dict(out), "lines": len(lines), "by_id": asked, "table": {k: table[k] for k in TABLE_COUNTS}}
 
 
-def _by_id_answers(grounds, src: Sources, kept_in, cap, client) -> tuple[Sources, dict]:
-    """The by-id answers of one ingest: those kept on this machine for every ground in the rows, and one call, kept
-    before it is used, for each ground of a fixture still to come or of a new row that has none (cap calls a run). A
-    call that fails, or the cap, leaves the rest for the next run: unknown until then, and the run goes on."""
-    r = {"calls": 0, "kept": 0, "not_asked": 0, "stopped": None}
-    every = {vid for _, vid, vc, _, _ in grounds if basis(vid, vc, src) == NOT_ASKED}
-    ask = {vid for _, vid, _, _, at_once in grounds if at_once} & every
-    if ask and not kept_in:
-        raise VenueError(f"REFUSED: {len(ask)} grounds need the provider's answer by id (480 item 1(b)) and there is "
-                         "no folder to keep it in: name --venues-dir; nothing written")
-    if not every or not kept_in:
-        return src, r
+TABLE_COUNTS = ("to_come", "finished", "played_pending", "played_not_asked", "unasked", "unasked_was_known")
+
+
+@dataclass(frozen=True)
+class Ground:
+    """One row of an ingest, before its flag is derived: `choice` holds the countries the provider's answers give its
+    ground, one where the row or another row of that ground already holds one."""
+    mid: int
+    vid: int | None
+    home: str | None
+    choice: list[str]
+    kickoff: datetime | None
+    to_come: bool
+    new: bool
+    unfinished: bool                                 # stored by an earlier run as NOT_ASKED
+
+    @property
+    def at_once(self) -> bool:
+        return self.to_come or self.new or self.unfinished
+
+    def country(self, src: Sources) -> str | None:
+        """The country to store: the one the by-id answer names too, else the first by name; never the day's order."""
+        if len(self.choice) > 1 and self.vid in src.answers:
+            by_id = _norm(_by_id(src.answers[self.vid], self.vid)[0])
+            for c in self.choice:
+                if by_id is not None and _norm(c) == by_id:
+                    return c
+        return self.choice[0] if self.choice else None
+
+
+def _saved_answer(venues_dir, country: str) -> dict | None:
+    """One saved /venues?country answer, or None where there is none or it cannot be read: it is asked again."""
+    if not venues_dir:
+        return None
     try:
-        kept = vb.fetch(every, kept_in, plan_only=True)              # the kept answers; nothing asked
-        new = vb.fetch(ask - set(kept["answers"]), kept_in, max_calls=cap, client=client)
-    except vb.ByIdRefused as e:
+        with open(os.path.join(venues_dir, f"venues_{_slug(country)}.json")) as fh:
+            payload = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _save_answer(venues_dir, country: str, payload) -> None:
+    """Kept whole or not at all, as a by-id answer is: a run killed here leaves no half-written answer."""
+    path = Path(venues_dir) / f"venues_{_slug(country)}.json"
+    try:
+        vb._keep(path, payload)
+    except OSError as err:
+        raise VenueError(f"REFUSED: the answer for {country} could not be kept ({err}); nothing written") from None
+
+
+BY_ID_FAILURES = 3                                   # by-id calls that may fail in one run before it asks no more
+
+
+def _by_id_answers(grounds: list[Ground], src: Sources, kept_in, cap, client) -> tuple[Sources, dict]:
+    """The by-id answers of one ingest: those kept on this machine for every ground in the rows, and one call, kept
+    before it is used, for each ground without one that a row derived at once stands on: the soonest kickoff first, cap
+    calls a run. A call that fails is passed over, so one ground never keeps the others waiting, and BY_ID_FAILURES of
+    them end the asking. What is left is asked by the next run, and unknown until then; the ingest goes on."""
+    r = {"calls": 0, "kept": 0, "not_asked": 0, "stopped": None, "unread": []}
+    wait = [g for g in grounds if basis(g.vid, g.country(src), src) == NOT_ASKED]
+    if wait and not kept_in and any(g.at_once for g in wait):
+        n = len({g.vid for g in wait if g.at_once})
+        raise VenueError(f"REFUSED: {n} grounds need the provider's answer by id (480 item 1(b)) and there is "
+                         "no folder to keep it in: name --venues-dir; nothing written")
+    if not wait or not kept_in:
+        return src, r
+    answers = {}
+    for vid in sorted({g.vid for g in wait}):
+        try:
+            answers.update(vb.fetch([vid], kept_in, plan_only=True)["answers"])          # what is kept; nothing asked
+        except vb.ByIdRefused:
+            r["unread"].append(vb.answer_path(kept_in, vid).name)
+    r["kept"] = len(answers)
+    soonest = sorted((g for g in wait if g.at_once), key=lambda g: (not g.to_come, g.kickoff or datetime.max, g.mid))
+    ask = [vid for vid in dict.fromkeys(g.vid for g in soonest) if vid not in answers]
+    unread, failed = set(r["unread"]), []
+    try:
+        for vid in ask:
+            if r["calls"] >= cap or len(failed) >= BY_ID_FAILURES:
+                break
+            if vb.answer_path(kept_in, vid).name in unread:
+                continue                                            # its file is there: never asked over, named instead
+            client = client or vb._client()                         # one adapter: its pace is its own
+            new = vb.fetch([vid], kept_in, max_calls=1, client=client)
+            r["calls"] += new["calls"]
+            answers.update(new["answers"])
+            if new["stopped"]:
+                failed.append(new["stopped"])
+    except (vb.ByIdRefused, ValueError) as e:                       # no key, or no folder: nothing could be asked
         raise VenueError(f"REFUSED: {e}") from None
-    r.update(calls=new["calls"], kept=len(kept["answers"]), not_asked=len(new["not_asked"]), stopped=new["stopped"])
-    return Sources(src.lines, {**kept["answers"], **new["answers"]}, src.two_grounds), r
+    r["not_asked"] = sum(1 for vid in ask if vid not in answers)
+    if len(failed) >= BY_ID_FAILURES:
+        failed.append(f"{BY_ID_FAILURES} calls failed: no more asked in this run")
+    elif r["not_asked"] > len(failed) + sum(vb.answer_path(kept_in, v).name in unread for v in ask):
+        failed.append(f"the call cap ({cap}) reached")
+    r["stopped"] = "; ".join(failed) or None
+    return Sources(src.lines, answers, src.two_grounds), r
 
 
 def _cohort_ids(s) -> tuple[set[int] | None, str]:
@@ -451,16 +563,17 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
     from src.db.schema import Competition, IntlMatchVenue, Match, Team
     from src.timeutil import utc_now_naive
 
-    q = (select(IntlMatchVenue, Match, Competition.code)
+    q = (select(IntlMatchVenue, Match.id, Match.season, Match.utc_date, Match.home_team_id, Match.away_team_id,
+                Competition.code)                    # no column of a score is read (480 item 1(e))
          .join(Match, Match.id == IntlMatchVenue.match_id)
          .join(Competition, Competition.id == Match.competition_id)
          .where(or_(IntlMatchVenue.venue_id.isnot(None), IntlMatchVenue.rule.contains(RULED_TAG)))
          .order_by(Match.utc_date, Match.id))
     try:
         lines, rows = load_lines(), s.execute(q).all()
-        ids = {v.venue_id for v, _, _ in rows if v.venue_id is not None}
+        ids = {row[0].venue_id for row in rows if row[0].venue_id is not None}
         answers = vb.fetch(ids, kept_in, plan_only=True)["answers"] if kept_in else {}
-        src = Sources(lines, answers, two_grounds(venues_dir))
+        src = Sources(lines, answers, two_grounds(saved_grounds(venues_dir)))
     except (VenueError, vb.ByIdRefused) as e:
         raise OverrideRefused(f"{str(e).removeprefix('REFUSED: ')}; nothing written") from None
     out = {"rows_read": len(rows), "flag_changed": [], "rule_only": 0, "unchanged": 0, "applied": False,
@@ -471,14 +584,15 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
     else:
         out["cohort"] = f"given ({len(cohort_ids)})"
     names, writes = {}, []
-    for v, m, code in rows:
+    for v, mid, season, kickoff, home, away, code in rows:
         flag, rule, why = derive(v.venue_id, v.venue_country, v.home_country, src)
         out["bases"][why] += 1
-        out["ids"][why].add(v.venue_id)
+        if v.venue_id is not None:
+            out["ids"][why].add(v.venue_id)
         if why in FAILS:
             out["fails"][v.venue_id][why] += 1
-        if why == NOT_ASKED:                             # nothing is known of the condition: the row stays as stored
-            continue
+        if why == NOT_ASKED or (why == NO_COUNTRY and NOT_ASKED in (v.rule or "")):
+            continue                                     # nothing is known of the condition yet: the row stays as stored
         if flag == v.neutral_v3 and rule == v.rule:
             out["unchanged"] += 1
             continue
@@ -486,17 +600,17 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
         if flag == v.neutral_v3:
             out["rule_only"] += 1
             continue
-        for tid in (m.home_team_id, m.away_team_id):
+        for tid in (home, away):
             if tid not in names:
                 t = s.get(Team, tid)
                 names[tid] = t.name if t else str(tid)
         out["flag_changed"].append({
-            "match_id": m.id, "code": code, "season": m.season, "kickoff": m.utc_date,
-            "home": names[m.home_team_id], "away": names[m.away_team_id], "venue_id": v.venue_id,
+            "match_id": mid, "code": code, "season": season, "kickoff": kickoff,
+            "home": names[home], "away": names[away], "venue_id": v.venue_id,
             "venue_country": v.venue_country, "home_country": v.home_country, "before": v.neutral_v3,
-            "after": flag, "basis": why, "cohort": cohort_ids is not None and m.id in cohort_ids})
+            "after": flag, "basis": why, "cohort": cohort_ids is not None and mid in cohort_ids})
     out["lines_unused"] = sorted(set(lines) - ids)
-    spelled = {_norm(c) for v, _, _ in rows for c in (v.venue_country, v.home_country)}
+    spelled = {_norm(c) for row in rows for c in (row[0].venue_country, row[0].home_country)}
     out["lines_unmatched"] = sorted(i for i, o in lines.items() if o["country"] and _norm(o["country"]) not in spelled)
     out["cohort_known"] = cohort_ids is not None
     out["cohort_moving"] = sum(1 for x in out["flag_changed"] if x["cohort"])
@@ -515,7 +629,7 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
                    "cannot be read (480 item 1(d))")
     elif out["ids"][NOT_ASKED]:
         refused = (f"{len(out['ids'][NOT_ASKED])} venue ids have no line and no by-id answer kept under {kept_in} "
-                   "(480 item 1(b)): intl-venue-by-id asks and keeps them")
+                   f"(480 item 1(b)): `intl-venue-by-id --db COPY --out-dir {kept_in}` asks and keeps them")
     if refused:
         s.rollback()
         raise OverrideRefused(f"{refused}; nothing written", result=out)
@@ -534,9 +648,14 @@ def _ids(xs) -> str:
     return f"{len(xs)}" + (" (" + ", ".join(map(str, xs)) + ")" if xs else "")
 
 
+PROVIDER_ROWS = ("THIS RECEIPT HOLDS THE PROVIDER'S ROWS: it goes to the architect and never on an Issue or a PR; only "
+                 "the ruled table's own lines do (480 item 2)")
+
+
 def rederive_lines(r: dict) -> list[str]:
     lines, changed, n_cohort = r["lines"], r["flag_changed"], r["cohort_moving"]
-    L = [f"INTL-VENUE-OVERRIDE ({TABLE_RULING}){'' if r['applied'] else ' · DRY RUN: nothing written'} · the ruled "
+    L = [PROVIDER_ROWS,
+         f"INTL-VENUE-OVERRIDE ({TABLE_RULING}){'' if r['applied'] else ' · DRY RUN: nothing written'} · the ruled "
          f"table has {len(lines)} lines:"]
     for vid, o in sorted(lines.items()):
         L.append(f"  - venue {vid} -> {o['country'] or UNKNOWN} · addendum {o['addendum']}, ruled {o['ruled']} · "
@@ -546,9 +665,11 @@ def rederive_lines(r: dict) -> list[str]:
     L.append(f"  by-id answers read from {r['kept_in']} · saved country answers "
              + (f"read from {r['venues_dir']}" if r["two_grounds"] is not None
                 else f"NOT READ, none under {r['venues_dir']}: ids that name different grounds are not known here"))
-    L.append(f"  rows with a venue id {r['rows_read']}: "
+    L.append(f"  rows read (a venue id, or a rule that names the table) {r['rows_read']}: "
              + " · ".join(f"{k} {r['bases'][k]} (ids {len(r['ids'][k])})"
                           for k in (LINE, AGREES, NO_COUNTRY, *FAILS, NOT_ASKED) if r["bases"][k]))
+    L.append("  ids with no stored country (unknown as before; nothing to compare): "
+             + _ids(sorted(r["ids"][NO_COUNTRY])))
     L.append(f"  THE CONDITION FAILS AND NO LINE RULES IT (unknown): {len(r['fails'])} ids")
     for vid, c in sorted(r["fails"].items()):
         L.append(f"    - venue {vid} · " + ", ".join(f"{k}: {n} games" for k, n in sorted(c.items()))

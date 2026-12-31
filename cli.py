@@ -2332,11 +2332,13 @@ def intl_home_abroad_receipt_cmd(since, out_path):
 @click.option("--from-dir", "save_dir", required=True, help="The intl-sync --save directory (venue ids, 0 calls).")
 @click.option("--venues-dir", default=None, help="Save (and replay) the /venues responses here (never under data/).")
 @click.option("--plan", "plan_only", is_flag=True, help="Print the route-B call count; fetch nothing, write nothing.")
-@click.option("--max-calls", default=230, show_default=True, help="Refuse a plan needing more /venues calls.")
+@click.option("--max-calls", default=230, show_default=True, help="Refuse a plan needing more /venues?country calls "
+              "(the by-id calls are not in the plan).")
 @click.option("--by-id-dir", default=None, help="Where the by-id answers are kept and read (default: the folder by_id "
               "under --venues-dir; never under data/).")
 @click.option("--max-by-id-calls", default=60, show_default=True, help="At most this many by-id calls a run, for the "
-              "grounds of fixtures still to come and of new rows; the rest wait for the next run, unknown until then.")
+              "grounds of fixtures still to come and of new rows, the soonest kickoff first; the rest wait for the "
+              "next run, unknown until then.")
 def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, max_by_id_calls):
     """intl-neutral-v3 INGEST (intl-elo-v2 (b), ARCHITECT 2026-10-02): venue ids
     from the saved /fixtures, /venues?country=<home country> per distinct home
@@ -2345,8 +2347,9 @@ def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, m
     TABLE (addendum 480 item 1; src/ingestion/intl_venue_lines.json) decides a
     venue it has a line for; elsewhere the stored country stands only where the
     provider's by-id answer names the same one, else the flag is unknown. A
-    played fixture's flag moves only by intl-venue-override --apply. Take the
-    .backup first. Upsert, never deletes."""
+    played fixture's flag moves only by intl-venue-override --apply; this step
+    finishes only a derivation it began itself. Take the .backup first. Upsert,
+    never deletes."""
     from src.db.database import init_db
     from src.ingestion import intl_venues as iv
 
@@ -2363,17 +2366,22 @@ def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, m
                f"· /venues?country calls {p['calls']}")
     if plan_only:
         return
-    click.echo(f"  provider calls this run {r['calls']} · venues resolved {r['venues_resolved']} · /venues keys "
-               "(law 1): " + ", ".join(sorted(r["venue_keys"])))
+    click.echo(f"  /venues?country calls this run {r['calls']} · venues resolved {r['venues_resolved']} · /venues "
+               "keys (law 1): " + ", ".join(sorted(r["venue_keys"])))
     click.echo("  neutral_v3: " + " · ".join(f"{k} {v}" for k, v in sorted(r["neutral_v3"].items())))
     # 431 item 2(c): "sync() counts those rows on a line of their own"; every count prints at 0 too (law 2)
     q, c = r["by_id"], r["table"]
-    click.echo(f"  by-id answers (480 item 1(b)): {q['kept']} kept before this run · {q['calls']} asked in it · "
-               f"{q['not_asked']} not yet asked (unknown until they are)"
-               + (f" · STOPPED: {q['stopped']}" if q["stopped"] else ""))
-    click.echo(f"  the ruled venue table: {r['lines']} lines · fixtures still to come derived under it at once "
-               f"{c['to_come']} · played fixtures pending intl-venue-override --apply {c['played_pending']} · played "
-               f"fixtures left as stored, no by-id answer kept {c['played_not_asked']}")
+    click.echo(f"  by-id answers (480 item 1(b)): grounds with one kept {q['kept']} · /venues?id calls this run "
+               f"{q['calls']} · grounds still without one {q['not_asked']} · games unknown until it is there "
+               f"{c['unasked']} (with a known flag before {c['unasked_was_known']})"
+               + (f" · NOT ALL ASKED: {q['stopped']}" if q["stopped"] else ""))
+    if q["unread"]:
+        click.echo(f"  SAVED ANSWERS THAT CANNOT BE READ, passed over (move each aside and re-run): "
+                   + ", ".join(q["unread"]))
+    click.echo(f"  the ruled venue table: {r['lines']} lines · games still to come changed at once {c['to_come']} · "
+               f"played games: derivations this step had begun, finished {c['finished']} · pending "
+               f"intl-venue-override --apply {c['played_pending']} · left as stored, no by-id answer kept "
+               f"{c['played_not_asked']}")
     click.echo(f"  RULE: {iv.NEUTRAL_V3_RULE}")
 
 
@@ -2456,7 +2464,8 @@ def intl_venue_override_cmd(db, venues_dir, by_id_dir, apply_):
     ids where the condition fails and no line rules them, and every row whose neutral_v3 changes, with its flag before
     and after, by competition-season, the confirmation cohort's fixtures among them named (more than two: STOP, to the
     architect). It asks the provider nothing (intl-venue-by-id does) and reads no score. The stored venue_country stays
-    the provider's; the rule names the line or the cause. A DRY RUN unless --apply."""
+    the provider's; the rule names the line or the cause. The receipt holds the provider's rows, so it goes to the
+    architect and never on an Issue or a PR (480 item 2). A DRY RUN unless --apply."""
     from src.ingestion import intl_venues as iv
 
     try:

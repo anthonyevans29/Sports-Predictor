@@ -30,10 +30,10 @@ a rate limit still stops the run as today, resumable." The provider refuses the 
 non-empty mapping naming only the parameter asked (ID_ERROR_KEYS, "id": {'id': 'The Id field cannot be 0.'}); any
 other errors block (a request limit, a token, an access error, a list) stops the run, nothing kept for that id.
 
-How a stored 0 gets there (437 item 2(d), law 1): intl_match_venue.venue_id has ONE writer, intl_venues.sync
-(src/ingestion/intl_venues.py:124), which stores the id fixture_venues reads from the saved /fixtures files,
-`(fx.get("venue") or {}).get("id")` (src/ingestion/intl_venues.py:55), as served: a missing id stays NULL (never counted
-here, stored_venues reads venue_id IS NOT NULL). No code writes 0 for a missing id, so a stored 0 is the provider's own
+How a stored 0 gets there (437 item 2(d), law 1): intl_match_venue.venue_id has ONE writer, intl_venues.sync, which
+stores the id intl_venues.fixture_venues reads from the saved /fixtures files, `(fx.get("venue") or {}).get("id")`, as
+served: a missing id stays NULL (never counted here, stored_venues reads venue_id IS NOT NULL). No code writes 0 for a
+missing id, so a stored 0 is the provider's own
 `"venue": {"id": 0, ...}` in a saved fixture.
 """
 from __future__ import annotations

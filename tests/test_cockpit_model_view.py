@@ -124,10 +124,10 @@ SENTENCES = {
                             "model with."),
     "two bookmakers": (dict(p=(.540, .250, .210), fair=(.520, .260, .220), books=2), "PASS", "noref",
                        NO + "the model rated a win for Aldmere at 54.0%, only 2.0 points above the bookmakers' 52.0%; a "
-                            "recommendation needs 4 points or more. Only 2 bookmakers had priced it."),
+                            "recommendation needs 4 points or more. Only 2 bookmakers had priced all three outcomes."),
     "one bookmaker, chance": (dict(p=(.450, .280, .270), fair=(.400, .290, .310), books=1), "PASS", "noref",
                               NO + "the model gave none of the three outcomes a chance of 50% or more. Only 1 bookmaker had "
-                                   "priced it."),
+                                   "priced all three outcomes."),
     "thin": (dict(p=(.600, .230, .170), fair=(.540, .260, .200), books=3), "PASS", "thin_close",
              NO + "only 3 bookmakers had priced all three outcomes; a recommendation needs four or more."),
     "default": (dict(p=(.620, .220, .160), fair=(.500, .270, .230), rating=("model", "default")), "PASS", "default_rating",
@@ -341,6 +341,42 @@ def test_the_coverage_file_decides_which_model_is_live(tmp_path):
     assert "Not described yet for this competition." in text and "What it did not use" not in text
 
 
+@pytest.mark.parametrize("ko,here", [
+    (datetime(2027, 1, 16, 5, 0), True), (datetime(2027, 1, 17, 4, 59), True),         # the first and the last minute of Jan 16 in New York
+    (datetime(2027, 1, 16, 4, 59), False), (datetime(2027, 1, 17, 5, 0), False), (datetime(2027, 1, 19, 20, 0), False)])
+def test_a_card_stands_on_its_own_days_list(tmp_path, ko, here):
+    """852 item 1(a): "A game whose kick-off's New York date is not the loaded list's date has no card, and your sentence of Q1
+    says which day the list is for"."""
+    doc = desk([game(1, "Aldmere", "Brackwell", **GOOD), game(2, "Corley", "Dunmore", **GOOD, ko=ko)], AS_OF.replace(day=15))
+    say = ("The list of live models loaded is for Saturday, January 16. It speaks for that day alone, so a game of the "
+           "Premier League on another day has no card.")
+    found, rest, _ = cards(tmp_path, [doc], now="2027-01-15T14:30:00Z")
+    assert set(found) == ({"Aldmere", "Corley"} if here else {"Aldmere"}) and rest.count(say) == (0 if here else 1)
+    assert not words.offences(rest)
+    if here:
+        return
+    alone = desk([game(2, "Corley", "Dunmore", **GOOD, ko=ko)], AS_OF.replace(day=15))
+    found, rest, _ = cards(tmp_path, [alone], now="2027-01-15T14:30:00Z")
+    assert not found and say in rest and "No game with a live model" not in rest and "has been played" not in rest
+    done = results([result(2, "Corley", "Dunmore", GOOD["p"], (1, 0), date=ko.isoformat())], "2027-01-19")      # played: nothing is held back
+    assert "has been played" in cards(tmp_path, [alone], done=[done])[1] and say not in cards(tmp_path, [alone], done=[done])[1]
+    elc = desk([game(3, "Eastry", "Fenwick", **GOOD)], AS_OF.replace(day=15))             # another live league, its game on the list's day
+    elc["competition_code"] = elc["predictions"][0]["competition"] = "ELC"
+    rest = cards(tmp_path, [doc, elc], {**COVER, "competitions": COVER["competitions"] + [{"code": "ELC", "status": "LIVE"}]})[1]
+    assert rest.count("It speaks for that day alone") == 1 and say in rest                 # the note names the league it is true of
+    other = {"date": "2027-01-16", "competitions": [{"code": "PL", "status": "MARKET-ONLY"}]}
+    assert say not in cards(tmp_path, [doc], other)[1]                                  # no live model there: nothing to say of a day
+    for undated in ({"competitions": COVER["competitions"]}, {**COVER, "date": None}):
+        found, rest, _ = cards(tmp_path, [doc], undated)
+        assert not found and "The list of live models loaded is for a day it does not name." in rest
+
+
+def test_a_game_with_no_kick_off_time_is_of_no_day(tmp_path):
+    doc = desk([game(1, "Aldmere", "Brackwell", **GOOD)])
+    doc["predictions"][0]["utc_date"] = None
+    assert not cards(tmp_path, [doc])[0] and not cards(tmp_path, [doc], {**COVER, "date": None})[0]
+
+
 def test_no_file_and_no_game_say_so(tmp_path):
     assert "No forecast is loaded yet." in cards(tmp_path, [])[1]
     assert "No game with a live model is in the files loaded." in cards(tmp_path, [desk([])])[1]
@@ -360,18 +396,25 @@ def test_one_card_a_game_by_kind_then_by_the_newest_comparison(tmp_path):
                        ([early, at(.62, 14, 40, mid=77)], "62.0%")):                    # another machine's id for the same game
         found, _, raw = cards(tmp_path, docs)
         assert raw.count("<article") == 1 and f"most likely outcome at {want}" in found["Aldmere"], (want, found)
-    two = desk([game(1, "Aldmere", "Brackwell", **GOOD), game(2, "Aldmere", "Brackwell", **GOOD, ko=KO + timedelta(days=30))])
-    assert cards(tmp_path, [two])[2].count("<article") == 2                             # the same teams on another day
+    two = desk([game(1, "Aldmere", "Brackwell", **GOOD), game(2, "Aldmere", "Brackwell", **GOOD, ko=KO + timedelta(hours=4))])
+    assert cards(tmp_path, [two])[2].count("<article") == 2                             # the same teams at another start
 
 
 def test_a_started_game_keeps_its_card_until_its_result_is_loaded(tmp_path):
-    doc = desk([game(1, "Aldmere", "Brackwell", **GOOD)])
-    later = "2027-01-16T15:00:00Z"
+    """852 item 1(b): "The page says "Kicked off at" only where the row it shows is the run before kick-off's own ... Where the
+    start time has passed and the row shown is an earlier comparison, the card claims no kick-off"."""
+    doc, run = desk([game(1, "Aldmere", "Brackwell", **GOOD)]), desk([game(1, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=25), True)
+    later, passed = "2027-01-16T15:00:00Z", "Its start time, 10:00 AM ET, has passed, and the last comparison before it was not loaded."
+    for docs in ([run], [doc, run]):
+        card = cards(tmp_path, docs, now=later)[0]["Aldmere"]
+        assert "Kicked off at 10:00 AM ET. The comparison below was made Sat, Jan 16, 9:25 AM ET. Chance when compared, 34 minutes before kick-off" in card
+        assert "61.2%" in card and "start time" not in card
     card = cards(tmp_path, [doc], now=later)[0]["Aldmere"]
-    assert "Kicked off at 10:00 AM ET. The comparison below was made Sat, Jan 16, 4:05 AM ET. Chance when compared" in card
-    assert "61.2%" in card
-    assert "Chance when compared, 5 hours 54 minutes before kick-off" in card
-    assert "icked off" not in cards(tmp_path, [doc], now="2027-01-16T14:59:59Z")[0]["Aldmere"]
+    assert passed + " The comparison below was made Sat, Jan 16, 4:05 AM ET. Chance when compared, 5 hours 54 minutes before its start time" in card
+    assert "61.2%" in card and "icked off" not in card and "kick-off" not in card
+    for docs in ([doc], [run]):                                                          # before the start: neither sentence
+        card = cards(tmp_path, docs, now="2027-01-16T14:59:59Z")[0]["Aldmere"]
+        assert "icked off" not in card and "start time" not in card and "before kick-off" in card
     after = desk([game(1, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=15, minute=1))
     card = cards(tmp_path, [after], now=later)[0]["Aldmere"]
     assert card.endswith("The comparison made before kick-off was not loaded.") and "%" not in card
@@ -441,7 +484,7 @@ def test_a_game_called_off_stays_so_when_the_file_that_said_it_is_replaced(tmp_p
 
 
 def test_a_kick_off_passes_with_the_view_open(tmp_path):
-    doc = desk([game(1, "Aldmere", "Brackwell", **GOOD)])
+    doc = desk([game(1, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=25), True)
     got = page(tmp_path, f"""modelDocs=[{{name:"f",doc:{json.dumps(doc)}}}]; coverageDoc={json.dumps(COVER)}; const box=$("modelCards"), out=[ticks.length];
       Date.now=()=>Date.parse("2027-01-16T14:59:00Z"); renderModelView(); renderModelView(); out.push(ticks.length,box.innerHTML);
       Date.now=()=>Date.parse("2027-01-16T15:01:00Z"); $("modelView").hidden=true; ticks[0](); out.push(box.innerHTML);
@@ -457,11 +500,30 @@ def test_a_run_for_the_old_date_does_not_stand_over_the_new_dates_comparison(tmp
     for docs in ([old, new], [new, old]):
         card = cards(tmp_path, docs)[0]["Aldmere"]
         assert "at 40.0%" in card and "61.2%" not in card
+    after = desk([game(1, "Aldmere", "Brackwell", p=(.40, .31, .29), fair=(.4, .3, .3))], AS_OF.replace(hour=15, minute=1))
+    card = cards(tmp_path, [old, after], now="2027-01-16T15:05:00Z")[0]["Aldmere"]     # nor does it say that the new one kicked off
+    assert "Its start time, 10:00 AM ET, has passed" in card and "icked off" not in card
     late = desk([game(1, "Aldmere", "Brackwell", **GOOD, ko=KO + timedelta(minutes=30))], AS_OF.replace(hour=8), True)
     assert "61.2%" in cards(tmp_path, [late, new])[0]["Aldmere"]      # half an hour's drift is the same start
 
 
-HELD = "The forecast for this game is held: our data provider's listing and our own records disagree on which team is at home."
+@pytest.mark.parametrize("minutes", [15, 60])
+def test_a_run_for_a_start_that_has_moved_since_claims_no_kick_off_at_the_new_one(tmp_path, minutes):
+    """852 item 1(b): the run before kick-off "names what was called off at its start", so only at its own."""
+    run = desk([game(1, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=25), True)
+    moved = desk([game(1, "Aldmere", "Brackwell", **GOOD, ko=KO + timedelta(minutes=minutes))], AS_OF.replace(hour=14, minute=45))
+    card = cards(tmp_path, [run, moved], now="2027-01-16T16:05:00Z")[0]["Aldmere"]
+    assert f"Its start time, {'10:15' if minutes == 15 else '11:00'} AM ET, has passed" in card and "icked off" not in card and "61.2%" in card
+
+
+def test_a_day_is_read_by_its_parts_and_never_by_how_a_browser_writes_a_date(tmp_path):
+    """Two browser versions of 2022 and 2023 wrote en-CA's date month first; every card would have gone."""
+    got = page(tmp_path, """Object.defineProperty(Intl.DateTimeFormat.prototype,"format",{get(){ throw new Error("a locale's own order"); }});
+      say([Date.parse("2027-01-16T04:59:00Z"),Date.parse("2027-01-16T05:00:00Z"),Date.parse("2027-07-05T03:59:00Z")].map(mvEastern));""")
+    assert got == ["2027-01-15", "2027-01-16", "2027-07-04"]
+
+
+HELD = "The forecast for this game is held: our data provider's listing and our own records do not agree on its teams."
 
 
 @pytest.mark.parametrize("mark", ["reversed", "mismatch"])
@@ -814,13 +876,13 @@ def test_a_newer_search_ends_an_older_ones_say(tmp_path):
 
 def test_a_card_leaves_when_the_search_brings_its_result(tmp_path):
     """And the cards are drawn again only where their words change, so an opened expander stays open."""
-    old = desk([game(3, "Corley", "Dunmore", **GOOD, ko=datetime(2027, 1, 9, 15)), game(1, "Eastry", "Fenwick", **GOOD)],
+    old = desk([game(3, "Corley", "Dunmore", **GOOD, ko=datetime(2027, 1, 9, 15)), game(1, "Eastry", "Fenwick", **GOOD, ko=datetime(2027, 1, 9, 20))],
                datetime(2027, 1, 9, 14, 20, tzinfo=timezone.utc))
     t = tree(**{"2027-01-10": {R("2027-01-09"): results()}})
     stubs = f"""const TREE={json.dumps(t)}; async function ghReady(){{ return true; }} async function ghCall(p){{ return JSON.stringify(TREE[p]); }}
       {_fn(_cockpit(), "ghEntries")}"""
     got = page(tmp_path, f"""const box=$("modelCards"); let drawn=0, html=""; Object.defineProperty(box,"innerHTML",{{get(){{return html;}},set(v){{html=v; drawn++;}}}});
-      coverageDoc={json.dumps(COVER)}; modelDocs=[{{name:"f",doc:{json.dumps(old)}}}]; renderModelView(); renderModelView(); const a=[drawn,html];
+      coverageDoc={json.dumps({**COVER, "date": "2027-01-09"})}; modelDocs=[{{name:"f",doc:{json.dumps(old)}}}]; renderModelView(); renderModelView(); const a=[drawn,html];
       modelFindLast().then(()=>say([...a,drawn,html]));""", stubs=stubs)
     assert got[0] == 1 and "Corley v Dunmore" in got[1] and got[2] == 2
     assert "Corley v Dunmore" not in got[3] and "Eastry v Fenwick" in got[3]

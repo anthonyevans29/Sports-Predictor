@@ -3620,10 +3620,12 @@ function mvCardsHTML(docs,cover,results,now,off){
   const games=mvGames(mvRows(docs),off||mvCalledOff(docs,cover)).filter(mvShown), notes=[];
   const its=g=>isFinite(g.kick)&&mvEastern(g.kick)===cover.date, live=games.filter(g=>mvStatus(cover,g.comp)==="LIVE"), open=live.filter(g=>!mvPlayed(results,g));
   for(const code of [...new Set(games.map(g=>g.comp))].sort()){ const none=mvStatus(cover,code)==null, said=(MODEL_COMPETITIONS[code]||{}).said||mvCompName(code);
-    if(none||open.some(g=>g.comp===code&&!its(g))) notes.push(`The list of live models loaded is for ${mvDay(cover.date)||"a day it does not name"}. `
+    if(none||open.some(g=>g.comp===code&&isFinite(g.kick)&&!its(g))) notes.push(`The list of live models loaded is for ${mvDay(cover.date)||"a day it does not name"}. `
       +(none?`It names only competitions with a game that day, and ${said} is not on it, so its forecasts are not shown.`
         :`It speaks for that day alone, so a game of ${said} on another day has no card.`)); }
-  const shown=open.filter(its).sort((a,b)=>(isFinite(a.kick)?a.kick:Infinity)-(isFinite(b.kick)?b.kick:Infinity)||String(a.newest.p.home_team).localeCompare(String(b.newest.p.home_team)));
+  // 856 item 1(a): "Say what is so: its start time is not known"
+  for(const g of open.filter(g=>!isFinite(g.kick))) notes.push(`The start time of ${g.newest.p.home_team} v ${g.newest.p.away_team} is not known, so it has no card.`);
+  const shown=open.filter(its).sort((a,b)=>a.kick-b.kick||String(a.newest.p.home_team).localeCompare(String(b.newest.p.home_team)));
   if(!shown.length&&!notes.length) notes.push(live.length?"Every game with a live model in the files loaded has been played.":"No game with a live model is in the files loaded.");
   return intro+notes.map(say).join("")+shown.map(g=>mvCard(g,now)).join("");
 }

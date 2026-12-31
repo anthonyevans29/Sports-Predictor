@@ -371,10 +371,18 @@ def test_a_card_stands_on_its_own_days_list(tmp_path, ko, here):
         assert not found and "The list of live models loaded is for a day it does not name." in rest
 
 
-def test_a_game_with_no_kick_off_time_is_of_no_day(tmp_path):
-    doc = desk([game(1, "Aldmere", "Brackwell", **GOOD)])
+def test_a_game_with_no_start_time_says_so_and_has_no_card(tmp_path):
+    """856 item 1(a): "a game whose kick-off time is not known now has no card, and the note calls it a game on another day.
+    Say what is so: its start time is not known (law 4)."""
+    doc = desk([game(1, "Aldmere", "Brackwell", **GOOD), game(2, "Corley", "Dunmore", **GOOD)])
     doc["predictions"][0]["utc_date"] = None
-    assert not cards(tmp_path, [doc])[0] and not cards(tmp_path, [doc], {**COVER, "date": None})[0]
+    said = "The start time of Aldmere v Brackwell is not known, so it has no card."
+    found, rest, _ = cards(tmp_path, [doc])
+    assert set(found) == {"Corley"} and rest.count(said) == 1 and "on another day" not in rest and not words.offences(rest)
+    found, rest, _ = cards(tmp_path, [doc], {**COVER, "date": None})
+    assert not found and said in rest
+    for quiet in ({"date": "2027-01-16", "competitions": [{"code": "PL", "status": "MARKET-ONLY"}]}, {"date": "2027-01-16", "competitions": []}):
+        assert said not in cards(tmp_path, [doc], quiet)[1]                                  # no live model there: no card to miss
 
 
 def test_no_file_and_no_game_say_so(tmp_path):

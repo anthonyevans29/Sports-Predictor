@@ -361,8 +361,9 @@ def test_the_probe_imports_nothing_that_opens_the_db():
 
 def test_the_lane_is_appended_with_261_item_1s_dates_and_no_existing_date_moves():
     """261 item 3: "The roadmap gains the two lanes with the dates above (no existing date moves)." Item 1's dated
-    steps in due order; WNBA (item 1(d)) and the adapter ruling are undated, so they are live_needs text (a step's due
-    is never null); 1(e)'s injury-report probe is placed on lane availability-record by 261 and is not a step here."""
+    steps in due order; the adapter ruling is undated, so it is live_needs text (a step's due is never null); WNBA (item
+    1(d)) became a dated step by addendum 660 item 2(b), appended after the NCAA men's tournaments step of 660 item 2(a);
+    1(e)'s injury-report probe is placed on lane availability-record by 261 and is not a step here."""
     from src import roadmap as rm
     doc = rm.load()
     assert rm.validate(doc) == []
@@ -376,12 +377,16 @@ def test_the_lane_is_appended_with_261_item_1s_dates_and_no_existing_date_moves(
     assert [(s["owner"], s["due"], s["done"] and s["done"]["date"]) for s in ln["steps"]] == [
         ("code", "2026-11-10", "2026-11-06"), ("code", "2026-11-19", "2026-11-07"),
         ("operator", "2026-11-21", "2026-11-10"),   # ARCHITECT 2026-11-14 11:25 ET, addendum 381 item 2: DONE 2026-11-10
-        ("code", "2026-12-05", None)]
+        ("code", "2026-12-05", "2026-12-05"),   # ARCHITECT 2026-12-05 08:37 ET, addendum 659 item 1: the word for the mark
+        ("architect", "2027-02-14", None), ("code", "2027-04-30", None)]   # addendum 660 item 2(a) and 2(b), appended
     # addendum 282 item 1: the wiring step DONE EARLY (11-07, #848 and the stored receipt); its due stays as the record
     assert "#848 merged 2026-11-07" in ln["steps"][1]["done"]["receipt"]
     assert "issuecomment-6690809214" in ln["steps"][0]["done"]["receipt"]
     assert "scripts/basketball_source_probe.py" in ln["steps"][0]["what"]
     assert "NCAAMB" in ln["steps"][3]["what"] and "never \"NCAA\", which is football" in ln["steps"][3]["what"]
+    assert "addendum 659 item 1" in ln["steps"][3]["done"]["receipt"]
+    assert "league 116 or elsewhere (addendum 649 item 3)" in ln["steps"][4]["what"]
+    assert ln["steps"][5]["what"].startswith("WNBA (addendum 261 item 1(d)): the same adapter, wired in April")
     assert "the same adapter; wire in April for the May season" in ln["live_needs"]
     assert "A MODEL: NONE DECLARED." in ln["live_needs"]
     assert not any("injury" in s["what"] for s in ln["steps"])   # this lane only: other lanes pin their own steps

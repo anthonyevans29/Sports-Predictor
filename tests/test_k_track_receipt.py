@@ -244,14 +244,38 @@ def test_review_round_three_window_float_boundary_and_composite_no():
     L3["calls"].append({"id": "s1", "log_date": "2095-09-27", "sport": "PL", "game": "Chelsea @ Arsenal",
                         "home": "Arsenal", "away": "Chelsea", "kickoff": "2095-09-27T14:00:00", "status": "open",
                         "pick": "AWAY", "tier": "lean", "engine": "model_edge", "call_type": "straight", "units": 1})
-    L3["fills"].append({"id": "s-no", "ticker": "KXEPLGAME-95SEP27CHEARS-ARS", "side": "no", "qty": 5, "entry": 0.4,
+    L3["fills"].append({"id": "s-no", "ticker": "KXEPLGAME-95SEP27ARSCHE-ARS", "side": "no", "qty": 5, "entry": 0.4,
                         "exit": 1.0, "staked": 2.0, "fees": 0.07, "open_fee": 0.07, "close_fee": 0, "pnl_pre": 3.0,
                         "pnl_net": 2.93, "title": "Arsenal wins — Chelsea"})
     fx = next(f for f in P.classify_fills(L3) if f["id"] == "s-no")
     # fill matcher lane (ARCHITECT 2026-10-06): a composite is never a single-side straight
     assert fx["book"] == "off_book_sports" and fx["composite_no"] is True and "composite" in fx["category"]
+    assert fx["no_on_role"] == "HOME"            # #1202: ARSCHE-ARS is NO on the HOME side (soccer blocks home first)
     txt3 = "\n".join(K.format_fills(L3, LO, HI))
     assert "composite NO fill [s-no]" in txt3 and "booked off_book_sports" in txt3
+
+
+def test_1202_a_soccer_straight_on_a_home_first_block_is_matched_beside_the_nfl_one():
+    """#1202 (ARCHITECT 2026-11-30, addendum 602 item 2(e): "the K-receipt's matched counts" are touched): a YES on
+    Arsenal in KXEPLGAME-95SEP27ARSCHE-ARS is the block's PREFIX, HOME in a three-way family (602 item 2(b)), so it
+    books to the HOME straight s-h and counts MATCHED beside the NFL c1 (BUFKC-KC, the US block away first: KC the
+    suffix, HOME). Read away first, ARS would back AWAY, fit no logged game, and s-h would read UNKNOWN."""
+    L = _ledger()
+    L["calls"].append({"id": "s-h", "log_date": "2095-09-27", "sport": "PL", "game": "Chelsea @ Arsenal",
+                       "home": "Arsenal", "away": "Chelsea", "kickoff": "2095-09-27T14:00:00", "status": "open",
+                       "pick": "HOME", "tier": "lean", "engine": "model_edge", "call_type": "straight", "units": 1,
+                       "exec_cost": 0.5})
+    L["fills"].append({"id": "s-yes", "ticker": "KXEPLGAME-95SEP27ARSCHE-ARS", "side": "yes", "qty": 5, "entry": 0.5,
+                       "exit": 1.0, "staked": 2.5, "fees": 0.09, "open_fee": 0.09, "close_fee": 0, "pnl_pre": 2.5,
+                       "pnl_net": 2.41, "title": "Arsenal wins"})
+    fx = next(f for f in P.classify_fills(L) if f["id"] == "s-yes")
+    assert (fx["backed_role"], fx["book"], fx["call_id"]) == ("HOME", "system_matched", "s-h")
+    rec = K.reconcile(L, LO, HI)
+    d = {r["call_id"]: r["disposition"] for r in rec["rows"]}
+    assert d == {"c1": "MATCHED", "c2": "UNKNOWN", "c3": "UNAVAILABLE", "s-h": "MATCHED"}
+    assert rec["funnel"] == {"eligible": 4, "cost_recorded": 3, "matched": 2}
+    txt = "\n".join(K.format_fills(L, LO, HI))
+    assert "UNAVAILABLE 1 · UNATTEMPTED 0 · ATTEMPTED_UNFILLED 0 · MATCHED 2 · UNKNOWN 1" in txt
 
 
 def test_cli_refuses_a_malformed_fills_or_calls_array_without_a_traceback(tmp_path):

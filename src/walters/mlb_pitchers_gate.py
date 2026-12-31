@@ -15,8 +15,9 @@ GATE-CLASS). The ruling, verbatim, the harness and Code's readings: docs/specs/m
                                     each cohort game OFF and ON, then the metric and the verdict, recorded with
                                     registry.record_run.
 
-- THE ARMS (190 item 1): ON = mlb v2 with the pitcher layer fed the as-of reconstruction (pitcher_stats_asof, the live
-  _resolve_pitcher's construction on the as-of sums, then the live missing-starter shrink); OFF = the same walk's
+- THE ARMS (190 item 1): ON = mlb v2 with the pitcher layer fed the as-of reconstruction (pitcher_stats_asof, the 2026
+  live _resolve_pitcher's construction on the as-of sums, then the 2026 live missing-starter shrink; both left the live
+  path with the layer, ARCHITECT 2026-11-30, addendum 601 item 4); OFF = the same walk's
   pitcher-less call (today's backtest). One walk: the same history, profiles and production config (MLB has no Elo;
   Code's reading (f)). Raw p_home, pre any blend; park factor and the market blend in neither arm.
 - THE SCORED SET: the frozen cohort exactly. A cohort game either arm cannot price (warm-up under 40 games, a missing

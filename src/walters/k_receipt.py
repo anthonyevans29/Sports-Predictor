@@ -285,9 +285,10 @@ def _in_window(c: dict, since: datetime, until: datetime) -> bool:
 
 
 def _real_call(c: dict) -> bool:
-    """A real system call: a straight or ladder (never a parlay leg), units > 0, not a shadow."""
-    from src.walters.ledger_fills import is_shadow
-    return c.get("call_type") in ("straight", "ladder") and (c.get("units") or 0) > 0 and not is_shadow(c)
+    """A real system call: a straight or ladder (never a parlay leg), units > 0, not a shadow. It is the Desk call of
+    the fill class (ledger_fills.desk_call; addendum 590 item 5(a)), one predicate."""
+    from src.walters.ledger_fills import desk_call
+    return desk_call(c)
 
 
 def eligible_calls(L: dict, since: datetime = K_WINDOW_FROM, until: datetime = K_WINDOW_TO) -> list[dict]:
@@ -318,17 +319,18 @@ def _recorded_quote(c: dict):
 
 def reconcile(L: dict, since: datetime = K_WINDOW_FROM, until: datetime = K_WINDOW_TO) -> dict:
     """Exactly one disposition per eligible call (#75 criteria, ARCHITECT-adopted 2026-10-06).
-    MATCHED      a system_matched fill names the call (ids, quantity, paid entry, opening fee kept)
+    MATCHED      a Desk fill names the call (system_matched to a Desk call, addendum 590 item 5; ids, quantity, paid
+                 entry, opening fee kept)
     UNAVAILABLE  the ledger recorded no executable Kalshi cost for the pick side at claim or re-log
     UNKNOWN      a cost was recorded but no fill matched: the ledger holds no order records, so
                  UNATTEMPTED and ATTEMPTED_UNFILLED cannot be told apart and neither is inferred
     UNATTEMPTED / ATTEMPTED_UNFILLED need order provenance the ledger does not carry (count 0, stated)."""
-    from src.walters.ledger_fills import classify_fills
+    from src.walters.ledger_fills import DESK, FILL_CLASSES, calls_by_id, classify_fills, desk_call
     fills = classify_fills(L)
+    desk = [f for f in fills if f.get("fill_class") == DESK and f.get("call_id")]    # 590 item 5: the Desk's fills
     by_call: dict = {}
-    for f in fills:
-        if f.get("book") == "system_matched" and f.get("call_id"):
-            by_call.setdefault(f["call_id"], []).append(f)
+    for f in desk:
+        by_call.setdefault(f["call_id"], []).append(f)
     elig = eligible_calls(L, since, until)
     ids = {c.get("id") for c in elig}
     rows = []
@@ -342,7 +344,7 @@ def reconcile(L: dict, since: datetime = K_WINDOW_FROM, until: datetime = K_WIND
                             "fee_class_open": f.get("fee_class_open"),
                             "ambiguous_calls": f.get("ambiguous_calls"),
                             "composite_no": f.get("composite_no")} for f in fs],
-                 "why": "system_matched fill(s); no order id exists in the Kalshi CSV"}
+                 "why": "Desk fill(s) (system_matched to a Desk call); no order id exists in the Kalshi CSV"}
         elif qk is None:
             d = {"disposition": "UNAVAILABLE",
                  "why": "no executable Kalshi cost recorded for the pick side (claim, re-log or call)"}
@@ -356,8 +358,13 @@ def reconcile(L: dict, since: datetime = K_WINDOW_FROM, until: datetime = K_WIND
         rows.append({"call_id": c.get("id"), "sport": c.get("sport"), "game": c.get("game"),
                      "day": _call_day(c), "pick": c.get("pick"), "call_type": c.get("call_type"),
                      "engine": c.get("engine"), "units": c.get("units"), **d})
-    matched_fills = [f for f in fills if f.get("book") == "system_matched"]
+    matched_fills = desk                                                 # MATCHED, the funnel and the sums: the Desk's
     void_ids = {c.get("id") for c in redated_calls(L, since, until)}     # addendum 106 item 4: neither in nor out
+    # 583 item 2(d) / 590 item 5(e): the logged Desk calls (units, not void) that at least one Desk fill names, over the
+    # whole ledger: any of them could hold an operator's own bet on that game and side, and none can be shown to
+    by_id = calls_by_id(L.get("calls"))
+    named = {f["call_id"] for f in desk
+             if desk_call(by_id.get(f["call_id"])) and not by_id[f["call_id"]].get("void_redated")}
     outside = [f for f in matched_fills if f.get("call_id") not in ids and f.get("call_id") not in void_ids]
     inside = [f for f in matched_fills if f.get("call_id") in ids]
     tally = {k: sum(1 for r in rows if r["disposition"] == k) for k in DISPOSITIONS}
@@ -368,6 +375,11 @@ def reconcile(L: dict, since: datetime = K_WINDOW_FROM, until: datetime = K_WIND
             # addendum 109 item 2: eligible calls the Cockpit paired with a result by the ±1-day join (no match id)
             "legacy_join": sum(1 for c in elig if c.get("legacy_join")),
             "ledger": {"fills": len(fills), "system_matched": len(matched_fills),
+                       # 590 item 5: the class of every fill, and the system_matched fills whose call is not a Desk call
+                       "classes": {k: sum(1 for f in fills if f.get("fill_class") == k) for k in FILL_CLASSES},
+                       "matched_not_desk": sum(1 for f in fills if f.get("book") == "system_matched"
+                                               and f.get("fill_class") != DESK),
+                       "named_calls": len(named),
                        "matched_in_window": len(inside), "matched_outside_window": len(outside),
                        "matched_redated": sum(1 for f in matched_fills if f.get("call_id") in void_ids),
                        "qty": sum(f.get("qty") or 0 for f in inside),
@@ -398,11 +410,19 @@ def format_fills(L: dict, since: datetime = K_WINDOW_FROM, until: datetime = K_W
     lg = rec["ledger"]
     out = [f"FILLS · ledger export: {lg['fills']} fills · books " +
            " · ".join(f"{k} {v}" for k, v in rec["books"].items()),
+           "  classes (addendum 590 item 5): the Desk " + str(lg["classes"]["desk"]) + " · outside the Desk "
+           + str(lg["classes"]["outside_the_desk"]) + " (counts only; system_matched below is the Desk's fills, "
+           "system_matched to a Desk call; no figure below reads an outside fill)",
            (f"  system_matched in window: {lg['matched_in_window']} (outside window {lg['matched_outside_window']}"
             + (f"; on a void call {lg['matched_redated']}" if lg["matched_redated"] else "")
             + f") · qty {lg['qty']} · opening fees ${lg['open_fees']:.2f} · fees ${lg['fees']:.2f}"
               f" · realised P&L pre-fee ${lg['pnl_pre']:+.2f} net ${lg['pnl_net']:+.2f}"),
            "  opening-fee class: " + " · ".join(f"{k} {v}" for k, v in lg["fee_classes"].items() if v),
+           (f"  583 item 2(d), the whole ledger: logged Desk calls (units, not void) that at least one Desk fill names "
+            f"{lg['named_calls']}: any of them could hold an operator's own bet on that game and side, and none can be "
+            "shown to (no order id in the CSV; no mark on a fill, 584 item 4)"),
+           *([f"  system_matched fills whose call is not a Desk call: {lg['matched_not_desk']} (outside the Desk, "
+              "out of every figure here)"] if lg["matched_not_desk"] else []),
            *[f"  ! AMBIGUOUS fill [{a['fill_id']}] {a['ticker']}: {len(a['candidates'])} calls fit "
              f"({', '.join(map(str, a['candidates']))}); attributed to {a['attributed_to']} as the Cockpit does — "
              "check by hand (e.g. a doubleheader)" for a in rec["ambiguous"]],
@@ -422,7 +442,7 @@ def format_fills(L: dict, since: datetime = K_WINDOW_FROM, until: datetime = K_W
                    + (f"{sum(fa) / len(fa) * 100:+.2f}pp (n {len(fa)})" if fa else "— (n 0)")
                    + " · execution evidence, not evidence of edge (#75)")
     else:
-        out.append("  no executed positions (no graded system_matched fill with a close)")
+        out.append("  no executed positions (no graded Desk fill with a close)")
     if outside:
         out.append(f"  {len(outside)} executed position(s) outside the window, excluded from the CLV above")
     if ex["unpriced"]:

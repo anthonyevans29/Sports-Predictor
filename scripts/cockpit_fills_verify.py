@@ -11,7 +11,9 @@ duplicate-safe re-import, the Copy P&L REALIZED section, and that the ledger
 export carries the fills.
 
 2026-09-30 (architect): side resolution from the ticker suffix first
-(KX{FAM}GAME-{date}{AWAY}{HOME}-{SIDE}; TIE = draw) and Kalshi's real title
+(KX{FAM}GAME-{date}{block}-{SIDE}; TIE = draw; the block is read BY FAMILY since
+#1202, ARCHITECT 2026-11-30 addendum 602 item 4(b): {AWAY}{HOME} in the US
+families, {HOME}{AWAY} in the three-way soccer ones) and Kalshi's real title
 grammar "{Team} wins — {Team}" second; a LEGACY stored fill (the pre-fix
 "title not 'A vs B'" shape) re-classifies without re-import; the fourth book
 "system-pick, unlogged" from stored predictions (a results export) when no
@@ -26,6 +28,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -101,10 +104,64 @@ FILLS = [
     ("KXNFLGAME-26SEP28CARCLE-CAR", "yes", 2, 0.50, 0.00, 0.04, 0.00, -1.04, -1.00, "Carolina wins — Cleveland"), # vs c3 (HOME): disagrees
     ("KXNFLGAME-26SEP28BUFKC-BUF", "no", 2, 0.44, 1.00, 0.04, 0.00, 1.08, 1.12, "Buffalo wins — Kansas City"),    # NO on BUF = KC: matched
     ("KXNHLGAME-26OCT01TORMTL-MTL", "yes", 4, 0.52, 0.00, 0.07, 0.00, -2.15, -2.08, "Montreal wins — Toronto"),   # no call, no prediction
-    ("KXUEFANLGAME-26OCT01ENGESP-ENG", "yes", 5, 0.40, 0.00, 0.08, 0.00, -2.08, -2.00, "England wins — Spain"),  # UNL single: fun
+    ("KXUEFANLGAME-26OCT01ESPENG-ENG", "yes", 5, 0.40, 0.00, 0.08, 0.00, -2.08, -2.00, "England wins — Spain"),  # UNL single: fun
     ("KXMLBGAME-26SEP27NYYBOS-BOS", "yes", 3, 0.45, 0.00, 0.05, 0.00, -1.40, -1.35, "Boston wins — New York Y"),  # stored pick disagrees
     ("KXNFLGAME-26SEP28BUFKC-KC", "yes", 1, 0.58, 1.00, 0.02, 0.00, 0.40, 0.42, ""),                             # no title: ticker + codes
 ]
+
+# #1202 / #1197 (ARCHITECT 2026-11-30, addendum 602 items 3 and 4(b)): synthetic pairings on invented dates (2096) and
+# invented figures, chosen without reading any ledger, never a game of the operator's. The soccer block is HOME code
+# first (602 item 2(b)), the US block AWAY first.
+def _ofill(fid, ticker, side, title):
+    return {"id": fid, "ticker": ticker, "side": side, "qty": 2, "entry": 0.5, "exit": 1.0, "staked": 1.0,
+            "fees": 0.04, "pnl_pre": 1.0, "pnl_net": 0.96, "title": title}
+
+
+ORDER_1197 = {"calls": [
+    call("s1", "SOCCER", "Arsenal", "Chelsea", "HOME", kick="2096-10-24T14:00:00"),
+    call("l1", "SOCCER", "Arsenal", "Chelsea", "AWAY", ct="ladder", kick="2096-10-24T14:00:00"),
+    call("u1", "NFL", "Kansas City Chiefs", "Buffalo Bills", "AWAY", kick="2096-10-25T17:00:00"),
+    call("l2", "SOCCER", "Everton", "Fulham", "AWAY", ct="ladder", kick="2096-10-31T14:00:00"),
+    call("l3", "SOCCER", "Liverpool", "Tottenham Hotspur", "AWAY", ct="ladder", kick="2096-11-01T16:30:00"),
+    call("st2", "SOCCER", "Liverpool", "Tottenham Hotspur", "AWAY", kick="2096-11-01T16:30:00"),
+], "fills": [
+    _ofill("s-home", "KXEPLGAME-96OCT24ARSCHE-ARS", "yes", "Arsenal wins"),                 # venue's one-team title
+    _ofill("s-x2", "KXEPLGAME-96OCT24ARSCHE-ARS", "no", "Arsenal wins"),                    # the AWAY ladder's X2
+    _ofill("u-away", "KXNFLGAME-96OCT25BUFKC-BUF", "yes", "Buffalo wins"),
+    _ofill("l-yes", "KXEPLGAME-96OCT31EVEFUL-FUL", "yes", "Fulham wins"),                   # on the ladder's side
+    _ofill("ls-yes", "KXEPLGAME-96NOV01LIVTOT-TOT", "yes", "Tottenham wins"),               # ladder logged first
+]}
+
+# #1192 (ARCHITECT 2026-11-30, addendum 597 item 5): how each lot closed, read from the fill's own exit and close fee. A
+# ledger of its own (2096, invented figures): four Desk fills on one call, SOLD by a close fee above zero, SOLD by an
+# exit strictly inside 0 and 1 with no fee, SETTLED (exit 1, fee 0), NOT ESTABLISHED (no exit); and a fill outside the
+# Desk sold, which the line never counts. The close time is set on every fill and is no evidence.
+SOLD_1192 = {"calls": [call("p1", "NFL", "Kansas City Chiefs", "Buffalo Bills", "HOME", kick="2096-10-18T17:00:00")],
+             "fills": [dict(_ofill("q-fee", "KXNFLGAME-96OCT18BUFKC-KC", "yes", "Kansas City wins"), exit=1.0,
+                            close_fee=0.02, closed="2096-10-18T20:00:00Z"),
+                       dict(_ofill("q-exit", "KXNFLGAME-96OCT18BUFKC-KC", "yes", "Kansas City wins"), exit=0.7,
+                            close_fee=0, closed="2096-10-18T18:00:00Z"),
+                       dict(_ofill("q-set", "KXNFLGAME-96OCT18BUFKC-KC", "yes", "Kansas City wins"), exit=1.0,
+                            close_fee=0, closed="2096-10-18T21:00:00Z"),
+                       dict(_ofill("q-null", "KXNFLGAME-96OCT18BUFKC-KC", "yes", "Kansas City wins"), exit=None,
+                            close_fee=0, closed="2096-10-18T21:00:00Z"),
+                       dict(_ofill("q-out", "KXNFLGAME-96OCT18BUFKC-BUF", "yes", "Buffalo wins"), exit=0.4,
+                            close_fee=0.02, closed="2096-10-18T18:00:00Z")]}
+LOT_SENTENCE = "the unit record reads each of those calls held to settlement while this section reads the sale"   # 594 4(c)
+
+
+def no_amount(s):
+    """A #1192 check's failure detail with every dollar figure masked (597 item 5(d): no amount anywhere)."""
+    return re.sub(r"[-\u2212+]?\$[\d,.]+", "$(masked)", s)
+
+
+def lot_line(sold, by_exit, settled, ne):
+    """597 item 5(b), 670 item 1 R1 and R3: the line under the Desk's total, its exact words (counts only)."""
+    return (f"the Desk's fills by how each lot closed: {sold} sold before settlement ({LOT_SENTENCE}; {by_exit} of them by "
+            "the exit alone, which also fits a settlement at a part value) · "
+            f"{settled} settled (an exit of 0 or 1 with a close fee of zero: a reading, not proof) · "
+            f"{ne} not established (a null or unreadable exit or close fee: its own count) — read from "
+            "each fill's exit and close fee, the close time no evidence (addendum 597 item 5; 670 item 1)")
 
 
 def main():
@@ -182,12 +239,12 @@ def main():
         check("NO on the away code BUF -> backs HOME (Kansas City) -> matched",
               n3["backed_role"] == "HOME" and n3["backed"] == "Kansas City" and n3["book"] == "system_matched")
         n4 = tt[("KXNFLGAME-26SEP28BUFKC-KC", "yes", "")]
-        check("no title at all: the ticker role + {AWAY}{HOME} codes still match the call",
+        check("no title at all: the ticker role + the NFL's {AWAY}{HOME} codes still match the call",
               n4["book"] == "system_matched" and n4["backed"] is None and n4["backed_role"] == "HOME")
         n5 = by[("KXNHLGAME-26OCT01TORMTL-MTL", "yes")]
         check("NHL single, no system call -> the FUN book (market-only family)",
               n5["book"] == "fun" and n5["category"] == "NHL single (market-only, no system call)", n5["category"])
-        u1 = by[("KXUEFANLGAME-26OCT01ENGESP-ENG", "yes")]
+        u1 = by[("KXUEFANLGAME-26OCT01ESPENG-ENG", "yes")]
         check("UNL single, no system call -> the FUN book",
               u1["book"] == "fun" and u1["category"].startswith("UNL single"), u1["category"])
         check("nothing is 'side not resolvable' any more",
@@ -237,10 +294,47 @@ def main():
         block = page.inner_text("#pnlBlock")
         check("Copy P&L block carries the REALIZED section + trailing-30d line",
               "REALIZED (Kalshi fills" in block and "fees =" in block and "trailing 30d:" in block)
-        lines = [ln.split("  ")[0].strip() for ln in block.splitlines()]
-        check("Copy P&L block prints every book line + TOTAL (no 'off-book other')",
-              all(b in lines for b in ("system-matched", "system-pick, unlogged", "off-book sports", "fun", "TOTAL"))
+        # addendum 590 item 5(c): two totals, never summed; no account line in the copied block's REALIZED section.
+        # ARCHITECT 2026-11-29, addendum 594 item 1(d): the check reads the REALIZED section alone, from its head line
+        # to the unmatched line (the unit tables above it hold rows of their own whose first token is TOTAL).
+        rows = block.splitlines()
+        head = next(i for i, ln in enumerate(rows) if ln.startswith("REALIZED (Kalshi fills"))
+        end = next(i for i in range(head, len(rows)) if rows[i].startswith("unmatched-but-plausible"))
+        realized = rows[head:end + 1]
+        lines = [ln.split("  ")[0].strip() for ln in realized]
+        check("Copy P&L block's REALIZED section prints every book line + DESK TOTAL + OUTSIDE THE DESK, never one "
+              "TOTAL (no 'off-book other')",
+              all(b in lines for b in ("system-matched", "system-pick, unlogged", "off-book sports", "fun",
+                                       "DESK TOTAL", "OUTSIDE THE DESK"))
+              and "TOTAL" not in lines and "never summed (addendum 590 item 5(c))" in "\n".join(realized)
               and "off-book other" not in block)
+        # #1192 (597 item 5(b)): the lot line directly under DESK TOTAL. The CSV's fills all close at 0 or 1 with no
+        # close fee (settled, as a reading); LEGACY carries no close fee key (a pre-split shape): not established.
+        nd = sum(1 for f in cls if f["fill_class"] == "desk")
+        want = lot_line(0, 0, nd - 1, 1)
+        di = next(i for i, ln in enumerate(realized) if ln.startswith("DESK TOTAL"))
+        check(f"#1192: the lot line sits directly under DESK TOTAL in the copied block: 0 sold, {nd - 1} settled, 1 "
+              "not established (LEGACY), with 594 item 4(c)'s sentence, no amount",
+              nd >= 2 and realized[di + 1] == want and realized[di + 2].startswith("OUTSIDE THE DESK")
+              and "$" not in realized[di + 1], no_amount(realized[di + 1]))
+        check("#1192: the card prints the same line once, in the Realized card", page.inner_text("#realized").count(want) == 1)
+        q = page.evaluate("L => ({lines: realizedLines(L), html: realizedHTML(L), "
+                          "rd: classifyFills(L).map(f => [f.id, f.fill_class, f.lot_reading])})", SOLD_1192)
+        rd = {i: (c, r) for i, c, r in q["rd"]}
+        check("#1192: the readings from each fill's own fields: a close fee sold, an exit inside sold, exit 1 fee 0 "
+              "settled, no exit not established; the outside sale is outside the Desk",
+              rd == {"q-fee": ("desk", "sold"), "q-exit": ("desk", "sold"), "q-set": ("desk", "settled"),
+                     "q-null": ("desk", "not_established"), "q-out": ("outside_the_desk", "sold")}, str(rd))
+        qi = next(i for i, ln in enumerate(q["lines"]) if ln.startswith("DESK TOTAL"))
+        want_q = lot_line(2, 1, 1, 1)
+        check("#1192: the copied block says 2 sold before settlement (1 of them by the exit alone, 670 item 1 R3), "
+              "1 settled, 1 not established under DESK TOTAL (the outside sale never counted), no amount",
+              q["lines"][qi + 1] == want_q and "$" not in want_q, no_amount(q["lines"][qi + 1]))
+        card_row = '<tr class="lotline"><td colspan="8" class="note">' + want_q.replace("'", "&#39;") + "</td></tr>"
+        hi = q["html"].index("<td>DESK TOTAL</td>")
+        check("#1192: the card prints it in the row right after the DESK TOTAL row, before OUTSIDE THE DESK",
+              q["html"].count(card_row) == 1 and q["html"].index("</tr>", hi) < q["html"].index(card_row)
+              < q["html"].index("<td>OUTSIDE THE DESK</td>"))
         page.evaluate("document.getElementById('kalshiCsvFile').value='';"
                       "document.getElementById('ledgerNote').textContent=''")
         page.set_input_files("#kalshiCsvFile", csv_path)
@@ -281,10 +375,33 @@ def main():
         check("a row with a stored join bid shows it as the price hint", ph.get("c5") == "0.47", str(ph))
         check("recording without choosing an order type is refused",
               page.evaluate("recordFill('c4','','0.50')") == "Order type must be limit or market.")
+        # --- (4) #1202 (ARCHITECT 2026-11-30, addendum 602 item 4(b)): the team block read BY FAMILY, both orders on one
+        # page; and #1197 OPTION A (602 item 3): the straight path skips ladder calls. A ledger of its own, never stored.
+        o = page.evaluate("L => classifyFills(L).map(f => ({id: f.id, book: f.book, call_id: f.call_id || null, "
+                          "role: f.backed_role, no_on_role: f.no_on_role, category: f.category, "
+                          "plausible: !!f.plausible, amb: f.ambiguous_calls || null, cls: f.fill_class}))", ORDER_1197)
+        o = {x["id"]: x for x in o}
+        check("#1202 soccer: ARSCHE-ARS yes is HOME (the home code first) -> matched to the Arsenal-home call",
+              (o["s-home"]["role"], o["s-home"]["book"], o["s-home"]["call_id"]) == ("HOME", "system_matched", "s1"),
+              str(o["s-home"]))
+        check("#1202 soccer: ARSCHE-ARS no is a composite NO on HOME -> the AWAY ladder",
+              (o["s-x2"]["no_on_role"], o["s-x2"]["call_id"]) == ("HOME", "l1"), str(o["s-x2"]))
+        check("#1202 US beside it: BUFKC-BUF yes is AWAY (the away code first) -> matched to the Buffalo-away call",
+              (o["u-away"]["role"], o["u-away"]["call_id"]) == ("AWAY", "u1"), str(o["u-away"]))
+        check("#1197 A: YES on the AWAY ladder's own side -> off_book_sports, its own category, plausible, outside",
+              (o["l-yes"]["book"], o["l-yes"]["category"], o["l-yes"]["plausible"], o["l-yes"]["call_id"],
+               o["l-yes"]["cls"]) == ("off_book_sports", "on a ladder call's side as a straight contract — not its "
+                                      "execution", True, None, "outside_the_desk"), str(o["l-yes"]))
+        check("#1197 A: a ladder and a straight on one side -> the straight, no ambiguity",
+              (o["ls-yes"]["call_id"], o["ls-yes"]["amb"], o["ls-yes"]["cls"]) == ("st2", None, "desk"),
+              str(o["ls-yes"]))
         check("no page errors", not errors, "; ".join(errors))
         print("\n----- REALIZED lines in the P&L block -----")
         print("\n".join(line for line in block.splitlines() if line.strip() and
-                        ("REALIZED" in line or line.startswith(("book", "system", "off-book", "fun", "TOTAL", "fees", "unmatched")))))
+                        ("REALIZED" in line or line.startswith(("book", "system", "off-book", "fun", "DESK TOTAL", "OUTSIDE THE DESK",
+                                                                 "the two totals", "the Desk:", "outside the Desk:",
+                                                                 "the Desk's fills by how each lot closed",
+                                                                 "unmatched")))))
         browser.close()
     srv.shutdown()
     ok = all(CHECKS)

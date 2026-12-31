@@ -4,7 +4,7 @@ Cockpit v0.4 headless verification (2026-09-26) — capture -> grade -> report.
 Drives tools/cockpit.html in headless Chromium (Playwright) over SYNTHETIC
 export files, then re-grades every logged call INDEPENDENTLY in Python and
 compares. Covers: straight win, soccer draw vs side-pick (loss), ladder/DC
-won by the draw, NFL quarantine shadow (units 0, notional counterfactual),
+won by the draw, a ladder on a DRAW pick (#1201, addendum 651: no instrument, not graded, out of the P&L), NFL quarantine shadow (units 0, notional counterfactual),
 a voided parlay leg dropped from its ticket, venue-edge calls (NCAA fixtures
 + NFL), UNL / single-venue / thin-books / in-play exclusions, idempotent
 re-logging, an unmatched call staying open, and the Ledger outputs
@@ -81,6 +81,7 @@ INPUTS = {
         soccer_row("Fulham", "Everton", (0.59, 0.22, 0.19), (0.53, 0.27, 0.20)),      # s6 PLAY -> DRAW (side loses)
         soccer_row("Wolves", "Chelsea", (0.20, 0.22, 0.58), (0.30, 0.26, 0.44)),      # s2 LADDER -> DRAW (DC wins)
         soccer_row("Leeds", "Burnley", (0.60, 0.22, 0.18), (0.54, 0.26, 0.20)),       # s7 PLAY -> no result (open)
+        soccer_row("Bournemouth", "Brighton", (0.24, 0.52, 0.24), (0.33, 0.30, 0.37)),  # s9 LADDER on DRAW (#1201)
     ]},
     "nfl_preds.json": {"sport": "nfl", "rehearsal": False, "predictions": [
         nfl_row("Chiefs", "Bills", 0.66, 0.60, 0.61),                     # n3 PLAY -> CANCELLED (void)
@@ -103,6 +104,8 @@ RESULTS = {
         {"date": K, "home_team": "Arsenal", "away_team": "Brentford", "actual": {"home_score": 2, "away_score": 0, "result": "H"}},
         {"date": K, "home_team": "Fulham FC", "away_team": "Everton", "actual": {"home_score": 1, "away_score": 1, "result": "D"}},
         {"date": K, "home_team": "Wolves", "away_team": "Chelsea", "actual": {"home_score": 0, "away_score": 0, "result": "D"}},
+        {"date": K, "home_team": "Bournemouth", "away_team": "Brighton", "actual": {"home_score": 1, "away_score": 1, "result": "D"},
+         "graded": {"close_fair": {"HOME": 0.31, "DRAW": 0.33, "AWAY": 0.36}, "close_at": K, "close_source": "close_1x2"}},
     ]},
     "fixtures_NFL_finished.json": {"competition_code": "NFL", "fixtures": [
         fixture("Chiefs", "Bills", 7, (0.6, 0.4), None, status="cancelled"),
@@ -114,7 +117,12 @@ RESULTS = {
 }
 # independent outcome table: (home, away) -> HOME / AWAY / DRAW / VOID
 TRUTH = {("Arsenal", "Brentford"): "HOME", ("Fulham", "Everton"): "DRAW", ("Wolves", "Chelsea"): "DRAW",
+         ("Bournemouth", "Brighton"): "DRAW",
          ("Chiefs", "Bills"): "VOID", ("Browns", "Panthers"): "HOME", ("Alabama", "Auburn"): "HOME"}
+
+
+NOT_GRADED = "not graded"
+LABEL_1201 = "a double chance on a draw pick is 1X or X2, the Desk prices neither: no instrument (addendum 651)"
 
 
 def expected_leg(c):
@@ -123,6 +131,8 @@ def expected_leg(c):
         return None
     if o == "VOID":
         return "void"
+    if c["call_type"] == "ladder" and c["pick"] == "DRAW":
+        return NOT_GRADED                      # #1201 (651 1(c)): no instrument, so no result whatever the score
     if c["call_type"] == "ladder":
         return "win" if o in (c["pick"], "DRAW") else "loss"
     if o == c["pick"]:
@@ -168,8 +178,17 @@ def main():
         by = lambda **kw: [c for c in calls if all(c.get(k) == v for k, v in kw.items())]
         check("policy_version stamped v1.2", L["meta"]["policy_version"] == "v1.2")
         check("model_edge straights = 4 (s1, s6, s7, n3)", len(by(engine="model_edge", call_type="straight")) == 4)
-        check("ladder logged for the Wolves–Chelsea away edge", len(by(call_type="ladder")) == 1
-              and by(call_type="ladder")[0]["pick"] == "AWAY")
+        lads = sorted((c["game"], c["pick"]) for c in by(call_type="ladder"))
+        check("ladders logged: the Wolves–Chelsea away edge and the Bournemouth–Brighton draw edge",
+              lads == [("Brighton @ Bournemouth", "DRAW"), ("Chelsea @ Wolves", "AWAY")], str(lads))
+        dl = by(call_type="ladder", pick="DRAW")[0]
+        check("#1201 1(a): a DRAW ladder stores model_p and market_p null, labelled (claim and execution null too)",
+              dl["model_p"] is None and dl["market_p"] is None and dl.get("no_instrument") == LABEL_1201
+              and dl["claim_market_p"] is None and dl["exec_market_p"] is None,
+              f"model_p={dl['model_p']} market_p={dl['market_p']}")
+        al = by(call_type="ladder", pick="AWAY")[0]
+        check("an AWAY ladder still stores pick + DRAW (0.80 / 0.70)",
+              abs(al["model_p"] - 0.80) < 1e-9 and abs(al["market_p"] - 0.70) < 1e-9 and "no_instrument" not in al)
         sh = by(call_type="quarantine_shadow")
         check("NFL quarantine PASS logged as shadow at units 0", len(sh) == 1 and sh[0]["units"] == 0
               and sh[0]["shadow_units"] == 0.5, f"shadow_units={sh and sh[0].get('shadow_units')}")
@@ -213,6 +232,10 @@ def main():
                 if c["status"] != "open":
                     mism.append(("should stay open", c["game"]))
                 continue
+            if exp == NOT_GRADED:
+                if not (c["result"] is None and c["units_returned"] is None and c["status"] == "graded"):
+                    mism.append((c["game"], c["call_type"], c["result"], exp, c["units_returned"]))
+                continue
             u = c["shadow_units"] if c["call_type"] == "quarantine_shadow" else c["units"]
             got = c["shadow_returned"] if c["call_type"] == "quarantine_shadow" else c["units_returned"]
             if c["result"] != exp or abs(got - ret(u, exp, c["market_p"])) > 1e-3:
@@ -225,6 +248,17 @@ def main():
         lad = g("Chelsea @ Wolves", "ladder")
         check("ladder/DC won by the draw at fair odds 1/(fair A + fair D)",
               lad["result"] == "win" and abs(lad["units_returned"] - 0.5 / 0.70) < 1e-3, f"{lad['units_returned']}")
+        d9 = g("Brighton @ Bournemouth", "ladder")
+        cr = d9.get("close_ref") or {}
+        check("#1201 1(c): the DRAW ladder is not graded (result and both returns null, labelled) and closes",
+              d9["result"] is None and d9["units_returned"] is None and d9["claim_units_returned"] is None
+              and d9["status"] == "graded" and d9.get("not_graded") == "not graded: " + LABEL_1201, str(d9.get("result")))
+        check("#1201 1(b): its close keeps the per-side fair; q_close and the reference moves null, labelled",
+              cr.get("fair") == {"HOME": 0.31, "AWAY": 0.36, "DRAW": 0.33} and cr.get("q_close") is None
+              and cr.get("ref_move_claim") is None and cr.get("ref_move_relog") is None
+              and cr.get("no_instrument") == LABEL_1201, json.dumps(cr))
+        check("#1201 1(d): the intake note counts it on its own",
+              "DRAW ladders 1 (1 closed, not graded · 0 open" in page.inner_text("#ledgerNote"))
         n3 = g("Bills @ Chiefs", "straight")
         check("cancelled NFL game = void, stake returned", n3["result"] == "void" and n3["units_returned"] == 1)
         s7 = g("Burnley @ Leeds", "straight")
@@ -292,6 +326,14 @@ def main():
         check("P&L block: engines, counterfactual, sizing gate, non-claims",
               all(t in block for t in ("model_edge", "venue_edge", "Quarantine counterfactual",
                                        "/50 graded before any sizing proposal", "Non-claims")))
+        sb = page.evaluate("settledBets(loadLedger()).filter(b=>b.call_type==='ladder').map(b=>b.returned)")
+        check("#1201 1(d): the fair-odds P&L holds the AWAY ladder alone (the DRAW ladder out of it)",
+              len(sb) == 1 and abs(sb[0] - 0.5 / 0.70) < 1e-3, str(sb))
+        check("#1201 1(d): the P&L block counts the DRAW ladders on a line of their own",
+              "\nDRAW ladders: 1 (1 closed, not graded · 0 open — " + LABEL_1201 in block)
+        check("#1201 1(d): the reference movement leaves the DRAW ladder's close out (1 = the NCAA venue call's)",
+              page.evaluate("clvLines(loadLedger()).find(x=>x.includes('graded call(s) with a close')).trim()")
+              .startswith("1 graded call(s) with a close"))
         check("non-claims footer present", "EV-realization proxy, not cash" in page.inner_text("#nonClaims"))
         check("no page errors", not errors, "; ".join(errors))
         shot = os.environ.get("COCKPIT_SHOT_DIR")      # optional: eyeball the layout

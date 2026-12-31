@@ -180,9 +180,11 @@ def test_soccer_refresh_is_in_no_list():
 # ---------------------------------------------------------------- the routine-exit marking ----
 
 def test_improve_gives_a_rejection_no_non_zero_exit_so_no_step_is_marked():
-    """Read from cli.py (law 1): improve_cmd's one SystemExit is 2, under LegacySoccerImproveRefused, which
-    training.improve raises for soccer only; a rejection prints its label and returns (exit 0). The mlb step's routine
-    set is therefore empty, and so is every step's."""
+    """Read from cli.py (law 1): improve_cmd's own SystemExit is 2, under LegacySoccerImproveRefused, which
+    training.improve raises for soccer only; a rejection prints its label (exit 0). Since 497 step (2) its last
+    statement is _improve_outcome(result), whose one SystemExit is the code training.improve_outcome returns: 1
+    (EXIT_UNSCORED) for a model it could not score on the holdout, a failure and never routine; 0 for a REJECTED
+    verdict and for the holdout too small. The mlb step's routine set is therefore empty, and so is every step's."""
     import ast
     import textwrap
 
@@ -192,7 +194,7 @@ def test_improve_gives_a_rejection_no_non_zero_exit_so_no_step_is_marked():
     assert re.findall(r"SystemExit\((\d+)\)", body) == ["2"]
     # every way the callback could leave non-zero, read from its AST: its ONE raise is SystemExit(2) inside the
     # LegacySoccerImproveRefused handler, and it calls no exit or abort (sys.exit, ctx.exit, click's Exit, os._exit,
-    # ctx.abort/Abort) anywhere
+    # ctx.abort/Abort) anywhere; its last statement is the outcome helper, read below
     tree = ast.parse(textwrap.dedent(body))
     raises = [n for n in ast.walk(tree) if isinstance(n, ast.Raise)]
     assert [ast.unparse(n) for n in raises] == ["raise SystemExit(2)"]
@@ -203,6 +205,19 @@ def test_improve_gives_a_rejection_no_non_zero_exit_so_no_step_is_marked():
              and (n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")).lower()
              in ("exit", "_exit", "abort")]
     assert exits == []
+    assert ast.unparse(tree.body[0].body[-1]) == "_improve_outcome(result)"
+    # the helper: its one raise is SystemExit(code), code from training.improve_outcome, which is 1 for the unscored
+    # outcome alone
+    helper = ast.parse(textwrap.dedent(inspect.getsource(cli._improve_outcome)))
+    assert [ast.unparse(n) for n in ast.walk(helper) if isinstance(n, ast.Raise)] == ["raise SystemExit(code)"]
+    assert "lines, code = improve_outcome(result)" in inspect.getsource(cli._improve_outcome)
+    assert training.EXIT_UNSCORED == 1
+    r = training.ImproveResult("c", "p", False, None, 0.69, 40, "Could not score one of the models on holdout. "
+                               "Rejected.", outcome=training.OUTCOME_UNSCORED)
+    assert training.improve_outcome(r)[1] == 1
+    for outcome in (training.OUTCOME_HOLDOUT_TOO_SMALL, None):
+        assert training.improve_outcome(training.ImproveResult("c", "p", False, None, None, 5, "x",
+                                                               outcome=outcome))[1] == 0
     assert re.search(r"except LegacySoccerImproveRefused as e:\n.*\n\s+raise SystemExit\(2\)", body)
     assert 'label = "PROMOTED" if result.promoted else ("HELD" if result.held else "REJECTED")' in body
     src = inspect.getsource(training.improve)
@@ -537,9 +552,11 @@ def test_an_unreadable_weekly_list_refuses_the_run(box, monkeypatch, capsys):
 @pytest.fixture
 def bad_dotenv(tmp_path, monkeypatch):
     """A checkout .env holding bytes that are not UTF-8 (\\xff\\xfe): sp_common.redact reads it (_dotenv, by
-    sp_common's own parse_env_file) and raises UnicodeDecodeError, and desk_policy.not_laptop_reason reads it too
-    (DOTENV, no host.env, no role in the environment) and raises. The receipts' own reads (SP_HOST_NAME,
-    SP_WRITER_OF_RECORD) are set in the environment, so append_receipt never reaches the .env and only redact fails."""
+    sp_common's own parse_env_file) and raises UnicodeDecodeError. desk_policy.not_laptop_reason reads it too (DOTENV,
+    no host.env, no role in the environment) and, since #1093 (ARCHITECT 2026-11-23, addendum 464 item 4), does NOT
+    raise: _env_file reads a file it cannot decode as {} without strict, so the role reads as unset. The receipts' own
+    reads (SP_HOST_NAME, SP_WRITER_OF_RECORD) are set in the environment, so append_receipt never reaches the .env and
+    only redact fails."""
     from src.walters import desk_policy as dp
     bad = tmp_path / "bad.env"
     bad.write_bytes(b"\xff\xfe" + b"SP_EXPORTS_MIRROR_ROLE=laptop\n")
@@ -559,11 +576,14 @@ def bad_dotenv(tmp_path, monkeypatch):
 @pytest.mark.parametrize("dry", [False, True])
 def test_a_role_read_that_raises_while_redact_raises_is_still_refused_exit_2(box, bad_dotenv, monkeypatch, capsys,
                                                                             dry):
-    """461 item 3(d): the refusal is exit 2, nothing run. A checkout .env that is not UTF-8 makes not_laptop_reason
-    raise AND the handler's redact raise: the error is named by its class alone (_redacted), the refusal line is
-    printed, a real run writes exactly one receipt and a --dry-run none; never a traceback with exit 1."""
-    with pytest.raises(UnicodeDecodeError):
-        lr.not_laptop_reason()                               # the role read itself raises on this .env
+    """461 item 3(d): the refusal is exit 2, nothing run. A role read that raises (made to raise here by a monkeypatch
+    on the routine's own name, since #1093's mend no longer raises on this .env: ARCHITECT 2026-11-27 20:05 ET,
+    addendum 582 item 3(b)) AND the handler's redact raising on the bad .env: the error is named by its class alone
+    (_redacted), the refusal line is printed, a real run writes exactly one receipt and a --dry-run none; never a
+    traceback with exit 1."""
+    def raising():
+        raise UnicodeDecodeError("utf-8", b"\xff\xfe", 0, 1, "invalid start byte")
+    monkeypatch.setattr(lr, "not_laptop_reason", raising)
     monkeypatch.setattr(lr, "weekly_list", lambda since=lr.WEEKLY_FROM: pytest.fail("read before the refusal"))
     assert lr.main(["--weekly", "--dry-run"] if dry else ["--weekly"]) == 2 and box.calls == []
     out = capsys.readouterr().out
@@ -578,6 +598,34 @@ def test_a_role_read_that_raises_while_redact_raises_is_still_refused_exit_2(box
         assert (r["kind"], r["exit"], r["refused"], r["error"]) == ("laptop_routine", 2, "not_laptop_reason",
                                                                     "UnicodeDecodeError")
         assert r["not_laptop_reason"] == "the role could not be read (UnicodeDecodeError)"
+
+
+@pytest.mark.parametrize("dry", [False, True])
+def test_an_undecodable_checkout_env_reads_the_role_as_unset_and_is_refused_exit_2(box, bad_dotenv, monkeypatch,
+                                                                                   capsys, dry):
+    """#1093's mended path (addendum 464 item 4; 582 item 3(c)): the real reader on the same .env does not raise; the
+    role reads as unset, so the routine refuses, exit 2, nothing run, with that reason; a real run writes one receipt,
+    which carries no error key, and a --dry-run none."""
+    unset = f"the role is unknown ({lr_role_env()} unset)"
+    assert lr.not_laptop_reason() == unset                   # the real reader, on the bad .env, does not raise
+    monkeypatch.setattr(lr, "weekly_list", lambda since=lr.WEEKLY_FROM: pytest.fail("read before the refusal"))
+    assert lr.main(["--weekly", "--dry-run"] if dry else ["--weekly"]) == 2 and box.calls == []
+    out = capsys.readouterr().out
+    assert out.startswith(f"✗ laptop-routine refused: {unset}; this command runs on the laptop only "
+                          "(src.walters.desk_policy.not_laptop_reason). Nothing was run.")
+    rs = receipts(box.tmp)
+    if dry:
+        assert rs == []
+    else:
+        (r,) = rs
+        assert (r["kind"], r["exit"], r["refused"], r["not_laptop_reason"]) == ("laptop_routine", 2,
+                                                                              "not_laptop_reason", unset)
+        assert "error" not in r
+
+
+def lr_role_env():
+    from src.walters import desk_policy as dp
+    return dp.ROLE_ENV
 
 
 def test_an_unreadable_weekly_list_is_refused_exit_2_while_redact_raises(box, bad_dotenv, monkeypatch, capsys):
@@ -970,12 +1018,48 @@ def test_the_last_line_says_exits_are_counted_not_outcomes_and_a_dry_run_prints_
         out = capsys.readouterr().out.splitlines()
         assert counts_and_note(out).startswith(("✓" if code == 0 else "✗") + " laptop-routine: steps run 2/2")
         assert out.count(lr.EXITS_NOTE) == 1
-    # the docs name the ten commands, and the two that exit non-zero on every real failure
+    # the docs name the seven commands, and the two that exit non-zero on every real failure; dedupe-matches is no
+    # longer among them since #1145 (497 item 2 step (1)), improve since 497 step (2), export-results (the mlb MLB call)
+    # since 497 item 2 step (3), and each note says so (551 item 1(e), 557 item 3 Q1)
     doc = lr.__doc__
     assert "THE ROUTINE COUNTS EXITS, NOT OUTCOMES" in doc and "#1102" in doc
-    for cmd in ("sync-kalshi:", "sync-kalshi-atp and sync-kalshi-wta:", "export-results:", "sync-matches:",
-                "sync-teams:", "improve:", "dedupe-matches (the dry run):", "nhl-goalie-sync:", "results-tally:",
-                "evaluate and export-fixtures exit non-zero"):
-        assert cmd in doc, cmd
+    assert "seven of the twelve commands" in doc
+    assert not any(f"{n} of the twelve" in doc for n in ("eight", "nine", "ten"))
+    listed = doc[doc.index("seven of the twelve commands"):doc.index("evaluate and export-fixtures exit non-zero")]
+    for cmd in ("sync-kalshi:", "sync-kalshi-atp and sync-kalshi-wta:", "sync-matches:",
+                "sync-teams:", "nhl-goalie-sync:", "results-tally:"):
+        assert cmd in listed, cmd
+    assert "dedupe-matches" not in listed and "improve" not in listed and "export-results" not in listed
+    assert "evaluate and export-fixtures exit non-zero" in doc
+    assert "dedupe-matches (the dry run): no longer one of those above since #1145" in doc
+    note = " ".join(doc[doc.index("improve (step 3): no longer one of those above since"):].split())
+    assert note.startswith("improve (step 3): no longer one of those above since #1210 ")
+    assert '"improve: could not score one of the models on the holdout (N games): <which>" as its last line and ' \
+           "exits 1" in note
+    assert '"improve: nothing to compare (holdout too small: N < 30 games)", exit 0 (497 Q1, Q5)' in note
+    note = " ".join(doc[doc.index("export-results (step 4, the mlb MLB call): no longer one of those above"):].split())
+    assert note.startswith("export-results (step 4, the mlb MLB call): no longer one of those above since #1212 ")
+    assert '"export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>" as its last line ' \
+           "and exits 1" in note
+    assert '"No graded games for <day> (not evaluated yet, or none that day).", exit 0 (497 Q1)' in note
     assert lr.main(["--dry-run"]) == 0
     assert lr.EXITS_NOTE not in capsys.readouterr().out
+
+
+def test_the_ncaa_step_echoes_and_counts_the_nfl_team_refused_line(box, capsys):
+    """ARCHITECT 2026-11-24, addendum 500 item 3(a): "THE NFL-TEAM REFUSAL of Q9, with its count line". Step 9 is the
+    NCAA sync-matches: its line is echoed under the step line and carried on the step's receipt, the stored match id
+    beside its listing id (addendum 527 item 1 (3))."""
+    def answer(argv):
+        if argv[:3] == ["sync-matches", "--competition", "NCAA"]:
+            return (["✓ Matches (NCAA): created=0 updated=4 skipped=2",
+                     "nfl_team_refused 2: 61234 (match 66178), 61300"], 0)
+        return (["done"], 0)
+    box.answer = staticmethod(answer)
+    lr.main([])
+    out = capsys.readouterr().out.splitlines()
+    i = out.index(next(x for x in out if x.startswith("9 · ")))
+    assert out[i + 1:i + 3] == ["    > ✓ Matches (NCAA): created=0 updated=4 skipped=2",
+                                "    > nfl_team_refused 2: 61234 (match 66178), 61300"]
+    step = next(r for r in receipts(box.tmp) if r["kind"] == "step" and r["step"] == "9")
+    assert step["sync"]["nfl_team_refused"] == {"n": 2, "ids": ["61234", "61300"], "matches": ["66178", None]}

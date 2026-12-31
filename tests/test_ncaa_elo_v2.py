@@ -294,6 +294,8 @@ def test_the_roadmap_lane_names_the_declaration_and_the_step_done():
     # declare` (the vocabulary's word NHL's lane uses) with ONE dated step"
     assert (ln["registry_id"], ln["state"]) == ("ncaa-elo-v2", "to declare")
     nhl = next(x for x in doc["lanes"] if x["lane"] == "nhl")
+    # "to declare" was lane nhl's word when 309 item 3(1) ruled; lane nhl read closed by addendum 496 item 5 and reads
+    # "to declare" again since addendum 639 item 3
     assert "to declare" in roadmap.STATES and nhl["state"] == "to declare"
     assert ln["steps"][0]["done"]["date"] == "2026-10-16" and "addendum 81" in ln["steps"][0]["done"]["receipt"]
     done = ln["steps"][1]["done"]                     # #553 merged (ARCHITECT 2026-10-16, addendum 96 item 1)
@@ -311,9 +313,14 @@ def test_the_roadmap_lane_names_the_declaration_and_the_step_done():
     assert ln["steps"][4]["done"]["receipt"].startswith("the console on #79 (issuecomment-6742352402")
     # addendum 309 item 3(1): ONE dated step, NCAA_2027_STEP verbatim — owner architect, due 2027-02-01, the ruling
     # cited in its text
-    assert len(ln["steps"]) == 6 and ln["earliest_live"] is None
-    st = ln["steps"][5]
-    assert roadmap.next_step(ln) == (6, st) and [s for s in ln["steps"] if s["done"] is None] == [st]
+    # ARCHITECT 2026-12-25 10:52 ET, addendum 809 item 1 (808 item 2(b)): #1379's step goes on this lane "a new step,
+    # owner code, due 2027-01-08, placed in due order, no moved line", so it stands before the declaration and is next
+    assert len(ln["steps"]) == 7 and ln["earliest_live"] is None
+    new, st = ln["steps"][5], ln["steps"][6]
+    assert (new["what"], new["owner"], new["due"], new["done"]) == (
+        "merge-teams' copy mode, one PR (addendum 500 item 3(c), re-dated by 808 item 2(a)); #1379", "code",
+        "2027-01-08", None)
+    assert roadmap.next_step(ln) == (6, new) and [s for s in ln["steps"] if s["done"] is None] == [new, st]
     assert st["what"].startswith(NCAA_2027_STEP + " (ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1)")
     assert (st["owner"], st["due"], st["done"]) == ("architect", "2027-02-01", None)
     (mv,) = ln["moved"]

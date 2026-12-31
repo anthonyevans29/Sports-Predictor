@@ -125,9 +125,11 @@ def test_results_md_prints_both(tmp_path, monkeypatch):
     results_tally(days=30, out_path=str(out))
     txt = out.read_text()
     assert "- Mean model-close divergence (pick): -1.25pp" in txt                   # P0-3 rename (#208)
-    # #687: the cohort line names its definition (graded.value_shadow), never the closing files' desk.value_shadow
-    assert ("- Mean model-close divergence (value side): +2.50pp (n=12 anchored; value-shadow cohort, counted on "
-            "graded.value_shadow (the results file's earlier anchor, not the closing files' desk.value_shadow) "
+    # #687, corrected by addendum 711 item 5(b) (#1268): the cohort line names its definition, the grader's (the
+    # value side at the anchor), never the Desk's desk.value_shadow, decided at the page
+    assert ("- Mean model-close divergence (value side): +2.50pp (n=12 anchored; value-shadow cohort, the "
+            "grader's (the value side at the earliest pre-kickoff book anchor; not the Desk's desk.value_shadow, "
+            "decided at the page) "
             "+6.10pp, n=3)") in txt
     monkeypatch.setattr(nfp, "grade_nfl", lambda days_back=30, exports_dir="exports", readonly=False: {
         "ok": True, "games": 2, "decided": 2, "pushes": 0, "hits": 1, "logloss": 0.7, "mean_clv_pp": 0.5,

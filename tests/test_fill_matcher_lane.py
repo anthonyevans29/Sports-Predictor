@@ -35,8 +35,8 @@ def test_doubleheader_fills_match_their_own_game():
 
 def test_three_way_no_is_composite_never_a_straight():
     L = {"calls": [_call("s", "Arsenal", "Chelsea", "AWAY", "2026-09-27T14:00:00", sport="SOCCER")],
-         "fills": [_fill("n", "KXEPLGAME-26SEP27CHEARS-ARS", "no", "Arsenal wins — Chelsea"),
-                   _fill("y", "KXEPLGAME-26SEP27CHEARS-CHE", "yes", "Chelsea wins — Arsenal")]}
+         "fills": [_fill("n", "KXEPLGAME-26SEP27ARSCHE-ARS", "no", "Arsenal wins — Chelsea"),
+                   _fill("y", "KXEPLGAME-26SEP27ARSCHE-CHE", "yes", "Chelsea wins — Arsenal")]}
     by = {f["id"]: f for f in P.classify_fills(L)}
     assert by["n"]["book"] == "off_book_sports" and by["n"]["composite"] and by["n"]["no_on_role"] == "HOME"
     assert by["y"]["book"] == "system_matched" and by["y"]["call_id"] == "s"
@@ -51,7 +51,7 @@ def test_ticker_codes_decide_team_identity_not_one_shared_word():
     let a fill on one game match a different call. With ticker codes present, the codes decide."""
     L = {"calls": [_call("other", "Newcastle United", "West Ham United", "HOME", "2026-09-27T14:00:00", "SOCCER"),
                    _call("right", "Manchester United", "Leeds United", "HOME", "2026-09-27T14:00:00", "SOCCER")],
-         "fills": [_fill("u", "KXEPLGAME-26SEP27LEEMUN-MUN", "yes", "Manchester United wins — Leeds United")]}
+         "fills": [_fill("u", "KXEPLGAME-26SEP27MUNLEE-MUN", "yes", "Manchester United wins — Leeds United")]}
     (f,) = P.classify_fills(L)
     assert f["book"] == "system_matched" and f["call_id"] == "right" and not f.get("ambiguous_calls")
 
@@ -73,7 +73,7 @@ def test_composite_no_matches_its_ladder_call_never_a_straight():
     """Codex on #299 (P1, verified): an AWAY ladder is executed as NO on HOME (desk order line: X2), which is the
     composite contract. It must match its ladder call (and carry its CLV), while a straight still never matches."""
     lad = dict(_call("lad", "Arsenal", "Chelsea", "AWAY", "2026-09-27T14:00:00", sport="SOCCER"), call_type="ladder")
-    L = {"calls": [lad], "fills": [_fill("n", "KXEPLGAME-26SEP27CHEARS-ARS", "no", "Arsenal wins — Chelsea")]}
+    L = {"calls": [lad], "fills": [_fill("n", "KXEPLGAME-26SEP27ARSCHE-ARS", "no", "Arsenal wins — Chelsea")]}
     (f,) = P.classify_fills(L)
     assert f["book"] == "system_matched" and f["call_id"] == "lad" and f["composite"]
     home_ladder = dict(lad, pick="HOME")                                   # NO on HOME is not a HOME position
@@ -93,11 +93,11 @@ def test_non_prefix_codes_match_through_a_strict_title_and_shared_words_still_do
     (f,) = P.classify_fills(nfl)
     assert f["book"] == "system_matched" and f["call_id"] == "j"
     epl = {"calls": [_call("b", "Brighton and Hove Albion", "Everton", "HOME", "2026-10-04T14:00:00", "SOCCER")],
-           "fills": [_fill("c", "KXEPLGAME-26OCT04EVEBHA-BHA", "yes", "Brighton wins — Everton")]}
+           "fills": [_fill("c", "KXEPLGAME-26OCT04BHAEVE-BHA", "yes", "Brighton wins — Everton")]}
     (g,) = P.classify_fills(epl)
     assert g["book"] == "system_matched" and g["call_id"] == "b"
     city = {"calls": [_call("u", "Manchester United", "Arsenal", "HOME", "2026-10-04T14:00:00", "SOCCER")],
-            "fills": [_fill("d", "KXEPLGAME-26OCT04ARSMCI-MCI", "yes", "Manchester City wins — Arsenal")]}
+            "fills": [_fill("d", "KXEPLGAME-26OCT04MCIARS-MCI", "yes", "Manchester City wins — Arsenal")]}
     (h,) = P.classify_fills(city)
     assert h["book"] != "system_matched"
 
@@ -164,7 +164,7 @@ def test_codex_round_6_no_tie_weak_codes_and_legacy_titles():
     call when the title says "New York G" (while KC and "Man City" stay confirmed); (3) a legacy "A vs B Winner?"
     title has no "X wins" name: orientation comes from the other code fitting the call's opposite side."""
     tie = P.classify_fills({"calls": [_call("s", "Arsenal", "Chelsea", "HOME", "2026-09-27T14:00:00", sport="SOCCER")],
-                            "fills": [_fill("t", "KXEPLGAME-26SEP27CHEARS-TIE", "no", "Tie — Chelsea vs Arsenal")]})[0]
+                            "fills": [_fill("t", "KXEPLGAME-26SEP27ARSCHE-TIE", "no", "Tie — Arsenal vs Chelsea")]})[0]
     assert tie["composite"] is True and tie["no_on_role"] == "DRAW" and tie["book"] == "off_book_sports"
     assert "composite" in tie["category"]
     jets = _call("nyj", "Seattle Seahawks", "New York Jets", "AWAY", "2026-10-11T17:00:00", sport="NFL")
@@ -173,7 +173,7 @@ def test_codex_round_6_no_tie_weak_codes_and_legacy_titles():
     assert g.get("call_id") is None
     mci = _call("m", "Manchester City", "Arsenal", "HOME", "2026-10-04T14:00:00", sport="SOCCER")
     assert P.classify_fills({"calls": [mci], "fills": [
-        _fill("c", "KXEPLGAME-26OCT04ARSMCI-MCI", "yes", "Man City wins — Arsenal")]})[0]["call_id"] == "m"
+        _fill("c", "KXEPLGAME-26OCT04MCIARS-MCI", "yes", "Man City wins — Arsenal")]})[0]["call_id"] == "m"
     jax = _call("j", "Jacksonville Jaguars", "Tennessee Titans", "HOME", "2026-10-04T17:00:00", "NFL")
     leg = P.classify_fills({"calls": [jax], "fills": [
         _fill("l", "KXNFLGAME-26OCT04TENJAX-JAX", "yes", "Tennessee vs Jacksonville Winner?")]})[0]
@@ -198,13 +198,81 @@ def test_uefanl_fill_matches_an_intl_call_and_still_a_unl_one():
     """Codex on #325: the production INTL ledger calls store sport "INTL"; a KXUEFANLGAME fill must reach them
     (matching rejects on sport first, so INTL executions fell to the market-only FUN book). UNL calls still match,
     and a UEFANL fill with no call is still a FUN "UNL single". Parity: scripts/ledger_fills_parity_verify.py."""
-    assert P.parse_ticker("KXUEFANLGAME-26OCT10ENGSCO-ENG")["sports"] == ["UNL", "INTL"]
+    assert P.parse_ticker("KXUEFANLGAME-26OCT10SCOENG-ENG")["sports"] == ["UNL", "INTL"]
     L = {"calls": [_call("i", "Scotland", "England", "AWAY", "2026-10-10T18:45:00", sport="INTL"),
                    _call("u", "France", "Germany", "HOME", "2026-10-13T18:45:00", sport="UNL")],
-         "fills": [_fill("fi", "KXUEFANLGAME-26OCT10ENGSCO-ENG", "yes", "England wins — Scotland"),
-                   _fill("fu", "KXUEFANLGAME-26OCT13GERFRA-FRA", "yes", "France wins — Germany"),
-                   _fill("ff", "KXUEFANLGAME-26OCT20ITANED-NED", "yes", "Netherlands wins — Italy")]}
+         "fills": [_fill("fi", "KXUEFANLGAME-26OCT10SCOENG-ENG", "yes", "England wins — Scotland"),
+                   _fill("fu", "KXUEFANLGAME-26OCT13FRAGER-FRA", "yes", "France wins — Germany"),
+                   _fill("ff", "KXUEFANLGAME-26OCT20NEDITA-NED", "yes", "Netherlands wins — Italy")]}
     by = {f["id"]: f for f in P.classify_fills(L)}
     assert (by["fi"]["book"], by["fi"]["call_id"]) == ("system_matched", "i")
     assert (by["fu"]["book"], by["fu"]["call_id"]) == ("system_matched", "u")
     assert by["ff"]["book"] == "fun" and by["ff"]["category"].startswith("UNL single")
+
+
+# ---- #1202 / #1197 (ARCHITECT 2026-11-30, addendum 602 items 3 and 4(b)) ------------------------------------------
+# The venue's soccer team block is HOME code first, the US block AWAY code first (602 item 2(b)); each soccer case here
+# carries a US case beside it, so both orders are pinned. #1197 OPTION A: the straight path skips LADDER calls.
+
+def _ladder(cid, pick, **kw):
+    return dict(_call(cid, "Arsenal", "Chelsea", pick, "2026-09-27T14:00:00", sport="SOCCER"), call_type="ladder", **kw)
+
+
+def test_the_block_reads_home_first_in_soccer_and_away_first_in_the_us_families():
+    """Both orders on one shape: the side code as the block's prefix is HOME in soccer (ARSCHE-ARS, Arsenal at home)
+    and AWAY in the NFL and the NHL (BUFKC-BUF, BOSCHI-BOS: the visitors); as the suffix, the other side."""
+    for t, role, codes in (("KXEPLGAME-26SEP27ARSCHE-ARS", "HOME", {"home": "ARS", "away": "CHE"}),
+                           ("KXEPLGAME-26SEP27ARSCHE-CHE", "AWAY", {"home": "ARS", "away": "CHE"}),
+                           ("KXNFLGAME-26SEP28BUFKC-BUF", "AWAY", {"away": "BUF", "home": "KC"}),
+                           ("KXNFLGAME-26SEP28BUFKC-KC", "HOME", {"away": "BUF", "home": "KC"}),
+                           ("KXNHLGAME-26OCT10BOSCHI-BOS", "AWAY", {"away": "BOS", "home": "CHI"}),
+                           ("KXNHLGAME-26OCT10BOSCHI-CHI", "HOME", {"away": "BOS", "home": "CHI"})):
+        assert P.ticker_role(P.parse_ticker(t)) == {"role": role, "codes": codes}, t
+    soccer = {"calls": [_call("s", "Arsenal", "Chelsea", "HOME", "2026-09-27T14:00:00", sport="SOCCER")],
+              "fills": [_fill("a", "KXEPLGAME-26SEP27ARSCHE-ARS", "yes", "Arsenal wins")]}
+    nhl = {"calls": [_call("h", "Chicago Blackhawks", "Boston Bruins", "AWAY", "2026-10-10T23:00:00", "NHL")],
+           "fills": [_fill("b", "KXNHLGAME-26OCT10BOSCHI-BOS", "yes", "Boston wins")]}
+    for L, cid in ((soccer, "s"), (nhl, "h")):                 # the venue's one-team title: the codes alone decide
+        (f,) = P.classify_fills(L)
+        assert (f["book"], f["call_id"], f["fill_class"]) == ("system_matched", cid, P.DESK), f
+
+
+def test_1197_a_straight_contract_on_a_ladders_side_is_kept_outside_never_its_execution():
+    """602 item 3, OPTION A: an AWAY ladder's YES on the AWAY contract was booked to the ladder (the Desk's class); it
+    is now off_book_sports under its own category, plausible, kept (never dropped) and outside the Desk. A DRAW ladder's
+    YES on the TIE contract alike (its execution is ruled with #1201, not here)."""
+    away = {"calls": [_ladder("lad", "AWAY")],
+            "fills": [_fill("y", "KXEPLGAME-26SEP27ARSCHE-CHE", "yes", "Chelsea wins — Arsenal")]}
+    draw = {"calls": [_ladder("dl", "DRAW")],
+            "fills": [_fill("t", "KXEPLGAME-26SEP27ARSCHE-TIE", "yes", "Tie — Arsenal vs Chelsea")]}
+    for L in (away, draw):
+        (f,) = P.classify_fills(L)
+        assert (f["book"], f["category"], f["plausible"]) == ("off_book_sports", P.LADDER_SIDE_STRAIGHT, True), f
+        assert f.get("call_id") is None and not f.get("ambiguous_calls") and f["fill_class"] == P.OUTSIDE_THE_DESK
+    assert P.LADDER_SIDE_STRAIGHT == "on a ladder call's side as a straight contract — not its execution"
+    shadow = dict(_ladder("q", "AWAY"), call_type="quarantine_shadow")              # the shadow line is unchanged
+    (g,) = P.classify_fills({"calls": [shadow], "fills": away["fills"]})
+    assert g["category"] == "matches a quarantine SHADOW (off-policy play)"
+    (h,) = P.classify_fills({"calls": [shadow, _ladder("lad", "AWAY")], "fills": away["fills"]})
+    assert h["category"] == P.LADDER_SIDE_STRAIGHT                                  # the ladder line is read first
+
+
+def test_1197_a_ladder_and_a_straight_on_one_side_book_the_straight_with_no_ambiguity():
+    """602 item 3(b): "A game holding a ladder and a straight on one side books the fill to the straight, which is the
+    straight's own execution." The ladder logged first no longer takes it, and the tie flag is gone."""
+    L = {"calls": [_ladder("lad", "AWAY"), _call("st", "Arsenal", "Chelsea", "AWAY", "2026-09-27T14:00:00", "SOCCER")],
+         "fills": [_fill("y", "KXEPLGAME-26SEP27ARSCHE-CHE", "yes", "Chelsea wins — Arsenal")]}
+    (f,) = P.classify_fills(L)
+    assert (f["book"], f["call_id"], f["fill_class"]) == ("system_matched", "st", P.DESK)
+    assert "ambiguous_calls" not in f
+
+
+def test_1197_the_composite_no_still_books_to_its_ladder():
+    """The ladder's own execution, NO on the other side (X2 for an AWAY ladder), is untouched by option A: it books to
+    the ladder with a straight on the same game, and never to the straight."""
+    st = _call("st", "Arsenal", "Chelsea", "AWAY", "2026-09-27T14:00:00", "SOCCER")
+    L = {"calls": [st, _ladder("lad", "AWAY")],
+         "fills": [_fill("n", "KXEPLGAME-26SEP27ARSCHE-ARS", "no", "Arsenal wins — Chelsea")]}
+    (f,) = P.classify_fills(L)
+    assert (f["book"], f["call_id"], f["composite"], f["no_on_role"]) == ("system_matched", "lad", True, "HOME")
+    assert f["category"] == "model_edge · lean (ladder: NO on Arsenal)" and f["fill_class"] == P.DESK

@@ -4,6 +4,2262 @@ Human-readable record of what shipped, newest first. Deep detail and the
 reasoning behind each change live in `BACKLOG.md`; this file is the summary.
 Every drop adds an entry going forward.
 
+## 2026-12-25 (#1384: 799-811-records — Records of addenda 799 to 811)
+- **docs/ledger/entries/2026-12-25-799-811-records.md:** addenda 799 to 811, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 799 to 802: #1305 merged; the read rule of 504 item 2 made exact for all four; #1373, #1332 and #1333 merged by one block (800, 801); Friday's morning console read; a release dated Sun 2026-12-27, with the merges stopping Sat 18:00 ET.
+  - 803 to 807: #1357, the soccer injuries feed, read whole, merge-ready and merged with #1376; the feed's step rehearsed clean on a copy of the host's backup; #1363 keeps waiting for the word that follows the tag.
+  - 808 to 811: merge-teams opens no live file until its fix is on a tag; 500 item 3(c), never built, re-dated with Issue #1379 and a roadmap step; the discussions updated by the operator, their record ordered after the tag; the operator's thanks.
+- **docs/roadmap.json:** three done marks and one new step, as ordered. Lane mlb-retire, the registry entry mlb-v2's step (due 2026-12-29), done 2026-12-25 on #1333's merge (801 item 2(c)). Lane availability-record, the soccer injuries feed's step (due 2027-01-15), done 2026-12-25 on #1357's merge, and the architect's read of it (due 2027-01-22), done 2026-12-25 on addendum 803, item 1 quoted (803 item 6; 806 item 1(b)). Lane ncaa, a new code step due 2027-01-08 for #1379, in due order (808 item 2(b); 809 item 1). No date moves and no moved line.
+- **tests/test_roadmap.py, tests/test_ncaa_elo_v2.py, tests/test_records_257.py:** the five tests that pinned these steps open, or the ncaa lane's step count, read the file as it now stands (809 item 1 for the ncaa lane's second open step); one new test pins the three marks, their quotes and the new step in due order.
+- Merges recorded, as the API gives them: #1305 (08a5e97b), #1332 (55434171), #1333 (5073c62a), #1373 (822fa868), #1357 (7d503fd7) and #1376 (6752e3e2).
+- No source or CI change. This PR moves no bar, roadmap date or held timer. Refs #1092, #1379, #79.
+
+## 2026-12-25 (#1378: 807-soccer-team-pair — the soccer pair 663 and 2300 is logged; it stays as stored (ARCHITECT 2026-12-25, addendum 807 item 2))
+- A ledger entry for the finding of #1377: two stored soccer team rows hold one name under two provider ids. Ruled: no apply on either machine; whether they are one club is not ruled.
+- A record alone. No code, model, export, Desk call or stored row changes. Refs #1377, #1052.
+
+## 2026-12-25 (#1376: 798-window-page-cap — the window page's body puts the urgent changes first and says how many it does not show (ARCHITECT 2026-12-24 19:48 ET, addendum 798 item 3(d); Issue #1375))
+- **deploy/hosting/sp_window_page.py:** the page's body is `page_body(send)`. It shows at most `BODY_MAX` (25) changes: the urgent classes first (`URGENT`: quarantine, line_move), then a changed call, then the rest, each group in the card's order as before (`body_order`, a stable sort). Where the body shows fewer changes than the title counts, a last line reads "+ N more change(s) not shown" (`NOT_SHOWN`). The title still counts every change it sends, and the priority is unchanged. So are the classes, the quiet hours, the digest, the receipts and the freshens. The cap stays 25.
+- **tests/test_798_window_page_body.py (new):** the architect's probe (30 rows newly priced and one quarantine turned on in one fire) pages the quarantine first, then 24 newly priced, then "+ 6 more change(s) not shown", titled 31 changes at high priority. The tests also pin the order, the last line's edges (25 shows all with no line, 26 says 1), the unchanged classes, URGENT and cap, a fire with no urgent or call change paging as before, a changed call before the rest on a real card, and quiet hours. Seven of the eight fail on main's pager; the one that passes is the unchanged case.
+- **The bytes (ARCHITECT 2026-12-25 08:10 ET, addendum 801 item 3; the second push):** `deploy/hosting/sp_notify.py` names its cut once, `BODY_BYTES` = 4000, and `deliver` cuts by it as before. `page_body` builds the body to the same constant: it adds changes in the ruled order while the encoded body, with room kept for the last line it would need, still fits, never more than 25. The last line counts every change the body does not show, whether the 25 or the bytes left it out, so `deliver` cuts nothing from the window page's body. Eight more tests: the review's two cut cases (30 model updates on an NFL card; 12 line moves and 28 tier changes on a PL card) and a fire of 25 line moves each reach the stubbed network whole, inside the limit, with the last line, the shown and the not shown summing to the title's count; a body `page_body` returns is never cut by the real `deliver`; the one constant moves both; the edge, exact to the byte; the ruled order comes before the bytes' cut (the PL case turned round, its line moves last on the card); and the cut stops at the first change that does not fit. On the first push's pager with only the constant added, the three cases' bodies are 4128, 4102 and 5424 bytes. The card receipt's body and the cut of every other page are as before (801 item 3(e)).
+- Money-path, the deploy scripts (798 item 3(d)). Nothing runs on the host before a tag. No class, threshold or cap moves. Refs #1375.
+
+## 2026-12-24 (#1373: 772-798-records — Records of addenda 772 to 798)
+- **docs/ledger/entries/2026-12-24-772-798-records.md:** addenda 772 to 798, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 772 to 780: Thursday's morning read; #1366, #1353, #1364 and #1358 merge-ready and merged; the injury lists beyond the day; the thin-close switch on main and on no page until the tag; the injury factor's read brought forward and made, its console whole.
+  - 781 to 790: DEV 1's #1300 and #1303 ruled and merged, with two Issues opened (#1367, #1368) and what stands on the college competition; #1352, #1324, #1290 and #1354 merged; the NO-side shadow's gate read made, REJECTED, desk-no-side-shadow-v1 closed, its console on the record less its 64 member lines, and #1287 ended.
+  - 791 to 798: #1370 and #1369 merged, and a second order-dependent pair of tests found on main (#1371); the count of 782 item 4(c) made; #1305's second wave read and its push merge-ready; #1372 merge-ready and merged, the scripts index held by a test from its merge; the gate-class reads of #1332 and #1333.
+- **CLAUDE.md:** the college dedupe paragraph takes 781 item 4(a) to (c), word for word, in place of 533 item 1's hold, which ended with #1303's merge (781 item 4(a); 782 item 1), as 781 item 4(d) orders. The soccer paragraph takes 787 item 7's sentence on desk-no-side-shadow-v1, word for word, after the positive-edge cohort's.
+- Merges recorded, as the API gives them: #1366 (28e598f4), #1300 (a7f0650b), #1303 (d503d8d8) and #1324 (4ea757fd).
+- No source or CI change. This PR moves no bar, roadmap date or held timer. Refs #1092, #1108, #1287.
+
+## 2026-12-24 (#1372: 791-oneoff-list-line — scripts/README.md's ONE-OFF list line is set to its sections, and one test holds it and the count line there (ARCHITECT 2026-12-24 17:36 ET, addendum 791 item 1(d)))
+- **scripts/README.md, the ONE-OFF list line alone:** 26 files (was 25), `nhl_landing_agreement_receipt.py` added in its place between `nhl_api_probe.py` and `nhl_leaders_order_receipt.py`; "The 12 UNDETERMINED files" (was 9). Both as the sections hold them on main at 9afa4d22. #987 (merged 2026-11-13) added the landing receipt to the section and not the list; #888, #906 and #970 (merged 2026-11-08 to 11-12) each added one UNDETERMINED line and moved the count line, and none moved the list line's 9. The count line, set by #1370, is unchanged. No section line moves.
+- **tests/test_scripts_index_lines.py (new):** reads scripts/README.md alone and holds the count line (the total, each kind) and the ONE-OFF list line (its number, its names against the ONE-OFF section's, its UNDETERMINED number) to the four sections, and that no script is indexed twice. An entry the sections would not count, one written another way inside a section or one for a script outside the four, is a drift too. It breaks eight copies of the file, one way each, and finds each; then the file as it stands shows no drift. On main at 9afa4d22 it names the two drifts this PR sets. No git, no database, no network.
+- Docs and one test: no code moves, nothing under data/. Refs #1370.
+
+## 2026-12-24 (#1370: 784-readme-tool-count — scripts/README.md's count line is set to its sections (ARCHITECT 2026-12-24 16:23 ET, addendum 784 item 1(d)))
+- **scripts/README.md, the count line alone:** 121 scripts indexed (was 120) and TOOL 73 (was 72); LIVE 10, ONE-OFF 26 and UNDETERMINED 12 stand, each recounted from its section on main at e2572e0e. #1290 added `scripts/pl_no_side_shadow_receipt.py` to the TOOL section at its first commit and left the line. The line's own note names this recount and reads `git ls-files scripts` at 125 at this PR's head: the index, the 121, and the three it already names as not yet indexed. The sections are the truth (784 item 1(d)): no line of them moves.
+- Docs only: no code, no test, nothing under data/. Refs #1290.
+
+## 2026-12-24 (#1369: 777-guard-pin — a pin for the injury factor receipt's guard block with the thin close on (ARCHITECT 2026-12-24, addendum 777 item 2(d)))
+- **tests/test_soccer_injuries_one_sided.py:** a game the one-sided-list guard holds on two complete books, a staked call with the guard off before the thin-close rule, reads PASS thin_close in the guard-off arm, is counted under that label and is no changed call; the same game on four books is one. Two comments name the ruling.
+- **scripts/soccer_injury_factor_receipt.py:** one docstring sentence says so. No line of code moves.
+- Read-only: no model, gate, export or stored row changes. The receipt was not run on any database. Refs #425.
+
+## 2026-12-23 (#1366: 758-771-records — Records of addenda 758 to 771)
+- **docs/ledger/entries/2026-12-23-758-771-records.md:** addenda 758 to 771, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 758 to 761: Wednesday's morning read; #1345, #1346 and #1348 merge-ready and merged; the Premier League's promoted list one club short (#1347); the capture on at the host from 13:10Z; a side's promotion established from the store by one rule.
+  - 762 to 766: availability after the verdict (#1349); DEV 4's ten points on the NFL snapshot writer answered, and the two Issues they gave once #1355 opened (#1359, #1360); #1264's count, after which #1264 ended in the ledger's way; the two counts (#1350); the operator's yes on the thin-close rule at the next tag.
+  - 767 to 771: the operator's three words of the morning, 767 placed on DEV 2's day-ahead plan Issue (#1362); the operator's yes on the clean-up's first list, and what a new database lacks (#1356); the clean-up's PR 1 (#1361) merge-ready and merged, and its PR 2 (#1363) open and waiting for the architect's word; DEV 1's question on the deploy's migration plan answered with a Lane B Issue, no fix ordered (#1365).
+- Merges recorded, as the API gives them: #1345 (16a967f9) and #1361 (35077224).
+- No source or CI change. This PR moves no bar, roadmap date or held timer. Refs #1092, #1164.
+
+## 2026-12-23 (#1364: 767-thin-close-display — the Cockpit's thin-close tag and count and the window card's label (ARCHITECT 2026-12-04, addendum 650 item 1(f); dated by 767 item 6))
+- **tools/cockpit.html:** a PASS of pass kind `thin_close` carries its own tag, "thin close", beside the file's call (`passKindTag`), and the Desk summary's PASS breakdown counts it on its own, "N thin close", never under "other" (`passSummary`; `policy()` counts the file's kind). The precedent is 305's kind (309 item 5(b)). The page counts no books and computes no PASS: it renders the Desk's file. `COCKPIT_BUILD` is this PR's.
+- **deploy/hosting/sp_window_page.py:** the window card's pager prints such a row "PASS thin-close" (`_call_text`, beside 473 item 3(c)'s "PASS market-only"), so a turned call's delta reads "call changed: PLAY 1u -> PASS thin-close". The docstring says so. Every other PASS kind prints as before.
+- **Tests:** tests/test_cockpit_thin_close_650.py (the tag, the count, the literal bound to `desk_policy.THIN_CLOSE_KIND`, and a soccer PLAY the Desk turned rendered by the page's own `policy()`, the switch set on and off by the test); tests/test_window_thin_close_650.py (the label, the delta, the digest's call count, and the Desk's export on disk read by `window.canonical_models` and printed by the pager, both arms). The summary-call pins of tests/test_cockpit_exec_non_positive_305.py and tests/test_nfl_market_only_214.py name the new count.
+- **Unchanged:** the Desk and its switch (`THIN_CLOSE_RULE`, built off by #1261; turning it on is #1358's), the exports and the window card's file (window.py already copies `pass_kind`), the closing run's phone page (650 item 1(h)), the help lines, the Card view and the Next-24h table. The live Cockpit follows main when the architect republishes it; the pager reaches the host with a tag. Refs #1186.
+
+## 2026-12-23 (#1361: 1164-768-cleanup-pr1 — the clean-up's PR 1: one top-level file and four one-off scripts leave; docs/RETIRED.md; README's eleven migrations (ARCHITECT 2026-12-23, addendum 768 items 2(a), 2(c), 4(a) and 5(b)))
+- **Removed (the operator's yes, 768 item 1):** the top-level file of 768 item 2(a) and the four scripts of 768 item 2(c), each named with its last commit in docs/RETIRED.md. Nothing imports or runs one; no test left with them. .github/ledger/backfill.json stays.
+- **docs/RETIRED.md (new):** one line for each file that left, with its path, its last commit and why (562 item 4(b)). The docs index (docs/README.md) gains its line.
+- **scripts/README.md:** the four lines leave the ONE-OFF section; the counts read 120 indexed and ONE-OFF 26; the ONE-OFF list reads 25 files and points to docs/RETIRED.md for the four that left.
+- **docs/SOURCES.md:** the American football and hockey by-hand lists drop the three probes, from #1122, comment 7999474606 (521 item 4(b)); each list points to docs/RETIRED.md.
+- **README.md, the Quickstart (768 item 5(b), #1356):** after init-db, the eleven migrations a new database needs, in an order that runs, each with one clause on what it makes, and that each refuses where no database exists (112 item 1). Documents only: no code, no change to the bootstrap.
+- Tracked files only; nothing under data/; no other file removed, moved or renamed. #1164 stays open for the second list. Refs #1164, #1356.
+
+## 2026-12-23 (#1358: 765-thin-close-on — the thin-close rule's switch is ON (ARCHITECT 2026-12-23, addendum 765 item 1(d) to (f); addendum 766, the operator's yes))
+- **src/walters/desk_policy.py:** `THIN_CLOSE_RULE` reads `{"on": True}`. A soccer PLAY or LADDER on the books' reference whose close holds fewer than four complete books is PASS `thin_close` (650 item 1, as #1261 shipped it), and every `--desk` file's `desk_meta.thin_close_rule` reads true. It reads false only where the Desk is held off (`base_v11()`, `thin_close_rule_off()`).
+- **Tests:**
+  - tests/test_650_thin_close_rule.py: the shipped switch is pinned on. A new pin covers the held-off arm. The rescore tests build a published page with the switch held off (765 item 1(f)). The golden is read held off and on.
+  - tests/test_1186_books_line.py: 590 item 7(c)'s pin reads the model chain blind to the count with the rule held off, and PASS `thin_close` on one to three books with it on.
+  - tests/test_desk_exec_non_positive.py: 305's battery pin holds the thin close off. A new pin reads the two rules meeting only on thin soccer rows.
+  - tests/test_soccer_injuries_one_sided.py: the guard receipt's two pins hold it off (two-book synthetic games).
+- **Unchanged:** the golden (`base_v11()` holds the switch off). The close, the grading close, the export's market block and the results rows. No published call, ledger line or results row is rewritten. The floors, the sizes, the one-sided guard, and the stale-price rule, which stays off (766 item 3).
+- **docs/specs/desk-policy-v1.2.md:** one paragraph, "A thin close is no call" (addendum 775 item 3(b)): 650 item 1(a) to (d) verbatim, the code's names and the switch, and that the day from which a new page is read under the rule is the one the architect's addendum names with the tag (765 item 1(f)). Nothing else of the spec moves.
+- **On main since 2026-12-24 (#1364, merge c68f261a):** 650 item 1(f)'s second small PR, the Cockpit's tag "thin close" and its own count, and the pager's label "PASS thin-close". This branch takes a merge from main after it and #1353 (775 item 3(a)). The rule reaches the host with the next tag; the laptop tracks main, so its Desk reads (rescore, receipts) run with it on from the merge, and no page is published there. Two receipts that re-run the Desk (the injury factor receipt and the capture read) are put to the architect. Refs #1186.
+
+## 2026-12-23 (#1357: 762-soccer-injuries-feed — the soccer injuries sync's list goes into the availability record (addendum 762 item 3; #1052))
+- **After its commit, the soccer injuries sync writes one observation per team read** (source `api_football_injuries`): the entries it just stored, as `injury_status` assertions, and the provider's raw answer under logs/availability/ with its sha256.
+  - The hook is non-fatal and adds no provider call. The sync's rows, exit and `--strict` are unchanged; it prints one new line, with the files and bytes written.
+  - A 200 the adapter could not read is a failed observation that keeps its answer.
+  - An answer whose bytes equal the team's last kept one names that file and writes none.
+- **`soccer_injuries.list_at`** gives the list a team had at an instant: its latest complete or empty observation, read through `history()`. `as_of`'s open intervals are not a list for this source.
+- **`migrate_availability_record.py` gains the step `SOURCE-VOCABULARY-GUARD`:** the observations' insert guard is replaced in one transaction with the four source words. The new file **`migrate_availability_source_words.py`** runs it, so that the deploy lists it (354 item 2(a)). Until it has run on a machine, the sync runs as before there and says its reads were not recorded.
+- `cli.py availability` prints one more line when this source is among the facts shown: its open intervals are not a team's list.
+- docs/specs/availability-record.md gains section 12. soccer-v23's reader keeps its refusal.
+- **Tests:** tests/test_1052_soccer_injuries_feed.py, 32 tests.
+- No prediction changes; no bar and no held timer moves. Refs #1052, #830.
+
+## 2026-12-23 (#1354: 762-retired-arm — the retired Premier League candidate is priced and scored no more; its two counts stay (ARCHITECT 2026-12-23, addendum 762 item 2(b)-(c)))
+- **src/walters/training.py:** the host's Premier League pass stores the two counts for each side and prices no candidate. The lines that no longer run: the injury factor built from the rule's lists and combined with the lineup and XI factors, the second `predict_match`, and `pl_availability.arm_block`.
+- **src/walters/pl_availability.py, src/walters/export.py:** the candidate's keys and counts stay on every row. Its probabilities and scores are printed for the window's 60 alone (the ids the registry's run records, checked against their sha256) and are null on every other row, whatever the stored row holds, with one reason citing addenda 719 and 762. A registry that cannot be read never stops the page.
+- **tests/test_762_retired_arm.py (new)** with tests/golden/pl_rows_before_762.json: v22's stored and exported rows are the same field for field as on main before the change. Three tests of the pricing are replaced in tests/test_pl_availability.py; one assertion in tests/test_642_venue_unconfirmed.py takes the new reason.
+- **docs/specs/pl-availability-v1.md** section 5, scripts/README.md's line citation.
+- v22's output does not move, so no backtest rides it (762 item 2(c)). It reaches the host with the next tag. Refs #1349.
+
+## 2026-12-23 (#1353: 762-receipt-cut — the soccer injury factor receipt prices no game at or after the pot's cut (ARCHITECT 2026-12-23, addendum 762 item 4(c)))
+- **scripts/soccer_injury_factor_receipt.py:** `pot_cut()` reads the cut `src/walters/soccer_v23.py` holds (2026-10-30T15:00:00Z), never a copy of it, and refuses a value that is no UTC instant. A game kicking off at or after it is counted under its own reason and never priced, in both blocks, the guard's isolation block too, for every competition and season. No argument lifts it. pl-availability-v1's fence in the same file stays as built.
+- **tests/test_762_receipt_pot_cut.py (new).** tests/test_pl_availability.py's fence test has a game on each side of the cut; tests/test_soccer_injuries_one_sided.py's three fixtures are dated 1991 instead of 2091, which is after the cut.
+- **docs/CLI.md, scripts/README.md:** one sentence each.
+- Read-only: no model, gate, export or stored row changes. The receipt was not run on any database. Refs #425, #656.
+
+## 2026-12-23 (#1352: 763-devig-receipt-since — the NFL snapshot de-vig receipt takes --since, for the read after the tag (addendum 763 item 2 point 6; #1141))
+- **`scripts/nfl_snapshot_devig_receipt.py --since INSTANT`** limits part (c), the comparison, to last sessions captured at or after the instant. It counts how many re-derive by the close's rule, how many by the pooled one and how many by neither, and beside them those that both rules give.
+  - An instant without its offset is refused, and nothing is read.
+  - Without the argument every line and the JSON are what they were.
+- **Tests:** 10 new cases in tests/test_nfl_snapshot_devig_receipt.py.
+- Read-only. No bar and no held timer moves. Refs #1141.
+
+## 2026-12-23 (#1351: 762-injuries-feed-steps — lane availability-record: the soccer injuries feed's PR and the architect's read of it, two steps appended (addendum 762 item 3(j)))
+- **docs/roadmap.json:** lane availability-record gains two steps, the feed's PR (code, due 2027-01-15) and the architect's read (architect, due 2027-01-22).
+  - No done step, due, moved line, state or earliest_live changes. No other lane is touched.
+- **Tests:** one new test pins the two steps. Five tests that read the NBA probe as the lane's last step now name it as the tenth.
+- No bar and no held timer moves. Refs #830, #1052.
+
+## 2026-12-23 (#1348: 758-pl-promoted — the Premier League's 2026/27 promoted set names its three clubs (ARCHITECT 2026-12-23, addendum 758 items 3(d) and 3(f)))
+- **src/walters/export.py:** `PROMOTED_THIS_SEASON` for `PL:2026/27` holds Coventry, Hull City and Ipswich; typed with two on 2026-08-27, it was one club short, so every exported row of an Ipswich game read `promoted_this_season: false` for it (758 item 3(b)). The field means promoted into this competition for this season (758 item 3(d)).
+- **tests/test_pl_promoted_758.py (new)** pins the three names and, through export_predictions on synthetic rows, that each promoted side reads true, a side outside the set reads false and the same clubs in another season read false.
+- **docs/pl_weekly_routine.md** names all three.
+- No code reads the field; no prediction, probability or call changes; new_to_league is untouched; no page already exported is rewritten, and the host's pages keep the old value until the next tag. 758 item 3(g) is answered on the Issue. Refs #1347.
+
+## 2026-12-23 (#1346: 758-mlb-settings-read-done — lane mlb-retire: the MLB settings read's step done on 2026-12-22, its receipt 749 item 2 (addendum 758 item 4))
+- **docs/roadmap.json:** lane mlb-retire's read of the MLB production row's configuration (owner architect, due 2026-12-23) is done 2026-12-22. Its receipt names addendum 749 item 2 and quotes 758 item 4 whole. The lane's next step is the registry entry mlb-v2, due 2026-12-29.
+  - No due, moved line, state or earliest_live changes. No other lane is touched.
+- **Tests:** one new test pins the done mark, its receipt exactly and the lane's next step as the report prints it. No existing test changes.
+- No bar and no held timer moves. Refs #746.
+
+## 2026-12-22 (#1345: 749-757-records — Records of addenda 749 to 757)
+- **docs/ledger/entries/2026-12-22-749-757-records.md:** addenda 749 to 757, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 749 reads Tuesday's morning and v2's stored configuration, and answers DEV 1's two questions on #1334; 750 to 752 give the word for La Liga's and Serie A's one reads, record them (leagues-pd-v1 PASS, leagues-sa-v1 REJECT, the bar unmoved) and record soccer-expansion-v1's confirmation on its frozen La Liga cohort (CONFIRMED), with lane pd's next steps; 752 item 7 opens the tally line's Issue (#1335) and records match 15253 on #348.
+  - 753 to 755 rule #1337, #1336, #1334 and #1339 merge-ready and record the first three merges (756 records #1339's), open the Issue for the two thin labels (#1338) and record a database made under data/ in a session's throwaway checkout (#1340); 756 amends 743 item 2 (Wednesday's host sitting is the capture alone; the midweek timer, the web restart and the tennis load go to Mon 12-28) and rules the capture's two name tables; 757 answers DEV 1's question on the runbook's row.
+- **docs/specs/hosting-h1.md:** the held list's sp-pl-midweek-grade.timer row dates its enabling to the sitting of Mon 2026-12-28 (756 item 2(b), amending 743 item 2(b)), as 757 item 1 orders; nothing else in the row changes.
+- Merges recorded, as the API gives them: #1337 (c139671c) and #1334 (fb2fb6a8).
+- No source or CI change. This PR moves no bar, roadmap date or held timer. Refs #1092, #322.
+
+## 2026-12-22 (#1339: 752-roadmap-pd-after-the-reads — lane pd after leagues-pd-v1's PASS, step (c) of lane leagues done, FL1's step (ARCHITECT 2026-12-22, addendum 752 item 4; 753 item 3))
+- **docs/roadmap.json, lane pd:** the confirmation record step (due 2026-12-22) is done on 2026-12-22, its receipt 752 item 4(b)'s with the record PR, #1337. Two steps are appended in the architect's words: the 60th confirmation game (calendar, 2027-02-08) and the one read with its record (operator, 2027-02-09). earliest_live moves from 2026-12-22 to 2027-02-09 with its moved line. The state stays confirming.
+- **Lane pd's registry_id stays soccer-expansion-v1** (752 item 4(e), settled by 753 item 3(a)): with leagues-pd-v1, coverage's La Liga tag falls to a bare "v1".
+- **docs/roadmap.json, lane leagues:** step (c) (due 2026-12-20) is done on 2026-12-20 (750 item 5(a)), its receipt 752 item 4(f)'s. FL1's calendar step, 2027-01-16, is appended in 746 item 6's words. The state stays declared.
+- **tests/test_roadmap_752_pd_confirmation.py (new)** pins the architect's words and the moved line. Seven pins in tests/test_records_226.py, tests/test_records_303.py, tests/test_leagues_declaration_220.py and tests/test_roadmap_685_elc_confirmation.py move to the lanes' new state.
+- La Liga stays market-only on the Desk. No bar and no held timer moves; no other lane and no source file changes. Refs #322.
+
+## 2026-12-22 (#1337: 752-leagues-pd-sa-record — leagues-pd-v1's and leagues-sa-v1's one reads and soccer-expansion-v1's confirmation recorded: the laptop's branch merged byte-identical)
+- **docs/registry/experiments.json, docs/registry/ids/leagues-pd-v1.txt, docs/registry/ids/leagues-sa-v1.txt, docs/registry/ids/soccer-expansion-v1.confirm.txt, docs/registry/leagues-pd-v1.started.json, docs/registry/leagues-sa-v1.started.json:** the branch laptop/leagues-pd-v1-sa-v1-run-record at f845cfd9 merged byte-identical (752 item 5). leagues-pd-v1 PASS (confirming), leagues-sa-v1 REJECT (closed) and soccer-expansion-v1's confirmation CONFIRMED are the laptop's own records; nothing is recorded here.
+- **CLAUDE.md:** three sentences in the Soccer paragraph, after the leagues-elc-v1 one, verbatim from 752 item 5: "leagues-pd-v1's window was read ONCE on 12-22 and PASSED its unchanged bar by 0.006105 (0.923569 against the close's 0.929674 on the same 60 games; addendum 751); PD is CONFIRMING on 60 more at the same bar and stays market-only on the Desk until its own addendum. leagues-sa-v1's window was read ONCE on 12-22 and was REJECTED (1.003527 against the close's 0.988287 on the same 60 games, above by 0.015241; addendum 751); SA stays shadow through 2026/27 and the successor lane (#656) carries it. soccer-expansion-v1's confirmation on its frozen PD cohort of 60 was recorded on 12-22: CONFIRMED (pooled log-loss 0.964108 against the reference 1.074830 and the bar 1.0986; addendum 752); the registry reads production for that entry and that word makes no league live: PD's live needs are the union (223 item 2(a))."
+- **docs/ledger/entries/2026-12-22-752-leagues-pd-sa-record.md:** the entry for this PR. The records of addenda 749 to 752 ride the day-end records PR (752 item 5).
+- **tests/test_leagues_declaration_220.py, tests/test_leagues_window.py, tests/test_soccer_expansion.py, tests/test_coverage_map.py:** eleven pins of PD, SA and soccer-expansion-v1 as declared or confirming and unrun now pin the recorded state, as #1274 did for ELC. FL1, ELC and BL1 keep their pins.
+- No code or CI change. The bar did not move; no held timer moves; no roadmap date moves in this PR. Refs #1092, #322.
+
+## 2026-12-22 (#1336: nfl-tally-logloss-line — The tally's NFL "Mean log-loss" line says its n and its tie convention)
+- **src/walters/export.py (results-tally, the NFL section):** the "Mean log-loss" line gains its n and the words "every graded game; a tie scored as a home loss, the gate's convention; the vs-close line leaves ties out" (ARCHITECT 2026-12-22, addendum 752 item 7(a)). The number is unchanged and no other line moves.
+- **tests/test_1335_nfl_tally_logloss_line.py:** the line pinned whole on the real grade, with a tie among its games.
+- Nothing parses the line. No model, gate, bar, call or export row changes. Refs #1335.
+
+## 2026-12-21 (#1334: 744-748-records — Records of addenda 744 to 748)
+- **docs/ledger/entries/2026-12-21-744-748-records.md:** addenda 744 to 748, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 744 declares the MLB lane for 2027 on #97: market-only, mlb-v2's certification text, the blend leaving the live path, v2 frozen as the reference arm, and the season's dates under a lockout; 745 reads Monday's host sitting on v1.6.15, the weekly list's two basketball lines and #92 at n=60 (no policy change; the next read pre-registered at n=120), and records #1329's merge (1eb62097).
+  - 746 answers the day's questions on #1327, #1332, #1333, #1330 and step (c); 747 records the operator's decision on the models of Lanes C and D and adds a line each to DEV 2's and DEV 3's dated papers; 748 sets Tuesday's preflight of La Liga's and Serie A's windows and answers DEV 2, DEV 3 and DEV 4.
+- **docs/roadmap.json:** lane mlb-retire gains the nine steps of 744 item 9(a), each in the item's words, in the lane's dated sequence (validate() refuses a due date that goes backwards); no existing step changes, the state stays "declared", earliest_live stays null.
+- **CLAUDE.md:** the MLB paragraph's figure gains 744 item 5(d)'s words and the paragraph gains 744 item 9(c)'s sentences; the soccer paragraph's cohort words become 745 item 2(m)'s.
+- **docs/specs/hosting-h1.md:** the sp-weekly-fullseason row records the host's list from 2026-12-21, quoting 745 item 1(d) in part.
+- No source or CI change. No bar, date or held timer moves. Refs #1092, #97, #92.
+
+## 2026-12-21 (#1333: 744-mlb-v2-entry — the registry entry mlb-v2, UNCERTIFIED, and the header's second ending (addendum 744 item 3))
+- **docs/registry/experiments.json:** one entry inserted at index 1, after soccer-elo-poisson-v22: `mlb-v2` (family `MLB`, model_version `v2`, status `production`, the null fields of 601 item 4(i)), its `certification` "UNCERTIFIED — market-only, the reference arm; no gate of its own (addendum 744)", its `certification_note` 744 item 3(b)'s, stamped "ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3:", and `never_certified: true`. No other entry changes.
+  - It carries `lane`, `model_family` and `competitions` in v22's places (ARCHITECT 2026-12-21 14:44 ET, addendum 746 item 2(a), verbatim in part: "THE ENTRY CARRIES lane, model_family AND competitions, as the live soccer model's entry does; every entry on the registry carries a lane."): `lane` "mlb-retire (#746): the live MLB model's record (ARCHITECT 2026-12-21, addendum 744 item 3): a model live before the registry existed, entered so certification_of reads it; not a declaration" (after `sport`), `model_family` `mlb_pythag_negbin` (`training.MODEL_FAMILIES[Sport.MLB]`, the string the model table's rows carry) and `competitions` `["MLB"]` (both after `model_version`). Its `candidate` text sits after `lane`, as v22's does (744 item 3(e), from 744 item 5(c)'s console as ARCHITECT 2026-12-22 07:51 ET, addendum 749 item 2, gives it): it names the stored configuration by the sha256 of its canonical JSON (302 bytes, `4244429782bb2c3ed74429be43ae0cad0a37d66ba4294abe42b3cf609d94d411`, one and the same on both machines, 749 item 2(a)-(b)), says which fields are stored (the 13 keys) and which are the code's defaults (7 fields of `BaseballConfig`, 749 item 2(e)), and lists the seven hand edits by date and field, oldest first (749 item 2(c)-(d)).
+- **src/walters/registry.py:** `certification_header` ends "no certification of it is on record before then" for an uncertified, dated entry whose `never_certified` is True (strictly), else "a game called before then was called while it stood certified" as before (`NEVER_CERTIFIED`, `STOOD_CERTIFIED`). The dict keeps its five keys; every NFL header and file stays byte for byte. `uncertified_live`'s docstring: the bare match is no caller's read now.
+- **deploy/hosting/coverage_map.py:** `model_status` passes the closing family to `registry.uncertified_live` (`family=fam`) (addendum 746 item 2(b), verbatim: "THE COVERAGE TILE's MATCH ON A BARE VERSION: pass the family, in #1333, with a test. A version string is not unique across families, and this entry is what makes "v2" a registry key."). An UNCERTIFIED entry of another family naming the same version withholds nothing on the tile (a SOCCER production row at `v2` reads LIVE, not held by mlb-v2); one with no `family` recorded still withholds under every family (law 4). On the tracked files no tile moves: NFL stays held by nfl-elo-v1 (its family `NFL`), PL reads LIVE on v22, MLB is held by mlb-v2.
+  - MLB v2 now reads uncertified wherever the registry is read: the bulletin's certification line, the coverage tile (MARKET-ONLY), the window card, the phone page and the Cockpit's Next-24h cell (`(uncertified)`). No code change in the other readers.
+  - On an MLB game day the coverage tile's slate line (file, export time, PLAY/PASS counts) becomes the `MLB SLATE · PAPER, never a call (...)` header and one PAPER line per game, as the NFL's did under 214, and v2's own export rows are read as the withheld model's shadow (`UNCERTIFIED, registry mlb-v2`). The order is 746 item 2(c)'s: "#1332 merges before #1333, so that no page says market-only while the Desk can still call an MLB row."
+- **Tests:** tests/test_mlb_v2_entry_744.py (new) pins the entry (with 746 item 2(a)'s three keys, their places and every entry's lane; the candidate text: 749's 13 lines build its canonical JSON to the sha256 749 gives, the two field lists together are exactly `BaseballConfig`'s fields, and the seven edits by date and field), its reads, both endings and the tile keyed by family (746 item 2(b): MLB at `v2` held by mlb-v2; a SOCCER `v2` LIVE and not held; the NFL tile as on main; the tracked files moving no tile; an UNCERTIFIED entry with no family still withholding, one of another family not). Changed, each citing 744 item 3: tests/test_registry_live_models.py (the "no MLB entry" and "MLB reads unread" pins; the bare-match test's docstring, 746 item 2(b)), tests/test_473_window_certification.py (MLB on the real ledger reads uncertified; one new row test) and tests/test_coverage_map.py (MLB reads MARKET-ONLY on the real files).
+- **Docs:** docs/REGISTRY.md (the entry with its lane, model_family, competitions and candidate text, the `never_certified` key, the header's two endings, the tile's match keyed by family); docs/CLI.md (the second ending).
+- No bar, date or held timer moves. Refs #97, #746.
+
+## 2026-12-21 (#1332: 744-mlb-market-only — the Desk's MLB market-only rule: no MLB row is a Desk call, in 214's form)
+- **src/walters/desk_policy.py:** addendum 744 item 2's rule, its own switch beside the NFL's: `MLB_MARKET_ONLY_RULE` (on), `MLB_MARKET_ONLY_SPORTS` ("MLB",), `MLB_MARKET_ONLY_KIND` (the NFL's string, "market_only") and the three ruled lines verbatim (reason "mlb v2 uncertified (addendum 744): market-only until a successor is certified and confirmed", tag "market-only: mlb v2 uncertified (addendum 744)", venue reason "MLB market-only (addendum 744): no units, no position — no venue call"). `mlb_market_only` turns every MLB row PASS, units 0, class pass, after the whole chain, after K1 and after the NFL turn; the chain's own call, units, class, pass kind and reasons ride in `market_only_hold` (rule "addendum 744 (MLB market-only)", certification typed "uncertified"; the NFL hold's rule unchanged). Typed, never a registry read (483 item 5(c)). The venue engine gives an MLB market-only row no venue call. `desk_meta.mlb_market_only_rule`; `base_v11()` holds it off (the frozen golden) and `addendum_off()` leaves it on; `mlb_market_only_rule_off()` for comparisons. `desk-rescore`'s verdict reads "mlb market-only" for such a row (the NFL's "nfl market-only" byte for byte) and each rescore row carries `chain_pass_kind`. `POLICY_VERSION` stays v1.2 (217 item 1's precedent for #778). K1 and K3 are not changed (744 item 2(e)).
+- **cli.py (desk-rescore):** a published Kalshi-only MLB PLAY that K1 suspends and 744 then turns is still counted under the kalshi-only suspension and printed "not priced: no order under the suspension", from its rescore row's `chain_pass_kind`; a published MLB PLAY the >8pp quarantine now shadows and 744 then turns is still counted on the QUARANTINED line, from its rescore row's new `chain_quarantined` (NFL's counts unchanged).
+- **scripts/exec_non_positive_receipt.py (addendum 305's receipt, read-only):** its WOULD-BE block (#446, the NFL's record) reads NFL files only, as closing.WOULD_BE_FAMILIES does, so an MLB market-only row holding a PLAY (the same pass kind) is not counted under the NFL title; MLB's would-be lines are 744 item 3(d)'s.
+- **deploy/hosting/bulletin.py:** `META_RULES` lists `mlb_market_only_rule` beside `nfl_market_only_rule`.
+- **tools/cockpit.html:** the MLB policy line reads "PASS all (market-only, addendum 744 …)" as the NFL's does; the Desk summary counts market-only rows by the row's own sport ("market-only (MLB, uncertified)"; the NFL's text unchanged); the build stamp. The K1 paragraph (K1 unchanged, 744 item 2(e)) and the Ask prompt's MLB quarantine text are not touched. The architect republishes after the merge (744 item 2(d)). Right after `<title>`, a `claude:search` meta tag (ARCHITECT 2026-12-24 11:11 ET, addendum 776 item 3): three plain sentences, 556 characters, saying what the page is, what a person does in it and how it looks, with no person, place or figure.
+- **scripts/cockpit_mlb_quarantine_verify.py:** annotates its synthetic files with the MLB rule off, as the chain's pytest modules do.
+- **Tests:** tests/test_mlb_market_only_744.py (new): the ruled lines, no engine can produce an MLB PLAY (model engine under every switch combination, parlays, the venue engine on a fixtures file, the export's hook and a Next-24h card row), the hold, K1's kind kept, desk-rescore's K1 and quarantine counts, the 305 receipt's NFL-only would-be block, the frozen golden off and only its MLB rows moving with the rule on, no NFL, soccer or NHL row moving, typed with the registry refused, desk_meta, the bulletin key and the Cockpit. tests/conftest.py gains `mlb_market_only_off`; the modules that pin the MLB chain run with it (module-wide in six, per test in eight tests of six more); two Cockpit pins read the summary's new argument.
+- **docs/specs/desk-policy-v1.2.md, docs/CLI.md:** MLB market-only beside the NFL's.
+- **Before its merge (ARCHITECT 2026-12-24 19:13 ET, addendum 797 items 2(d) and 4(a)):** main taken in at 00ad0665, with no conflict; the Desk's spec says in one sentence more that the NFL's rescore differs and stays so: a held NFL quarantine shadow reads `nfl market-only` and is not counted on the quarantined line.
+- Gate-class (744 item 2(d)); on from its merge; no stored file is rewritten. No bar, date or held timer moves. Refs #97.
+
+## 2026-12-20 (#1329: 734-743-records — Records of addenda 734 to 743, with the v1.6.15 release record)
+- **docs/ledger/entries/2026-12-20-734-743-records.md:** addenda 734 to 743, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 734 reads #1307 (the records of 733) whole and rules it merge-ready (merged at 0987f123), and marks the MLB feasibility read's step done; 735 records the operator's preseason rule-change monitor, a plan first and no code, on #1309, and reads #1308 whole (merged at 1322ea9d).
+  - 736 enters six work items from the independent assessment: the thirteen Issues #1310 to #1322 and the synthetic cases' PR #1324; 737 corrects 736 item 4(d) and opens the question #1323; 738 adds two acceptance lines; 739 answers DEV 2's three questions on 736 item 3.
+  - 740 rules the tag v1.6.15 on the fold 8f071805 and the host's web packages; 741 records the deploy and ends #1132; 742 records the pull and the host's marks, the sitting complete; 743 sets Monday's order and dates 740 item 6's switch-ons to Wed 2026-12-23.
+- **docs/RELEASES.md:** the v1.6.15 row and entry: the tag 5105ee3b on 8f071805, cut 2026-12-20 17:04:59Z, deployed 18:33Z (741 item 2); the Release Issue #1326.
+- **docs/specs/hosting-h1.md (section O):** production is v1.6.15 from 2026-12-20 18:33Z where the section names the running release; the HELD LIST's timers as 741 item 2(e)-(f) read them; the pack's 28th timer at v1.6.15; the MLB sync hold's line as 741 item 2(i) says it.
+- **CLAUDE.md:** the MLB paragraph's hold sentence moves to v1.6.15, quoting 741 item 2(i) and saying no more (741 item 5(b)).
+- No source or CI change. No bar, date or held timer moves. Refs #1092, #1326.
+
+## 2026-12-20 (#1324: 736-assessment-cases — the assessment's 14 synthetic cases and 6(o) enter the suite (addendum 736 item 6))
+- **tests/test_736_assessment_cases.py (new, 15):** each of addendum 736 item 6's cases (a) to (n), and 6(o), pins today's behaviour to the value the addendum gives, computed from the code at the addendum's precision. A flagged case's docstring names its Issue of item 5 (#1312 to #1320) and says a change to it is deliberate. Inputs are synthetic; nothing reads a database.
+- **docs/ledger/entries/2026-12-20-736-assessment-cases.md:** the order, quoted whole, and where each flagged case points.
+- Tests only: no source, bar, threshold or prediction output moves.
+
+## 2026-12-18 (#1305: 322-second-wave — the second wave's six leagues, market-only capture, as ruled by addendum 731 item 4)
+- **The order:** ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 4 ("BUILD IT AS PLANNED: one PR, Lane B's files among it (678 item 3), money-path under the stop rule."), on DEV 3's plan (#322, comment 7522047829). The six: EL1, SCO, NED, CZE, AUT, SUI (addendum 678 items 1-2: "MARKET-ONLY CAPTURE AND NOTHING ELSE"). Nothing of it runs on the host before the tag that carries it (731 item 4(c)).
+- **src/adapters/kalshi.py:** `SOCCER_GAME_SERIES` gains the six series (KXEFLL1GAME, KXSCOTTISHPREMGAME, KXEREDIVISIEGAME, KXCZEFLGAME, KXAUTBUNDESGAME, KXSWISSLEAGUEGAME), each resolving "mapped" with no discovery, as CL's does. EL1 and CZE leave `SOCCER_SERIES_RESERVED` and its ruling map; CNL and EFL stay reserved.
+- **deploy/hosting/chains.py:** `WAVE_CODES`, its own tuple (731 Q1), never folded into `EXPANSION_CODES` or `KALSHI_CAPTURE_ONLY`. intl-daily gains six `sync-matches --competition <code> --season 2026/27` lines, last among the syncs and before `coverage --json`, with no `sync-teams` and no `go_on` (731 Q4, Q5; 185 D2 amended for the wave alone): 18 steps. `WINDOW_KALSHI_CAPTURE_ONLY` is built from the five and the six (731 Q3), so the six's line moves are logged, never paged. No wave line on soccer-morning-after or soccer-prematch; no timer, no shadow export follows them.
+- **src/walters/desk_policy.py:** `WAVE_VENUE_COMPS` and `WAVE_VENUE_REASON` ("market-only wave league: no venue call (678 item 2)", the plan's text): the venue engine stops on the six before its computation, after the five's shadow stop and before in-play, with no switch (731 Q2). The model path is unchanged (731 Q7).
+- **src/walters/export.py:** `_MARKET_ONLY_REASON` gains the six, so the coverage map reads them MARKET-ONLY (731 item 4(b)) and `paper.three_way_comps` takes them into the results tally's close record.
+- **The rulings on the PR's three questions (ARCHITECT 2026-12-24 18:17 ET, addendum 795 item 3):**
+  - **(A) deploy/hosting/sp_window_page.py:** a wave league's STALE-BOOK? flip is one line in the window's log and in the `window_page` receipt's `wave_flag_flips`, never a page; the five, the Premier League and every other class page as before.
+  - **(B) deploy/hosting/coverage_map.py:** a stored prediction row on a wave league raises a capitals line in the GAPS, naming the games; keyed on `chains.WAVE_CODES`, the six alone, never a generic MARKET-ONLY line.
+  - **(C)** Q8's read route is a later small PR.
+- **scripts/second_wave_read.py:** the exact look-up falls back to the adapter's mapped ticker for EL1 and CZE, labelled "MAPPED in the adapter (731 item 4)".
+- **Comments and docs:** soccer_expansion.py and sp_run.py (comments only); scripts/cockpit_coverage_file.py's UNKNOWN example is POR; docs/CLI.md, docs/specs/hosting-h1.md, scripts/README.md.
+- **Tests:** four new files, 88 tests (tests/test_wave_adapter.py, test_wave_chains.py, test_wave_coverage.py, test_wave_venue_stop.py); 13 more in test_hosting_pack.py, beside the line move's, for the flag that a wave row logs and the five, the Premier League and CL still page; pins moved in test_hosting_pack.py, test_soccer_expansion.py, test_second_wave_read.py, test_coverage_map.py (EL1/CZE/SCO re-keyed to POR/TUR/GRE), test_805_coverage_step.py, test_765_weekly_sync_teams.py and test_intl_shadow.py. The five-only pins, the CL venue stop and the Desk golden hold unchanged.
+- No model, no gate, no prediction output, no roadmap date. Refs #322.
+
+## 2026-12-18 (#1303: 1108-twin-guard — the twin guard: the placeholder team and contradicting scores refused in dedupe-matches (addendum 533 item 1; 703 item 5; 711 item 7(d); #1108; money path))
+- **src/ingestion/match_dedupe.py:** a row with the provider's placeholder team on a side (read by its primary provider id only, for the source the fill serves) is never merged as a twin, relinked or marked an orphan by a date search. Plain `dedupe-matches` skips such a pair under `refused_placeholder_team`. `--orphans` lets each such row stand alone in its candidate set and, when no id of the set is live, refuses it before any search ("placeholder team on a side: a date search cannot identify the game"), so it stays SCHEDULED. A pair whose two rows both hold a score and the scores differ (the 11-28 college game held twice, 703 item 5) is not merged, counted under `refused_contradicting_scores`; which row is right is not the code's to choose. Candidacy, every other path, `merge()` and the constants are unchanged.
+- **Tests:** tests/test_1108_twin_guard.py (new, 23): DEV 3's plan's T1 to T7, the pair path on each placeholder shape, the contradicting-scores case, the orientation key the pair merge keeps (652 item 3(e)), and the CLI's line and exit.
+- No row is edited, and no constant, bar or prediction output moves. 533 item 1's standing rule holds until this merges.
+
+## 2026-12-18 (#1300: 1152-admin-refuses — the admin page refuses, plainly, a competition it has no adapter for (addendum 555 item 3; #1152; money path))
+- **src/web/routes/admin.py:** for NFL, NCAA, NHL, NBA, NCAAMB, ATP and WTA, the codes the CLI routes to an adapter the admin page does not have, each of the admin's eight competition sync jobs (sync-teams, sync-matches, sync-stats, sync-odds, sync-injuries, sync-lineups, sync-pitchers, sync-players) returns one line before any adapter, service or session is made: `REFUSED: the admin page has no adapter for <CODE>; nothing written.`, then either `The sync is the CLI's: python cli.py <command line>`, naming the CLI command that does that sync for the sport, or `No CLI command does <action> for <CODE> either: its adapter reads nothing for it.` where the sport's adapter has no such read or one that returns nothing (stats for all seven; odds and injuries for basketball and tennis; lineups, pitchers and players for all seven). The code is named as the store keys it (trimmed, upper case); a season of another shape than a year (the form's default 2026/27 among them) is shown as `YYYY`, as is a season the CLI requires and the form left empty; odds name `sync-odds --competition <CODE>`, the admin job's own call; tennis's lines carry the date window its sync requires, and its sync-teams names the windowed sync-matches that stores the tour's players, never the season-wide read addendum 270 item 5 holds. Nothing is routed; the admin's own routing of soccer and MLB codes is unchanged.
+- **Tests:** tests/test_1152_admin_refuses.py (new), on the admin's real router: every job refuses each of the seven codes with its line, written out by hand per sport, and builds no adapter, service or session (the competitions, teams and matches counts unchanged); every command line named, over every form the admin can give, parses in the CLI's own click command for that competition (tennis's also passes its argument checks); a command is named exactly where the sport's adapter reads something for that action; the refused map equals, by behaviour and sport, the codes the CLI's router sends elsewhere; the refusal comes before the sync hold; PL and MLB still reach their adapters. Of five admin tests that drove the college competition through a stubbed router, three now pin the refusal, one pins the `nfl_team_refused` summary text on `_collisions`, and the historical-names one uses a stand-in code the admin routes; two more drive the admin's seasons-loop pairing and its sync-teams count line on a code the admin routes (PL), with a stand-in service, so neither is left unpinned.
+- No other job, option or stored row changes. No prediction output changes.
+
+## 2026-12-15 (#1290: 1287-no-side-shadow-receipt — desk-no-side-shadow-v1's receipt, read-only and unstaked (addendum 716 item 5))
+- **scripts/pl_no_side_shadow_receipt.py (new):** the receipt of the declared, unstaked no-side shadow (716 items 2 and 3; the five questions answered by addendum 717 item 3). It reads the PL 2026/27 graded rows (the stored season) from the database through the sibling's `read_db`. A `--db` copy is opened mode=ro with immutable=1 through `db_copy`, and refused (exit 2, nothing read or created) under data/, with a sidecar, or absent. Per row, the gap per side is the close's fair price minus the model's published probability, in points, to nine places. The disputed side has the largest gap. A row is a member when that gap is 10 points or more and the model's probability of the side is 0.50 or less. The paper NO on that side is a HIT when the result is not that side, at q = 1 - the close's fair price of the side.
+  - Left out and counted by cause: a 2026-12-14 UTC kickoff (in neither set), void or re-dated, ungraded, no published probabilities, no close, a Kalshi close, a tie at the top, below the gap, the model above 0.50.
+  - The gate read (before 2026-12-14T00:00Z; with fewer than 30, the first 30 in kickoff order), the confirmation (only after a gate PASS: the 60 forward members on or after 2026-12-15T00:00Z after the gate's last), z = (hits - sum(q + A)) / sqrt(sum q(1 - q)) with A = 0.03 named as an allowance.
+  - Both verdicts are compared exactly, in rational arithmetic on the close's stored prices, so a z of exactly 1.96 and a tie reject whatever floating point would round them to; the verdict line prints both sides of the comparison exactly. Members that kick off together are ordered by match id.
+  - `--exports` names the closing files of the machine whose database is read (with the host's pulled copy, the laptop's `exports/host/`); a closing entry whose teams are not the row's is counted and printed, never matched.
+  - Of the stored PL 2026/27 matches in each cut, how many have a graded row and how many have none, by stored status (717 item 3 Q2(ii)); one before the rows' window is one without, so labelled; the 2026-12-14 matches and any with no kickoff are counted apart; a match's id, kickoff and status only. Every cut is drawn by one function, `cut_of`.
+  - The default form prints counts only. `--read` prints, for a read whose number is reached, the members, the table, the cells and COMPUTED VERDICT. The keys it reads are printed. No candidate's arm is ever read.
+- **scripts/pl_positive_edge_receipt.py:** behavior unchanged; its readers are opened to the new receipt. `read_db` takes an optional open session and an optional season (None, every season, as before), the PL competition lookup is `pl_competition`, and the teams match and the Desk's final call are two functions, `closing_entry` and `call_label`. Its 28 tests pass unchanged, and its full printed output on the test worlds is byte-identical before and after.
+- **Docs:** scripts/README.md entry; docs/CLI.md row.
+- **Tests:** tests/test_1287_no_side_shadow_receipt.py, on invented rows only (716 item 4(b)): the seven cases of 716 item 5(d), the cuts and both reads, the counts form with no figure, z and the table by hand, the cells, every cause of exclusion, the closing files' final call and void and another machine's entry counted, the candidate's arm never read, and a throwaway WAL copy read through the sibling's reader by the mode=ro&immutable=1 URI alone, nothing left beside it, with the three refusals.
+- Nothing is computed on a stored game; the receipt's first run on stored rows is the architect's block. Refs #1287.
+
+## 2026-12-20 (#1308: 734-mlb-successor-done — lane mlb-successor: the feasibility read's step done on 2026-12-14, on its comment on #1231 (addendum 734 item 4))
+- **docs/roadmap.json:** lane mlb-successor's feasibility read (owner code, due 2026-12-22) is done 2026-12-14 on DEV 4's comment on #1231 (7708344424). Its receipt quotes 734 item 4 whole. The lane's next step is the architect's ruling on the read, due 2027-01-05.
+  - No due, moved line, state or earliest_live changes. No other lane is touched.
+- **Tests:** one new test pins the done mark, its receipt exactly, the lane's next step and the report's next line for 2026-12-20. No existing test changes.
+- No bar and no held timer moves. Refs #1231.
+
+## 2026-12-19 (#1307: 733-records — Records of addendum 733)
+- **docs/ledger/entries/2026-12-19-733-records.md:** addendum 733, quoted whole, with what DEV 1 did on it and where it landed.
+  - 733 records #1301 and #1302 on main, reads #1304 (the NFL 2026 key) and #1306 (the records of 730 to 732) whole and rules them merge-ready (merged at e81e57c8 and 05df57ae), receives and dates #1305 (by 12-28) and DEV 4's text on #780, sends #92's read to Monday's host sitting, and sets the weekend's order.
+- No source or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-18 (#1306: 730-732-records — Records of addenda 730 to 732)
+- **docs/ledger/entries/2026-12-18-730-732-records.md:** addenda 730 to 732, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 730 records #1297 on main, reads #1299 (the records of 727 to 729) whole and rules it merge-ready (merged at d327e622), receives #1298's paragraph with a ruling by 12-22, and sets Friday's order with #92's count read on the host.
+  - 731 rules the NFL's test season, gate-class: the 2027 candidate's test season is the 2027 season as it accrues and 2026 is spent; it rules 544 item 3, #92's cut with no figure seen, and DEV 3's second wave plan, and moves four of the architect's dates (#1300's read by 12-21 among them).
+  - 732 records the operator's decision to move the host sitting to Monday 12-21, reads #1302 and #1301 whole and rules them merge-ready (merged at abf7eeab and 44fed540), answers DEV 2's two questions on the NFL 2026 key, and dates #1303's read by 12-22 and #1141's ten points by 12-23.
+- **CLAUDE.md:** the NFL paragraph takes 731 item 1(l)'s sentence, word for word, before its last: the 2027 candidate's test season is the 2027 season as it accrues and 2026 is spent as a test season; the NFL has no certified model before the end of the 2027 season; the declaration is the architect's by 2027-04-30.
+- No source or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-18 (#1304: 731-nfl-2026-retired — NFL 2026 retired as a test set; the NFL refusal names the 2027 season)
+- **src/walters/registry.py:** `RETIRED_TEST_SETS` keys NFL 2026 on the string the architect ruled, exactly ("NFL 2026 regular season + postseason (spent as a test season for every candidate, addendum 731 item 1(c))"; ARCHITECT 2026-12-18, addendum 732 item 4 Q1). Its last candidate is `nfl-elo-v1`, and `RETIRED_BY` names "ARCHITECT 2026-12-18, addendum 731 item 1(c)". `declare()` and `record_run()` refuse any later candidate naming it.
+- `NFL_INSTEAD`, the "declare instead" of the two NFL 2025 keys and the new one, takes 731 item 1(a)'s season in the words of addendum 732 item 4 Q2: "the NFL 2027 season as it accrues: regular season and postseason, preseason out, every game that kicks off after the declaration's stamp (addendum 731 item 1(a))".
+- v1's committed entry is only read: its 2025 test set, its forward window (215 item 1) and its one read of 2027-02-09 are untouched. docs/registry/experiments.json is not changed.
+- **docs/REGISTRY.md:** the retired-sets table gains the NFL 2026 row; the NFL 2025 rows send a candidate to 2027; the NFL paragraph quotes 731 item 1(a) and (c) and 732 item 4.
+- **tests/test_731_retire_nfl_2026.py** (new; every write to tmp_path): the key and its last candidate, a declaration naming it refused with nothing written, a run on it refused, every NFL refusal sending a candidate to 2027 and none to a retired season, v1's entry untouched, the rulings quoted. **tests/test_465_retire_nfl_2025.py:** its "no season" assertion becomes 732 item 4 Q2's 2027.
+- Gate-class by its order (731 item 1(l)); no model, prediction, export or Desk path changes and no gate or backtest runs. No bar, date or held timer moves. Refs #780.
+
+## 2026-12-18 (#1302: 92-first-n-cut — the n=60 read's cut and a --db copy for the positive-edge receipt)
+- **scripts/pl_positive_edge_receipt.py:** two flags, the vehicle of ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 3(e); read-only code, nothing written.
+  - `--first-n N`, the cut of 731 item 3(c): the first N members in order of kickoff, ties by match id, on the ruled definition unchanged (with `--min-gap-pp` other than 5 it is an argument error). Of the members after the Nth it prints how many there are, and nothing else of them. The mirror and every other set (the left-out lists, the graded count, the source's counts and its cross-check, the results files and the closing files counted on the rows read) are read to the Nth member's kickoff, that kickoff included. The table, the two cells, the injury split and the Desk's calls are on the N. Fewer than N members, or a member with no kickoff, is refused (exit 2, one line).
+  - `--db PATH` (with `--source db`): the app's configured database keeps its mode=ro open; any other file is a copy, opened mode=ro with immutable=1 and no fallback (198 item 6(ii); src/walters/db_copy.py), refused (exit 2, nothing read) under data/, with a sidecar beside it, absent, or missing a table the read needs; a read that fails on the copy (a column it lacks) is one line too, the driver's message alone, never a value.
+  - Without either flag the output is unchanged: the whole output on the three existing test worlds is byte-identical to main's.
+- **tests/test_731_pl_first_n_cut.py:** 25 tests on invented rows and throwaway files (the cut's order and ties, nothing of a later member printed, the windowed sets and file counts, the refusals, the copy opened through immutable URIs only and left byte-unchanged).
+- **docs/CLI.md, scripts/README.md:** the receipt's row and line name the two flags.
+- No model, export, Desk, registry or CI change. Nothing was run on a stored game (731 item 3(g)). Refs #92.
+
+## 2026-12-18 (#1301: 731-nfl-2027-lane — docs/roadmap.json: lane nfl-2027, the 2027 NFL candidate, to declare, its one step the architect's declaration due 2027-04-30 (addendum 731 item 1(l)))
+- **docs/roadmap.json:** one lane is appended after mlb-successor.
+  - Id `nfl-2027`, title "NFL: the 2027 candidate, tested on the 2027 season as it accrues".
+  - It sits on #780 until its own Issue exists. State "to declare"; registry_id null; earliest_live null; no moved lines.
+  - Its one step is the architect's declaration of the 2027 candidate, by its own gate-class addendum with the lane's own Issue (731 item 1(j)): owner architect, due 2027-04-30.
+  - live_needs quotes 731 items 1(a), 1(d) and 1(k) verbatim. vs_close cites 1(j), 1(g) and 415 item 2.
+  - The order names no competitions, so the lane carries none. The NFL coverage line is unchanged.
+  - No other lane, date or moved line changes.
+- **Tests:** the no-ETA set and RULED_COMPETITIONS gain the lane. One new test pins the lane, its step, its quotes and its print line.
+- No bar and no held timer moves. Refs #780.
+
+## 2026-12-17 (#1299: 727-729-records — Records of addenda 727 to 729)
+- **docs/ledger/entries/2026-12-17-727-729-records.md:** addenda 727 to 729, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 727 reads #1295 (the records of 724 to 726) whole and rules it merge-ready with one line to correct later, reads the reviewer's note of 16 December, fixes a fault of the morning block, and sets Thursday's order.
+  - 728 reads Thursday's morning, records #1295 on main (2265d9f5), reads the host sitting (#839's three reads; the NBA's one document refused, so that route is closed for the season), the quarterback agreement receipt with its step done, and the de-vig consoles and the host's marks received.
+  - 729 reads #1297 (the roadmap's two done marks) whole and rules it merge-ready (merged at 438e34d8), and reads the 48 files of 728 item 6 as old leftovers, none of today's; DEV 1's ops Issue for them is #1298, with DEV 1's paragraph from the code on it (7822589603).
+- **changelog.d/1295-724-726-records.md:** its header line takes 1295 where it read 000 (727 item 1(b); 728 item 2).
+- **CLAUDE.md:** the basketball paragraph's last sentence becomes 728 item 4(e)'s: the one-document probe ran once from the host on 2026-12-17 and got HTTP 403; the documents are closed by access for this season. The paragraph's test on main (#1297's) takes either of the two sentences and holds with 728's.
+- No source or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-17 (#1297: 728-roadmap-two-done — lanes nfl-qb and availability-record: the two steps of 2026-12-17 done on Thursday's consoles; the availability lane's line says the NBA's documents are closed by access (addendum 728 item 4(d)))
+- **docs/roadmap.json:**
+  - Lane nfl-qb: the quarterback agreement receipt (owner code, due 2026-12-17) is done 2026-12-17 on the console of 728 item 4(b). Its receipt quotes item 4 whole. The lane's next step is the architect's ruling on it, due 2027-02-16.
+  - Lane availability-record: the NBA injury report's direct-document probe on the host (owner architect, due 2026-12-17) is done 2026-12-17 on the console of 728 item 3(b). Its receipt quotes 3(b) whole. Every step of the lane is done, and it stays live.
+  - The availability lane's line: "The NBA's documents are closed by access for this season, as the index is, and no NBA feed is ordered (addendum 728 item 3(b); 553 item 2(f))." This replaces 553's sentence on the one-document probe.
+  - No due, moved line, state or earliest_live changes. No other lane is touched.
+- **Tests:** five tests that pinned either step as not done, the old line or the next step now pin 728. One new test pins both done marks and the line. The CLAUDE.md check accepts exactly one of two sentences, 553's or 728 item 4(e)'s, so it passes before and after DEV 1's records PR.
+- No bar and no held timer moves. Refs #427, #830.
+
+## 2026-12-16 (#1295: 724-726-records — Records of addenda 724 to 726)
+- **docs/ledger/entries/2026-12-16-724-726-records.md:** addenda 724 to 726, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 724 records #1292 on main (ebeff9f9), reads #1293 (the records of 721 to 723) whole and rules it merge-ready, and sets Wednesday's order.
+  - 725 reads Wednesday's morning, records #1293 on main (dae6e223), reads #1272 (the DRAW ladder on the page) whole at bcde6a11 and rules it merge-ready with its four named items ruled, and rules #839's three points.
+  - 726 records #1272 on main (778eff90) and the live Cockpit republished as its version 45, and sets Thursday 2026-12-17's one sitting of four blocks, their order and what each console decides.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-15 (#1293: 721-723-records — Records of addenda 721 to 723)
+- **docs/ledger/entries/2026-12-15-721-723-records.md:** addenda 721 to 723, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 721 rules #1198 (the public forward record's spec) merge-ready as it stands, accepts every marked place, rules DEV 2's six items onto #1199, and rules #1289 merge-ready.
+  - 722 reads #1291 (the record of pl-availability-v1's one read) whole and rules it merge-ready; one merge block for #1289, #1198 and #1291.
+  - 723 records the three on main (#1289 13bc22e6, #1198 294330c5, #1291 a8aae7f9) and the verdict on main; #754 closed by #1291's closure line; #1292 merge-ready. #1292 merged after it at ebeff9f9 (17:20:46Z, as the API gives it).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-15 (#1292: 719-pl-availability-closed — lane pl-availability: the one read done on 2026-12-15 and the lane closed with its ruling, REJECT (ARCHITECT 2026-12-15, addendum 719 item 5; 721 item 7))
+- **docs/roadmap.json, lane pl-availability:** the step "the one read and the verdict" (due 2026-12-15) is done on 2026-12-15. Its receipt is addendum 719 item 1, verbatim and whole.
+- The lane's state is "closed", by the file's fourth rule ("A lane a ruling ends stays in the file, its state closed, with the ruling").
+- live_needs begins with 719 item 3(d)'s ruling words, verbatim. The earlier text is kept after them, as the closed lanes mlb-pitchers and nfl-v2 carry theirs (721 item 7).
+- earliest_live stays null; no date moves; no other lane changes.
+- **tests/test_pl_availability.py:** the lane's pin is renamed `test_the_roadmap_lane_validates_and_is_closed`. It now holds the closed state, the step done with its receipt, no next step, and the ruling at the head of live_needs.
+- No bar and no held timer moves. Refs #754.
+
+## 2026-12-15 (#1291: 719-pl-availability-v1-record — pl-availability-v1's one read recorded: REJECT, the rule retired, #754 closed with a written no)
+- **docs/registry/pl-availability-v1.started.json:** the branch laptop/pl-availability-v1-run-record at 00039acc merged byte-identical (719 item 3(c)(i), 720 item 1): the reservation, 311 bytes, sha256 a801e48c….
+- **docs/registry/experiments.json, docs/registry/ids/pl-availability-v1.txt:** the run, by `registry.record_run` from the 60 ids of 719 item 3(e) (the ids file's sha256 9b7c6bc2…) and item 1(b)'s figures with the twenty clubs' counts from the kept console (#754, 7735968592), under the names `pl_availability.aggregate` gives them; `run_at` set by hand to the reservation's instant, 2026-12-15T12:13:04Z, the one hand edit. The verdict REJECT, by `registry.record_verdict` with 719 item 3(d)'s words; status closed. The fence lifts in the code with the recorded verdict (719 item 4(d)); the lift grants no run (4(f)).
+- **docs/README.md:** index rows for the ids file and the reservation.
+- **CLAUDE.md:** one sentence in the Soccer paragraph, after leagues-elc-v1's: the one read, its figures and the REJECT (719 item 3(c)(iv)).
+- **tests/test_pl_availability.py, tests/test_soccer_v23_harness.py:** four tests that pinned the entry as declared or leaned on the real registry's fence now follow the record: the run, the figures, the shas and the REJECT, a second run refused; the real registry's fence lifted. The fence's mechanics before the verdict keep their tests on a fixture registry, and soccer-v23's gate keeps its fence refusal on a tmp copy holding the entry as it stood before the verdict.
+- **docs/ledger/entries/2026-12-15-719-pl-availability-v1-record.md:** addenda 717 to 720, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+- No code or CI change. The bar did not move; no held timer moves; no roadmap date moves in this PR (DEV 3's roadmap PR follows its merge, 719 item 5). Refs #1092.
+
+## 2026-12-15 (#1289: 718-roadmap-two-moves — lanes nfl-qb and availability-record: two steps due 2026-12-15 move to 2026-12-17, each with its moved line (addendum 718 item 4))
+- **docs/roadmap.json:**
+  - Lane nfl-qb: the quarterback agreement receipt (owner code) moves from 2026-12-15 to 2026-12-17. Its moved line quotes 718 item 4's head, 4(a) and (c).
+  - Lane availability-record: the NBA injury report's direct-document probe on the host (owner architect) moves from 2026-12-15 to 2026-12-17. Its moved line is appended after 492 item 4's and quotes 718 item 4's head, 4(b) and (c).
+  - Neither step is marked done. No text, owner, state or other date changes.
+- **Tests:** the six tests that pinned 2026-12-15 or the two lanes' moved-line counts now pin 2026-12-17 and the appended lines; one new test pins both moved lines.
+- No bar and no held timer moves. Refs #427, #830.
+
+## 2026-12-14 (#1288: 711-716-records — Records of addenda 711 to 716)
+- **docs/ledger/entries/2026-12-14-711-716-records.md:** addenda 711 to 716, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 711 rules that the one read of pl-availability-v1 runs on the laptop, on a working copy; rules #1261 and #1213 merge-ready and #1268's three names; the KXNCAAMBGAME table gains 44 lines. #1283 merged (0c9a795c), at the API's time.
+  - 712 records the rehearsal's count, 60 of 60 and ready; Tuesday's read is on the working copy.
+  - 713 records #1261 (f1f5d92e) and #1213 (4a1fe16c) on main and the Cockpit republished; #1272 takes one merge from main.
+  - 714 records the operator's decision that DEV 2, DEV 3 and DEV 4 run at extra-high effort; #1284 and #1285 merge-ready.
+  - 715 records the start of that effort; #1284 (5c7fc723) and #1285 (79e2b761) on main; #1286 merge-ready.
+  - 716 declares the no-side shadow, desk-no-side-shadow-v1, unstaked; DEV 1 opened its record, #1287, under item 6.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-14 (#1286: 712-pl-availability-60th-done — lane pl-availability: the calendar step "the 60th window game is final" done on 2026-12-13 (ARCHITECT 2026-12-14, addendum 712 item 3))
+- **docs/roadmap.json, lane pl-availability:** the step "the 60th window game is final" (due 2026-12-14) is done on 2026-12-13. Its receipt is addendum 712 item 3, verbatim and alone: the window's 60th member, match 9312, was played on 2026-12-13, and the window read ready on the host's copy of 2026-12-14 09:30Z.
+- The lane's next step is the one read and the verdict, owner architect, due 2026-12-15. The state stays "declared"; no date moves.
+- **tests/test_pl_availability.py:** the lane's pin now holds the step as done, with its date and receipt, and the one read as the next step.
+- No bar and no held timer moves. Refs #754.
+
+## 2026-12-14 (#1285: 1268-value-shadow-words — the grader's value-shadow cohort named as the grader's; one test runs the real grade_nfl through results-tally (addendum 711 item 5(d)))
+- **src/walters/export.py:** results-tally's NFL value-side line no longer says the cohort is "counted on graded.value_shadow". It names the cohort as THE GRADER'S, the value side at the earliest pre-kickoff book anchor, and not the Desk's desk.value_shadow, decided at the page (711 item 5(b), correcting #687's text). The figures and the keys are unchanged.
+- **src/walters/nfl_predict.py:** comments only.
+  - `VALUE_FLOOR_PP`'s comment calls it a second copy of desk_policy's NFL floor (`POLICY["NFL"]["eMin"]`), tied by no test. It says the grader's cohort uses that number at the anchor and is not the Desk's `desk.value_shadow`.
+  - `value_side_grade`'s docstring no longer calls the grader's cohort "the Cockpit's v1.2-candidate value_shadow cohort", and it names the missing priced close among the null cases.
+  - The results row's comment "null when unanchored" now lists the three cases.
+- **docs/CLI.md (`nfl-grade`):** an unanchored game, and the five per-row value fields' null, cover no anchor, no priced close, or an anchor edge of exactly zero (711 item 5(d)(ii)). Three printed labels name the first case alone and are left as they print: the console's `unanchored — no pre-kickoff book snapshot`, its per-game `value=— (no anchor)`, and results-tally's `— (no games with a pre-kickoff book snapshot yet)`. The cohort is named as the grader's.
+- **Tests:**
+  - tests/test_1268_nfl_tally_real_grade.py (6): the real `grade_nfl`, on an isolated throwaway database, through results-tally's NFL section.
+    - Every key the section reads, nested ones included, is recorded and must be in what `grade_nfl` returned. Both of its returns are covered: graded games with a re-dated one, and every game void.
+    - Four cases remove one key each and show the check names it.
+  - tests/test_value_side_and_qb_audit.py: the pinned line takes the corrected text.
+- No key, stored figure, file shape or rule changes. #1268 stays open as a limitation. Refs #1268.
+
+## 2026-12-14 (#1284: 711-kxncaambgame-44-lines — KXNCAAMBGAME's name table gains the 44 ruled lines (ARCHITECT 2026-12-14, addendum 711 item 6; #839))
+- **src/ingestion/kalshi_tables/KXNCAAMBGAME.json:** the 44 lines of the architect's file (name | key | id, exactly as written), after the 313 and in that file's order.
+  - The 313 are untouched. 357 lines.
+  - `ruled` gains 711 item 6.
+  - The strict loader accepts it.
+  - No code changes.
+- **tests/test_392_kxncaambgame_table.py re-pinned:**
+  - 357 lines and the new sha256;
+  - the 313 shown untouched (#1023's file to the byte);
+  - the 44 shown to be the ruled file to the byte (its sha256 as 711 item 6(d) gives it);
+  - the order of the 44.
+- **tests/test_408_proposer_replay_lines.py:** its fence on the table's bytes moves to the same sha256.
+- **The folder's README** names the 357.
+
+## 2026-12-13 (#1283: 710-records — Records of addendum 710)
+- **docs/ledger/entries/2026-12-13-710-records.md:** addendum 710 quoted whole, with what DEV 1 did on it and where it landed.
+  - 710 records Sunday's weekly morning console (82 of 82 steps, exit 0), the five Sunday closings (all pass; nothing ruled), and the window's 60th game played. How the one read of pl-availability-v1 runs is not yet settled; DEV 3 owes one paragraph from the code on #754 by Monday 13:00 ET.
+  - #1282, the records of 706 to 709, merged at 412fbbef (8fa96d5a), at the API's time. Main is 8fa96d5a.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-12 (#1282: 706-709-records — Records of addenda 706 to 709)
+- **docs/ledger/entries/2026-12-12-706-709-records.md:** addenda 706 to 709, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - 706 rules #1281's quotes equal and one line to fix (its fragment heading), received on 2814cf2a; #1281 merged (4e56c5bb), at the API's time, and the restored branch claude/645-odds-capture is deleted. Main is 4e56c5bb.
+  - 707 confirms the retirement on the laptop by the next morning's run and finds nothing new on #1035, which DEV 1 may end; DEV 1 ended it, quoting 704 item 3(d).
+  - 708 records the in-game feasibility probe of 672 item 1: what Kalshi and the football provider serve while a game is played. Nothing is ordered.
+  - 709 records that a reader outside the sessions computed figures of pl-availability-v1 before its one read; the read of Tuesday 2026-12-15 stands as declared.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-11 (#1281: 698-705-records — Records of addenda 698 to 705)
+- **docs/ledger/entries/2026-12-11-698-705-records.md:** addenda 698 to 705, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - #1280, DEV 1's records of 693 to 697, merged (53b06463); #1255 and #1258, DEV 2's capture and its read, merged (2fbf460d, 548ca30c), at the API's times. Main is 548ca30c.
+  - 699 and 703 record Friday's reads and the follow-up reads; 703 item 5 puts the college twin of 11-28 on #1108 as the twin guard's first counted case.
+  - 704 rules Q8: no college football row is created from a second source; #1035 ends on the next morning's console (704 item 3(d)).
+  - 705 records the retirement applied on the laptop; the host follows a tag.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-10 (#1280: 693-697-records — Records of addenda 693 to 697)
+- **docs/ledger/entries/2026-12-10-693-697-records.md:** addenda 693 to 697, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - #1277, DEV 1's records of 687 to 692, merged (aeebd607); #1278 and #1279 merged (eb4221da, 9edff121), at the API's times. Main is 9edff121.
+  - 694 and 695 rule the next soccer candidate and DEV 4's six roadmap texts; their roadmap moves are DEV 3's and DEV 4's PRs, #1279 and #1278, which 696 rules merge-ready.
+  - 697 records the operator's thanks and purpose and keeps the public forward record (#1198) as ordered.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-10 (#1279: soccer-v23-694-steps — lane soccer-v23: the 12-10 step done, its receipt "A WRITTEN NO"; two steps appended (ARCHITECT 2026-12-10, addendum 694 item 4))
+- **docs/roadmap.json, lane soccer-v23:** the step "the architect's ruling on the proposal's Q2 to Q6" (due 2026-12-10) is done on 2026-12-10. Its receipt is addendum 694 item 2(a): "A WRITTEN NO" to declaring the corrected v22 on a Premier League forward window.
+- **Two steps appended, in 694 item 4's words:**
+  - code, due 2027-01-29: the design proposal for a 2027/28 successor that carries #786's correction, on #656, paper only (694 item 2(e));
+  - architect, due 2027-02-12: the ruling on it, a declaration written before any result or a written no (694 item 2(f)).
+- The lane stays "to declare"; no date moves.
+- **tests/test_soccer_v23_text.py:** the lane's step list pin now holds seven steps.
+- No bar and no held timer moves. Refs #656.
+
+## 2026-12-10 (#1278: 695-roadmap-two-steps — lanes mlb-successor and tennis-market-only: two architect steps appended and one live_needs note (addendum 695 item 8))
+- **docs/roadmap.json:**
+  - Lane mlb-successor: one step is appended, owner architect, due 2027-01-05: the architect's ruling on the feasibility read of #1231 (695 item 2).
+  - Lane tennis-market-only: one step is appended, owner architect, due 2027-01-19: Form A, a declaration written before any result or a written no (695 item 7(b)).
+  - Lane tennis-market-only: live_needs gains 8(b)'s note at its end, recording that the GitHub match archive was reopened by the operator's decision of 2026-11-24 (518 item 2). Nothing else in the string changes.
+  - No state changes and no date moves.
+- Refs #1231, #838.
+
+## 2026-12-09 (#1277: 687-692-records — Records of addenda 687 to 692)
+- **docs/ledger/entries/2026-12-09-687-692-records.md:** addenda 687 to 692, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - #1274, #1275, #1276 and #1238 merged, at the API's times. Main is ba0ec75c.
+  - #1122's body and title now count seven sources, the MLB feed among them (689 item 1(c), 690 item 4).
+  - #1260 is a known limitation, with its reopening condition (690 item 3(d)).
+- **CLAUDE.md:** the operational notes gain one sentence after the NHL's, word for word from 689 item 1(c): "MLB data is read from the league's own feed under a risk the operator accepted on 2026-12-09 (addendum 689; #1122): the notice its copyright line names permits individual, non-commercial, non-bulk use. Before anything of this project is sold, that risk is read again." No other word changes.
+- **docs/roadmap.json:** lane inferred-layer's step "PR 1: the private store ..." is done-marked, dated 2026-12-03, the day #1238 opened, its receipt quoting 691 item 6. Its due of 2026-12-29 does not move.
+- No code, test or CI change. No bar or held timer moves; no roadmap date moves. Refs #1092.
+
+## 2026-12-09 (#1276: 687-fenced-label — the close record's fenced label names a league's fence as it stands)
+- **src/walters/paper.py:** the close record's `fenced` label (REASONS_3) read "until the verdict is recorded" for every league, which is wrong once a league's verdict is recorded (ARCHITECT 2026-12-09, addendum 687 item 2(c)). close_record_line now picks the words per league from the fence as it stands (`_reasons_3`): a league whose verdict is a PASS and whose confirmation is not recorded reads that the fence stands from the confirmation's opening, inclusive, until the confirmation is recorded (447 C2; 448 item 1(a)); with no readable opening, that its window's own fence stands at declared_at (the whole season when that cannot be read) until the opening is read or the confirmation is recorded (law 4, as leagues_window.fence_refusal says it). Every other league and competition keeps today's words. The docstrings of close_record and leagues_season name the confirming phase.
+- **scripts/leagues_close_receipt.py:** its docstring's fence paragraph names the confirming phase's cut, and law 4's declared_at while no opening can be read.
+- **tests/test_447_leagues_policy.py:** one parametrized pin over the four states (no entry, declared, confirming, confirming with no readable opening); it fails on main's words in the two confirming states.
+- Words alone: no count, cut, condition or exclusion changes (687 item 2(b): paper.py's fence condition keeps its form). The bar did not move; no held timer moves; no roadmap date moves. Refs #1092.
+
+## 2026-12-09 (#1275: leagues-elc-confirmation-step — lane leagues: step (c) moves to 2026-12-20 with its moved line; ELC's confirmation step due 2026-12-29 (ARCHITECT 2026-12-09, addenda 685 item 4(c), 687 item 3, 688 item 2))
+- **docs/roadmap.json, lane leagues:** step (c) keeps its words; its due moves from 2026-12-06 to 2026-12-20. One moved line is appended, quoting 685 item 4(c) (ELC's window read 12-09, PASS). BL1's line of 2026-11-02 is kept as it was.
+- **ELC's confirmation step (owner calendar, due 2026-12-29):** the 60th qualifying ELC game after match 9834 is final. Its due is the count of the stored schedule on the host's copy of 12-09: match 9894 at 2026-12-29 20:15:00Z (688 item 2(b)), with 688 item 2(d)'s caveat. The read is allowed from 2026-12-30. The step sits before BL1's window step, where its date puts it (687 item 3).
+- **The lane's state stays "declared":** roadmap.STATES has no state for one league confirming and four in their windows.
+- **Tests:** three history pins (test_leagues_declaration_220, test_records_226, test_records_303) now find step (c) by its words at its new due. New: tests/test_roadmap_685_elc_confirmation.py.
+- No bar and no held timer moves. Refs #322.
+
+## 2026-12-09 (#1274: 685-leagues-elc-v1-record — leagues-elc-v1's one read recorded: the laptop's branch merged byte-identical)
+- **docs/registry/experiments.json, docs/registry/ids/leagues-elc-v1.txt, docs/registry/leagues-elc-v1.started.json:** the branch laptop/leagues-elc-v1-run-record at 41ced050 merged byte-identical (685 item 4(b), 686 item 2). The run, the 60 scored ids and the PASS verdict are the laptop's own; nothing is recorded here.
+- **CLAUDE.md:** one sentence in the Soccer paragraph, after the expansion leagues' own, verbatim from 685 item 4(b): "leagues-elc-v1's window was read ONCE on 12-09 and PASSED its unchanged bar by 0.000410 (1.060230 against the close's 1.060640 on the same 60 games; addendum 685); ELC is CONFIRMING on 60 more at the same bar and stays market-only on the Desk until its own addendum."
+- **docs/ledger/entries/2026-12-09-685-leagues-elc-v1-record.md:** addenda 683 to 686, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+- **tests/test_leagues_declaration_220.py, tests/test_leagues_window.py:** four pins of ELC as declared and unrun now pin the recorded state, as #1170 did for soccer-v23: status confirming, the run and the PASS verdict, the fence at the confirmation's opening (match 9834's kickoff, 447 C2, 448 item 1(a)), the window game scored. PD, SA and FL1 keep their pins.
+- No code or CI change. The bar did not move; no held timer moves; no roadmap date moves in this PR. Refs #1092.
+
+## 2026-12-08 (#1273: 674-682-records — Records of addenda 674 to 682)
+- **docs/ledger/entries/2026-12-08-674-682-records.md:** addenda 674 to 682, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - #1267 merged (e2f88b42), at the API's time; #1246, #1269, #1270 and #1271 merged the same day. Main is 56f57c81.
+  - 679 item 4 opened #1268, a question for Lane B. Nothing is built.
+- **CLAUDE.md:** the line "EFL Step A 12-15 gates nothing." now reads "EFL Step A was done 10-27." (677 item 2 Q3, its wording confirmed by 679 item 6). No other word changes.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-08 (#1272: draw-ladder — a LADDER on a DRAW pick has no instrument: the Cockpit stores and grades nothing for it, null and labelled (ARCHITECT 2026-12-04, addendum 651, ruling B))
+- **tools/cockpit.html, the writer (651 1(a)):** a DRAW ladder's `model_p` and `market_p` are null, with `no_instrument` holding the label "a double chance on a draw pick is 1X or X2, the Desk prices neither: no instrument (addendum 651)". Before this they were pick + DRAW, which is twice the draw. Claim, re-log and execution prices follow as null. An AWAY ladder is unchanged.
+- **The close (651 1(b)):** the close block and its per-side fair are kept. `q_close`, `ref_move_claim`, `ref_move_relog` and `quoted_edge_relog` are null and labelled. A held contract is still priced from the per-side close, on the page and in the port.
+- **The grade (651 1(c)):** "not graded": `result`, `units_returned` and `claim_units_returned` are null, with `not_graded` labelled. The call still closes (status `graded`), is not counted in the intake's "graded", and is never graded again.
+- **The readers (651 1(d)):** one test, `isDrawLadder` (call type ladder, pick DRAW). It takes the call out of the fair-odds P&L (ahead of the kickoff audit's tally), the timing lines, the early line, the reference movement, the n/30 graded counters and the summary's per-rule count. Its own line is in the P&L block and in the results intake note. A DRAW ladder stored before the rule reads as not graded and is never rewritten.
+- **Never executed (651 item 2):** Execute now and Record fill refuse a DRAW ladder, and the open list shows the label in place of prices and controls. No fill books to it: YES TIE, NO TIE and NO on either side, page and port.
+- **Tests:** tests/test_1201_draw_ladder.py (the page's functions under node; the port beside them). **Browser verifies:** scripts/cockpit_v04_verify.py (a DRAW-ladder capture, grade and report case) and scripts/ledger_fills_parity_verify.py (a DRAW ladder with four fills and its graded close).
+- The Desk's module, words, policy card and golden are unchanged (651 1(e)). No bar, date or model moves. Refs #1201.
+
+## 2026-12-08 (#1271: 677-tennis-stored-counts — the tennis receipt's stored phase counts the SCHEDULED rows past the daily re-read's reach and the SCHEDULED rows that carry a settlement (DEV 4, #838; ARCHITECT addendum 677 item 5, option (ii)))
+- **scripts/tennis_certification_receipt.py:** per tour and season, beside the late line, two counts:
+  - `SCHEDULED whose ticker day is before the daily re-read's reach (before <day>: ...): n`. The day is read by the adapter's own `event_day` from the stored event ticker. The reach is the daily window's opening day ({yesterday}, by this run's UTC date) minus the re-read's 7 ticker days (`cli._tennis_reread`). A ticker whose day does not read is counted apart on the tail ` · ticker day not read: n`, never as past.
+  - `SCHEDULED carrying a settlement (external_ids['kalshi_settlement'] kept; 677 item 5): n`.
+  - The season's JSON gains `scheduled_before_reach`, `scheduled_ticker_day_unread` and `scheduled_carrying_settlement`; the tail gains `reread_reach`.
+  - Counts only: the exit is unchanged, and so are the served phase and the existing lines.
+  - `REREAD_DAYS` and `SETTLEMENT_KEY` are held in the receipt, so it imports no CLI; the test pins both against their sources.
+- **tests/test_677_tennis_stored_counts.py:** synthetic rows only, with the run's date fixed. It covers:
+  - the reach's boundary day;
+  - a row both past the reach and settled;
+  - a settled row inside the window;
+  - a ticker with no day;
+  - a FINISHED row in neither count;
+  - zeros with no tail;
+  - an empty settlement value;
+  - the constants.
+- **docs/CLI.md, scripts/README.md:** the two counts are described.
+
+## 2026-12-08 (#1270: 676-nba-cup-twin-line — the NBA stored receipt prints every UTC day and team pair stored under both leagues (DEV 4, #1242; ARCHITECT addendum 676 item 2 Q3, THE TWIN ACROSS SYNCS))
+- **scripts/nba_certification_receipt.py:** in the NBA's stored phase, per season, after the rows-by-league line: `  stored under both leagues (676 item 2 Q3; the same UTC day and the two teams either way round): n`, then for each day ` · <day>: league 12 match <ids> / league 422 match <ids>`. The key is 649 item 2(d)'s, read on the stored rows: the stored kickoff's UTC day and the two stored team ids either way round. A row whose `external_ids` is unreadable is in no league, so in no pair. Days and ids sorted. `both_leagues` added to the season's JSON. A count only: no new stop, the exits unchanged, the served phase unchanged, NCAAMB unchanged.
+- **tests/test_676_nba_cup_twin_line.py:** synthetic rows only. A reversed Cup row on a league-12 day and pair counts 1 and names both ids; across UTC midnight, another pair the same day, and two league-12 rows of one pair count 0; several ids and days are named and sorted; an unreadable row is in no pair; NCAAMB prints no such line; the exit is unchanged throughout.
+- **docs/CLI.md, scripts/README.md:** the new line described beside the rows-by-league line.
+
+## 2026-12-08 (#1269: cups-efl-done-mark — lane cups: EFL Step A done-marked on 2026-10-27, one architect step appended, two live_needs sentences reworded (ARCHITECT 2026-12-08, addendum 677 item 2 Q3; addendum 678 item 5))
+- **docs/roadmap.json, lane cups:** EFL Step A is done on 2026-10-27; its receipt is #106 comment 6453014863 and 677 item 2 Q3, which corrects 200 item 4(b). Its due (2026-12-15) and the moved line of 2026-11-01 stay as written.
+- **One step appended (678 item 5):** owner architect, due 2027-06-15, in the ruling's words. It covers what happens after the 2026/27 season: a cup candidate on the harness of a soccer candidate that has passed its own bar, or the lane closed. The lane stays "to declare".
+- **live_needs:** "EFL Step A (12-15) gates nothing" becomes "EFL Step A (done 2026-10-27) gated nothing". The one way back now names the next soccer candidate that passes its own bar (677 item 2 Q1), no longer soccer-v23.
+- **tests/test_roadmap.py:** one pin finds EFL Step A by its words, not as the lane's last step; its assertions are unchanged.
+- No bar, no held timer and no date the roadmap holds moves. Refs #106.
+
+## 2026-12-07 (#1267: 668-673-records — Records of addenda 668 to 673)
+- **docs/ledger/entries/2026-12-07-668-673-records.md:** addenda 668 to 673, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - #1262 merged (5c0f3d6f) and #1217 merged (44c1c16c), at the API's time; #1243, #1247 and #1263 merged the same morning; #1265 merged (cef40b5d) at 21:30Z. Main is cef40b5d.
+  - 669 item 4(c)'s sentence is a comment on #1249, and #1249's body is unchanged (671 item 4).
+  - 672 item 5 opened #1264, a question for Lane B. Nothing is built.
+  - 673 item 1(e): #1230 stays open until the architect says the midweek timer is enabled and has graded one round.
+- No code, test or CI change. No bar or roadmap date moves. No timer is enabled or held by this PR. Refs #1092.
+
+## 2026-12-07 (#1265: formc-build — the Premier League's midweek grading run, chain `pl-midweek-grade` and timer `sp-pl-midweek-grade.timer`, held until the architect's block (ARCHITECT 2026-12-07, addendum 669 item 3, Form C of 650 item 3))
+- **deploy/hosting/chains.py:** new chain `pl-midweek-grade`, the PL steps of the morning-after chain alone, in its order: `sync-matches --competition PL --season 2026/27`, `evaluate --sport soccer`, `export-results --sport soccer --competition PL --days 7` and, last, `results-tally --host-export`. Backup daily (Q2); no shadow export, no expansion league, no `go_on`; one metered step.
+- **deploy/hosting/systemd/sp-pl-midweek-grade.timer:** Wed, Thu and Fri 09:50 UTC, outside the `sp-soccer-*` glob and off `SYNC_CHAIN_TIMERS` (Q1; 185 D2's pin not edited). Held: T11's `TIMERS_BY_BLOCK`, THE HELD LIST's row and the recipe's `HELD=` line come in the commit that adds the file (Q4).
+- **The host's RESULTS.md (Q3):** its header line now reads "(the last step of soccer-morning-after and of pl-midweek-grade)". It is one line, and no figure moves.
+- **Docs:** hosting-h1.md's Schedule row, T11, the enabling recipe, section O, the count line and the hold search; CLI.md; exports-mirror.md; README's timer table and its count (28: 21, 3 and 4).
+- **Tests:** tests/test_669_pl_midweek_grade.py; moved pins in test_hosting_pack, test_host_results_tally and test_results_window.
+- Nothing runs on the host until a tag carries this and the architect's OPERATOR block enables the timer. No bar, date or model moves. Refs #1230.
+
+## 2026-12-07 (#1263: h0-10-formc-policy — H0-10 amended for a grading run alone, Form C's policy)
+- **docs/specs/hosting-h1.md:** H0-10's midweek-round bullet and its Rulings record row now name the one amendment that addendum 669 item 3 rules, Form C of addendum 650 item 3.
+  - The round itself stays operator-started.
+  - Its grade alone is timed: chain `pl-midweek-grade`, timer `sp-pl-midweek-grade.timer`, Wed, Thu and Fri at 09:50 UTC, the Premier League only.
+  - The timer is held until the architect's enabling block.
+- Docs only, the policy first under the review stop rule's item 5. The build PR follows, carrying the chain, the timer file, T11's list, and THE HELD LIST's row and line. No code, test or CI change. No bar, date or held timer moves. Refs #1230.
+
+## 2026-12-06 (#1262: 665-667-records — Records of addenda 665 to 667)
+- **docs/ledger/entries/2026-12-06-665-667-records.md:** addenda 665 to 667, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - #1259 merged (5634a250), at the API's time. Main is 5634a250.
+  - 665 item 2 opened #1260, a finding: a Premier League start moved on the day. Nothing is built.
+  - 667 item 1 corrects 662 item 3: match 9297 leaves the count of games priced at 35 minutes, so Saturday is five games and one apart.
+- **changelog.d/1226-617-623-records.md:** its heading now reads "(#1226:" where it read "(#000:" (666 item 2). Nothing else in that file changes.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-06 (#1261: 650-thin-close-rule — the Desk's thin-close rule (addendum 650 item 1), ships off)
+- **src/walters/desk_policy.py:** a soccer PLAY or LADDER on the books' reference whose close holds fewer than four complete books (`market.bookmaker_count`, never the quoted count) is PASS `thin_close`, with the ruled reason "PASS: N complete bookmaker(s) at the close, fewer than four; no call on a thin reference (addendum 650)."
+  - It is placed last on `desk_call`'s return, after the stale-price rule.
+  - It goes through `_no_call`: no order, exec block, value shadow, parlay leg or hold.
+  - The kind is in `NO_CALL_KINDS`.
+  - `THIN_CLOSE["minBooks"]` (four) stands beside `PASSCLASS["minBooks"]` (three), each with a comment saying what it is.
+- **Its switch, `THIN_CLOSE_RULE`, ships OFF** (650 item 1(g)). It is held off in `base_v11()`, so the golden is unmoved. `thin_close_rule_off()` is added. desk_meta carries `thin_close_rule`.
+- **The rescore verdict "thin close" and desk-rescore's counter.** A published LADDER is re-scored only where the rule now turns it, and is counted apart from the PLAYs.
+- **Tests:** tests/test_650_thin_close_rule.py (28). Full suite: 10158 passed.
+- Refs #1186.
+
+## 2026-12-05 (#1259: 658-664-records — Records of addenda 658 to 664)
+- **docs/ledger/entries/2026-12-05-658-664-records.md:** addenda 658 to 664, each quoted whole and in order, with what DEV 1 did on each and where it landed.
+  - The first records PR opened under 658 item 2's standing rule: one records PR a day, at the day's end, with all that waits.
+  - #1256 merged (55d9d2ef) and #1257 merged (6e42bbb7), at the API's times. Main is 6e42bbb7.
+  - 663 is placed on #1198, #1199 and #1122; by 664 item 2, #1122's body gains one line for the time-stamping authorities and the Archive, with 663 item 3(e)'s sentence under it.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-05 (#1258: 654-q9-capture-read — the capture's read, 645 item 3(h), read-only; no prediction, export or Desk output changes)
+- **deploy/hosting/odds_capture_read.py (new):** host only, read-only, run by the architect's OPERATOR block (654 Q9: its own small PR). It reads in 645 item 3(h)'s fixed form.
+  - At the 40th Premier League close captured, and apart at the 40th NFL close. Before the 40th it prints a first look that rules nothing.
+  - On `desk.pick` (Q10): our reference less the capture's de-vigged average, made by `close.close_1x2`, our close's own contract. Kalshi less the capture. Each figure is the middle and the 90th centile of its size, in three bands of our books' age.
+  - The count of closes where the Desk's rule gives another call with the reference swapped. The rule runs at the page's own as_of, counts and unit. The NFL's count reads the market-only hold's `would_call`, on its own line.
+  - Every unknown is counted apart, never a figure.
+  - It prints nothing of the service's answer, writes nothing and opens no database. Exit 0 when read, 2 when refused.
+- **Addendum 700 item 2(d), ruled before any capture line exists:** one line per family. Of the closes that hold both figures, it counts on how many Kalshi's size on the pick was the smaller, on how many ours was, and how many were equal. Counts only; the two sizes are compared at 6 places of a point, so float noise never splits a tie.
+- **docs/specs/hosting-h1.md:** one row. **tests/test_odds_capture_read.py:** 95 tests, synthetic tables only.
+- **Receipts:** the read's tests with the capture's and the closing's, 315 passed. The full suite: 10300 passed, 24 skipped, 9 xfailed.
+- **Codex review, round 1 (two P2s, fixed with tests):** a list or an object in a line's `closing_file` or `run_id` crashed the whole read; a Kalshi value that is a string or a bool became a figure. The fix's own review closed the rest of both classes: a line nested past the interpreter's limit, a name past the file system's limit, a Kalshi value out of 0 to 1 or a flag that is not a bool, and a two-leg soccer Kalshi when our draw reference is absent.
+- **docs/ledger/entries/2026-12-05-654-q9-capture-read.md:** the entry. Refs #1244, #1092.
+
+## 2026-12-05 (#1257: 839-ncaamb-done-mark — lane basketball-market-only: the NCAA men's step done-marked, two steps appended (addenda 659 item 1, 660 item 2))
+- **docs/roadmap.json, lane basketball-market-only:**
+  - The NCAA men's step (due 2026-12-05) is done 2026-12-05. Its receipt is addendum 659 item 1, the architect's read of the host's first coverage file with NCAAMB's paper block, with 648 item 1(f).
+  - Two steps are appended after it (660 item 2):
+    - the architect's read-only block on where the provider serves NCAA men's conference tournaments and the March tournament (owner architect, due 2027-02-14);
+    - the WNBA wiring (owner code, due 2027-04-30).
+  - live_needs: only the words that called the WNBA undated change.
+  - The state ("to declare"), the title, earliest_live and every moved line are unchanged. No existing date moves.
+- Refs #839.
+
+## 2026-12-04 (#1256: 657-records — Records of addendum 657)
+- **docs/ledger/entries/2026-12-04-657-records.md:** addendum 657, quoted whole, with what DEV 1 did on it and where it landed.
+  - 657 is placed on #1254, #1253 and #1255.
+  - #1254 merged (657 item 1) at the API's time. Main is b44dde73.
+  - Item 2, the operator's third question for idea 2 (an exit during the game, on paper), is on #1253, queued with no plan, no build and no date. The in-play rule (283 item 2(d)) stands.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-04 (#1255: 645-odds-capture — the backup source's capture on the host, NFL and the Premier League; no prediction, export or Desk output changes)
+- **deploy/hosting/odds_capture.py (new):** host only. After a clean NFL or Premier League closing it asks the backup service once and appends to the host's own file (`SP_ODDS_CAPTURE_FILE`).
+  - The lines it writes: an ask line, an answer line with the credits headers, one line per paired game (654 Q6's fields), a pairing line, or a refusal line.
+  - Pairing goes through the host's tables (`SP_ODDS_CAPTURE_TABLES`, 654 Q11/Q12 reading B, so no served name is in the repo). The kickoff must be within 2 h, with exactly one fit both ways. A served game the service shows as already started never pairs.
+  - The hard cap is read from that file: 12 asks a UTC day, and none under 50 remaining credits.
+  - The key goes in a header and a redirect is never followed.
+  - Receipt kind `odds_capture`: our own states only, exit 0 always.
+- **deploy/hosting/closing.py:** `capture_hook`, one child argv (Q16).
+  - A run by hand captures at once.
+  - The watch queues each capture until after the tick's last due closing. It skips one, coded `CLOSING_DUE`, while another closing is about to be due (Q14, both clauses).
+  - The other codes: `NO_LOCK`, `TICK_ERROR`, and Q1's `CLOSING_FAILED` / `CLOSING_FILE_FAILED` / `PUSH_FAILED`.
+  - The closing's own exit, page, receipt and seconds are unchanged.
+- **deploy/hosting/sp_receipts.py:** the line's reading. **host.env.example:** the two names, commented. **docs/specs/hosting-h1.md:** one row.
+- **Receipts:** tests/test_odds_capture_645.py and test_closing_runs.py, 235 passed. The full suite: 10220 passed, 24 skipped, 9 xfailed.
+- **Addendum 700 item 1(c), the architect's read:** the address takes the form every one of the architect's consoles asked, the path ending in a slash after `odds`. The capture follows no redirect, so an address answered by one would read `HTTP_ERROR` at every closing. The test pins the whole address for both families. Nothing else changes.
+- **docs/ledger/entries/2026-12-04-645-odds-capture.md:** the entry. Refs #1244, #1092.
+
+## 2026-12-04 (#1254: 654-656-records — Records of addenda 654 to 656)
+- **docs/ledger/entries/2026-12-04-654-656-records.md:** addenda 654 to 656, each quoted whole, with what DEV 1 did on each and where it landed.
+  - 654 is placed on #1248, #1244 and #1186. 655 is placed on #1244 and #1122. 656 is placed on #1245, #1122, #1252 and #1253.
+  - #1248 merged (654 item 1) and #1245 merged (656 item 1), each at the API's time. Main is 6acea92a.
+  - #1249 (654 item 1(c)), #1252 and #1253 (656 item 3(e)) are opened. The two ideas are queued, with no build order and no date, and no roadmap line.
+  - The notes beside the sixth source: Saturday's four hand reads (654 item 4) and the disk image (655 item 1(c)). #1122's body gains 656 item 2(b)'s one sentence.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-04 (#1248: pin-opentelemetry-api — CI: opentelemetry-api pinned below 1.46; no prediction, export or Desk output changes)
+- **requirements.txt:** `opentelemetry-api<1.46`, with a comment that says why.
+  - opentelemetry-api 1.46.0 (PyPI, 2026-12-04 17:20Z) changed `get_logger` to take one argument.
+  - fastapi 0.165.1's request telemetry calls it with four, so every request raised TypeError. Since then the smoke job fails 12 web tests on any fresh install, main included.
+- **Receipts:** main's requirements, fresh: 12 failed, 17 passed. With the pin: 29 passed. The tests that read requirements.txt: 688 passed, 14 skipped.
+- **The host:** the tag that carries this line runs sp_deploy's `pip install -r requirements.txt` there, because the file changed.
+- **docs/ledger/entries/2026-12-04-pin-opentelemetry-api.md:** the entry. Refs #1092.
+
+## 2026-12-04 (#1247: 647-cockpit-withheld-row — the Cockpit keeps a withheld row in the Desk table as a counted PASS with its reason, and renders its null price as "—" (money-path page; no export or Desk change))
+- **tools/cockpit.html (ARCHITECT addendum 647 item 2(9), DEV 2, #1074):** `normalize` keeps a row that carries `prediction_withheld` together with its Desk block (`desk_policy.withheld_block`), with no pick, no model price and no market price. Without a Desk block the row is skipped, as it was before.
+  - `policy()` shows the row in the Desk table as the file's PASS, with the file's reason. Its pick, model, market and edge cells read "—".
+  - The row counts toward the PASS total. Its kind, `venue_unconfirmed`, has no tag of its own, so the summary lists it under "other".
+- **The row is left out of every other view:** `deskCalls` (claims, the log and the parlay-leg audit), the venue table (the venue card is hidden when only withheld rows are loaded), the card view, and the per-game audit, ask and audit prompts.
+- **A slate of withheld rows alone acts as it did before, when such a file loaded no row.** A new `hasUnwithheldRows()` (the slate holds a row that is not withheld) guards the per-game audit, the ask box, the slate audit and its button, and the Log button, in place of `rows.length`. So no empty audit goes to Claude, and the Audit and Log controls stay off. With a priced row present, every guard reads as before.
+- **The slate audit's table text:** this text is read from the Desk table, so a withheld row's `tr` is marked (`data-withheld`) and filtered out. The prompt's SPORTS line names the sports of the rows it sends. All three fixes came from the review.
+- **The loader:** a file carrying the row is not refused, because F1c reads its Desk block.
+- **Build stamp:** `COCKPIT_BUILD` is "1247 · 2026-12-04".
+- **Tests:** tests/test_cockpit_withheld_row_647.py runs the page's own `normalize`, `policy` and `renderVenue` under node with a small DOM shim, on synthetic rows that use the Desk's own `withheld_block`. All six tests fail on main's page.
+- **The live page** is republished by the architect after the merge (647 item 2(9)).
+
+## 2026-12-04 (#1246: 649-nba-cup — the NBA Cup's knockout games (provider league 422) read under our competition NBA; the stored receipt counts rows by league (DEV 4, #1242; ARCHITECT addendum 649 item 2, which reverses the 11-06 scoping for league 422 alone, 652 item 2))
+- **src/adapters/api_basketball.py:** `EXTRA_LEAGUES = {"NBA": ((422, "NBA Cup"),)}` beside `LEAGUES`, which stays byte-identical (the pin in tests/test_basketball_wiring.py). `list_matches` reads league 12 exactly as before, then, for NBA only, league 422 for the same ask: re-checked by id and exact served name on every /leagues read (`_league_hits`, factored out of `served_seasons` unchanged), its season by `pick_season` unchanged (never computed, served order not relied on), the same `date` on a one-day ask.
+  - THE CUP READ NEVER COSTS THE NBA's (2(c)): a refused league 12 raises before any /games call, as now; the Cup branch runs inside one fence that never raises, and on absent, renamed, several leagues, no season or several seasons for our year, a failed listing or any error prints one `NOT READ: <which> (<detail>) · Cup listings not read 1` line and returns league 12's list unchanged.
+  - TWINS (2(d)): a Cup game on the same UTC day with the same two team ids, either way round, as a league-12 game of the same ask is dropped, counted and named on the Cup's line by every league-12 id of that day and pair. A Cup game that is no twin but carries a league-12 id of the same ask is refused, counted and named too (stored, it would rewrite or mismatch-stamp league 12's row of that id); the ledger entry's Q2 asks whether this stands. `last_extra` is cleared before anything is read.
+  - A kept Cup row carries `extra_ids={"api_basketball_week": <the served week label, null included>}` (2(e)); league-12 and NCAAMB rows carry none; matchday unchanged; no /teams read for 422 (649 item 1(c)).
+- **src/adapters/normalized.py:** `NormalizedMatch.extra_ids: dict | None = None`, filled by the Cup branch only.
+- **src/ingestion/service.py:** `WEEK_KEY = "api_basketball_week"`; `extra_ids` merged into `external_ids` on create, and on update by the never-blank rule (a null never replaces a stored non-null label). No other behaviour changes.
+- **scripts/nba_certification_receipt.py (stored phase only, 2(h)):** per NBA season `rows by league ...: league 12 a · league 422 b` (the key's presence marks a Cup row) and `by_league` in the JSON; a value that is not JSON is counted under no league on its own tail (`by_league_unreadable`), never raised and never taken for league 12; no new stop, the exits and the served phase unchanged.
+- **tests/test_649_nba_cup.py:** 38 cases on synthetic listings (2(i)): a Cup-only game stored once under NBA, a twin refused (the UTC day pinned on both sides of midnight; an FT game and its CANC twin both named), a shared id refused with league 12's row left as today end to end, seasons out of order, 422 absent / renamed (a suffix, or case only) / without our year / failing leaving league 12 whole, a one-day ask reaching both, NCAAMB untouched, the never-blank update, the receipt's counts (an unreadable value included).
+- **Docs:** docs/CLI.md (the NBA daily paragraph: two leagues; the receipt's rows-by-league line), scripts/README.md.
+- Requests: one league-422 /games per league-12 /games while a Cup season is served for our year (host nba-daily 6 → 9 a day; the window chain's 4 → 6 an hour, at most 88 → 132 a day; the ledger entry holds the table). No chain, routine, export, Desk, matcher, roadmap, registry or schema change. The NBA stays market-only with no call.
+
+## 2026-12-04 (#1245: 650-653-records — Records of addenda 650 to 653)
+- **docs/ledger/entries/2026-12-04-650-653-records.md:** addenda 650 to 653, each quoted whole, with what DEV 1 did on each and where it landed.
+  - 650 is placed on #1186 and #1230. 651 is placed on #1201. 652 is placed on #1172, #1242, #839 and #1074. 653 is placed on #1186.
+  - #1241 merged (650 item 4; 652 item 4) at the API's time. Main is c5e178cd.
+  - 645, owed since #1236, is placed on #1244, the Issue its item 3 opens. 646's place still waits on DEV 2's Issue.
+  - 652 item 3 answers DEV 1's #1074 read. Its item 3(e) goes in the body of the college twin guard's PR (#1108).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-04 (#1243: 1132-pp-rule — a new-id listing with the placeholder on both sides is refused, not re-keyed onto another game's row (ARCHITECT addendum 601 item 5, addendum 638 item 4(b); DEV 3))
+- **The rule (`_rekey_candidate`, src/ingestion/service.py):** a listing under an unknown id whose home and away are both the provider's placeholder team (by its id, `is_placeholder_team`) is REFUSED, in the college competition, wherever the 12-hour pass or the placeholder window finds a row for it, a row created earlier in the same run included (Q2, Q3). It is counted in `rekey_refused`, and the run's warning names its id (Q5); where the row it meets has no season year, the season-unknown refusal (312 item 1) is read first and counts it on `provider_id_season_unknown`, as before. The row is untouched.
+- **Unchanged:** an id in a stored row's own history still goes back to that row, read first (Q4). A row with one named side is re-keyed as ruled (Q2). A (P,P) listing with no stored row is created as before. The NFL competition's 12-hour pass reads as on main: no ruling names it, and the placeholder fill's scope is the college competition (527 item 2 answer 2); named on the PR for the architect.
+- **Tests:** #1233's strict expected failure on all four cases becomes a pass; three pins: Q4's history exemption, Q2's one named side in the 12-hour pass (home and away), and two new (P,P) listings in one run reading (1, 0, 1), the second refused by this rule. Review fixes: a listing meeting both a stored row and a row created this run is refused and named, not crashed; an NFL pin (0, 1, 0).
+
+## 2026-12-04 (#1241: 648-649-records — Records of addenda 648 and 649)
+- **docs/ledger/entries/2026-12-04-648-649-records.md:** addenda 648 and 649, each quoted whole, with what DEV 1 did on each and where it landed.
+  - 648 is placed on #839, #1074 and #1242 (DEV 4's Issue of 648 item 3(e)). 649 is placed whole on #1242.
+  - #1239 merged (648 item 4) at the API's time. Main is 9db0306f.
+- **docs/specs/hosting-h1.md:** sp-ncaamb-daily.timer comes off THE HELD LIST (648 item 1(f)).
+  - The set-check recipe's `HELD=` line now names sp-tennis-daily.timer alone.
+  - The timer's row moves under "Lifted", with the lift quoted.
+  - Its timer-table row and its recipe say it is enabled on v1.6.14 by the architect's block. It keeps its `TIMERS_BY_BLOCK` class.
+- **tests/test_hold_search_recipe.py:** the NCAAMB test asserts the timer prints plain, with no held mark.
+- **docs/SOURCES.md:** the two lines that named ncaamb-daily as held now say it is enabled from 2026-12-04 (648 item 1(e)).
+- No bar or roadmap date moves; one held timer leaves THE HELD LIST (648 item 1(f)). Refs #1092.
+
+## 2026-12-04 (#1239: 646-647-records — Records of addenda 646 and 647)
+- **docs/ledger/entries/2026-12-04-646-647-records.md:** addenda 646 and 647, each quoted whole, with what DEV 1 did on each and where it landed.
+  - 647 is placed on #1074, #992 and #1231. 646's one place, DEV 2's Issue of 646 item 6, follows when that Issue exists.
+  - #1236 merged (647 item 1) at the API's time. Main is 419458c0.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-03 (#1238: inferred-layer PR 1 — the private store, its init, backup, report-only prune, migrate file and destroy; nothing enabled, no store made (no prediction, export or Desk output changes))
+- **src/private/ (new; 634 item 5, DEV 4, lane inferred-layer #992):** the private store's schema and triggers (schema.py), its paths, locks and atomic init (store.py), and the destroy (destroy.py). The two folders are SP_PRIVATE_DIR and /var/backups/sports-predictor-private; nothing reads or writes sports.db's tables.
+  - A lock that cannot be taken (a linked lock file, a .locks folder that cannot be made) is a refusal, never an uncaught error.
+- **cli.py:** `private-init --source --type` and `private-destroy --source --ruling` (exit 0 destroyed and receipted; 2 refused, nothing removed, or the check failed; 1 destroyed and checked, receipt not written). The destroy's post-check fails on a folder it cannot read.
+- **migrate_private_0001.py (new, repo root):** the first private migrate file; with SP_PRIVATE_DIR unset, one line and nothing else.
+- **deploy/hosting:** sp_private.py (new): the daily private backup per source (receipt kind `private-backup`; a failure is receipted failing while sp-backup's exit stays the sports run's, 642 item 3 Q2) and the private prune, REPORT-ONLY (`private-prune`, "applied": false; PRIVATE_PRUNE_APPLY = False, 642 item 3 Q4). sp_deploy: the schema warning, and run_migrations' private backup before any migration. pull_exports and sp_migrate refuse the private folders; exports_mirror skips a top-level link, receipted (642 item 3 Q6).
+- **systemd:** each sp unit that does not need the stores carries `InaccessiblePaths=-<private> -<private backups>`; sp-backup-prune masks the stores only; sp-backup none (642 item 3 Q1). host.env.example names SP_PRIVATE_DIR with no value.
+- **scripts/schema_ddl_check.py:** compiles the private MetaData too.
+
+## 2026-12-03 (#1237: 642-venue-unconfirmed-withhold — a game whose sides the provider disputes gets no model price: the export withholds it, the Desk passes it with the reason (money path; no stored row written))
+- **src/walters/export.py (ARCHITECT addendum 642 item 2(a), DEV 2, #1074):** an MLB or soccer row of a game still to play whose stored row carries the provider-orientation mark (`reversed` or `mismatch`, read by `score_orientation`'s own readers) is written with its market and Kalshi blocks as now and its prediction withheld, whatever Prediction row is stored. Two new keys ride on that row alone: `prediction_withheld` (the mark) and `prediction_reason`.
+  - "Still to play" is built as every status but FINISHED; listed for the ruling.
+  - A PL row's candidate keys read `withheld: <reason>`, never "no v22 prediction is stored"; soccer-v23's dormant shadow likewise.
+- **src/walters/desk_policy.py (642 item 2(b)):** `withheld_block`: PASS, no pick, no model price, `pass_kind` `venue_unconfirmed` (a no-call kind), the reason in the ruled words. `annotate` attaches it to a row withheld for that reason and for no other; a probless row for any other cause still gets no Desk block and still fails a closing or a slate as `missing from export`.
+- **src/walters/window.py (the review's finding):** the Next-24h card copies its model from the exports on disk and skips a row with no prediction, so an older file's priced row and its Desk call would come back for a withheld game. The card now reads the mark from the stored row by the export's own reader, on MLB and soccer: no model (market-only), and the same two keys beside it. Every other card row is unchanged.
+- **Tests (642 item 2(c)):** tests/test_642_venue_unconfirmed.py (the export on a throwaway DB of its own: an earlier stored Prediction not exported, the market kept, the database unchanged, the Desk block end to end, the narrow excuse); a closing and a slate with one withheld PL game (tests/test_closing_runs.py, tests/test_slate_run.py, `test_642_*`).
+- **No page changes today:** no Premier League row carries the mark (636 item 1(c)). The Desk's golden parity is unchanged.
+
+## 2026-12-03 (#1236: 641-645-records — Records of addenda 641 to 645)
+- **docs/ledger/entries/2026-12-03-641-645-records.md:** addenda 641 to 645, each quoted whole, with what DEV 1 did on each and where it landed.
+  - 641 is placed on #992; 642 on #1074, #992, #425 and #754; 643 on #1186 and #1122; 645 on #1186 and #1122 (its place on DEV 2's Issue of item 3 follows when that Issue exists). 644 was posted on #1092 only.
+  - The risk log's sixth-source line on #1122 is amended by 645 item 2, from 19:34Z.
+  - #1232, #1233, #1112 and #1234 merged (641 item 1; 644 item 1), each at the API's time. Main is 52565e4f.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-03 (#1235: 1074-orientation-guard — a marked game still to play is not priced: the production predict, the soccer grade and the expansion shadow (ARCHITECT addendum 636 item 2, as ruled by addendum 642 item 1; DEV 3))
+- **The production predict (src/walters/training.py `_generate_predictions_soccer`, so the `predict` command and the web refresh and admin job):** a SCHEDULED game whose row carries `provider_orientation` `reversed` or `mismatch` is held before the pass reads it. Nothing of it is written or deleted.
+  - The command prints `predict_orientation_held N (...)`, zero included.
+  - It prints `predict_orientation_held_rows M: match <id> prediction <row id> (<version>)` for a held game that still holds an earlier row (642 Q1(i)).
+- **The grade (`evaluate_finished`, soccer only):** a marked finished game gets no outcome, and `evaluate_orientation_held N (...)` names it on every run (642 Q1(ii)). MLB is unchanged.
+- **The expansion shadow (`shadow_entry`):** the file lists the game in `missing` with `orientation_reversed` or `orientation_mismatch`, and the command names each one by id.
+- **Unchanged:** no stored row is touched, and the hooks replace lines in place in training.py. Today no Premier League row and no finished soccer row carries the mark (636 item 1(c)), so no stored prediction and no graded figure changes.
+- **Order:** DEV 2's export and Desk PR on #1074 merges first (642 item 2(e)).
+
+## 2026-12-03 (#1234: 638-640-records — Records of addenda 638 to 640, with lane nhl reopened to declare)
+- **docs/ledger/entries/2026-12-03-638-640-records.md:** addenda 638 to 640, each quoted whole, with what DEV 1 did on each and where it landed. 638 is placed on #105, #1112, #1114 and #1132; 639 and 640 on #105.
+- **docs/roadmap.json:** lane nhl goes from "closed" to "to declare". Two steps are appended in 639 item 2(a)'s and 2(b)'s words: owner code due 2027-01-05, owner architect due 2027-01-19 (640's dates, never on the roadmap, so no moved line). earliest_live stays null. live_needs gains 639 item 1's quote and item 2(c), its earlier text untouched. No other lane changes (639 item 3; 640 item 3).
+- **CLAUDE.md:** the NHL paragraph gains one sentence saying so (639 item 3).
+- **tests:** the three tests that pinned lane nhl closed now read it as 639 has it (tests/test_roadmap.py, tests/test_coverage_map.py, tests/test_ncaa_elo_v2.py). One new test pins the reopening and its two steps.
+- No code or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-03 (#1233: 1132-pp-claim-test — the (P,P) claim's test, alone: a strict expected failure and four pins (test only; no prediction, export or Desk output changes))
+- **tests/test_ncaa_placeholder_rekey.py (ARCHITECT addendum 601 item 5 Q1, DEV 3):** `test_a_pp_listing_never_claims_another_pp_row`, four cases (two in the 12-hour pass, two in the placeholder pass), `xfail(strict=True, raises=AssertionError)`.
+  - On main each case fails with (created, rekeyed, rekey_refused) (0, 1, 0) against the ruled (0, 0, 1): a new-id (P,P) listing re-keys the lone stored (P,P) row of another game.
+- **Four pins, green on main:** two stored (P,P) rows (0, 0, 1); A's id listed (0, 0, 1); no stored (P,P) row (1, 0, 0); an (X,P) placeholder row re-keyed by a new (X,P) id (0, 1, 0).
+- **Next:** the rule is a later PR (money-path), after the architect reads this result.
+
+## 2026-12-03 (#1232: 631-637-records — Records of addenda 631 to 637, with lane mlb-successor and lane inferred-layer's steps)
+- **docs/ledger/entries/2026-12-03-631-637-records.md:** addenda 631 to 637, each quoted whole, with what DEV 1 did on each and where it landed.
+  - 631 is placed on #1122, #1186, #348 and #1216; its risk-log line stands on #1122 from 13:06Z (631 item 3).
+  - 632 is placed on #97 and #1231; 633 on #322 and #1230; 634 on #992 and #1112; 635 on #1074, #839 and #322; 636 on #1074; 637 on #992.
+  - #1229 merged (633 item 1) at the API's time. Main is 6a07f4d3.
+- **docs/roadmap.json:** lane mlb-successor added, its Issue #1231, one step (owner code, due 2026-12-22), earliest_live null, its moved list empty (632 item 5; its vs_close stands by 634 item 6). Lane inferred-layer's step of 12-03 is done on 634, and five steps are appended as 634 item 5 dates them; earliest_live stays null (634 item 6). No other lane changes.
+- **tests/test_roadmap.py:** the two lane pins (the undated lanes and the ruled competitions) gain mlb-successor, as b54b44bf did for lane mlb-retire (addendum 472).
+- No code or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-02 (#1229: 629-630-records — Records of addenda 629 and 630)
+- **docs/ledger/entries/2026-12-02-629-630-records.md:** addenda 629 and 630, each quoted whole, with what DEV 1 did on each and where it landed.
+  - 630 item 3 is placed on #1186 and #348.
+  - #1227 merged (629 item 2) and #1228 merged (630 item 1), each at the API's time. Main is 2825c932.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-02 (#1228: 628-records — Records of addendum 628, with lane mlb-retire's done-mark)
+- **docs/ledger/entries/2026-12-02-628-records.md:** addendum 628 quoted whole, with what DEV 1 did on it and where it landed: #1227 read and merge-ready (item 1), merged at the API's time; the correction of 627 item 1 (item 2); the done-mark (item 3).
+- **docs/roadmap.json, lane mlb-retire (628 item 3):** the step "the live MLB path prices pitcher-less, the OFF arm (addendum 469 item 3(b))" is done-marked 2026-12-01. The receipt is #1209, merged at 060434ef (617 item 1), on the host with v1.6.14 from 14:58Z (622). No due date, no earliest_live and no moved line changes; the lane's state stays declared.
+- No code, test or CI change. No bar, date or held timer moves. Refs #746.
+
+## 2026-12-01 (#1227: 624-627-records — Records of addenda 624 to 627)
+- **docs/ledger/entries/2026-12-01-624-627-records.md:** addenda 624 to 627, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements: 624 on #1186; 625 on #1186 and #348.
+  - 626 item 2's correction: the BOOKS line is the book-gap receipt's (#1187), not the bulletin's. The v1.6.14 release record already says so.
+  - #1221, #1223 and #1226 were merge-ready (626 item 3), and merged at the API's times (627 item 1). Main is 8d2f3cdb.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-12-01 (#1226: 617-623-records — Records of addenda 617 to 623, with the v1.6.14 release record)
+- **docs/ledger/entries/2026-12-01-617-623-records.md:** addenda 617 to 623, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on #1217, #839, #656, #786, #1186 and #1216.
+  - #1209, #1218 and #1220 merged (617 item 1); the fold #1222 merged (620 item 1); 618's two corrections (item 2, the span's counts; item 5, 617 item 2(a)'s reading).
+  - The done-marks of 617 item 5 and 619 item 4 are #1223.
+- **docs/RELEASES.md, the release record:**
+  - **The row:** v1.6.14, cut 2026-12-01 14:56:52Z, commit 07de3583, tag object 90eb79d3, Release Issue #1225.
+  - **The entry:** the tag's ruling (620 item 2), the fold (618 item 1, 620 item 1), the tag (621 item 1) and its message read from git, the deploy (622 items 1 and 2), the host read with the prune's setting and the pull (623 items 1, 2 and 4), what changed for the host and the 23 PRs it carries.
+  - **PRODUCTION = v1.6.14**, from 2026-12-01T14:58Z (622 item 1(b)).
+- **docs/specs/hosting-h1.md:**
+  - **Section O at v1.6.14:** the HELD LIST's tennis row; the timers after the deploy; the pack's 27 timers, read at v1.6.14; `SP_SYNC_HOLD` on production v1.6.14; the host's MLB hold on v1.6.14 (622 item 1(c)).
+  - **The prune's setting, on from 2026-12-01 (623 item 2):** the Retention paragraph, the H0-14 row, and the `sp_prune.py` and sp-backup-prune rows.
+- **CLAUDE.md:**
+  - The MLB sync hold stands on v1.6.14 (622 items 1(c) and 4).
+  - The Nations League line takes the roadmap's dates: the fixture step done 2026-11-16, the table's lines due 2027-01-08, the record and earliest_live 2027-02-05 (addendum 480 item 3). This was DEV 3's pointer, checked against docs/roadmap.json (620 item 3).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1225.
+
+## 2026-12-01 (#1224: 589-second-wave-read-extended — the second wave's read takes the eleven pot codes, a pairing mode and leg spreads (read-only tooling; no prediction, export or Desk output changes))
+- **scripts/second_wave_read.py (ARCHITECT addendum 589 item 4, DEV 3):** counts only, no ticker wired, no row written.
+  - `copy --codes`, default the eleven pot codes: rows by season and status, and the whole-season list's YES or NO per code.
+  - `pairing` (new): each candidate series' open events against a copy's stored fixtures through `kalshi_match.place`, as PAIRED / PAIRED IN PART / REFUSED / UNPAIRED counts by ticker first; a refusal is counted, never resolved; two competition rows under a code refuse it; none reads NOT STORED.
+  - `kalshi`: each series' leg spreads in whole cents as bucket counts, with the count within and over the sync's own guard; no quote printed.
+- **tests/test_second_wave_read.py:** every call faked; the copy a throwaway file under tmp_path, its bytes unchanged.
+- **Not yet run:** its runs are the architect's blocks.
+
+## 2026-12-01 (#1223: 617-done-marks — three roadmap done-marks of addendum 617 item 5, with soccer-v23's next step of addendum 619 item 4)
+- **docs/roadmap.json:**
+  - inferred-layer's design PR is done 2026-11-24 (#1112).
+  - mlb-retire's #746 plan is done 2026-11-25 (comments 7167182567 and 7167187973, ruled by addendum 601 item 4).
+  - soccer-v23's proposal is done 2026-11-28 (#656 comment 7243866228). One step is appended after it: owner architect, due 2026-12-10, the ruling on the proposal's Q2 to Q6 (a declaration written before any result, or a written no) (addendum 619 item 4).
+  - The lane's state stays "to declare". No date moves.
+- Refs #1092.
+
+## 2026-12-01 (#1221: 613-616-records — Records of addenda 613 to 616)
+- **docs/ledger/entries/2026-12-01-613-616-records.md:** addenda 613, 614, 615 and 616, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on #1208, #1212, #1215, #1209, #746, #1217, #1098, #1220, #1219 and #1216.
+  - #1215, #1212 and #1208 merged (614 item 1), at the API's times.
+  - Issue #1219 and its PR #1220 (613 item 5); #1216's plan received (615 item 3); the order for the tag v1.6.14 (616).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1217: 545-prb-retire-college-nfl-rows — the retirement command, retire-college-nfl-rows: the college competition's memberships and matches of the NFL set, every season, retired only with one NFL twin and nothing on them, every other row refused and named, exit 2; a dry run by default, the apply one post-checked transaction (addendum 545 items 1 and 2, PR-B; addendum 542 item 2; #1127; money path))
+- **src/ingestion/college_nfl_retire.py (new):** `find()` (read-only), `fingerprint()`, `lines()`, `apply()`.
+  - The set: `_nfl_members` less the placeholder by its primary id (545 Q6).
+  - Every season (Q2).
+  - One NFL twin, nothing on the row, or `REFUSED —` with each reason (Q3).
+  - A membership kept while its team keeps a college match (Q4).
+  - Whole-run refusals: a set over 32 or a set team with no NFL row (Q4); the ORM's and the live file's references to matches.id disagreeing; a live reference to competition_teams; the record unreadable.
+  - Reused, read-only: `match_dedupe._fk_tables`, `record_rows_on`, `record_line`, `WINDOW_H`; `score_orientation.orientation`, `SCORE_PAIRS`; `placeholder.is_placeholder_team`.
+- **cli.py `retire-college-nfl-rows`:**
+  - A dry run by default on the live file, mode=ro; no file is refused, never created.
+  - `--db COPY` (mode=ro + immutable=1; the shared fence; no sidecar; never the live file).
+  - `--apply --backup PATH --fingerprint HEX` under the DB lock, in one BEGIN IMMEDIATE transaction. It plans again and is refused on any other fingerprint (the sha256 of every receipt line above it). A --backup that is the live file or a hard link to it is refused. Core DELETEs by key, then the post-check (total_changes, every key gone, no reference left, the NFL side and teams unchanged), else ROLLBACK, exit 1.
+  - No option takes ids (Q5). Exits: 0 nothing to retire or nothing refused; 2 any refusal; 1 rolled back.
+- **docs/CLI.md:** the command's row, Q1 to Q6 verbatim.
+- **Tests:** tests/test_545_retire_college_nfl_rows.py (81, new).
+- Not in any chain, the closing watch or the laptop routine. Nothing was run on a machine. No prediction output changes.
+
+## 2026-11-30 (#1213: 1192-sold-lot-line — how each lot closed, read from the fill's own exit and close fee: one counts-only line under the Desk's total, in the copied block and on the card; a sold lot comes out of the exposure's sums and a lot not established stays in, both counted (ARCHITECT 2026-11-30, addendum 597 item 5; finding #1192, from 594 item 4; page and port, money path))
+- **(a) The three readings, one classifier, page and port:** `lotReading` (tools/cockpit.html) and `ledger_fills.lot_reading` (src/walters/ledger_fills.py), with `LOT_READINGS` in both.
+  - SOLD: a close fee above zero, or an exit strictly between 0 and 1. Either alone is enough.
+  - SETTLED: an exit of exactly 0 or 1 with a close fee of zero. This is a reading, not proof.
+  - NOT ESTABLISHED: a null decides (no exit, or no close fee on an exit of 0 or 1, as in a pre-split import, #93). It is its own count, never folded (law 4). A value of no other shape (an exit outside 0 to 1, a negative close fee, or a non-number) also reads not established, ruled by addendum 670 item 1 R1; both printed parentheticals say "a null or unreadable exit or close fee".
+  - The close time is never read and never printed.
+  - `classifyFills` / `classify_fills` carry the derived `lot_reading` beside `fill_class`. It is never stored.
+- **(b) The line:** `deskLotLine` prints the Desk's three counts with 594 item 4(c)'s sentence. It sits in the copied block directly under DESK TOTAL (before OUTSIDE THE DESK), and on the card in a row right after the DESK TOTAL row. It prints counts only, no amount. A fill outside the Desk is never counted.
+- **(c) The exposure:** `fillExposure` reads each sport fill's lot after the role and event exclusions, which keep their counts.
+  - A SOLD fill is out of the sums (`soldOut`). A game whose every fill was sold is no game.
+  - A NOT ESTABLISHED fill stays in (`notEstablishedIn`).
+  - The headline says both counts over the exposure's own population (every sport fill past the role and event exclusions, the Desk's and outside alike), names the not-established condition in the Desk line's words, and says it is no figure of the record. The card's long note says the same.
+  - The empty guard prints the block when every sport fill was sold.
+- **Divergence named, not changed (ruled by addendum 670 item 1 R4):** `early_arm._sale` and `lot_reading` disagree on two shapes of the same stored fill. (1) An exit strictly inside 0 and 1 with a close fee of zero: the early arm reads it not read (None); 597 item 5(a) reads it sold. (2) A null exit with no close time: the early arm reads it no sale (False) from `closed`; 597 item 5(a) makes the close time no evidence and `lot_reading` reads it not established. The ledger's reading is `lot_reading`'s; `_sale` answers the arm's narrower question and its code is not changed. Each docstring now names the other reader and the difference.
+- **#1214's six readings, ruled by addendum 670 item 1 (ARCHITECT 2026-12-07), in one push with main taken:**
+  - R1: values of no shape stay not established. Both printed parentheticals (the lot line and the exposure headline) now say "a null or unreadable exit or close fee"; the exposure card's note now says "null or unreadable" where it said "null".
+  - R2: a null exit with a close fee above zero reads sold, as built.
+  - R3: one sold count, worded as a reading. `lot_sold_by_exit_alone` / `lotSoldByExitAlone` and the key `sold_by_exit_alone` in `lot_counts` / `lotCounts` count the sold lots whose close fee is not above zero (zero, null or unreadable), so the exit inside 0 and 1 alone decided. The line says "K of them by the exit alone, which also fits a settlement at a part value". The sub-count is never a fourth reading, and the exposure is unchanged.
+  - R4: the two docstrings name each other and where they differ (an exit inside 0 and 1 with no close fee above zero; no readable exit, no close fee above zero and no close time; an infinite close fee), and a test holds every disagreement over a grid of shapes to those three; `_sale`'s body is pinned unchanged by a test.
+  - The port reads an integer too large for a float as no value, as the page reads the same JSON literal (Infinity, then no value); before, `_lot_num` raised.
+  - R5: the exposure headline says "of every sport fill past the exclusions".
+  - R6: `lot_reading`'s docstring states that one row is one close leg, as an assumption.
+  - The tests and the three verify scripts take the new words and the sub-count (the parity script compares it page against port).
+- **Tests:** `tests/test_1192_sold_lot_line.py` (new). The pins of `test_1182_desk_class.py`, `test_cockpit_fill_units.py` and `test_1202_ticker_order_by_family.py` lift the new helpers. The verify scripts take checks: `cockpit_fills_verify.py` (the line under DESK TOTAL, block and card, and a sold ledger of its own), `cockpit_exposure_verify.py` (out, kept in, the counts beside the exclusions, every fill sold) and `ledger_fills_parity_verify.py` (`lot_reading` compared field by field, and the Desk's three counts page against port). Synthetic fills only.
+- The page's build stamp moves. No bar, date or held timer moves.
+
+## 2026-11-29 (#1198: pfr-spec-phase1 — the public forward record's phase-one spec, documents only; RULED by addendum 663 on 2026-12-05 (ARCHITECT 2026-11-28, addenda 590 item 8 and 591 item 1; 2026-11-29, addendum 596 items 2-4; 2026-12-05, addendum 663; #1172, #1199))
+- **docs/specs/public-forward-record.md, new:** the phase-one spec, RULED by addendum 663 (B1 to B6, A10, D1 to D30 and #1199's twelve items). Nothing is built, published, stamped or created.
+  - (A) restates what is fixed, each with its ruling: the sixteen fixed-order lines and their bytes, a random 32-byte nonce per record, the manifest and its chain, the declared scope with every eligible fixture, the placeholder never committed, the daily reveal with a deadline, the allowlist and the guard, commitment only before kickoff, the PL live model alone at the closing run's horizon, the three authorities and anonymous Archive captures, the request discipline, the pre-kickoff rule, the amended one-batch rule (UNWITNESSED counted apart), and the Archive's own limits with what they imply.
+  - (B) 596 item 4(c)'s six questions, each RULED to one option by 663 item 1, the others kept in view as DECLINED: B1 a slot per kickoff minute, its address from that minute alone; B2 the fixed clock from the kickoff (build K-20, publish by K-3, capture asked by K-2), never driven by the closing's receipt; B3 two units, pfr-build with no network and pfr-send its own system user with the network and the key (1b declined, a later hardening by its own ruling), the publisher's own pager and nothing in receipts.jsonl; B4 the nonce store on the host alone, a lost nonce UNREVEALABLE, against us; B5 the reader's shell commands as the check, a standard-library checker beside them published only by its own ruling after PR 2; B6 our failures count against us, in the line's group, at a declared bounded value. A10 (a): the endpoints are fixed in PR 2, and its body lists each one.
+  - (C) what the PR does not do; (D) the thirty readings as 663 items 2 and 3 rule them (the log loss reads each printed probability as at least 0.0001; a cancelled game takes the never-played deadline; each revealed record's address captured and a daily reveal list, stamped and captured, that carries the settlement lines added since the last list; the scope stamped and captured at its start and at each replacement; a replacement may change the model line to the live Premier League model at a date boundary); (E) the hashes.
+- **docs/specs/public-forward-record/, new:** the rule text `rule-pfr-v1.txt` (a draft until the first scope names it, 663 item 6(a); written as it would be published, with its exact forms and addresses in its sections 12 and 13), a SAMPLE scope, one SAMPLE record, manifest and settlement file, and a README. In the samples every value from data is made up; phase one's fixed vocabulary is shown as is. Every hash was computed with `sha256sum` after the bytes were final, and every file passes `bulletin_offence` line by line and whole.
+- **docs/README.md:** one line for the spec and one for each file beside it.
+- No code, no test, no unit, no timer, no roadmap line; no request to any outside service. PR 2, the code, is ordered only by its own addendum after the merge read (663 item 6(d)).
+- **Second push (ARCHITECT 2026-12-07, addendum 668 item 2), no review asked for it:** two findings fixed, neither in the rule text, so no hash moves. B3: a second restricted hand-off from pfr-send to pfr-build, the witness facts of each slot (manifest out by `publish_by`, capture asked by `capture_by`), from which pfr-build writes the settlement's witness mark; a slot with no entry is marked UNASKED, against us (B2 step 8, A6, D12, D26 follow). B5: step 8 checks the record a capture holds whose SHA-256 is the commitment, the live file only compared with it, and the preamble's sentence on a failed fetch now follows the rule text's section 9 (a record's captures decide its reveal). The architect reads the head for merge by Tue 2026-12-15 (668 item 2(d)).
+- **Third push (ARCHITECT 2026-12-07, addendum 669 item 6), no review asked for it:** B5 step 6 walks the scope chain over the bytes a capture of each scope's address holds whose SHA-256 is its hash, as step 4 does, the live file only compared; a scope no capture read holds stops the walk, never read as a mismatch. No hash moves.
+- **Fourth push (669 item 6's standing rule: a step that reads a live file where a capture holds the bytes is fixed the same way without asking), no review asked for it:** B5 step 9's chain-start branch (the first manifest, `prev_slot=none`) reads the first scope from the bytes a capture of its address holds whose SHA-256 is its hash, as step 6 does, the live file only compared; with no capture read that holds it there is no CHAIN-OK. No hash moves.
+- **Fifth push (the same standing rule), no review asked for it:** B5 step 9b reads each earlier slot's current state from that date's settlement file as the captured reveal lists carry it (step 10b's history, run in the slot's folder), the live file filling only the lines no list read carries (rule text section 9). No hash moves.
+- **Sixth push (the same standing rule), no review asked for it:** B5 step 9's branch for a previous slot not witnessed takes Q's bytes from a capture of its address taken at any time, which shows the manifest published (rule text section 4, late if it must be) and witnesses nothing; the live file decides only when no capture read holds them, and an unread listing or capture prints UNDECIDED. Step 9b's walk reads such a slot the same way. No hash moves.
+
+## 2026-11-24 (#1112: 992-inferred-layer-design — the inferred data layer and the host-only store, the design PR, nothing built behind it (lane inferred-layer, #992; addenda 375, 376, 496 item 4(d), 501))
+- **docs/specs/inferred-layer.md (new): the design only.** No code, store, timer, key, prompt, folder or row exists for anything in it. The architect rules on it on 2026-12-03.
+  - **The rulings, quoted word for word:**
+    - 375 items 1 and 2 and 376 items 1 and 2, from #992;
+    - 368 items 3 and 5, 375 item 4 and 376 item 3, from addendum 501;
+    - 379 item 2, 385 item 3(c), 428 item 5(b) and 496 item 4.
+  - **The design itself** is Dev 2's proposal of 11-14, written as 375 and 376 declared the layer: the host-only store, the two tiers, the plugs and their destroy path, the reader, the bench, the score and gate, what leaves the host, the graph, the cost in tokens and calls, and the NBA report.
+  - **What changed since 11-14:**
+    - every repository fact the proposal cites is re-read on main `822ff041`, and ten are corrected, listed in §13. Among them: install.sh runs only in enabling blocks; the graph unit masks data/ read-only; the NBA probe's `--out` rule; host.env's own comment on keys, and the eleven units that load the file; `sp_migrate pack` as a carrier;
+    - two inconsistencies inside the proposal are fixed: the lead-time buckets, and a landing baseline that does not exist before T-120;
+    - 428 item 5(b)'s reading of the landing listing sits beside its baseline;
+    - "series" is renamed "lineage".
+  - **496 item 4(d)'s one paragraph (§7.6):** what the NHL pilot would measure now that no NHL model input waits on it. It sets out four readings and chooses none.
+  - **My adversarial review** (two critics, two skeptics each): 18 findings held, all fixed. Among them: the calls ledger that the daily caps count (the review's P1); 496's closure stated no wider than it rules; the key's value kept in host.env; the bench's forward-only rule; a side's truth with two goalies in net; the destroy leaving the graph's rebuild to its own unit.
+  - **Codex's first review (3 P1, 3 P2), all verified and fixed:**
+    - one domain per call, so a destroy never leaves a claim made from the destroyed text;
+    - each call's ordered input manifest;
+    - the key: host.env is re-read in-process, so `UnsetEnvironment` alone cannot keep it from the other units (my own review had wrongly refuted this). Hiding host.env would make the host's role unknown under 116 item 2, so §3.3 sets out three options for the ruling;
+    - a source lock that every writer and the destroy hold, and the graph rebuild's own lock;
+    - a token reservation before each timer call, as append-only reservation and settlement rows, with `max_retries=0`;
+    - a fixed name-to-NHL-id rule, with no fuzzy match;
+    - then a second check of those fixes, which held 32 more findings, all fixed: the evidence rule, one `sp-inferred@` instance per domain, the domain in the lineage and the gate per lineage, §10 per domain, and the bench outside the ledger and the cap.
+  - **Codex's second review (2 P1, 3 P2).** The two P1s are fixed:
+    - the ledger's lock is held per write, so overlapping domain runs do not refuse each other;
+    - the gate judges each status word and lead-time bucket on its own, with its own sample, margin and calibration criterion, as 375 item 2(d) rules.
+  - **The three P2s go to the PR's follow-up Issue** under the review stop rule (docs).
+  - **Codex's third review (4 P1, 3 P2), the round cap.** The four P1s are fixed:
+    - the resolver collapses matches by `goalie_id`;
+    - the landing baseline is the last observation at or before each claim;
+    - one claim per read slot, so retries are counted as repeats and never scored;
+    - the score's report is defined (path, schema, atomic write, destroyed with its domain) as the gate's one input.
+  - **The three P2s go to #1114.** No further review is requested (the stop rule's cap).
+  - **§12 lists twelve points for the ruling of 12-03.**
+
+  Nothing is built and nothing is run. No bar, date or held timer moves.
+
+## 2026-11-30 (#1220: 1219-verify-backup-samefile — the law-5 gate refuses the live database as its own backup (addendum 613 item 5; #1219; money path))
+- **cli.py `_verify_backup`:** a `--backup` that is the live database file itself or a hard link to it is refused, `REFUSED [check: not the live DB]`, exit 2, nothing written. It follows the data/ check. The live file(s) come from the new `_live_db_files()`: the sessions' bind and `settings.database_url`, read from SQLAlchemy's own parse (`url.database`).
+- **Covers all seven callers:** dedupe-matches, merge-teams, retire-orphans, dedupe-mlb-twins, clv-restate, kalshi-history place-held and place-chain.
+- **Tests:** tests/test_1219_verify_backup_samefile.py (30, new). Each command is pinned with the live path and a hard link. A genuine .backup copy still passes, and the order holds.
+- No other check, option or stored row changes. No prediction output changes.
+
+## 2026-11-30 (#1218: 609-612-records — Records of addenda 609 to 612)
+- **docs/ledger/entries/2026-11-30-609-612-records.md:** addenda 609, 610, 611 and 612, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on #838, #905, #1208, #1209, #746, #1210, #1020 and the new Issue #1216.
+  - #1210 and #1211 merged (612 item 1).
+  - #1208's Q8 fix pushed at f27548ec (610 item 2); the documents PR #1215 (611 item 2, 612 item 5).
+  - The read that missed 609 for an hour and a half, and the marker's fix.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1215: 611-host-backups-daily — the host's provider backup is daily; the laptop's copy is pulled by hand)
+- **docs/specs/hosting-h1.md** says what is now so, each line citing addendum 611:
+  - P1's backups line and H0-14's first layer read daily, by the operator's decision of 2026-11-30;
+  - H0-14's second layer reads as 611 item 1(b): the off-provider copy is pulled by hand by the architect's block, and the nightly job stays loaded;
+  - H0-2's line is as written, with one sentence that the daily choice is the operator's own.
+- By addendum 612 item 5: the provider's window, 03:00 to 07:00 ET; the first prune, reviewed and run on 2026-11-30; and the nightly prune applying only after the architect says its setting is on.
+- No price is written that the document did not already hold. Nothing else in the file moves.
+- Docs only. No code, test or CI change. Refs #1092.
+
+## 2026-11-30 (#1212: 497-step3-export-results — export-results, the mlb MLB call alone, exits 1 when a slate day's results export raised, after everything it printed and wrote before, with one named last line; a day with no graded game stays the routine state, its one line, exit 0; every soccer path and every other competition is unchanged, byte for byte (ARCHITECT 2026-11-24, addendum 497 item 2 step (3), Q1, Q2 and Q4; MONEY-PATH, not gate-class; #1102))
+- **cli.py export-results:** the `--days 1` path keeps `_export_results_day`'s return (it was discarded) and, on "failed", calls a new `_results_failed_exit(sport_enum, competition_code, [day])`; the `--days N` path calls it with the window's failed days after the `results window:` line. The helper acts for `Sport.MLB` with the code exactly `MLB` alone (`--sport mlb` or `baseball`, and the bare command's defaults; any `--days`): it prints `results_failed_line(failed)` with click.echo as the run's last line and raises SystemExit(1). For every other sport and competition it returns with nothing printed. No line printed before moves; no file write changes. The command's docstring gains its Exit paragraph.
+- **The line, pinned by a test:** `export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>` (the dates comma-separated, oldest first).
+- **The routine state (Q1):** a day with no graded game already prints one line that names it, `No graded games for <day> (not evaluated yet, or none that day).`, writes the file with count 0 and exits 0; it is unchanged, and its words are now pinned.
+- **The four texts (551 item 1(e); 557 item 3 Q1), prose only:** deploy/hosting/laptop_routine.py's docstring, README.md's routine paragraph, docs/CLI.md's laptop_routine row and docs/specs/h2-cutover-runbook.md's routine paragraph now name eight of the twelve commands that can end a real failure with exit 0, not nine; export-results (step 4, the mlb MLB call) leaves the list with its own note beside dedupe-matches'; dedupe's "the nine" reads "those above" / "them". docs/CLI.md's export-results row gains its Exit paragraph. `Step("4", ...)` and every line of laptop_routine.py's code are unchanged.
+- **tests/test_497_step3_export_results.py (25):** the mlb MLB call (`--sport mlb`, `--sport baseball`, the bare command, the routine's step 4 and mlb-morning's step; `--days 1`, `--date --out`, `--days 3` with every day, two earlier days, or one earlier day raising outside the writer): exit 1, and the output is the same run's with the helper made a no-op (the base command) plus the one last line; no failure: no new line, exit 0; graded games: unchanged, exit 0; the zero-game line literally, exit 0, the file written; soccer-morning-after's `--days 7`, soccer-refresh's bare call and `--days 3` with a failing writer: exit 0, output identical to the base and to the probe's lines; `MLB2` and soccer with code `MLB`: unchanged; an unknown code: exit 2; the words; no runner's reader (sp_run's retry classifier, exception line, count lines and SP-PAGE prefix, the laptop routine's SYNC_ECHO, closing's failure markers) takes the line for something else.
+- **tests/test_laptop_routine.py:** the docstring pin names the eight, checks export-results and dedupe-matches are not among them, and pins export-results' note.
+- **Not changed:** deploy/hosting/sp_run.py, chains.py, closing.py, bootstrap.py and laptop_routine.py's code; no stop rule or go_on; the soccer results export's swallow (added to #1102 by 497 Q2); src/walters/export.py; any prediction output, model or threshold.
+
+## 2026-11-30 (#1211: 607-608-records — Records of addenda 607 and 608)
+- **docs/ledger/entries/2026-11-30-607-608-records.md:** addenda 607 and 608, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on #1206, #1202, #1207 and #838.
+  - #1206 and #1207 merged (608 item 1).
+  - Main merged into #1208, the build line keeping its own stamp (607 item 4).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1210: 497-step2-improve — improve exits 1 when it could not score one of the models on the holdout, after printing everything it printed before; a holdout under 30 games is a routine state, one named line, exit 0; the verdict, every printed figure and every status written are unchanged (ARCHITECT 2026-11-24, addendum 497 item 2 step (2), Q1, Q4 and Q5; MONEY-PATH, not gate-class; #1102))
+- **src/walters/training.py:** `ImproveResult` gains one field, `outcome` (default None). improve() sets it on exactly two returns, as an added keyword and nothing else: `OUTCOME_HOLDOUT_TOO_SMALL` on the `holdout_size < 30` return and `OUTCOME_UNSCORED` on the `cand_loss is None or prod_loss is None` return. No condition, status write, loss, delta, threshold or reasoning moves.
+- **src/walters/training.py, new helpers below improve(), each line's words pinned by a test:**
+  - `holdout_too_small_line(n)`: `improve: nothing to compare (holdout too small: N < 30 games)`.
+  - `unscored_line(result)`: `improve: could not score one of the models on the holdout (N games): <which>`, where `<which>` is `candidate <v>`, `production <v>`, or `candidate <v> and production <v>`, by which loss is None.
+  - `improve_outcome(result)` returns the lines and the exit, read from `outcome` alone (never the reasoning): `EXIT_UNSCORED` (1) for the unscored outcome, 0 otherwise.
+- **cli.py improve:** prints everything it printed before, in the same order (the verdict, the reason, SP-PAGE when held, the table, the input-candidate block), then a new `_improve_outcome(result)` prints the outcome line last and raises SystemExit(1) on the unscored outcome. A REJECTED verdict on a comparison stays exit 0 (479 item 4(b)); a PASS, HELD or promoted, prints no new line; soccer's refusal stays exit 2. The command's docstring names the outcome line.
+- **The four texts (551 item 1(e); 557 item 3 Q1), prose only:** deploy/hosting/laptop_routine.py's docstring, README.md's routine paragraph, docs/CLI.md's laptop_routine row and docs/specs/h2-cutover-runbook.md's routine paragraph now name eight of the twelve commands that can end a real failure with exit 0, not nine; improve leaves the list and gets its own note beside dedupe-matches'. Dedupe's note reads "those above" / "them" in place of "the nine". The docstring's routine-exit paragraph and step 3's comment name the new SystemExit(1) as a failure, never routine; `Step("3", ...)` keeps `routine=frozenset()`. docs/CLI.md's improve row gains its Exit paragraph.
+- **tests/test_497_step2_improve.py (23):** nine scenarios (the holdout too small; the candidate, the production, both unscored; REJECTED; PASS held; PASS promoted; no production, held and promoted), each with the input evaluation due and forced: every line above the new last line is identical to the same run with the outcome helper made a no-op (the base command), a run with no new line prints exactly that, the exit is 1 only on the three unscored runs, and the statuses written are as before; the base's own lines literally; improve()'s result fields as before beside its outcome; soccer still exit 2; the words; no runner's reader (sp_run's retry classifier, exception line, count lines and SP-PAGE prefix, the laptop routine's SYNC_ECHO, closing's failure markers) takes a new line for something else.
+- **tests/test_laptop_routine.py:** the improve exit test reads the callback's last statement (`_improve_outcome(result)`) and the helper's one raise; the docstring pin names the eight, checks improve and dedupe-matches are not among them, and pins improve's note.
+- **tests/test_v22_normalisation_receipt.py and scripts/v22_normalisation_receipt.py:** docstring line cites into training.py moved with the added lines (the soccer holdout scorer 2100-2167, contexts at 2120-2121 and 2129, improve's calls at 1818-1819). No code line changes.
+- **Not changed:** deploy/hosting/sp_run.py, chains.py, closing.py, bootstrap.py and laptop_routine.py's code; no stop rule or go_on; no prediction output, model, threshold, holdout or comparison line; src/web/routes/admin.py's job (it calls training.improve() directly, not the CLI). No sp_run, stop rule or go_on changes.
+
+## 2026-11-30 (#1209: 746-pitcher-layer-retire — THE MLB PITCHER LAYER RETIRED FROM THE LIVE PRICE, PR ONE (ARCHITECT 2026-11-30, addendum 601 item 4(b)-(e), (g), (h), and of (f) A1, A2, A5, A12, A13, A15 with the corrected comments; 469; 190 item 4: "the 2027 model is the OFF arm"; GATE-CLASS; with 499 Q4's retired key))
+- **The live MLB price is the OFF arm's one call** (601 item 4(b)): `_generate_predictions_mlb` calls `predict_game(home_profile, away_profile, config, market_total_line)`: no pitcher, no factor adjustment, no shrink. The snapshot-fed resolver (`_resolve_pitcher` and its loads of `match_participants`, `pitcher_season_stats` and `bullpen_season_stats`) left `src/walters/training.py`; nothing else imported it (a closure). The park factor (H3) and the missing-starter shrink (P2) left the price with it. The book's TOTALS line is still passed (4(c)): it moves only the over/under. Expected runs, the over/under, one-run and blowup figures are that call's outputs. The market blend is NOT touched (4(d), (l)).
+- **The recorded run, quoted, no walk run** (601 item 4(j)): mlb-pitchers-v1, OFF 0.690177, ON 0.688769, 1,553 games (OFF − ON 0.0014 against the 0.0050 bar: REJECT, addendum 266).
+- **Shape D** (601 item 4(e)): factor_breakdown writes none of the layer's keys (`home_/away_pitcher`, `home_/away_starter_known`, `missing_starter_shrink`, `home_/away_pitcher_era`, `home_/away_starter_detail`, `home_/away_bullpen_era`, `home_/away_bullpen_detail`, `league_era`, `pitcher_anchor_mode`) and ONE key in their place: `pitcher_layer: "retired"` (`src/models/baseball.PITCHER_LAYER_KEY` / `PITCHER_LAYER_RETIRED`, `pitcher_layer_retired(fb)`), also in the export's input_quality MLB block. `park_factor` / `park_notes` are NOT WRITTEN on such a row (ARCHITECT 2026-11-30, addendum 610 item 3(1): "601 item 4(e)'s reason holds for them word for word: the price read no park"); the venue is still written. Until PR TWO, recheck's high/low-park split leaves such a row out (its "no park_factor stored" line when none has one) and the preview prints no park line for it; PR TWO names the group "no park term" (610 item 3(1)).
+- **The readers, on a row that carries the key** (601 item 4(f)): A1, the export passes `starter_known=True` in so many words and `tier_capped_by_starter` reads false (A22, `mlb_actionable.tier_of`, the same); A2, input_quality keeps `listed` and `kind` and writes `stats`, `shrink_w`, `starters_known` and `missing_starter_shrink` NULL; A5, `bullpen_swing_flag` and `max_bullpen_swing` NULL; A12, the closing's 380.1 stale-starters check is OFF for MLB by `FAMILIES["MLB"]["starters"] = False` (its code kept; no family runs it); A13, the closing page's starter note reads "no starter listed for X" without "the model shrinks for it" (a 2026 row unchanged); A15, the bulletin's starter line gains " · listed, not read by the model". A 2026 row (no key) reads as before everywhere.
+- **The MLB CSV** (ARCHITECT 2026-11-30, addendum 610 item 3(4)): `_to_csv`'s MLB shape gains ONE column, `pitcher_layer`, appended last so that no column moves: `retired` on a row that carries the key, empty on a row that does not; the listed ERA columns stay (A4); docs/CLI.md's `export-predictions` row says so. A change of an export's contract, riding this gate-class PR.
+- **Kept** (601 item 4(g), (b), (h)): "v2" (no row minted, nothing written to either database); the park table and `park_factor_adjustment`; `predict_game`'s and `_pitcher_multiplier`'s pitcher arguments; `classify_tier`'s argument; the ON arm in `backtest.run_backtest` and `src/walters/mlb_pitcher_asof.py`, pinned for the 2027 candidate.
+- **499 Q4's key**: mlb-pitchers-v1's stored test_set keyed into `registry.RETIRED_TEST_SETS` (declare instead "the MLB 2027 regular season as it accrues"; `RETIRED_BY` "ARCHITECT 2026-11-24, addendum 499 Q4"); docs/REGISTRY.md's table row.
+- **Text corrected** (section C): `src/models/baseball.py`'s module docstring, `classify_tier`'s docstring, the export's input_quality and pitcher-block comments, the closing's comment and docstrings, `data-freshness`'s docstring and its docs/CLI.md row (the price reads only the finished matches; the pitcher stats feed the export's listed-starter line; the bullpen stats nothing but their sync and the check), improve's replay docstring, backtest.py's, mlb_pitcher_asof.py's, mlb_pitchers_gate.py's and the as-of receipt's text, and docs/CLI.md (closing-run, the page's starter note, mlb-pitchers-gate). docs/specs/mlb-pitchers-v1.md, a frozen declaration, is NOT edited: its sentence on the live-equality test describes the harness of 10-31 as it was declared.
+- **Tests:** new tests/test_746_pitcher_layer_retired.py and tests/test_499_q4_retire_mlb_2026.py; the parity test (601 item 4(d)) and a frozen copy of the 2026 resolver in tests/test_mlb_pitchers_v1.py ("ON equals the live path" retired); tests/test_mlb_pitcher_season.py rewritten to (e) (its stand-in 2026 rows drop the retired key, as a 2026 row carries none); tests/test_closing_runs.py's 380.1 test and tests/test_bulletin.py's starter line rewritten to (f); the park pins in tests/test_746_pitcher_layer_retired.py and tests/test_mlb_pitchers_v1.py read the keys absent (610 item 3(1); main wrote park_factor 1.21 and round(home_xg_multiplier, 3)), and a CSV test pins the appended column (610 item 3(4)); tests/test_mlb_kalshi_only_suspended.py's K6 numbers move by (b) (610 item 3(2): yes) (receipted: the 2026 shrink on today's numbers gives origin/main's, bit for bit); tests/test_503_stale_predictions.py's three order tests set MLB's starters flag on for themselves.
+
+## 2026-11-30 (#1208: 483-item5-labels — the further surfaces of addendum 483 item 5 labelled from the registry)
+- **src/walters/registry.py:** certification_header and certification_since. One header line for the graded records, with since when from the entry's own certification text (law 4: "since: not read" when it is not there).
+- **deploy/hosting/closing.py:** every NFL desk row carries `certification`, read once per run. The phone page's NFL shadow lines say "uncertified" or "certification not read". The receipt keeps the word. MLB and SOCCER are unchanged.
+- **cli.py nfl-grade:** the header is the first line.
+- **src/walters/nfl_predict.py export-nfl-results:** one top-level field, `model_certification`.
+- **src/walters/export.py results-tally:** the NFL section opens with the header.
+- **tools/cockpit.html:** the Next-24h Model cell carries the window card's certification word.
+- **The two typed labels stay typed:** a comment at each (nfl_predict.CERTIFICATION, desk_policy's market-only hold).
+- **docs/CLI.md:** the four commands' rows.
+- **Tests:** tests/test_483_*.py added; four existing pins updated.
+- Labels only: no prediction, call or unit moves. The remainder of #1098 (addendum 483 item 5).
+
+## 2026-11-30 (#1207: 606-records — Records of addendum 606)
+- **docs/ledger/entries/2026-11-30-606-records.md:** addendum 606, quoted whole, with what DEV 1 did on it and where it landed.
+  - The placements on #1204 and #1205.
+  - #1204 and #1205 merged (606 items 2 to 4).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1206: 1202-ticker-order-by-family — the fill matcher reads a game ticker's team block BY FAMILY, the three-way soccer families home code first, the others away code first, FACUP no entry; the legacy "A vs B Winner?" title by family too; #1197 option A, the straight path skips ladder calls (ARCHITECT 2026-11-30, addendum 602 items 3 and 4(b), addendum 604 item 1; finding #1202; page and port, money path))
+- **The finding (602 item 2):** the matcher read every game ticker's team block as the away code, then the home code. The venue's soccer series put the home code first (602 item 2(b), the mirror's receipt). In a three-way family, a YES on a team took the other side's role, a NO on a team read as a NO on the other side, and the codes fit no logged game. Such a fill was booked outside the Desk.
+- **(i) The order, by family:** one table, `TICKER_FIRST_SIDE`, in the port (`src/walters/ledger_fills.py`) and on the page (`tools/cockpit.html`). EPL, UCL and UEFANL read HOME first; MLB, NFL, NCAAF and NHL read AWAY first.
+  - `ticker_role` / `tickerRole` and `_codes_fit` / `codesFit` read the block in the family's order. `game_fits` / `gameFits` hands the fill's family to the codes.
+  - FACUP has NO ENTRY (604 item 1(a): the mirror holds no event of it). A family with no entry takes no role and no codes from the ticker (null, never guessed), and its block fits no game. TIE still names the draw in every family.
+  - A NO on a team of a three-way family whose ticker gives no role (FACUP today) is composite with no role, and books "composite ... never a straight", outside the Desk. It is never flipped onto the other team as a straight.
+  - The legacy "A vs B Winner?" title is bound in the family's order (604 item 1(d)): AWAY vs HOME in the US families, HOME vs AWAY in a three-way family, nothing for a family with no entry (`_title_by_side` / `titleBySide`; the codes' weak-fit confirmation and `_contract_oriented` / `contractOriented`'s legacy guard read it). A soccer legacy title no longer fits the REVERSED game of the same teams.
+- **The pins:**
+  - MLB's order is pinned on real fixture tickers against the stored sides of `tests/fixtures/kalshi_476`'s README.
+  - The NFL's real fixture tickers pin the block shapes; its order rests on 602 item 2(b)'s receipt (19 of 19 away first). The fixtures carry no NFL home/away truth.
+  - NCAAF, NHL, EPL, UCL and UEFANL are pinned on synthetic tickers citing 602 item 2(b) and 604 item 1(a)'s counts. The expected order is a literal in the test, never derived from the code's sets.
+  - `kalshi_epl.txt` pins one thing only (604 item 1(c)): on its two real events the title's order is the ticker's.
+  - FACUP: no role from a YES, a NO composite, TIE still the draw, no fit by its codes.
+- **(iv) #1197, option A (602 item 3):** the straight path skips LADDER calls. A straight contract on a ladder's own side falls to the next agreeing straight. With none, it is `off_book_sports` under the category "on a ladder call's side as a straight contract — not its execution", `plausible: true`: kept, never dropped, outside the Desk.
+  - A ladder and a straight on one side book the fill to the straight, with no ambiguity flag.
+  - The composite NO (the ladder's own execution) still books to the ladder.
+  - Such a fill reads PRE_CLOSE_OFF_ARM in the early arm (pinned), or AFTER_RUN when opened at or after the closing run. It never reads SIDE_RELOGGED.
+  - A YES on the TIE of a DRAW-pick ladder now books under this category, outside the Desk; on main it booked to the ladder. 602 item 3(b) rules a DRAW ladder's execution with #1201; this case is named for that ruling.
+- **(v) Healing:** every reader re-derives the role from the ticker at classification. The page heals when it is republished from main, with no step of the operator's. The port's receipts heal on the laptop at merge and on the host at the tag that carries this. The side fields stored at import stay in browser storage and in the export, unread. Receipts produced before the fix are not healed.
+- **(iii) The tests and verify scripts:** every synthetic soccer ticker with a two-team block in tests/ and scripts/ is written home first, with a US case beside it. This includes the A54 matcher-day series in `tests/test_kalshi_matcher_day_rule.py`, which writes its block by path. The new synthetic pairings in the verify scripts use 2096 dates.
+- **Tests:** `tests/test_1202_ticker_order_by_family.py` (new, 39); `tests/test_fill_matcher_lane.py` (+4); `tests/test_early_arm.py` (+3: #1197's label, and an NFL case beside the soccer world); `tests/test_k_track_receipt.py` (+1, a soccer MATCHED); `tests/test_value_shadow_receipt.py` (+1, a soccer outside fill counted); the rest rewritten. `scripts/ledger_fills_parity_verify.py` adds the legacy-title, FACUP and soccer executed-CLV cases (74 checks).
+- The page's build stamp moves. No bar, date or held timer moves.
+
+## 2026-11-30 (#1205: 602-605-records — Records of addenda 602 to 605)
+- **docs/ledger/entries/2026-11-30-602-605-records.md:** addenda 602 to 605, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on each Issue and PR the headers name, 602 on #1202 once DEV 2 opened it.
+  - #1200 merged (605 item 1).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-30 (#1204: 603-pd-step-done — lane pd's 60th cohort fixture step is done-marked (addendum 603; documents only))
+- **docs/roadmap.json, lane pd, step 1:** "done" takes 2026-11-27, with a receipt naming addendum 603, the host backup `sports_2026-11-30_093001.db` (mode=ro and immutable=1, statuses and kickoffs only), the release 16204 (ABD), the replacement 16267 (addendum 453 item 2) and FINISHED 60 of 60. The step's words are kept (addendum 600 item 2, Option A).
+- **Unchanged:** every other step, every moved line, the confirmation record step (2026-12-22) and earliest_live. No bar moves.
+
+## 2026-11-30 (#1200: 597-601-records — Records of addenda 597 to 601)
+- **docs/ledger/entries/2026-11-30-597-601-records.md:** addenda 597 to 601, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on each Issue and PR the headers name, 597 item 6 on #1197 once DEV 2 opened it.
+  - #1193 merged (597 items 3 and 4; 599 item 1).
+  - The one line on #1174: #1178 proven by the host's receipts (598 item 2).
+  - #1196 merged (600 item 1; 601 item 1).
+  - 601 item 4 placed on #746 and #97, item 5 on #1132.
+- **docs/roadmap.json:** two steps appended to lane mlb-retire (601 item 4(j)): the registry entry mlb-v2's own PR, due 2026-12-29, and PR TWO, the read-only surfaces, due 2027-01-15. No date moves.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-29 (#1196: 1190-sources-followup — docs/SOURCES.md takes #1189's last-round facts from #1122 (594 item 5))
+- **docs/SOURCES.md:** the five facts of #1189's last review round, each citing #1122 comment 7258796121:
+  - the hockey probes' key order;
+  - API-Basketball's own key;
+  - the CFBD probe's `--base` and `--key-env`;
+  - ncaa-cfbd-labels' hand run on the laptop;
+  - SportsDataIO's `--base-url`.
+- With #1189's round-2 three already on main, #1190 is complete.
+- Docs only. No code, test or CI change.
+
+## 2026-11-29 (#1195: 1194-nhl-probe-no-default-url — the NHL API probe's M1 asks only a --moneypuck-url given (593 item 5; DEV 4, Lane D; Closes #1194))
+- **scripts/nhl_api_probe.py:** the default MoneyPuck list is gone (it asked a page of the site, which 517 item 2(b) rules out). M1 asks only the URLs --moneypuck-url gives; without one it makes no request, prints that it did not run, and its need reads NOT RUN. The file holds no MoneyPuck URL.
+- **tests/test_nhl_api_probe.py:** 3 new (no request without the flag, that URL alone with it, no URL and no default in the file); 7 pass. **docs/CLI.md:** the row's M1 words.
+
+## 2026-11-29 (#1193: 589-596-records — Records of addenda 589 to 596)
+- **docs/ledger/entries/2026-11-29-589-596-records.md:** addenda 589 to 596, each quoted whole, with what DEV 1 did on each and where it landed.
+  - The placements on each Issue and PR the headers name.
+  - #1174 stands closed (590 item 1).
+  - #1185 merged (591 item 2).
+  - 593 item 4 carried out on #1189, and its last round's five P2s held on #1190.
+  - The five facts on #1122 (594 item 5).
+  - #1189 and #1191 merged (595 item 3).
+  - 596's items 1 to 3 on #1122 in one comment, the risks the operator accepted for the public forward record.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1092.
+
+## 2026-11-29 (#1191: 1177-desk-home-ladder-words — a three-way HOME pick at the ladder edge reads its own words; a LADDER's caution class written down (ARCHITECT 2026-11-28, addendum 590 item 6; the reader finding ruled 2026-11-29, addendum 592 item 4; a Desk-output change))
+- **(a) The words (590 item 6(a)):** a three-way board's HOME pick at the ladder edge now reads "edge ≥ 10pp on home (3-way) → reduced-size straight (the double chance is for away and draw picks), half units", with the tag `ladder-size straight on a home pick` (`desk_policy.LADDER_HOME_TAG`).
+  - Its size, call and class are as before.
+  - A two-way row keeps "edge ≥ 10pp → reduced-size straight (2-way board: no DC instrument), half units" and `ladder-size on 2-way board`, byte for byte.
+  - "Three-way" is the branch's own flag, `mktHasDraw` (592 item 4(d) 1): a soccer row whose book carries no draw price keeps the two-way words.
+- **ONE TREATMENT, TWO NAMES (592 item 4(a)-(b)):** the Cockpit stores a call's tags as its rules. Its Ledger "by rule" table and `graded_per_rule` group by every rule string.
+  - From the tag that carries this change, a three-way home row at the ladder edge is logged under `ladder-size straight on a home pick`. Rows logged before it stay under `ladder-size on 2-way board`.
+  - These are one treatment under two names, before and after the tag that the release record names. Nothing rewrites a stored rule, and no reader maps one name onto the other. The page is unchanged.
+- **(b) The class (590 item 6(b), as built):** a LADDER under the big-edge caution reads caution, as a PLAY does. The class is the row's treatment, not its call. One comment line and one pin say so, and no row moves.
+- **The golden (#181's precedent):** exactly 36 rows move, 14 / 12 / 10 by seed, all SOCCER three-way HOME PLAY / caution / 0.5u. On each, `reasons[1]` and `tags[1]` change, 72 leaf values. No other field or row moves, and the capture metadata is untouched. Five docstrings, scripts/README.md and docs/CLI.md name the second amendment.
+- **Tests:** `tests/test_1177_desk_home_ladder_words.py` (new, 9).
+
+## 2026-11-29 (#1189: sources-md — docs/SOURCES.md from #1122 (addendum 521 item 4(b); 533 item 4; 547 item 4; 593 item 4) and setup_closing_watch.sh's trading-API and host comment corrected)
+- **docs/SOURCES.md, new:** each outside source the code can read, the terms it is read under, and the rulings that quote those terms. It is built from #1122 (DEV 3's list, comment 7151636911, the base) and nothing else, and opens with the architect's sentence (593 item 4(b)): the repository ships no data but the trimmed provider answers under tests/fixtures, which its tests read; one line per fixture folder gives its source and ruling from its README.
+  - 533 item 4's five readers are placed: the laptop's launchd jobs as 547 read them; Kalshi's trading-API read for each machine that makes it; sp-web's MLB routes; the window's MLB sync-odds; this repository's own origin.
+  - The export pull is marked as not installed on the laptop (547 item 4).
+  - The readers #1122 did not record (second_wave_read.py's `status` and `kalshi` modes, nfl_neutral_site_receipt.py), the trading-API probe's paths and demo key names, and SportsDataIO's key names are listed from DEV 1's comment on #1122 (593 item 4(d)); ntfy.sh and the trading API's two hosts are named as defaults with their overrides (#1190).
+- **scripts/setup_closing_watch.sh, comment only (547 item 4):** the header now says the watch places nothing, and its one read of Kalshi's trading API is the day's unit, on a day a slate or a closing runs; and that the host runs its own unit, sp-closing-watch, installed by deploy/hosting/install.sh, while this script installs the laptop's job alone (593 item 4(a)). One line added to the PR's head: 213 lines to 214.
+- No code, test or CI change. Refs #1122.
+
+## 2026-11-28 (#1188: 1182-ledger-outside-fills — every cited figure reads only the Desk's fills; fills outside the Desk kept in a class of their own (ARCHITECT 2026-11-27, addendum 583 item 2; ruled 2026-11-28, addendum 590 item 5; plan #1182))
+- **The class (590 item 5(a)):** one derived field, `fill_class`, computed at every read the way the book is.
+  - A fill is the Desk's when the matcher booked it system_matched under the id of a logged straight or ladder with units, not a shadow, of either engine (a VENUE call with units is a Desk call). Every other fill is outside the Desk.
+  - The port is `ledger_fills.desk_call` / `fill_class`, and `k_receipt._real_call` is the same predicate. The page twin is `deskCall` / `fillClass`. A node test holds the two equal, and the parity script compares the field.
+- **Executed CLV** (page and port) reads the Desk's fills. A row built without the class has it derived.
+- **The P and L (590 item 5(c)):**
+  - The copied block prints DESK TOTAL and OUTSIDE THE DESK, never summed, with no account line. Its fee, trailing-30-day and fee-class lines print once per class.
+  - The Realized card splits the same way and keeps one row, ACCOUNT SUM, labelled for reconciling with Kalshi's own statement and named as no figure of the record.
+  - Both totals are taken by the class, never by summing book rows.
+- **The K-receipt:**
+  - MATCHED, the funnel and the sums read the Desk class.
+  - It gains the class counts, and the count of system_matched fills on a call that is not a Desk call (printed when non-zero).
+  - It gains 583 item 2(d)'s one counts-only line (590 item 5(e)): the logged Desk calls with units, not void, that at least one Desk fill names, over the whole ledger.
+- **The early arm (590 item 5(d)):** the breach stays "any fill". Beside each breach, and on the HELD line of a breach not read, the read prints the games whose breach rests on a fill outside the Desk alone. The table and the JSON count them too.
+- **The value-shadow receipt:** no fill counts as a shadow's. One line apart counts the value-shadow games on which the ledger holds a fill outside the Desk, each fill given to its nearest game, keyed by game. The staked mark stays (590 item 5(b)).
+- **The QB-hold receipt:**
+  - "What was done" lists only the Desk's fills of a Desk call that is the row's game. This narrows 223 item 5(a) and 225 Q2; 583 item 2(e) and 590 item 5 supersede them.
+  - Other NFL fills on a row's game are counted apart, per kind. A Desk fill whose call the row cannot identify is its own count, never "outside".
+  - It refuses a non-numeric fill figure or call units.
+- **Tests:** `tests/test_1182_desk_class.py` (new). Pins moved by the ruling, each named in the PR: tests/test_qb_hold_receipt.py (12), tests/test_value_shadow_receipt.py (3), and tests/test_early_arm.py (the receipt JSON's key list).
+
+## 2026-11-28 (#1187: 1186-books-line — the BOOKS line in the closing book-gap receipt, and the model engine's count pin as built (ARCHITECT 2026-11-28, addendum 590 item 7: read-only, files only))
+- **The question (587 item 4, #1186):** at a PL close one row held one priced book where its slate held nine. The model engine sets no floor on books before a PLAY or a LADDER. The architect rules from the count.
+- **(b) THE BOOKS LINE:** `scripts/closing_book_gap_receipt.py` gains a per-family BOOKS section, read from the page alone (files only), for SOCCER (PL 2026/27) and NFL. It covers every counted row from the family's first closing page on the record, which it prints, and not only the stamped window. It gives:
+  - `market.bookmaker_count` (the complete books, the Desk's `books`) as 0, 1, 2, 3, 4 or more, and absent;
+  - `market.bookmaker_count_quoted` beside it ("not on the page" on NFL);
+  - the rows under four split by `desk.call`, with how many are PLAY or LADDER on the books' reference;
+  - 0 apart, by cause: the unpriced close (quoted, no book complete) and a Kalshi-only block (no book quoted);
+  - on NFL, a row whose `fair_source` is not 1X2 counted apart, and a line saying the unpriced close cannot be told from an NFL page (it writes no block for it), in place of a count;
+  - under `--from`/`--through`, the first page is named as the bound's, and a start whose latest page cannot be told is named as out.
+
+  It gives rows and distinct games and the JSON summary's `families.<FAM>.books`. It reads no new desk key, and no unit, order, amount or bookmaker name.
+- **(c) ONE PIN AS BUILT:** a model PLAY and a LADDER on one, two or three books give the same desk block, byte for byte, as on nine. Beside it, the one place the model chain reads the count: a floor PASS on fewer than three books turns noref (PASSCLASS). The pin rules nothing.
+- **Tests:** `tests/test_1186_books_line.py` (new, 24). Against main's receipt, 19 fail; the 5 that pass are the four as-built pins and the never-read check.
+
+## 2026-11-28 (#1185: 581-588-records — Records of addenda 581 to 588 and the v1.6.13 release record)
+- **docs/ledger/entries/2026-11-28-581-588-records.md:** addenda 581 to 588, each quoted whole, with what DEV 1 did on each and where it landed.
+- **docs/RELEASES.md, the release record:**
+  - **The row:** v1.6.13, cut 2026-11-28 17:09:39Z, commit 019a1e2f, tag object 57429b58, Release Issue #1184.
+  - **The entry:**
+    - the tag's ruling and its conditions (586 item 2);
+    - the fold #1181 (585 item 2, 586 item 1), cut once #1178, #1179 and #1180 were all on main (584 item 3(a));
+    - the tag and its message, read from git (587 item 1);
+    - the deploy, v1.6.12 to v1.6.13 at 17:10Z (588 items 1 and 2);
+    - what changed for the host, and the 4 PRs it carries.
+  - **PRODUCTION = v1.6.13**, from 2026-11-28T17:10Z (588 item 1).
+- **docs/specs/hosting-h1.md, section O:**
+  - the timers after v1.6.13's deploy;
+  - the pack's 27 timers, read again at v1.6.13;
+  - `SP_SYNC_HOLD` on production v1.6.13;
+  - the HELD LIST's tennis row, production v1.6.13;
+  - the host's MLB hold, which stands on v1.6.13 (588 item 1(c)).
+- No code, test or CI change. No bar, date or held timer moves. Refs #1184.
+
+## 2026-11-28 (#1183: 1169-bulletin-qb-lines — the closing bulletin's QB lines name what they classify (ARCHITECT 2026-11-27, addendum 583 item 1: YES, (i), (ii) AND (iii); bulletin text alone, under the #896/#960 review))
+- **The finding (#1169, addendum 571 item 2(a)):** an NFL closing bulletin printed "QB: QB inputs clean" in THE CALL and "QB class: QB inputs clean" in THE TEAMS for a row whose inputs listed a quarterback and whose value shadow carried QB-flagged. Both lines print `closing.qb_class`, which reads the Desk row's tags alone, and the Desk writes its QB tags only when the chain sizes a PLAY; a floor PASS never carries one.
+- **(a), as ruled:** both lines now read `QB tag on the Desk's call: none` or the tags (qb_class's text, through `fv('desk.qb_class')`). Only when it is none and the chain's call is a PASS, the line adds `(the Desk's chain passed at KIND; QB tags are written only when it sizes a PLAY)`. Under NFL market-only (addendum 214) the chain's call and KIND are the row's `market_only_hold.would_call` and `would_pass_kind`; with no hold they are the row's `call` and `pass_kind` (desk_policy.chain_kind's rule). Where the chain's kind is not stored, the clause leaves it out: `(the Desk's chain passed; QB tags are written only when it sizes a PLAY)` (addendum 590 item 4); no kind is defaulted.
+- **(b):** a value shadow that carries QB-flagged gets its own line right after summary_block's value shadow line: `value shadow's own QB tag: QB-flagged (a QB is listed on either side)`. The summary's line is unchanged (321 item 4(c)).
+- **(c), (d):** no cohort name on these lines. One helper, `bulletin.qb_call_line`, serves both lines. `desk.market_only_hold.would_pass_kind` is added to `FREE_TEXT_FIELDS` because fv() refuses a field it does not name, and the bulletin had never printed this one. `closing.qb_class`, `QB_TEXT`, `summary_block`, `desk_rows`, `would_be_text`, `exec_cohorts` and the cohort are byte for byte; no other reader of these strings changes.
+- **Tests:** `tests/test_1169_bulletin_qb_lines.py` (new, 22). It covers the floor PASS with a QB listed (the clause at floor, and the value shadow's line after the verbatim one), the quarantine with QB-flagged (no clause), the sized PLAY with QB-flagged (market-only off, no clause), and market-only's chain PLAY (no clause, the would-be line verbatim). It also holds THE TEAMS' line equal to THE CALL's, and checks KIND through its own field, escaped. The pins #1169 lists are untouched.
+
+## 2026-11-26 (#1166: 503-pr2-stale-predictions — THE STALE PREDICTION AT A CLOSING, its own failure "stale predictions", SHIPPED OFF behind closing.py's own switch (ARCHITECT 2026-11-24, addendum 502 item 2 Q2 and addendum 503 item 1 Q1-Q2; DEV 2's plan on #1102, comment 7188115461; ARCHITECT 2026-11-26 08:02 ET, addendum 563, the four questions ruled; money path, not gate-class; no probability moves))
+- **It ships off** (addendum 563 item 2(a), verbatim): "OFF IT STILL COUNTS. With the switch off the check runs, fails nothing, and changes no page, no file, no exit and no notice. It prints one line and writes one key on the run's receipt: the rows it would have failed, each with its cause, or that there are none. That is the evidence the turn-on is ruled from."
+  - `STALE_PREDICTION_RULE = {"on": False}` in `deploy/hosting/closing.py`, the closing's own switch. It is tied to nothing (563 item 2(b)): not to the Desk's `STALE_PRICE_RULE` (#1161), which closing.py never imports or reads (C8). It is turned on only by an architect's addendum.
+  - Off, the one key is **`stale_predictions_would_fail`**: a list of the rows the check would have failed, each `{match_id, game, start_et, cause, computed_at, run_start}`, or `[]` for none. The one line is `· stale predictions (rule off, counted only: fails nothing): <n> row(s) would fail: match <id> (<start_et> <game>): <words>; ...`, or `... fails nothing): none would fail`.
+- **What it checks** (502 Q2, "stale exactly as a stale price is"; 503 Q1; 563 item 1): on MLB and SOCCER only (`FAMILIES[fam]["computed"]`: the export carries the stamp by contract there; NFL is untouched, with no check, no line and no key), every summary row R2 checks, PASS included. The stamp is the export's own `prediction.computed_at` (no DB read, no export field). It is read with `parse_utc`, as R2 reads a capture (a naive stamp is UTC, cut to its second). It is compared with `held`, the run's start (380.4). A stamp before the start or in the start's own second is stale. So is a missing, null or unreadable stamp (law 4).
+  - The cause is one of `computed before the run's start`, `no computed time` or `computed time unreadable`.
+- **On (an addendum's), it is its own failure** (563 item 3, Q2): `rec["failed"] = "stale predictions"`, with the rows in `rec["stale_predictions"]`. The failure is one of `OWN_CHECK_FAILURES`: the export is kept in logs/, and nothing is pushed or paged. No closing file is written (an earlier one stands). The exit is R2's: 1 by hand, and from the watch `_failed_exit` (NOTIFIED where a channel took the notice, else 1). The notice is `Closing <label>: FAILED: stale predictions · attempt k/3` through `failure_text`. A prediction is never put under R2's captured line.
+- **The words** (563 item 4, Q3): `✗ stale predictions: match <id> (<start_et> <game>): prediction computed <t>, before the run's start <s>` (t and s in whole seconds, Z, as R2 prints them); with no stamp `prediction carries no computed time`; with one that does not parse `prediction computed time unreadable`. Never "computed never".
+- **The order** (563 item 5, Q4): prices (R2), then predictions, then starters, each failing on its own. **A run that R2 fails returns before the prediction check**, so that run has no rows, no line and no key, on or off. Off, the count is taken and the run goes on to the starters.
+- **The one-second rule, as built:** stale when `stamp < start` (R2's comparison) or when the stamp falls in the start's own second (563 item 1's words). In every real run the start carries a fraction (it is read from the clock under the lock), and there the two are the same rule on the export's naive form. They differ only where the start is a whole second, or where a stamp carries its own offset and fraction.
+- **The dry run** lists the check for MLB and SOCCER: `predictions (503 PR 2: rule off, counted only)`.
+- **Unchanged:** R2's `stale_prices` and its docstring, byte for byte. Also unchanged: the slate (`_slate` never calls the check), the Desk, `export.py`, `nfl_predict.py`, the closing file's rows (each row as the export gave it), every page, and every exit while the switch is off. No probability, bar, date or held timer moves.
+- **Tests:** `tests/test_503_stale_predictions.py` (new) pins:
+  - the switch off as shipped (read by AST), tied to nothing, and no Desk import;
+  - the families' flags;
+  - the one-second boundary, with the start a whole second and with a fraction, and R2's comparison wherever the start carries a fraction;
+  - missing, null and unreadable, with their words;
+  - with the switch on, per family (MLB and SOCCER): its own failure, a PASS row, the boundary through a run, NFL untouched, the order with R2 and the starters, the watch's notice (attempts 1 and 3) and exit (NOTIFIED, or 1 where no channel took it), and success unchanged;
+  - the start is `held`, the moment the run holds its lock, never the run's end (the steps slowed a minute each; a stamp ten seconds after held is fresh);
+  - with the switch off: no outcome changes (exit, failed, pages, notices, push, files, Desk rows, compared fresh against stale, the two runs in one test, each in its own box), and the line and the key, with rows, with none and with unreadable;
+  - the dry run.
+- **The test frame** (563 item 6): `tests/test_closing_runs.py`'s export step stamps every MLB and SOCCER row's `prediction.computed_at` with that step's time, re-stamped at every export step and never NFL's (`stamp_predictions`). A test plants its own value through `box.computed` (a string, `None`, or `DROP_STAMP` for no key). The `box` fixture's body is now the plain function `make_box`, which the fixture calls, so one test can hold two boxes. No existing test's body changed.
+
+## 2026-11-28 (#1180: 1089-db-copy-immutable — a --db copy opens mode=ro&immutable=1 with no fallback; the live file keeps its open (addendum 462 item 6, ruled by addendum 582 item 4; #1089))
+- **New, `src/walters/db_copy.py`:** the one rule, used by all 16 scripts.
+  - `classify()` reads the app's configured database, matched by resolved path or by identity, as the live file, which keeps its open (#421's fallback included).
+  - Any other `--db` is a copy: it is checked by `mlb_pitchers_gate.check_db` and a sidecar check, then opened through `?mode=ro&immutable=1` with no fallback.
+  - A copy is refused before any open, exit 2, the path printed and never a row, when it is under data/, has a -wal/-shm/-journal sidecar beside it, or is absent. It is refused the same way when its path is empty or cannot be resolved, or when SQLite cannot open it.
+  - `require_live()` serves the two live-file receipts.
+- **The 16 scripts:**
+  - kalshi_leg_audit, lineup_timing_probe, mlb_pitcher_asof_receipt, mlb_pitcher_probe, mlb_pitcher_season_receipt, ncaa_hawaii_receipt, ncaa_rekey_receipt, nfl_injury_position_probe, nfl_neutral_site_receipt, nhl_gsax_feasibility, nhl_starter_timing_probe, replay_inventory_probe, soccer_injury_factor_receipt and soccer_rating_coverage take either file.
+  - nfl_close_restate_receipt and results_tally_cohort_receipt refuse a `--db` that is not the configured database (582 item 4(c)).
+  - Each `--db` help line says the rule, including 4(d): "a machine whose configuration is not loaded reads its own live file as a copy under data/ and refuses".
+  - A copy that opens but cannot be read is one REFUSED line, exit 2, never a traceback.
+- **Tests:**
+  - **New:** `tests/test_db_copy.py` (13), and `tests/test_1089_<script>.py` for each script. Each drives the script's own entry point: a copy read with nothing created beside it, each refusal case, and the live open kept.
+  - **Pins moved as 582 item 4(b) and (c) rule (named in the PR):**
+    - The absent-file tests of five scripts now assert exit 2 and the REFUSED line, and still assert that no file is created.
+    - replay_inventory_probe's header now shows the copy's open.
+    - The two live receipts' tests now name their scratch file as the configured database, with every assertion kept.
+- **Docs:** docs/CLI.md and scripts/README.md rows are rewritten inside their own lines.
+- Read-only tooling: no Desk call, export or model output changes. Refs #1089.
+
+## 2026-11-28 (#1179: 1093-env-file-decode — desk_policy._env_file reads an undecodable env file as an unreadable one (addendum 464 item 4; #1093))
+- **src/walters/desk_policy.py, `_env_file`:** a file that cannot be decoded as UTF-8 now reads as one that cannot be opened.
+  - With `strict` (host.env), it reads `HOST_ENV_UNREADABLE`: the role is unknown and nothing after it is read.
+  - Without `strict` (the checkout's .env), it reads `{}`.
+  - Before this, a UnicodeDecodeError passed through every caller of role_reading as a traceback (host_fenced, not_host_reason, not_laptop_reason, machine_role). It failed closed, but a command that refuses on the role ended with exit 1 instead of its refusal.
+- **Tests:**
+  - **New, `tests/test_env_file_decode.py`:** strict and plain readings; #1093's own case on three environment roles; the fence with its switch on.
+  - **`tests/test_laptop_routine.py`**, as ruled (ARCHITECT 2026-11-27, addendum 582 item 3):
+    - The pinned handler test keeps its case, with the raise now made by a monkeypatch.
+    - A new test pins the mended path: exit 2, the role unset, a receipt with no error key.
+    - The fixture's docstring is corrected.
+- No Desk call, size or price changes; the host fence's switch is off on main. Refs #1093.
+
+## 2026-11-27 (#1178: 1174-order-text-x2 — the bulletins' guard exempts the one token X2 and gains a cents arm (ARCHITECT 2026-11-27, addendum 581 item 1: F with D'; money path, under the #960/#969/#979 review))
+- **The finding (#1174, addendum 579):** `ORDER_TEXT` (src/privacy_patterns.py) is compiled with `(?i)` for the whole expression, so its standing-alone arm, documented "lower case only", matched the Desk's double-chance "(X2)" in a LADDER reason. Every bulletin of a slate or a closing that held a LADDER call was refused (exit 2, pattern order_text, nothing written). It failed closed: nothing leaked.
+- **F:** the standing-alone arm refuses a count in either case EXCEPT the one upper-case token `X2` (`(?!(?-i:X2)\b)`). "x2", "X3", "X12", "X22" and the full-width "Ｘ3" still refuse.
+- **D':** a new arm refuses a price in cents followed by a count ("45c X2", "45c x 3", "45cX3"), the cents written c, cent(s), the sign ¢ or its full-width form ("45¢ X2", "45&#162; X2", "45 cents X2"; Codex P1 on #1178, round 1: main refused those through the X2 arm). Its lookbehind refuses any digit (`\d`), which keeps the pattern linear on a run of non-ASCII digits.
+- **The known pass, accepted and written down (581 item 1(c)):** an upper-case "X2" with no BUY lead, no "×", no "@", no "at" and no cents letter passes ("0.45 X2"). The Desk's own order line carries the lead and the sign, whose arms are untouched. A test pins the string as a KNOWN PASS.
+- **Unchanged:** the BUY YES/NO, "×", "@ price x n" and "x n at" arms and the `(?i)` head; every other pattern; the Desk's words, the frozen golden and the Cockpit (581 item 1(b): B is not taken).
+- **Tests:** `tests/test_1174_order_text_x2.py` (new): the Desk's double-chance words pass; every other count refuses, the lower-case two, the upper-case two after an at-sign and a price and before "at", and the cents forms among them; the Desk's own order lines refuse; the known pass; a bulletin run with a LADDER reason writes its files, one with "45c X2" in a reason refuses. Against main's pattern 14 of them fail.
+
+## 2026-11-27 (#1175: 564-580-records — Records of addenda 564 to 571 and 575 to 580, the v1.6.12 release record, CLAUDE.md's NHL line given v5 to v8, CONTRIBUTING.md's law-5 pointer moved)
+- **docs/ledger/entries/2026-11-27-564-580-records.md:** addenda 564 to 571 and 575 to 580, each quoted whole, with what DEV 1 did on each. 572 to 574 are in #1170's entry.
+- **docs/RELEASES.md, the release record:**
+  - **The row:** v1.6.12, cut 2026-11-27 17:41:07Z, commit 412003a7, tag object d86021de, Release Issue #1173.
+  - **The entry:**
+    - the tag's ruling (578 item 2);
+    - its three conditions (577 item 2);
+    - the fold #1171 (577 item 1, 578 item 1);
+    - the tag and its message, read from git;
+    - the deploy (579 items 1 and 3, 580 items 1 and 2): the first attempt stopped on the bulletins' guard, and the second block deployed v1.6.10 to v1.6.12 at 18:25Z;
+    - what changed for the host, and the 32 PRs it carries.
+  - **PRODUCTION = v1.6.12**, from 2026-11-27T18:25Z (580 item 2).
+- **docs/specs/hosting-h1.md, section O:**
+  - the timers after v1.6.12's deploy;
+  - the pack's 27 timers, read again at v1.6.11 and v1.6.12;
+  - `SP_SYNC_HOLD` on production v1.6.12;
+  - the HELD LIST's tennis row, production v1.6.12;
+  - the host's MLB hold, which stands on v1.6.12 (580 item 1(d), 1(e)).
+- **CLAUDE.md, the NHL line** (ARCHITECT 2026-11-26, addendum 565 item 5): after "v1-v4 all FAILED", the four later candidates from the registry, v5 to v8, each FAILED at the same gate. v7's 0.6885 was the best of the eight, and shot information was the one positive increment.
+- **CONTRIBUTING.md** (addendum 567 item 2(b)): "(law 5 above)" moves from the account-data line to the data/ line, where law 5 applies.
+- **#1061 (v1.6.10) and #1138 (v1.6.11) are closed** on 580 item 3's ruling, quoted verbatim on each.
+- No code, test or CI change. No bar, date or held timer moves. Refs #1173.
+
+## 2026-11-27 (#1170: 573-soccer-v23-verdict-record — soccer-v23's one run merged as the laptop wrote it and its REJECT recorded (addenda 572, 573 and 574))
+- **docs/registry/:** the three files of `laptop/soccer-v23-run-record` (9e959a3c), merged byte-identical: `ids/soccer-v23.txt` (14,887 scored ids), `soccer-v23.started.json` and the run block in `experiments.json`.
+- **The verdict:** REJECT, recorded by `registry.record_verdict` with the ruling of ARCHITECT 2026-11-27, addendum 573 item 4(c), verbatim. The status goes from run to closed. soccer-v23 beat v22 re-walked by 0.005817 and missed both of v22's recorded Premier League figures, by 0.002675 (2024/25) and 0.000689 (2025/26), against 0.0050, where all three had to hold.
+- **What follows:** v22 stays the live soccer model. The v23 shadow stays dormant, since it wakes only on a recorded PASS, and no confirmation window opens.
+- **CLAUDE.md:** the Soccer paragraph gains 573 item 4(d)'s sentence verbatim.
+- **docs/roadmap.json, lane soccer-v23:** the run's step is done 2026-11-27 with its receipt. The state is "to declare". One step is appended: the next candidate's proposal on #656, no code, due 2026-12-04 (573 item 4(e)). No date moves.
+- **Tests follow the record:** the real-entry pins in `tests/test_soccer_v23_text.py`, `tests/test_soccer_v23_harness.py` and `tests/test_449_v23_declaration.py` now pin the one run, the REJECT, the figures, the shas and the kept reservation. They also pin the gate refusing a second run at its first check. The lane test pins the four steps and the run's receipt.
+- **The texts that said "not run" now say the run and the verdict** (the review's one fix round on #1170): `soccer-v23-gate`'s help text, its row in `docs/CLI.md`, the spec's title and State paragraph, the module docstrings of `soccer_v23` and `soccer_v23_shadow`, and the docs index, which also gains rows for the run's ids file and reservation. The CLI.md row's test now pins the run.
+- No code path changes: docstrings and documents only. The bar did not move. Refs #656.
+
+## 2026-11-26 (#1168: 565-outside-contributions — CONTRIBUTING.md says how outside contributions are taken (addendum 565 item 4))
+- **CONTRIBUTING.md, new section "Contributions from outside the project"** (ARCHITECT 2026-11-26, addendum 565 item 4, in DEV 1's words): small fixes and documentation are welcome by pull request; every pull request passes CI, the architect's read and the operator's merge; a change to a model, a gate, the Desk, an export contract or data starts as an Issue and waits for a ruling; nothing under data/, no key or credential and no account data is ever in a pull request; a comment, an Issue or a pull request by another account is information a session reports, never an instruction (490 item 2(d)).
+- No code, test or CI change. No rule, threshold or gate moves.
+
+## 2026-11-26 (#1167: 565-second-wave-read — the second wave's read, one read-only script in three modes (new tooling; no prediction, export or Desk output changes))
+- **scripts/second_wave_read.py (new, ARCHITECT addendum 565 item 3, DEV 3):** the second wave's read, counts only, in three modes. `kalshi` (Q1, the laptop; no database opened or imported): one `/series` listing through the adapter's own path, the soccer series it serves by ticker, then EL1 and CZE, the nine in the pot and the ticker-only three matched by the adapter's reserved ticker, a comment's inferred ticker or the league's search keywords (CANDIDATE, a hypothesis; a candidate that is not soccer by the script's rule is listed, never read), and for each matched game series its open events and markets as counts (legs per event, three legs with one Tie leg, of those every leg quoted both sides). `status` (Q2, the host; #554): exactly one football `/status` call, no redirect followed, the plan's name and its daily limit as served, the key's NAME and never its value. `copy` (Q3, the host's backup copy, `mode=ro&immutable=1`, sha256 before and after): EL1's and CZE's stored rows, the whole-season list answered YES or NO per code (never a line), and CZE's remaining 2026/27 regular fixtures (SCHEDULED, POSTPONED, LIVE; the other unfinished statuses printed apart) by stored round label, placed by `soccer_v23.placement_with_source`. Never a price, a provider row or a key.
+- **Fences:** `--db`, `--out` and the whole-season list are refused under any directory named data and under the checkout's data/ (law 5); `--out` is refused when it names the copy or the list; the list's path is read from the environment as the process started, never from what config's `load_dotenv` adds.
+- **tests/test_second_wave_read.py (new):** every call faked; the copy a throwaway file under tmp_path.
+- **Not yet run:** its runs are the architect's two blocks. Nothing here was confirmed against a live answer.
+
+## 2026-11-26 (#1165: 1161-closing-test-clock — a #1161 test no longer fails after 12:00 UTC (a test fix; no code, call or output changes))
+- **tests/test_1102_stale_price_rule.py:** `test_a_closings_file_has_no_f1_reads_off_no_run_start_and_carries_f2_to_f4` seeded its kickoff at 12:00 UTC today. From 12:00 UTC the game had started, the export skipped it, and the test failed with `KeyError` on every CI run until midnight UTC. Found by 503's PR 2 build on 8de2a3ac. The kickoff is now two hours from the clock, cut to the minute; the closing's argv is resolved from that start (`resolve_steps` reads the start's own UTC date), so the window follows it at any hour.
+- **Unchanged:** every other line of the test and of the code; no pin is loosened.
+
+## 2026-11-26 (#1162: 559-563-records — addenda 559 to 563 recorded; five PRs merge-ready in one block and merged, #1157, #1160, #1159, #1161 and #1153 (559); the operator's Thanksgiving, nothing ordered (560); the sessions reorganised into two sport lanes beside Lanes A and B, the reading timer amended, the soccer lane's first order a plan (561); the repository's clean-up, an inventory first and the rules of removal (562); 503's PR 2's four questions ruled (563); CLAUDE.md's lanes and timer, and #1159's fragment corrected)
+- **Records:** addenda 559 to 563 verbatim in docs/ledger/entries/2026-11-26-559-563-records.md, 263 quoted lines, each with what DEV 1 did and where it landed. Each addendum's placements are named there by comment id: 559 on #839, #1053, #1102 and #322; 561 on #322 and #656; 562 (item 5) on #746; 563 on #1102. 560 names none. 562 items 1 to 4 wait for the inventory Issue DEV 4 opens (562 item 3). No gate-class declaration or verdict is in the span, so there is one entry.
+- **Merges seen (559 items 0 to 5):** #1154 at a87ba415 (0e2f3d03), #1156 at 55174d76 (150779f3), #1157 at a2fd3cc0 (599e1132), #1160 at eb6003db (13b7e31a), #1159 at 8799475a (8f8ef9c4), #1161 at 52a34c1d (dd2cba90) and #1153 at f1e20b2d (8de2a3ac).
+- **CLAUDE.md (561 item 6):** the Workflow section gains "The lanes" (561 item 2, verbatim and whole; amends 518's lanes) and "The reading timer" (561 item 4, verbatim and whole; amends 463's timer), after the architect-channel bullets. No other line changes.
+- **changelog.d/1159-1158-pull-followup.md (561 item 6; 559 item 3(c)):** the counts corrected to what #1159's head holds, 8 new tests and 188 passed, 2 skipped; the old-lines sentence corrected to what deploy/hosting/pull_backup.py on main does: a line from before identities is the job's on the default --dest whatever host the installer was given, a legacy pull line naming this run's host and a legacy notice line naming none.
+- **Not in this PR:** the placement of 562 items 1 to 4 (DEV 4's Issue); the removals of 562 item 4(c), which wait for the architect's ruling of the inventory with the operator's yes; nothing is removed.
+- Nothing moves a bar, a date on the roadmap or a held timer. Nothing changes a prediction output.
+
+## 2026-11-26 (#1161: 1102-pr2-stale-price-rule — THE DESK'S RULE, kind "stale_price", the slate's alone, SHIPPED OFF (DEV 3's one text on #1102, comment 7167846609, the PR2 bullets and the Pins; ARCHITECT 2026-11-25 18:46 ET, addendum 555 item 1, the six questions ruled; gate-class: a Desk rule on the money path; no probability moves))
+- **It ships off** (addendum 555 item 1(a), verbatim): "The rule ships OFF. The addendum that turns it on will name the day from which a slate file is read under it, and what a rescore does with the files published between PR1 and that day. Until that addendum nothing turns, on a new file or an old one."
+  - `STALE_PRICE_RULE = {"on": False}` in `src/walters/desk_policy.py`; `base_v11()` holds it off too and restores it; `addendum_off()` leaves it as it is; `stale_price_rule_off()` is there for comparison.
+  - With the switch off every file `maybe_annotate` writes carries `desk_meta.stale_price_rule` `"off"`, and no call, unit, order, exec block, value shadow or parlay leg moves. That one key is the only difference in a `--desk` file (the receipt).
+- **What the rule does once an addendum turns it on** (`desk_policy.stale_price`, applied last on `desk_call`'s return, after 214: NFL only with 214 off):
+  - A PLAY or a LADDER (513 Q1) whose shown price is stale is PASS `stale_price` by `_no_call`: units 0, class pass, no order, no exec block, no `ladder_exec`, no value shadow, shadow units 0, never a parlay leg; the kind is in `NO_CALL_KINDS`. Nothing of the would-be call is kept (Q5). `reference` is books when the row has a book price, else null (a turned `kalshi_only` PLAY's mid is dropped: the text's literal "books if a book price").
+  - F1 (`run_started_at`) is read once per file in `evaluate` (`run_start_reading`); F2 (`market.books_captured_at`) and F3 (`kalshi_legs_captured_at`) through `normalize` (row keys `booksCap`, `kalCap`); F4 is read nowhere.
+  - The check is R2's (513 Q2): a stamp before F1 or in F1's second is stale, so is a shown price with no stamp (law 4). Books where shown (`shows_books_row`, closing's `shows_books` ported); Kalshi where shown (`shows_kalshi_row`): one leg or none, that leg; more, the legs the UNTURNED call reads (`read_legs`, closing's `desk_read_legs` ported, with `_read_leg` for `_side_leg`), an unread stale leg inert. Every staked row in the file, beyond the day included.
+  - Reasons, no times, every one in R2's order (books first, then the legs sorted, Q4), joined " · ": "<P> captured before this run's start: no call", "<P> never captured: no call", and "<P> capture time unreadable: no call" for a stamp that will not parse (Q3), P "books price" or "Kalshi <leg> leg". **The text's P gains "Kalshi price" for one case** (Q1): Kalshi shown with no leg to name, "Kalshi price never captured: no call". An F1 present but not the CLI's one form (null included) turns every staked row: "this run's start is unreadable: no call" (526 Q3).
+  - `desk_meta.stale_price_rule`: "on" | "on: run start unreadable" | "off: no run start" (no F1) | "off" (switch off, any start). `desk-parlays` files add none. A closing's file, the freshen chains', `export-fixtures --desk` and the intl export carry no F1: "off: no run start" while on.
+- **F1's one form** (Q2): `src/timeutil.py` `parse_run_start` (`RUN_START_PATTERN`), the CLI's six-digit form and nothing else; `cli.py`'s `--run-start` (`_run_start_option`) and the Desk both call it. PR1's refusals stand test for test (`tests/test_1102_capture_fields.py` unchanged).
+- **desk-rescore** (`cli.py`, `desk_policy._rescore`): a published PLAY the rule now passes is its own verdict, `stale price`, counted apart beside "injuries both empty" (Q6, 503's pattern): "N PLAY(s) now PASS on a stale price (...) — not counted as halved"; its exec reads "no executable quote". A file with no F1 is never turned (532 Q3).
+- **Callers that annotate an already-published file** (555 item 1(a): the list the turning-on addendum starts from). Each evaluates the file with its own `run_started_at`, so each would turn a PR1-era slate file's stale PLAYs once the switch is on:
+  - `desk-rescore` (`cli.py` → `dp.rescore` → `_rescore`): re-evaluates a JSON copy of each published file, F1 kept; read-only, a verdict per PLAY.
+  - `desk-parlays` over older files (`cli.py` `desk_parlays_cmd` → `dp.parlays_doc`): evaluates each named file by its own F1 and writes the parlays file from the result.
+  - `scripts/cockpit_desk_files.py` `upload()` / `_upload` (pops `desk` and `desk_meta` and re-annotates each loaded file in place before the Cockpit upload, plus `parlays_doc`) and `desk_files()`: under `base_v11()` by default (the rule off); the `base=False` callers run the switch as it is: `scripts/cockpit_exec_addendum_verify.py:108`, `scripts/cockpit_intl_verify.py:90` (and `desk_files(base=False)` users).
+  - `scripts/cockpit_btrack_verify.py:61-62` (annotate + `parlays_doc`, under `base_v11()`), `scripts/desk_battery.py` / `scripts/desk_parity_verify.py` (synthetic docs, under `base_v11()`), `scripts/soccer_injury_factor_receipt.py:387-389` (`evaluate` on its own synthetic docs, which carry no F1).
+  - Any direct `dp.annotate` / `dp.evaluate` of a loaded file. Nothing on the host re-annotates: the closing watch, the bulletin and the card read the file's own `desk` blocks.
+- **Unchanged:** no probability, no bar, no date, no held timer; R2 and its tests; `export.py`, `nfl_predict.py`, `intl_production.py`, `deploy/hosting/*`, `tools/cockpit.html`, `scripts/*`; the golden battery (byte-identical under `base_v11`); the card (a bare "PASS"), the repo Cockpit (untagged) and the bulletin's META_RULES.
+- **Tests:** `tests/test_1102_stale_price_rule.py` (new): the shipped default (nothing turns, "off"), each reason (unreadable too), PASS kept, NFL with 214 on and off, `NO_CALL_KINDS`, exec / `ladder_exec` / value shadow null, no order or leg, beyond the day, the same second, the four meta values, the export, fixtures, NFL and intl files, parlays by each file's F1, the golden on and off, `base_v11`, the read-legs pin against closing.py, F1's one form against the CLI, the rescore verdict and its CLI line, and the closing's file (no F1, "off: no run start", F2-F4 kept by `closing_doc`).
+
+## 2026-11-26 (#1160: 1155-document-url-strip — the NBA probe's --document-url stripped once, then parsed and checked in one guard (558 item 4; DEV 4, Lane D; Closes #1155))
+- **scripts/nba_injury_report_probe.py:** the option is stripped once; the parse, the host and the https check run on it inside one guard; the stripped value is fetched; the receipt keeps the value as given. A leading Unicode space before a URL that does not parse is refused before any request, never raised.
+- **tests/test_nba_injury_report_probe.py:** 4 new (they fail on the probe before this change); 159 pass.
+
+## 2026-11-26 (#1159: 1158-pull-followup — the backup pull's two round-2 P2s (557 item 2(a); DEV 4, Lane D; Closes #1158))
+- **deploy/hosting/pull_backup.py, the scrub:** one linear pass over each run of hex digits, colons and dots, classified; an IPv6 form (with a mixed form's dotted tail and a port) is replaced whole, a dotted quad anywhere else (after a word or a colon too); a clock, a version, a date and a hex word stay; a word glued to a run keeps its letters.
+- **The job identity:** every `pull` and `pull_notice` line carries `job` (a short hash of the host and the resolved --dest; no host name); a job reads only its own notice history and no-copy spells; a line from before identities is the installed job's: the job on the default --dest, whatever host the installer was given; a legacy pull line must name this run's host, and a legacy notice line names none.
+- **tests/test_hosting_pack.py:** 8 new (two jobs on one log, the host as half the identity, the identity's normalisation, legacy lines, the mixed and glued forms); 188 passed, 2 skipped.
+
+## 2026-11-26 (#1156: 1149-hidden-end-ever — the de-vig receipt counts the hidden end for the ever-flagged cohort (554 item 1(d); DEV 4, Lane D; Closes #1149))
+- **scripts/nfl_snapshot_devig_receipt.py:** `d.hidden_end_ever_book_flagged` and its month, the matches whose book alarm was set at any stamp in the window and whose last pre-kickoff book stamp is AWAY-only; printed beside the bell's subset, so the first run prints both cohorts alike. Nothing else changes.
+- **tests/test_nfl_snapshot_devig_receipt.py:** a reverted move ending on an AWAY-only stamp (in the ever cohort's subset, not the bell's), and the printed line; 31 pass.
+
+## 2026-11-26 (#1154: 1053-backup-pull-tells — the nightly backup pull tells (552 item 3, DEV 3's plan as ruled; #1053's nine points read by 554 item 2; DEV 4, Lane D; Refs #1053))
+- **deploy/hosting/pull_backup.py:** ssh and scp carry `ConnectTimeout=15`, below the 60-second kill; their return code is read and their message kept.
+- **Every pull receipt** names its `stage` (list, sidecar, copy, verify, place, done), `ssh_tail` (the last 2 lines, redacted, the host, user and any address replaced), `error` as the class, stage and exit code (the exception's text, which carries the command with the user and host, is no longer stored; a PullError's own words in `reason`), and `newest_copy` (the newest verified copy in --dest, a daily name with its .sha256 beside it, by the names alone, aged from the name's own date).
+- **The notice, by the copy's age:** one when it is older than 3 days, one more at each further 3 days; no verified copy is a step of its own, told once in each spell without one; a folder that cannot be read is its own state. The card, or failing it the operator's topic; never the screen; a step not taken is sent again; no host name in its words.
+- **The order:** the pull's receipt first, then the notice in its own try under a 45 s bound, recorded as its own `pull_notice` line. The exit stays 1 on a failed night; a notice never changes it.
+- **tests/test_hosting_pack.py:** 16 new, in the sandbox fixture, both senders faked.
+
+## 2026-11-25 (#1157: 545-558-records — addenda 545 to 558 recorded; the retirement command's plan ruled as a policy and both builds to DEV 1 (545 items 1 and 2); the backup pull an operations finding, then one Issue, #1053 (548, 552); the NBA injury report's route 3 ruled as a policy (553); #1152 ruled, the admin page refusing plainly (555 item 3); #1150 merge-ready (556 item 1) and merged; the cutover runbook's copy corrected (557 item 3 Q1); Issues #1146 and #1147; one hosting-spec line, three stale dedupe texts corrected, one roadmap step appended and the Basketball line)
+- **Records:** addenda 545 to 558 verbatim in docs/ledger/entries/2026-11-25-545-558-records.md, 693 quoted lines, each with what DEV 1 did and where it landed. Each addendum's placements are named there by comment id: 545 on #1127, #1108, #1141 and #1140; 546 on #105; 547 on #1133, #1122 and #97; 548 on #1147 and #1122; 549 on #105 and #97; 550 on #105; 551 on #1102, #105, #1127 and #1141; 552 on #1053 and #1147; 553 on #839, #830 and #1122; 554 on #1141, #1149 and #1053; 555 on #1102, #839, #1152 and #1150; 556 on #1127 and #322; 557 on #839 and #1053; 558 on #1053 and #1149. No gate-class declaration or verdict is in the span, so there is one entry.
+- **The policy rulings, recorded:** 545 items 1 and 2: DEV 3's plan for the retirement command accepted with Q1 to Q6 (delete after every count is zero; every season; all the refusals; both guards on the NFL set; no override in this build; the placeholder exempt by its primary id); DEV 1 builds PR-A (542 item 1(a) alone, head by 2026-12-04 12:00 ET; open as #1150) and PR-B (retire-college-nfl-rows, head by 2026-12-15 12:00 ET). 553: the operator's route 3, one published NBA injury-report document asked for directly from the documents' host, a refusal there ending it, a probe and no feed.
+- **The operations rulings, recorded:** 547: the laptop's launchd jobs read; the four MLB capture-odds jobs unloaded for the off-season (549 item 3 records it done); the closing watch stays loaded; #1133 ruled for closing.py's sentence. 548 and 552: the nightly backup pull's failures, #1147 opened and then closed as a duplicate of #1053, DEV 3's plan #1053's, the notice by the age of the newest verified copy, the build DEV 4's (head by 2026-12-08 12:00 ET).
+- **Issues:** #1146 opened by DEV 1 (545 item 5; class:finding, track:ops, sport:all, size:S), closed by #1145. #1147 opened by DEV 1 (548 item 2; the same labels), closed as a duplicate of #1053 by 552 item 2, its counts and DEV 3's plan link carried to #1053. #1122's sport label set to sport:all (554 item 3). #1152 opened by DEV 1 from the Codex P2 on #1150 (class:finding, track:ops, sport:all, size:S), ruled by 555 item 3: the admin page refuses plainly a competition it has no adapter for, printing one line that names the competition and the command line that does the sync, and writes nothing; its own PR after PR-B, head by 2026-12-18 12:00 ET; needs-ruling off.
+- **docs/specs/hosting-h1.md (549 item 3):** one line at H2's cutover step 7, beside the laptop's jobs: the four MLB capture-odds jobs unloaded for the off-season, the plists kept and disabled, the closing watch and the backup pull loaded, the reload the architect's block before 2027 (#97).
+- **The stale dedupe-matches texts (551 item 1(e); 557 item 3 Q1), prose and comments only, and the test pin of one:** deploy/hosting/laptop_routine.py's docstring, README.md's routine paragraph and docs/CLI.md's laptop_routine row name nine of the twelve commands that can end a real failure with exit 0, and say dedupe-matches is no longer one of them since #1145: under --orphans a provider read that failed prints its unresolved line last and exits 1; a team with no provider id is a classification, exit 0. tests/test_laptop_routine.py's docstring pin names the nine and the note. docs/specs/h2-cutover-runbook.md's routine paragraph, a fourth copy, takes the same correction in the same words, as 557 item 3 Q1 rules; from 497 step (2) on, each step's own PR corrects its line in all four.
+- **docs/roadmap.json and CLAUDE.md (553 item 4):** lane availability-record appends "the NBA injury report's direct-document probe on the host (553)", owner architect, due 2026-12-15, not done; no date moves and no moved line is added; the lane stays live. Its line and CLAUDE.md's Basketball line say: "A probe of one NBA injury-report document is ordered, and no NBA feed (553 item 2(f))." tests/test_roadmap.py and tests/test_availability_record.py pin the step, the line and the sentence.
+- **Merges seen (546 item 0; 549 item 0; 552 item 0):** #1143 at 95b4e125 (66b4e86c), #1144 at 36314e0e (81cfa7b9) and #1145 at 5709624a (ac364c70).
+- **Not in this PR:** the comment at scripts/setup_closing_watch.sh:6, which rides the docs/SOURCES.md PR (547 item 4); PR-A (#1150) and PR-B (545 item 2); the backup pull's build (552 item 4); the admin page's plain refusal (555 item 3(a)).
+- Nothing moves a bar, a date on the roadmap or a held timer; one roadmap step is appended (553 item 4). Nothing changes a prediction output.
+
+## 2026-11-25 (#1153: 447-leagues-confirmation-read — the leagues' confirmation read as a command, 447's PR 3 (ARCHITECT 2026-11-22, addendum 447 item 3 C1 and item 4; addendum 448 item 1(e)-(f); addendum 467 item 1(a); addendum 505 item 2(c) stated; the five questions RULED by addendum 540 item 1; GATE-CLASS; lane leagues, #322))
+- **cli.py `leagues-confirmation-read`** (after `leagues-window-read`): `--code`, `--db`, `--exports`, `--pages-digest`, `--preflight`, `--architect-word`, `--confirmation-fingerprint`, `--ruling`, `--no-fetch`. No `--record-verdict`: the outcome is computed by the registry. One invocation reads and records (ARCHITECT 2026-11-25, addendum 540 item 1 Q1, RULED: "NO WORD OF MINE ABOUT THE OUTCOME IS TAKEN IN ADVANCE"): `--ruling` is the addendum that orders the read, by number and date (never an outcome), and a `--architect-word` or `--ruling` naming CONFIRMED or NOT_CONFIRMED (any case, as a word) refuses, exit 2, before any load, nothing reserved. REFUSED prints exit 2; a registry, OS or value error after the reservation prints NOT RECORDED, the read spent. A CONFIRMED record prints one console-only line, stored nowhere, that production on a leagues entry turns on no call (540 item 1 Q2; 220 item 3; 505 item 2(c)).
+- **src/walters/leagues_confirm.py (new):**
+  - `check_entry`, refusing in order: absent; a stored plan that is not the ruled plan; no run by `leagues-window-read`; no recorded PASS; not `confirming`; a confirmation recorded; no readable opening; a run record that does not hold together; the run's ids file missing, or not its 60 members and sha256 (fails closed); `<eid>.confirm.started.json` present.
+  - `preflight_lines` (540 item 1 Q1(ii), RULED: "A PREFLIGHT THAT COMPUTES NO FIGURE and reserves nothing"): the read's refusals in its order, counts only (the cohort's count), the pages digest, the opening, the findings (447 C1(d)) and the other games named against the opening, the first member, the first allowed date, the backstop, then `CONFIRMATION FINGERPRINT`.
+  - `outcome_refusal` / `OUTCOME_WORD` (540 item 1 Q1(i)); `confirmed_note` / `CONFIRMED_NOTE` (540 item 1 Q2: console only).
+  - `backstop`, before the reservation: no confirmation member is a window member; a window member now later than the opening refuses, named (540 item 1 Q3, RULED; it lifts only by the architect's registry write naming the game in the entry's `ruled_exclusions`, after which the game is out by its named cause and takes no slot); the first member is later than the opening; `registry.confirmation_refusal` finds nothing (540 item 1 Q5's three guards are read here before the reservation).
+  - `moved_refusal` (540 item 1 Q3, RULED: "THE READ REFUSES BEFORE ITS RESERVATION, NAMING THE GAME"): read BEFORE the confirmation's state in `run` and `preflight_lines`, so a window member re-dated to a later second than the opening's that is not final refuses naming the game, never 'waiting'; the backstop reads it again.
+  - THE OPENING'S RESOLUTION: the opening is stored to the second, with the Z (448 item 1(d)), so every comparison with it (the cohort's "later", the account, the findings, `MEMBERS_AFTER`, the backstop's place check) reads each game's kickoff CUT to the whole second, never rounded, against the opening as stored (`leagues_window.after_opening`). A game the run record ACCOUNTS FOR (a WINDOW MEMBER, or a game its loop reached that took no slot) is after the opening ONLY when its cut kickoff is in a LATER second than the opening's (re-dated past the opening's second); a member still in the opening's second, whatever its id, is never after it and never in `MEMBERS_AFTER` (it stays a window member: a 59th member at +200 ms with an id above the 60th's at +500 ms no longer refuses the read). Every other game by its place (`leagues_window.place`: the cut kickoff, then its id): in the opening's second with a higher id it is after the opening, with a lower or equal id before it. At whole-second kickoffs nothing changes; the window's own read (no opening) is byte-identical.
+  - In the CONFIRMATION's read only, a ruled item's kickoff (written to the second, with the Z) is compared with the game's kickoff cut to the whole second (`leagues_window.apply_ruled(..., cut=True)`), so an item copied from a refusal matches a sub-second kickoff (540 item 1 Q3's lift and any confirmation-mode exclusion). The window's read keeps its exact comparison, UNCHANGED (pre-existing: there an item written to the second does not match a sub-second stored kickoff).
+  - `run`: leagues_read's skeleton. The day after (B2(d)) on the 60th confirmation member (540 item 1: "YOUR INFERENCE STANDS ... It is the more binding reading"). The fingerprint, unchanged bytes, the guard, the reservation `<eid>.confirm.started.json`, the score; after it, the copy, the pages, the members, the 60th, the first member and the findings must equal the read's, else SpentRefused.
+  - `result`: `log_loss` and `reference_log_loss` unrounded, `first_game_at` and `first_game_id`, the members, the opening as read, took_no_slot, `redated_findings`, `redated_no_slot`, the audit, the constants, the ruled list, the copy, the pages, the word, the fingerprint, the clock, the first allowed date, `window_ids_sha256`, the reservation. No key holds a calls rule (540 item 1 Q2, RULED: "NO KEY in the confirmation result: a record is never rewritten, and a rule that may be amended does not belong in one").
+  - `record` calls `registry.record_confirmation`; `recorded_line` names the `laptop/<eid>-confirmation-record` branch.
+- **src/walters/leagues_window.py:**
+  - `membership(..., opening=None, accounted=None)`. With an opening, the games counted are those later than it in (kickoff, id) order; every game at or before it is walked as the games at or before the instant are; `apply_ruled` keeps declared_at (the entry's one ruled list, 540 item 1 Q4, RULED). With an opening, a window member re-dated past it that the list names is excluded by its RULED cause wherever the loop reaches it (no slot) and is not named in `MEMBERS_AFTER` (540 item 1 Q3's lift); without an opening the list never removes a member, as before.
+  - New keys: `FIRST_MEMBER`, `opening`, and with an opening `REDATED` (447 C1(d)'s findings: a game before the opening in the window's order that the run record does not account for, re-dated or, at sub-second precision, in the opening's second with an id not above the opening's; the key's name states no re-dating), `REDATED_NO_SLOT` (a took-no-slot game re-dated still at or before the opening) and `MEMBERS_AFTER`. `ruled_not_applied` names an item before the opening as such.
+  - `confirmation_basis` reads the opening and the account from the run record only. `read(..., confirmation=False)`; `score` passes the opening and refuses when the three lists named against the opening moved; `lines` names the opening, prints those lists and CONFIRMATION READY / WAITING.
+  - With no opening every output is byte-identical (the window's lines and fingerprint, pinned).
+- **src/walters/leagues_read.py:** `reservation_path(eid, suffix)`, `reserve(..., path=None)`, `window_fingerprint(..., tag=)` (with an opening it also covers the opening, the findings and the account's sha), `_window`/`load(..., confirmation=False)`. Defaults unchanged.
+- **src/walters/registry.py:**
+  - `_confirmation_checked` / `confirmation_refusal`: record_confirmation's checks before the metric, extracted as a pure refactor; record_confirmation raises their text.
+  - 467 item 1(a): for an entry holding the opening, a first game AT its kickoff whose `first_game_id` is missing, not an integer, a bool or not above the opening's match id refuses; a later kickoff compares no id.
+  - 540 item 1 Q5, RULED IN, each ONLY for an entry that holds an opening (every other entry keeps today's rule): (a) the window run's ids file missing refuses (not an empty set); (b) the count must EQUAL plan.n_games (60), not `>=`; (c) `first_game_id` must be one of the confirmation's ids. Guards on the backstop, not policy.
+  - 448 item 1(f): `CONFIRM_RESERVATION_SUFFIX`; `_guard_paths` gains `ids/<eid>.confirm.txt` and `<eid>.confirm.started.json`; `GUARD_KINDS` gains "confirmation record" (the ledger's `confirmation` with its file) and "confirmation reservation"; the refusal and the receipt name all five kinds. The guard is shared: every gate's call now compares the two kinds (nothing holds either today).
+- **Tests:** tests/test_447_leagues_confirmation_read.py (63, new: a game reached with no slot in the opening's second never reached again; the opening's resolution (the window's 60th member at a sub-second kickoff, a higher id in the opening's second entering first, a lower id in it before the opening, a window member in the opening's second with an id above the opening's staying a window member, a member re-dated to a later second refusing and lifting by an item written to the second, the window's exact ruled-kickoff check unchanged, the finding's wording), a re-dated member not final refusing named, never 'waiting'; 540 item 1's Q1(i) outcome-word refusal, Q1(ii) the preflight computing no figure and writing no byte, Q2 the console line on CONFIRMED only and in no key, Q3's refusal and lift, Q4's condition read on the guard state and the stored run record, Q5 through the backstop); tests/test_467_first_game_id.py (41, new: 467's tie and 540 item 1 Q5's three guards on both sides, its held-opening fixtures carrying a window-run ids file and 60 ids holding `first_game_id`); tests/test_registry_cross_ref_guard.py (four added, `write_registry` gains `confirm_ids` and `confirm_reservation`); tests/test_447_leagues_policy.py: `_res` takes `first_game_id`, `_confirming_file` takes `run_ids`, and the recording cases carry a run ids file and 4243 among the 60 (467 item 1(a); 540 item 1 Q5).
+- **docs/CLI.md:** the command's row. **docs/REGISTRY.md:** the confirmation doctrine's items 5 (the opening, 467's tie, 540 Q5's three guards), 6 (the guard's two kinds) and 7 (540 item 1's rulings, with 505 item 2(c)'s sentence; Q4: the run record, the window fingerprint recorded in it and the reservation, and the guard's "run record" kind each hold a FROZEN COPY of the list as the window read it, and nothing re-reads or recomputes it after the verdict, so an item added later changes none of them).
+- **Addendum 505 item 2(c), verbatim, standing (stated here, in no result key):** "no league leaves the shadow list for calls without its injury sync, or without an exemption that I rule by the league's name".
+
+  No bar, threshold or verdict moves. Nothing is run on real data. No prediction output changes.
+- **The cohort's order, RULED AS BUILT** (ARCHITECT 2026-11-26, addendum 556 item 2, on Codex's P1 on #1153): "447 C1 fixes the cohort's order as the window's own, the stored kickoff and then the id; the cut to the second is how a game is compared with an opening that is stored to the second, and it is not an order." ONE LINE ADDED by that item: the preflight and the read each print how many of the league's season games carry a stored kickoff with a fraction of a second (`leagues_window.SUBSECOND`, `leagues_confirm.subsecond_line`): a count, expected 0, refusing nothing and stored in no record; above 0 the architect reads the cohort by hand before a record is made.
+
+## 2026-11-25 (#1151: 839-nba-direct-document-probe — the NBA injury-report probe reads ONE document by the URL the block names, no index read (553 item 3; DEV 4, Lane D; Refs #839))
+- **scripts/nba_injury_report_probe.py `--document-url`**, new, in place of `--index-url` under `--report`: one published document asked for directly, ONE GET with the probe's own User-Agent and no redirect followed; no index read, no link listed, no newest picked.
+- **The same read as the newest report:** the document read is one helper (`read_document`) both paths call, so the form, the fields (structure only) and MAPPING print the same; the index path's console and receipt are unchanged.
+- **Refused before any fetch:** together with `--index-url`; without `--report`; without `--terms-ruling`; blank; a URL that does not parse; a URL that is not https with a host (addendum 555 item 2 D: this option only, the index's path as it is). The host gate and `--out` under logs/availability/ come first, as before.
+- **The console stays structure only (368/520 unchanged, 553 item 2(e)):** the URL, its file name, any Location and every row are in the mode-0600 receipt only.
+- **The no-URL-default rule pinned:** the docstring's sentence, every `-url` option's default None (`build_parser()`), and the no-http(s)-literal test kept.
+- **tests/test_nba_injury_report_probe.py:** 23 new (149 in all), synthetic shapes on example.invalid only. docs/CLI.md and scripts/README.md name the option (open point E on #839).
+
+## 2026-11-25 (#1150: 542-sync-teams-nfl-refusal — sync-teams refuses an NFL member at the college team listing, counted with the provider's team id (addendum 542 item 1(a) and (b); 545 item 1 Q6 and item 2, PR-A; #1127))
+- **src/ingestion/service.py:** `sync_teams`, for the college competition ("NCAA") only, resolves the stored team each listing names (`_find_team_by_source`) before any write; a team holding a membership of the NFL competition in any season (`_nfl_members`, once per run) that is not the placeholder (`is_placeholder_team` on its primary id, 545 Q6) is refused by `_nfl_member_listed`: no membership stored, no team created, its row untouched, its provider team id on `SyncResult.nfl_member_team_refused`, counted once in `skipped`. A stored membership is never removed (542 1(b)). The lookup is passed to `_upsert_team` (`found`), so no listing is looked up twice. `nfl_member_team_refused_line`: `nfl_member_team_refused N: <provider team ids>`.
+- **cli.py:** sync-teams prints the line plainly right after its summary line, only when N > 0.
+- **src/web/routes/admin.py:** the sync-teams job's summary carries ` · nfl_member_team_refused N: ...` when N > 0.
+- **deploy/hosting/sp_run.py:** `NFL_MEMBER_TEAM_REFUSED_LINE`, in `_SYNC_LINES`; `sync_counts` key `nfl_member_team_refused` {n, ids}, every such line adding.
+- **deploy/hosting/laptop_routine.py:** the line is one of `_COUNT_LINES`: step 8 (NCAA sync-teams) echoes it and its receipt carries it.
+- **Not changed:** no stored row is touched or removed (the retirement is PR-B's command); refresh-by-id, sync-matches, the adapter, the exports, every stop rule, go_on and chain. No prediction output changes.
+- **Tests:** tests/test_sync_teams_nfl_refusal.py (21, new); tests/test_sync_teams_historical_names.py's cross-competition test now lists from the NFL side (the college listing of an NFL member is refused).
+
+## 2026-11-25 (#1148: 1141-nfl-snapshot-devig-receipt — the NFL snapshot de-vig receipt, read-only (544 item 2, its nine points ruled by 545 item 3; DEV 4, Lane D; Refs #1141))
+- **scripts/nfl_snapshot_devig_receipt.py --db COPY**, new. Counts and pp only, no book name, no price, no network, nothing written. The fence is #1134's: mode=ro + immutable=1, sha256 before and after, sidecars and any data/ directory refused.
+- **For NFL and for college apart, from the first stored session on:**
+  - (a) the api_american_football 1X2 sessions: all, complete, HOME-only, AWAY-only, a leg at exactly 1 and at exactly 0 (none expected), sessions at and after kickoff;
+  - (b) the matches whose first session before kickoff is one-sided, by the side;
+  - (c) each match's last session before kickoff against the close's own fair (close_1x2) re-derived from the odds rows that remain, where every one carries that session's stamp: agree at 4 places, or the difference bucketed in pp (under 0.1, 0.1-0.5, 0.5-1, 1-2, 2-5, 5 or more); the sessions written where no complete book stood; the other causes counted; the stored pooled value re-derived as the writer forms it, a mismatch counted;
+  - (d) line_move itself, at the bell (kickoff less 1 microsecond) and ever flagged at each stored stamp in the window: the book venue's alarm, the combined flag and Kalshi's; of the book-flagged, a one-sided session at either end; the hidden AWAY-only end apart;
+  - (e) each count by America/New_York month.
+- **Apart:** other competition codes under Sport.NFL, preseason games, and matches kicked off after the copy's newest snapshot. The second writer (a manual sync-odds) cannot be told apart and is said so.
+- **tests/test_nfl_snapshot_devig_receipt.py (29):** a synthetic copy only, the pooled snapshot written as the writer writes it; a sentinel book name and price that must never print; each pre-PR review finding pinned. They pass on Python 3.10 and 3.13. Nothing was run on a real copy.
+- **The pre-PR review's fixes:** the copy's newest stamp is the newest parsed one; (b) reads every match (a first session never changes); every count has its New York month; the ruled third cause of (c) comes before "no session before kickoff"; the re-derivation is counted apart from the causes, on the compared and the unpriced alike; the cause labels say what reaches them (the writer wipes every market of the match, so a later fetch with no 1X2 rows leaves no 1X2 odds); every column the ORM loads is checked.
+- **scripts/README.md:** indexes it as a TOOL; counts recounted.
+
+## 2026-11-25 (#1145: 497-1-dedupe-exit — dedupe-matches exits 1 when a provider read failed, after printing everything it printed before; a team with no provider id planned "orphan" is counted as a classification, exit 0; the routine nothing-to-do states each print one named line, exit 0 (ARCHITECT 2026-11-24, addendum 497 item 2 step (1), Q1, Q4 and Q8; MONEY-PATH; #1102))
+- **src/ingestion/match_dedupe.py:**
+  - `orphans()` returns a new key, `orphan_no_provider_team_id`: the ids of the "orphan" plans whose home or away team has no provider id, so the date search could match nothing. No plan entry changes.
+  - New helpers, each line's words pinned by a test:
+    - `unresolved_ids(r)` and `unresolved_line(ids)`: `dedupe-matches: N unresolved (provider read failed): <ids>`.
+    - `no_team_id_line(ids)`: `dedupe-matches: N stale_orphan planned for a team with no provider id (a classification, not a failure)`, then `: <ids>` when N > 0.
+    - `NOTHING_TO_MERGE_LINE`, `NO_CANDIDATES_LINE` and `every_live_line(n)`: `dedupe-matches: nothing to merge (no duplicate pairs)`, `dedupe-matches --orphans: nothing to do (no candidates)` and `dedupe-matches --orphans: nothing to do (every candidate live: N)`.
+    - `outcome(r, orphans)` returns the lines and the exit: `EXIT_UNRESOLVED` (1) when anything is unresolved, else 0.
+  - The module notes on the orphan outcomes name the exit and the classification.
+- **cli.py dedupe-matches:**
+  - Prints everything it printed before, in the same order: the summary, the plan, the apply counts, the state, the record line and the absent-tables line.
+  - Then a new `_dedupe_outcome(r, orphans)` prints the outcome lines last.
+  - `--orphans` prints the classification line on every run, zero included, and a routine line when there is no candidate or every candidate is live. When a provider read failed, it prints the unresolved line as the very last line and raises SystemExit(1). This holds for the dry run and `--apply` alike.
+  - The pair path prints the routine line when there is no duplicate pair and nothing was refused at detection (no 3+ cluster, no same-or-missing-id pair, no swapped near-pair), and exits 0 either way.
+  - `_dedupe_orphans` now returns its receipt (it returned None). Its printing is unchanged.
+  - The command's docstring says the record line is followed by the outcome lines.
+- **The failure sites** (match_dedupe.py at 7e8748e3):
+  - `resolve`'s by-id lookup that raised (376-380), planned "unresolved" for the whole candidate set (586-591);
+  - `games_on`'s date search that raised (388-391), whose failed day leaves the set "unresolved" (618-625).
+  - Both now exit 1. The pair path (`find_pairs`, `run`) reads no provider and has no unresolved state.
+- **docs/CLI.md:** the dedupe-matches row gains its Exit paragraph.
+- **tests/test_dedupe_exit.py** (15, the fake provider, no network):
+  - a lookup that raised: exit 1 with its line last; every earlier line is identical to `_dedupe_orphans`' own printing of the same world; the same run with the lookup answered plans and prints every other row the same and exits 0;
+  - a failed search day: its whole set unresolved, exit 1; a set it does not touch keeps its plan;
+  - `--apply` with an unresolved entry: the apply counts as before, the unresolved row untouched, every row equal to the module's own apply of the same world, exit 1; with nothing unresolved, exit 0;
+  - Q8's classification, dry run and apply: exit 0, its line with its id, the plan's stale_orphan count unchanged;
+  - Q1's three routine states, each with its pinned line and exit 0, no provider call when there is no candidate; a pair-path run with a pair, or with a 3-row cluster refused at detection, prints no routine line (the cluster's run still exits 0);
+  - the lines' words; none of them read by sp_run's retry classifier, exception line or count lines, laptop_routine's SYNC_ECHO, or closing's failure markers.
+- **tests/test_dedupe_orphans.py:** the CLI dry-run test's world holds a broken lookup, so it now asserts exit 1 and the unresolved line last (it asserted 0).
+- **Not changed:**
+  - no plan entry, no write, no stored row;
+  - the refusals at apply (a unique-table conflict, the STALE_ORPHAN CHECK guard), which keep exit 0;
+  - deploy/hosting/sp_run.py, chains.py, closing.py, laptop_routine.py, bootstrap.py;
+  - no stop rule or go_on;
+  - no prediction output.
+- **tests/test_qb_hold_receipt.py (#1142, the flake; addendum 541 item 3):** the figure checks no longer read a run's paths. The SOURCES line, the WHAT WAS DONE FROM line and the closing JSON line print the run's --db, --exports and --ledger by design, and a temporary folder's name can hold a sentinel figure: under `--basetemp=.../pytest-137` the JSON line's paths hold FILL_FIGURES' "137" and three tests failed. A new helper, `_printed(out, tmp_path, fixed)`, takes each spelling of the run's folder out (as #1139 takes the printed sha256 out of test_nfl_qb_agreement_receipt.py) and asserts the folder was there to take. The five figure checks (FILL_FIGURES in three tests with the unscored-row ids and the split-fill figures, CSV_FIGURES, RULING_FIGURES with FILL_PRICE) and the no-unit/no-word check read it. They now read the SOURCES, WHAT WAS DONE FROM and JSON lines too, which were skipped whole; only the script's fixed RULING quotations (and KEYS where it was skipped) stay out. scripts/qb_hold_receipt.py and its rule do not change.
+
+  **Ruling (ARCHITECT 2026-11-25 15:06 ET, addendum 541 item 3), verbatim:**
+
+  > 3. DEV 1 — THE FLAKE IN tests/test_qb_hold_receipt.py IS AN ISSUE (law 6). Open it, size S. The
+  >    fault is the test's: its sentinel figure is one a temporary folder's name can hold. The fix is
+  >    a sentinel no path can contain, or the assertion made on the receipt's printed fields and not
+  >    on the whole text. The receipt's own rule does not change. It rides a PR of yours when one is
+  >    open on tests; no date.
+- **#1146, riding this PR (addendum 545 item 5):** tests/test_venue_quote_age_receipts.py read "configured database" in the command's REFUSED line, which rich wraps at the console's width, so a wrap between the two words failed it in a full run (reproduced alone at COLUMNS=80 and 172 to 180). Both assertions now read the output with its whitespace folded. The command does not change.
+
+## 2026-11-25 (#1144: 540-544-records — addenda 540 to 544 recorded; #1127's policy ruling for sync-teams and the NFL clubs (542 item 1) and needs-ruling off #1127 (542 item 3); Issue #1142 for the quarterback hold receipt test's flake (541 item 3); no file but the record changes)
+- **Records:** addenda 540 to 544 verbatim in docs/ledger/entries/2026-11-25-540-544-records.md, 245 quoted lines, each with what DEV 1 did and where it landed. Each addendum's placements are named there by comment id: 540 on #322, #348 and #1141; 541 on #1102 and #1108; 542 on #1127 and #1108; 543 on #348 and #1140; 544 on #1141. No gate-class declaration or verdict is in the span, so there is one entry.
+- **The policy ruling (542 item 1), recorded:** in the college competition, sync-teams does not link a team that holds a membership of the NFL competition; the listing is refused and counted, and no membership is stored. The sync never removes a membership; taking one away is the retirement write's work alone. The retirement is a command built to DEV 3's plan (by 2026-12-04 17:00 ET); nothing is built on it until the architect has read the plan. needs-ruling is off #1127, which stays open until the retirement has run on both machines (542 item 3).
+- **Issues:** #1142 opened by DEV 1 (541 item 3; class:finding, track:ops, sport:all, size:S); its fix rides the 497 step (1) PR, with no date. #1141 (540 item 3) was opened by DEV 3.
+- **Merges seen (541 item 1; 542 item 0; 544 item 0):** #1136 at 495956e6 (e5ef50f5), #1119 at 8b3174da (7e8748e3), #1137 at 546f62f5 (05172bd4) and #1139 at 253ed172 (d77e707e).
+- **Not in this PR:** #1142's fix (541 item 3); the two n_books record lines, corrected with the PR that follows the writer's ruling (544 item 1(d)); anything on #1127's retirement (542 item 3).
+- No CLAUDE.md, README.md, docs or roadmap line changes: none is asked, none is made false, and no step or date moves or is done-marked. Nothing changes a prediction output.
+
+## 2026-11-25 (#1143: 1140-book-gap-not-found-causes — the book-gap receipt counts the causes of its two unknowns over every row (#1140; 543 item 2(d); DEV 4, Lane D))
+- **scripts/closing_book_gap_receipt.py:** the causes of "books' session not found" and of "no stamp" were counted over the rows with a gap only, while the every-row line counted every row. A row with no gap (no Kalshi price, or a fair not the 1X2 consensus) fell out of the causes.
+- **The fix:** two lines more per family, the causes of each unknown over every row in the window, a gap or none, each summing to its count on the every-row line (JSON `not_found_why_all`, `no_stamp_why_all`). The gap distributions and their existing cause lines stay the rows with a gap, now labelled so.
+- **The "no stamp" line had the same fault** as the one #1140 names, and is fixed the same way.
+- **tests/test_closing_book_gap_receipt.py (30):** three new tests, each failing on main's script first: a not-found row with no gap (NFL game 203), a no-stamp row with no gap, and every breakdown summing to its every-row count. They pass on Python 3.10 and 3.13. No gap, bucket or staked line changes.
+
+## 2026-11-25 (#1139: 348-closing-book-gap-receipt — the closing book-gap receipt, read-only (477 item 4(b); 532 item 4, its plan ruled by 534 item 3; DEV 4, Lane D; Refs #348))
+- **scripts/closing_book_gap_receipt.py --exports DIR --db COPY [--from INSTANT] [--through INSTANT]**, new. Counts and gaps in pp only, no network, nothing written.
+- **The rows:** SOCCER (PL 2026/27) and NFL rows of the latest closing page of each start. Earlier pages and copies are printed, labelled and out; a start whose latest page cannot be told counts no page.
+- **The books' session:** the copy's 1X2 snapshot session. SOCCER (api_football) is matched by value to the page's fair at 4 places. NFL (api_american_football) is taken by capture time, the latest complete session at or before the export (540 item 2(a)): its snapshot's de-vig is pooled over every offer, the page's averaged per complete book, and the two can part at the fourth place. On both, the latest session's 4-place agreement is counted and decides nothing. Its stamp is source_updated_at, the oldest over its rows, aged at exported_at, as #1077 reads it; on NFL over every 1X2 row of the fetch, a lower bound, and the NFL lines say so (540 item 2(d)).
+- **The HOME gap:** |books' fair - Kalshi's normalised price| in pp, by 532's buckets (under 1 h, 1-2, 2-3, 3-6, 6-12, 12-24, 24 h or more, no stamp). "Stamp after the export" is counted apart. A row with no books' session found is a line of its own, counted by cause, never "no stamp" (539 item 2). Rows with no gap are counted by cause.
+- **The window:** each family from its first stamped row, printed. Earlier rows are out and counted once; a later row with no stamp is in the "no stamp" bucket with its gap.
+- **The staked rows:** PLAY in the staked line, LADDER in a line of its own: the pick's gap and its reference's bucket; "reference not the books" counted apart; desk.market_ref checked against the page's fair on the pick.
+- **Never read:** desk units, order, exec, ladder_exec, value_shadow, the holds, desk_meta, the row's Kalshi quotes, costs and fees, kalshi_legs, and any bookmaker name or price. Only desk.call, pick, reference and market_ref are read.
+- **tests/test_closing_book_gap_receipt.py (27):** synthetic copies and pages only; sentinel amounts that must never print; a desk block that refuses any other key. They pass on Python 3.10 and 3.13. Nothing was run on a real copy.
+- **scripts/README.md:** indexes this receipt and the quarterback agreement receipt (#1134) as TOOLs; counts recounted.
+- **tests/test_nfl_qb_agreement_receipt.py (#1134's):** test_no_name_and_no_id_is_printed failed at random on CI. The copy's sha256, printed by design, can hold the sentinel "e12" or "9001" by chance (smoke-py310 on this PR: "e12" inside 8e8e1272...). The digests are now taken out before the ids are looked for. No change to the receipt.
+
+## 2026-11-25 (#1137: 508-539-records — addenda 508 to 539 recorded; the v1.6.11 release record, the tag's day named and the deploy's day open; the host's MLB hold in the hosting spec's section O; the NBA injury-report probe's roadmap step done, no feed PR following, and lane availability-record live, not closed (537 item 3 Q1); the Release Issue #1138 (537 item 3 Q3); the operator's Purpose paragraph in README.md and CLAUDE.md; CLAUDE.md's college dedupe rule and its MLB, NHL, Tennis and Basketball lines; 531 item 1(d)'s cite corrected beside its quote (537 item 3 Q2))
+- **Records:** addenda 508 to 539 verbatim in docs/ledger/entries/2026-11-25-508-539-records.md, 1,451 quoted lines, each with what DEV 1 did and where it landed. Each addendum's placements are named there by comment id; 508, 512, 514 and 525 name no Issue. No gate-class declaration or verdict is in the span, so there is one entry. 530 item 2(a) ruled "508 to 530"; 531 to 538 followed the same day and ask records of DEV 1, so the one PR carries them.
+- **The v1.6.11 release record (528 items 1 to 3; 530 item 1), docs/RELEASES.md:**
+  - the row: `v1.6.11`, cut 2026-11-25 14:54:00Z, commit 3b63269b, tag object 4d4f0049; the Release Issue #1138 (ritual step 4);
+  - the section: the tag ruled on its three conditions (528 item 1; the 11-24 compare, 525 item 2), the fold read and merged (512 item 1; 514 item 1), and main held and then released (514 item 2; 528 item 3). Then 530 item 1(a) to (d), whole: the tag object 4d4f0049 on 3b63269b, tagged 09:54 ET by the operator's own hand, its message the notes file whole; the five merged after it by the architect's block, #1116 at 39f1cc21, #1115 at 14cc90be, #1117 at 2934ceea, #1124 at 6edc4515 and #1126 at 1dd09e8d, with main 1dd09e8d no longer held; the deploy not today, the host on v1.6.10 until the architect's read after its own reboot; and the roadmap on main printing overdue 0. PRODUCTION stays v1.6.10;
+  - the Release Issue (537 item 3 Q3: "OPEN THE RELEASE ISSUE NOW."): #1138, "Release v1.6.11 (3b63269b)", on the milestone v1.6.11, labels release, track:H, class:lane, sport:all, size:S; it names the tag's day and says the deploy waits for the host's own reboot; the notes in two comments (7171823071, 7171823693) that join to the tag message exactly (77,642 characters);
+  - the host's MLB hold (531 item 1(d)): the host holds MLB from 2026-11-25, set by the architect's OPERATOR block at 15:22Z on v1.6.10, lifted only by his block with the plan's renewal before the 2027 season; 1(d) quoted as written with its correction beside it (537 item 3 Q2: "the cite is 522 items 3(b) and 3(d), not item 4");
+  - from git, `v1.6.10..v1.6.11`: the message byte-identical to the notes (565 lines, 36 sections, 37 lines beginning with `#`); schema.py, every migrate file and the requirements unchanged; three deploy/hosting files changed, all three named (514 item 3): laptop_routine.py (new), sp_window_page.py, compare_exports.py; 27 timers at both tags; the 36 PRs and the fold; the five merged after the tag.
+- **docs/specs/hosting-h1.md, section O (522 item 6; 531 item 1; 533 item 4(d)):** beside SP_SYNC_HOLD's "Where it runs", the host's MLB hold: why (522 items 1, 3(a)), as ruled (522 item 3(b)), as set and read back (531 item 1(a) to (c), whole), its lifting condition (531 item 1(d), quoted, with 537 item 3 Q2's correction and 522 items 3(b) and 3(d)), and what it does not reach, the window's MLB sync-odds (533 item 4(d), whole).
+- **docs/roadmap.json, lane availability-record (531 item 2(d); 537 item 3 Q1):**
+  - the NBA injury-report probe's step (due 2026-11-25) is done 2026-11-25, its receipt in the step's own words ("DONE on the architect's block's consoles on #839") with 531 item 2(a) to (d) quoted: HTTP 403 to the one index request, THE INDEX IS CLOSED BY ACCESS, no feed PR follows. Its due and its one moved line are unchanged;
+  - the state reads live (537 item 3 Q1: "LANE availability-record IS LIVE, NOT CLOSED."), earliest_live null: the validator needs no date for live, so none is invented;
+  - live_needs opens with 537 item 3 Q1 verbatim, then the line it asks for, "The lane is live: the record runs every day on the host with two feeds, the depth charts and the NHL game pages, and no NBA feed is ordered (531 item 2).", then 531 item 2(d) in part and 2(e) whole, verbatim; its own text follows unchanged. No date moves and no moved line is added.
+- **README.md and CLAUDE.md (521 item 4(a)):** a paragraph headed "Purpose (the operator, 2026-11-24)" quotes the operator's statement whole, with "an a" set as "[in] a". It stands in README.md under "What it is", and in CLAUDE.md above the Mission, whose quotation stays where it was.
+- **CLAUDE.md, the operational notes:** "NHL data beyond scores is read from the league's own host under a risk the operator accepted on 2026-11-24 (addendum 516; #1122) ...", the ruled words with #1122 named in place of the Issue's description (516 item 2(c)). And the college dedupe rule in the ruled words, standing until the twin guard merges: "STANDING UNTIL IT MERGES: no dedupe-matches --apply, plain or --orphans, on the college competition on either machine. The dry run goes on." (533 item 1).
+- **CLAUDE.md, the state lines:**
+  - MLB: the Baseball API plan's lapse (522 item 1). THE MLB SYNC HOLD ON THE HOST is on, as 531 item 1 states it: 15:22Z on v1.6.10, the HELD line alone and exit 0, no timer, unit or chain changed. Lifted only by the architect's block with the plan's renewal (531 item 1(d), its cite corrected by 537 item 3 Q2; 522 item 3(d)). The window's MLB sync-odds is outside the hold (533 item 4(d));
+  - NHL: one feasibility read and nothing more; NHL 2025 retired as a test; a candidate's test forward, 600 or more games after its declaration, at the rule; MoneyPuck's listed files reopened by the operator under its conditions (510; 517); the first fetch, four files, ran on the laptop 18:48Z by the architect's block, and nothing is granted by that read (538 items 1, 6(c));
+  - Tennis: the GitHub archive reopened by the operator's decision (518 item 2), and tennis-data.co.uk stays closed. Nothing made from the archive sits in sports.db (533 item 3 Q2). The one-time read of 2026's settled markets is the architect's block on the laptop by 2026-11-30 (533 item 3 Q4);
+  - Basketball: the NBA's injury-report index is closed by access, and no feed PR follows (531 item 2(c), (d)). There is no NBA candidate without an as-of availability term (531 item 2(e)). The NBA stays market-only, with no candidate, no declaration and no date (533 item 2(a)).
+- **Tests:** tests/test_roadmap.py pins the NBA step's done-mark, its receipt, the lane's live state, earliest_live null and live_needs' opening with 537 item 3 Q1 and "no NBA feed is ordered (531 item 2)"; the 492 move test no longer pins the step undone. tests/test_availability_record.py's lane test reads every step done, the state live, earliest_live null and the same opening.
+- **Issues recorded:** #1118 (509 item 2(d)), #1120 (511 item 2), #1122 (515 item 2(d); 516 to 521), #1127 (527 item 1, answer 6), #1130 (531 item 4, R1), #1132 (533 item 1, Q6), #1133 (533 item 4(b)), #1135 (535 item 1(a), #1123's follow-up, nothing to build), and the Release Issue #1138 (537 item 3 Q3).
+- **Not in this PR:** docs/SOURCES.md (521 item 4(b); 533 item 4): its own head by 2026-12-08. The credit lines of 517 item 2(c) and 518 item 2(c): nothing built on those files is shown. The twin guard (533 item 1): DEV 1's own PR after #1119, a head by 2026-12-22.
+- No date moves; one roadmap step is done-marked on its own date, and one lane's state reads live (537 item 3 Q1). Nothing changes a prediction output.
+
+## 2026-11-25 (#1136: 1102-pr1-capture-fields — THE FIELDS, F1 to F4 (addendum 529 item 3(a), 532 item 2, 534 item 4; DEV 3's one text on #1102, comment 7167846609; gate-class: an export contract))
+- **F1 `run_started_at`, top level** (`src/walters/export.py`, `src/walters/nfl_predict.py`). It is the slate run's held start, ISO Z with microseconds, written verbatim.
+  - It comes from `--run-start`, an option of `export-predictions` and `export-nfl-predictions` only (`cli.py`). The slate passes it: the watch's slate stage, or the architect's by-hand slate block (519 2(c)). Any other form of the value exits 2 at parse time, before any read; it is checked by an ASCII-only regex, not `fromisoformat`, which refuses "Z" on Python 3.10.
+  - With `--format csv` it exits 2: a CSV has no top level.
+  - With no `--run-start` there is no key, and the file is as before.
+- **The slate's export step alone passes it** (`deploy/hosting/closing.py` `slate_steps`, 526 Q1 amending 133 item 3(a) in this one place). In every family it goes before `--out` and after SOCCER's window, with the run's held start (`iso_z_us`). Nothing else is inserted.
+  - The closing's own export (`resolve_steps`), the freshen chains and the MLB closing run pass none. R2 is untouched.
+  - The slate's dry-run plan shows the tick's time.
+  - The slate's receipts and its failure page carry the command as run, run start included.
+- **F2 `market.books_captured_at` and F4 `market.books_source_updated_at`**, on the priced 1X2 block only (where `bookmaker_count` > 0; never the dark spread fallback). They come from `close.book_capture_fields`:
+  - F2 is the oldest capture of the close's last session, every row of it, incomplete books included. That is the closing watch's `price_captures` books reading (C:1176).
+  - **One named edge.** The watch cuts each stored capture to the second before it forms the session; the close reads full precision. A capture with a fraction within one second of the 10-minute session edge can put one book in the watch's session and out of the close's, which moves F2. It is pinned, and the close is not changed to match: R2 stays untouched.
+  - F4 is `close.book_stamp` on the same close: the oldest provider stamp over the rows it priced. One unstamped row makes it null; null is unknown, never fresh.
+  - F4 is null on every MLB row, because the provider sends no stamp (#628). Fixture rows keep their own all-rows reading (E:1234), and `_fixture_row` is untouched.
+- **F3 `kalshi_legs_captured_at`**, beside `kalshi_legs` (`venue.kalshi_legs_captured_at`). Per leg it is the capture time of the snapshot `kalshi_legs` reads: the last before kickoff, a mismatched game's legs dropped. It is null with `kalshi_legs`, never {}.
+- **Format and scope.** F2-F4 are ISO Z, whole seconds (`timeutil.iso_z_seconds`, the watch's `iso_z`), and appear in every export-predictions and export-nfl-predictions file. Stamps only: no age is written (532 item 2).
+- **Compares.** The daily compare masks all four (`_at$`). The PL check's `--ignore-keys` gains `run_started_at` alone, and F2-F4 are compared there (526 Q2: docs/specs/h2-cutover-runbook.md, docs/specs/hosting-h1.md, docs/CLI.md). Under version skew, a laptop with this against a host without it reads DIVERGENT on F2-F4 until the host's tag carries it (the runbook says so).
+- **Unchanged:** no probability, no call and no Desk read (desk_policy is untouched); the intl export and its shadow; the fixtures, window and card files. `desk_meta.stale_price_rule` is not written here; it is PR2's.
+- **Tests:** `tests/test_1102_capture_fields.py` (new); `tests/test_slate_run.py` (the slate argv pins, 526 Q1); `tests/test_compare_exports_pl_check.py` (KEYS, the new pin).
+
+## 2026-11-25 (#1134: 427-nfl-qb-agreement-receipt — the quarterback agreement receipt, read-only (lane nfl-qb, the 12-15 step; 415 item 4(a); 465 items 3 Q6 and 5; DEV 4, Lane D, by 529 item 4; ruled by 530 items 4 to 6; Refs #427))
+- **scripts/nfl_qb_agreement_receipt.py --db COPY --payloads DIR**, new. Counts only, no network, nothing written.
+- **The two sides:**
+  - **The chart:** the depth chart's first quarterback, read through record.as_of: kind depth_rank, pos_abb QB, rank "1". It is read at T-24h and at T-0, on our clock for 2026 and on the source's clock for 2025, which is labelled so.
+  - **The starter:** the game's starter post hoc, the most pass attempts in the payload scripts/nfl_qb_coverage.py keeps (a tie names none). The provider game id is looked up within its season.
+- **The 2026 window:** it opens at the first observation of the 2026 depth chart, printed. A game less than 24 h after it has no T-24h row, a cause of its own.
+- **The pairing**, by name within one game and one team, with one normalisation on both sides: NFKD with marks dropped, casefold, only letters, digits and spaces kept, whitespace collapsed, one trailing Jr, Sr, II, III or IV dropped.
+  - AGREE, DIFFER and NO PAIR are as 530 item 5 defines them. DIFFER is also counted by the starter's place on the chart.
+  - "Paired by id" reads 0: the two sources carry no common id.
+  - Never chosen: QB1 ambiguous, and two names that normalise to one.
+- **The no-row causes** are counted per side, the chart's and the starter's apart: no starter payload, tied attempts, no QB1 in force, and the rest.
+- **tests/test_nfl_qb_agreement_receipt.py (30):** synthetic copies and payloads only. They pin each finding of the independent review made before the PR, and pin the copied passing_lines and attempts to the probe's own. They pass on Python 3.10 and 3.13. Nothing was run on a real copy.
+
+## 2026-11-25 (#1131: 1120-settings-refusal-bound — a settings refusal lifts every closing it reaches from a resend's bound (addendum 511 item 2; addendum 530 item 3; money-path))
+- **`deploy/hosting/closing.py`.** #1117's `no_chain` held only the one refused `(family, start)`, so a later start that the same settings refusal will refuse could still count as a closing ahead and hold a resend for a tick (the second review round on #1117, P2; #1120).
+  - `_refuse` now also records, in the tick's new `no_chain_fams`, what a `refusal_checks` refusal reaches. A family's own refusal (`SP_SKIP_FAMILIES`) adds that family. The machine's settings (the backup folder, the mirror, the role, the card topic) add `"*"`, every family. A bad `--start` adds nothing: it lifts only that start, as before.
+  - `send_resend`'s bound (`closing_ahead`) leaves out those families, or every family on `"*"`. With no family left, nothing bounds the resend.
+  - `watch()` carries the set from the closings to the slate stage's resends, beside `no_chain`.
+  - **The slate stage too** (Codex on #1131, P2): `_slate_refuse` takes `config=` as `_refuse` does. A slate's `refusal_checks` refusal adds its family, or `"*"` for a machine setting, so a slate refusal's resend is not held by a closing that the same setting will refuse. #442's export path clears by itself and adds nothing.
+  - A feed-down MLB closing leaves the bound only under a machine setting: the watch probes the feed before `run()`, and `run()` reads the same settings before any step, so a feed that answers on the next tick still meets that refusal (the docstring says so; Codex's second P2 on #1131, answered).
+- **Unchanged:** the refusals and their exits; the two kinds that still bound a resend (a refusal that clears by itself, and a feed-down MLB closing, 138 item 3(c)); no call, no page text, no bar, no date and no held timer.
+- **Tests:** `tests/test_closing_runs.py::test_a_settings_refusal_lifts_every_closing_it_reaches_from_the_bound`; `tests/test_slate_run.py::test_a_slate_settings_refusal_lifts_every_closing_it_reaches_from_the_bound`.
+
+## 2026-11-25 (#1129: 1125-structure-receipt-followups — #1124's review-round-2 findings fixed, and #1126's index line (DEV 4, Lane D; ARCHITECT 2026-11-25 08:09 ET, addendum 525 item 3(c); #1125))
+- **scripts/file_structure_receipt.py:**
+  - **An exponent past decimal's limit is data.** Float extrema are ordered by an exact key of the token's sign, power of ten and digits, with no bound on the exponent. decimal.Decimal refused `1e99999999999999999999`, so a valid file read as "not read whole". The new key agrees with Decimal wherever Decimal reads the token.
+  - **ISO timestamps with any number of fractional digits are datetimes,** nanosecond exports among them. They order exactly: to the microsecond by the instant, then by the digits past the sixth.
+- **changelog.d/1124-518-file-structure-receipt.md:** the test count reads 69, the count that PR collected (the round-2 P3).
+- **scripts/README.md:** `scripts/nhl_cohort_count.py` (#1126) is indexed as a TOOL (120 indexed, TOOL 68), as 525 item 3(c) asks.
+- **tests/test_file_structure_receipt.py:** 72. They pass on Python 3.10 and 3.13. Synthetic files only.
+
+## 2026-11-25 (#1128: 497-0-dropped-rows-count — the rows the adapters drop before counting, the games sync-odds does not read and the games sync-odds-football leaves unpriced, each counted with its causes on a printed line (ARCHITECT 2026-11-24, addendum 497 Q7 and item 2 step (0); addendum 502 Q7; MONEY-PATH; #1102))
+- **src/adapters/base.py:** two shared module-level helpers.
+  - `dropped_line(source, what, dropped)` returns `<source> /<what>: N listing(s) not read (reason n · reason n): id, id`, or None when nothing was dropped. A None id is counted but not listed.
+  - `report_dropped(owner, what, dropped, source=None)` sets `owner.last_dropped` and prints the line, plainly, when there is one.
+- **src/adapters/api_basketball.py:** `_report_dropped` calls `report_dropped`. Its printed line is byte for byte as before.
+- **src/adapters/mlb_stats_api.py:** `list_matches` counts each entry `_parse_game` drops, keyed by gamePk: "no team id" and "unreadable date". A new `_drop_cause(game)` reads the two checks in `_parse_game`'s own order. `_parse_game`'s signature, return and output are unchanged. The line reads `mlb_stats_api /schedule: ...`. `last_dropped` starts in `__init__` and is reset on each read.
+- **src/adapters/api_hockey.py:**
+  - `list_matches` counts "no kickoff date", "no game id" and "no team id", split from the one old test.
+  - `list_teams` counts "no team id" and "no team name".
+- **src/adapters/api_american_football.py:**
+  - `_parse_games` takes an optional `dropped` dict and records "no kickoff date", "no game id", "no team id" and "non-competitive". The per-row exhibition line is printed exactly as before.
+  - Only `list_matches` passes the dict and prints the line. `get_game` (refresh-by-id) passes none and prints nothing new.
+  - `list_teams` counts "no team id", "no team name" and "non-competitive", whose per-row line is kept.
+- **src/adapters/api_baseball.py:**
+  - `list_teams` counts "no team id" and "no team name" and prints `api_baseball /teams: ...`.
+  - `_parse_game_odds` takes an optional `dropped` dict. `list_odds_window` and `list_odds_for_game` keep each read's whole-game drops on `last_dropped`: "no game id", "unreadable date" and "no team name". The client prints nothing for these; sync_odds_mlb carries them.
+- **src/ingestion/mlb_apisports.py:** `sync_matches`, the host's MLB fallback, prints `api_baseball /games: N listing(s) not read (unreadable date n): ids` for provider games whose date cannot be read. A kickoff outside the window is scope and is not counted. The receipt is unchanged.
+- **src/ingestion/service.py:**
+  - **sync_odds:** `SyncResult.odds_not_read` (reason -> [stored match ids]) is a new field, not printed by `__str__`. It counts:
+    - "no provider id": in league mode every upcoming match without one, dropped before the limit; with --match-ids the named ones only;
+    - with --match-ids, each named id that is not a candidate, classified by one read of its row: "not stored", "other competition", "other season" (only with --season), "not scheduled" or "kickoff passed".
+  - **sync_odds_mlb:** fills the same field with the client's drops over the window read and every per-game read, by provider game id. A game is listed once over the run: the rollover's per-game read is a retry of the same game, and a game some read returned rows for is taken off at the end. It also counts the games at or after first pitch as "started", by stored match id: in the window's own pass and in the rollover's per-game pass (a game that started while its read was in flight; review round 1, Codex P2).
+  - **sync_odds_nfl:** returns a new `not_priced` key (reason -> [stored match ids]) with "named, not in the window", "no provider id", "fetch error", "still rate limited" and "no rows". Every progress line and every other key is unchanged.
+  - **New line helpers:** `odds_not_read_line(d)` prints `odds_not_read N` or `odds_not_read N (reason n: ids · ...)`. `football_not_priced_line(d)` prints the same shape.
+- **cli.py:** each line prints plainly, zero included, before the summary, which stays the last line.
+  - **sync-odds, non-MLB:** after the mismatch line, guarded by hasattr.
+  - **sync-odds --competition MLB:** after NO-BOOK-ODDS. Not printed when no odds read was made (no key, or the window read raised).
+  - **capture-odds:** before its "odds synced:" line, on the same condition. Its last line stays "✓ Captured".
+  - **sync-odds-football / sync-odds-nfl:** after orientation_mismatch_unpriced, guarded by `"not_priced" in r`.
+- **tests/test_dropped_rows_count.py** (42, synthetic payloads, no provider call):
+  - each adapter's causes with their ids, the good row kept unchanged, and a clean answer that prints nothing and leaves `last_dropped` {};
+  - the basketball line byte-identical to its 3b63269b text;
+  - get_game printing nothing new;
+  - the fallback's unreadable date;
+  - sync-odds in league mode and every --match-ids cause, through CliRunner, with exit 0 and the summary last;
+  - MLB's client drops and started, and capture-odds;
+  - a game the window read and its per-game read both drop, listed once, and a game the per-game read priced, not listed;
+  - no line on MLB's no-key and failed-window runs;
+  - sync-odds-football's five causes and a stub without the key;
+  - every new line format matching none of sp_run's count lines, `_EXC_LINE`, `_TRANSIENT`, `laptop_routine.SYNC_ECHO` or closing's NO-BOOK-ODDS shape, and starting with neither ✓ nor ✗.
+- **tests/test_no_book_odds.py:** the MLB wiring test reads NO-BOOK-ODDS on the third line from the end and `odds_not_read` on the second, with the summary still last and NO-BOOK-ODDS still inside the five-line tail.
+- **Not changed:**
+  - no exit code;
+  - deploy/hosting/sp_run.py, chains.py, closing.py, laptop_routine.py and the admin route;
+  - no stop rule or go_on;
+  - no stored row or value;
+  - no prediction output;
+  - SyncResult's `__str__`, so the admin job's line is unchanged.
+- **Readings:**
+  - mlb_stats_api's line names `/schedule`, its endpoint.
+  - The MLB odds labels list provider game ids, and "started" lists stored match ids.
+  - A named sync-odds id that no label covers reads "not a candidate". This is unreachable as written.
+  - sync-odds on a competition not in the DB returns before any read: with `--match-ids` every named id is counted as "competition not in the DB"; without it the line reads `odds_not_read 0` (the existing warning is the signal).
+  - On MLB, a run with no key or a failed window read makes no odds read and prints no odds_not_read line. An empty window was read, so its line counts that read's drops.
+  - A "no game id" drop has no id to match across reads, so it is counted once per read.
+  - The adapters' line also prints in every other `list_matches` caller: dedupe-matches --orphans, in its per-day date search, and resync-diff, for MLB, NHL, NFL and NCAA.
+  - On the MLB step, NO-BOOK-ODDS moves to the third line from the end, still inside the five-line tail.
+  - These stay out: the --limit cut, the per-price parser drops, kalshi_tennis's duplicate ticker and its window filter, the fallback's non-club and ambiguous team counts on sync-matches, and api_football, which aborts and never drops.
+
+## 2026-11-25 (#1126: 523-nhl-cohort-count — the NHL cohort count, read-only tooling (DEV 4, Lane D; ARCHITECT 2026-11-24 19:21 ET, addendum 523 item 2; item (f) of DEV 3's read on #105, comment 7146331897; Refs #105))
+- **scripts/nhl_cohort_count.py**, new: `--db COPY` (required) and `--after YYYY-MM-DD` (repeatable). It prints DEV 3's Q0 to Q6 for the NHL 2026-27 season as counts only:
+  - Q0: stage by status, the stage as stored, with the shadow's preseason rule beside it.
+  - Q1: the six international games, found as 445 item 3(b) finds them or said NOT FOUND, and then counted for nothing.
+  - Q2: month by status in America/New_York dates, played (FINISHED with both scores) and to come (SCHEDULED), with status_raw beside.
+  - Q3: the played games against the goalie table's game type.
+  - Q4: the 2026-27 shot events by month.
+  - Q5: for each `--after` date, the games to come after it, by stored stage, unverified until played.
+  - Q6: the 2023-24 shot games.
+- **Every name is read from the schema and the code** (law 1; 523 item 2(d)), each with its file and line in the docstring:
+  - the competition code "NHL" and the season "2026";
+  - MatchStatus by name;
+  - the stage, never filtered on a name;
+  - the shadow's opener 2026-09-29;
+  - the goalie table's game type;
+  - the July-to-June season of the goalie and shot tables.
+- **The copy:** fenced as soccer_expansion.check_copy is, with this read's tables, and refused under any directory named data. The read runs on mode=ro + immutable=1, and the sha256 prints, checked again after the read with no sidecar. Nothing is written. No row, model, rating or figure is printed.
+- **tests/test_nhl_cohort_count.py (37):** synthetic copies under tmp_path only. They pin each finding of the independent review made before the PR, among them: a stored value its type cannot read refuses and never prints a traceback; no `__pycache__` of the repo is written; stored strings cannot forge a line. They pass on Python 3.10 and 3.13. Nothing was run on a real copy.
+
+## 2026-11-24 (#1124: 518-file-structure-receipt — the file structure receipt, read-only tooling (DEV 4, Lane D; the brief of addendum 518 item 5, ruled by addendum 521 item 6; Refs #105, #838))
+- **scripts/file_structure_receipt.py**, new, stdlib only, Python 3.10 floor, no f-strings. It reads CSV files (plain, `.csv.gz`, `.zip` members), as a file or a folder (`--recursive` opt-in), and prints per file:
+  - the name, the size and the sha256 of the bytes on disk; for a `.gz` file or a zip member, also the decompressed bytes read and their sha256;
+  - the rows, blank records and ragged rows, and the columns in order (blank and duplicate names flagged);
+  - per column: the null share (a fixed token list printed in the receipt), the empty share, the absent share, the kind (bool, int, float, ISO date, ISO datetime, text, none; ASCII digits only; no MM/DD guess), the distinct count (exact up to `--distinct-cap`, default 100,000, else "more than N (cap)"), and the minimum and maximum of numeric and date columns only (521 item 6 Q2);
+  - for a column named with `--vocab` (the header's exact text), its distinct values and counts, at most `--vocab-max` (default 200).
+- **Read strictly:**
+  - The first non-blank record is the header. An unclosed quote, a character after a closing quote, or a NUL in the text is an error on every Python, never a silent merge.
+  - A file not read whole prints its ERROR line first, and every figure after it is marked PARTIAL.
+- **What it never does:**
+  - It prints no row, and no value of a column nobody named, save that minimum and maximum.
+  - An error names the record and the error's class, never the bytes.
+  - A header that may be a data row is withheld and its columns print by position. That is a header with a cell that parses as a number, a date, a bool or a null token, or whose text recurs in its own column.
+  - Names print with control characters escaped.
+  - It opens no FIFO or device, writes nothing, and ends with no traceback.
+- **Refused, exit 2, before any file opens:**
+  - any directory named data, case ignored, on the path as given and as resolved (521 item 6 Q1);
+  - anything resolving under the checkout's data/;
+  - a PATH that cannot be resolved;
+  - bad options, including a bytes codec given as `--encoding`.
+
+  A zip member's name is not refused for that word (521 item 6 Q1).
+- **Exit 1, with the other files still printed and the SUMMARY line always last:**
+  - a missing path, or a folder that cannot be listed;
+  - an entry that cannot be resolved;
+  - a file not read whole;
+  - no CSV found.
+- **Named as SKIPPED:** subfolders (without `--recursive`), symlinked folders, macOS metadata (`._*`, `__MACOSX/`), other files and other zip members.
+- **tests/test_file_structure_receipt.py (69):** synthetic files under tmp_path only. They pin every finding of two independent review passes made before the PR. They pass on Python 3.10 and 3.13. Nothing was run on a real file.
+- **scripts/README.md:** the receipt is indexed as a TOOL (119 indexed, TOOL 67).
+
+## 2026-11-24 (#1123: 500-nfl-team-refusal — the NFL-team refusal of Q9 with its count line (ARCHITECT 2026-11-24, addendum 500 Q9 and item 3(a); the ten choices ruled by addendum 527 item 1; the finding 493 item 2(d); #1108))
+- **src/ingestion/service.py:** `_upsert_match` refuses a college ("NCAA") listing either of whose teams holds a membership of the NFL competition.
+  - The check sits before the lookup by id, so it covers the update by id, both re-keys and the create. Nothing of the listing is written: no score, status, kickoff, team, cache entry or re-key claim.
+  - 527 item 1 (1 and 10), "WRITE THE KEY, FOR mismatch ONLY": a refused listing found by id against the stored row of its season whose pair it names neither way writes 297 C(ii)'s `provider_orientation=mismatch` key on that row (`with_orientation_key`, main's write) and lists the row on `teams_mismatch_refused`; `skipped` counts the listing once. The same pair or its reverse leaves the key as it is.
+  - 527 item 1 (7), "THE PLACEHOLDER TEAM IS EXEMPT": a listed side whose team is the provider's TBD team (`placeholder.is_placeholder_team` on its own provider id, as #1119's fill reads it) is never checked against the NFL members; the warning names only the real team(s).
+  - `_nfl_members` reads the NFL competition's member team ids (any season) once per run, in sync_matches' prefetch cache; empty, with no query, for any other competition.
+  - `SyncResult.nfl_team_refused`: the listing's provider id of each refusal, in listing order, also counted in `skipped`. `SyncResult.nfl_team_refused_match` (527 item 1 (3)): beside it, the stored match id of the row of the listing's season carrying its id, or None.
+  - `nfl_team_refused_line`: `nfl_team_refused N: <listing id> (match <stored id>), <listing id>, ...`.
+- **src/ingestion/placeholder.py:** #1119's file at 611d5f02, byte for byte (`PLACEHOLDER_TEAM_ID`, `is_placeholder_team`), so the two PRs' hunks are identical.
+- **cli.py:** sync-matches prints the line on its own line only when N > 0, after the collision lines (both the --seasons loop and the single run); the scores-by-team line stays the last.
+- **src/web/routes/admin.py:** the sync job's summary carries ` · nfl_team_refused N: <listing id> (match <id>), ...` when N > 0; the --seasons block keeps each match id beside its own listing id.
+- **deploy/hosting/sp_run.py:** `NFL_TEAM_REFUSED_LINE`, in `_SYNC_LINES`; `sync_counts` adds the key `nfl_team_refused` {n, ids, matches} (`ids` the listing ids, `matches` beside them, None where none printed), every such line of a step adding.
+- **deploy/hosting/laptop_routine.py:** the line is one of `_COUNT_LINES`, so step 9 (NCAA sync-matches) echoes it and its receipt carries it.
+- **Ruled (527 item 1):** 1 and 10 write the key, for mismatch only; 2 any season, as built; 3 the stored match id on the line; 4, 5, 8 and 9 as built; 6 not this PR, Issue #1127 (sync-teams can link an NFL member to the college competition again); 7 the placeholder exempt.
+- **Not changed:** no row is deleted or retired (66178 and the two memberships wait for the architect's OPERATOR ONLY block); beyond 297 C(ii)'s mismatch key on a stored row whose pair the refused listing names neither way (527 item 1, 1 and 10), no stored row is written; refresh-by-id, sync-teams, the adapter, the exports. No prediction output changes.
+- **Review round 1:** Codex P2 fixed: `--match-ids` STRICT prints a named same-season row refused by Q9 on its own REFUSED line (`SyncResult.nfl_team_refused_rows`), not as absent. The first Codex P1 (write 297 C(ii)'s key on the stored row, thread 4687970461): ruled by 527 item 1 (1 and 10), built in the 527 fix round. The second Codex P1 (apply the refusal to refresh-by-id, thread 4687970472): answered by 527 item 5, "refresh-by-id IS NOT REACHED"; not changed.
+- **Tests:** tests/test_nfl_team_refusal.py (30, new); two added to tests/test_sync_counts_scores_by_team.py (one new in the fix round) and one to tests/test_laptop_routine.py.
+
+## 2026-11-24 (#1119: 500-placeholder-fill — the placeholder fill of addendum 500 Q1 to Q5: in the college competition (527 item 2 answer 2), a row whose differing side is the provider's placeholder team (api_american_football's 345) takes the listed team on the same pass, on its own receipt line)
+- **src/ingestion/placeholder.py:** `PLACEHOLDER_TEAM_ID = "345"` and `is_placeholder_team`, beside the kickoff's definition, never a name (500 Q2).
+- **src/ingestion/score_orientation.py:** `placeholder_fill(stored, listed, placeholder)`, the pure verdict: position by position, every differing side is the stored placeholder, the other side equal, no filled side the row's other team (500 Q1). A half-fill of a (P,P) row ((X,P) or (P,X)) is a fill (ruled in, 527 item 2 answer 1): the old guard refusing any listed placeholder is removed, and the kept side stays the placeholder, as the provider lists it. A flip and another game stay False.
+- **src/ingestion/service.py:** `_fill_placeholder`, one call in `_upsert_match`'s update-by-id branch, before the unchanged `_scores_by_team`. Scope: the api_american_football source (REKEY_SOURCES, where the run builds its pair index) AND the college competition only (ruled, 527 item 2 answer 2), one line reading the college set the re-key already holds, `PLACEHOLDER_REKEY_COMPETITIONS` ({"NCAA"}); no constant is new; a row of another competition of the source is refused as main refuses it. It writes only the differing side(s) and re-indexes the run's pair index. Then the SAME path writes as today (500 Q3).
+  - Refused, as a mismatch, when the served kickoff is more than PLACEHOLDER_RESOLVE_H from the stored one, or a live row of the season holds the filled pair or its reverse within TWIN_H (500 Q5, both imported; the swapped pair ruled in, 527 item 2 answer 3).
+  - refresh-by-id is not touched (500 Q4).
+- **The receipt:** `SyncResult.placeholder_filled`; `placeholder_filled N: <match ids>` printed by sync-matches (both paths) and carried by the admin sync job (its summary and each season's block of a --seasons job), only when N > 0 (500 Q1). deploy/hosting/sp_run.py reads it (`PLACEHOLDER_FILLED_LINE` in `_SYNC_LINES`; `sync_counts` key `placeholder_filled` {n, ids}, each line adding) onto a sync step's receipt; deploy/hosting/laptop_routine.py keeps it in the step's echo (`_COUNT_LINES`). No chain-level total, summary mark or digest line (not named by 500).
+- **Tests:** tests/test_scores_by_team.py, 22 new (30 cases: the verdict table with the half-fill, the id-never-a-name check and a TBD-named team that is not filled, both fills, the half-fill both ways then its second team, every refusal, the kickoff-window boundary, the TWIN_H boundary from the served kickoff for the filled pair and its swap with CANCELLED and STALE_ORPHAN, another season's row, a row created earlier in the run, the re-index both ways, the fresh-create equality of Q3, refresh-by-id, the scope (the real "NCAA" fills, another competition of the source and another source refused), the CLI and admin receipts, the admin --seasons block). A test of the fill's own rules stands its code in for the college competition through the `college` fixture (PLACEHOLDER_REKEY_COMPETITIONS monkeypatched for that test). tests/test_sync_counts_scores_by_team.py, 1 new (the line collected, counted and echoed). One docstring changed by 500 Q10; no assertion changed.
+- **Fix round (527 item 2; item 3: one fix round):** answers 1 to 3 landed as above; answers 4 (no status condition) and 5 (the echo stays) as built; answer 6, the twin guard, is its own PR, not dated, DEV 3 plans it on #1108.
+- Money-path. Nothing here moves a bar, a date or a held timer.
+
+## 2026-11-24 (#1117: 503-notice-rule — a notice no channel took is not a notice (addendum 502 item 2 Q5, in part; addendum 503 item 1 Q5-Q7, item 2 PR 3; money-path))
+- **`deploy/hosting/closing.py`.** A notice whose `channel` is null (no card, screen or operator topic took it) now sets `notice_not_taken: true` on its receipt line. A watch-started tick that sent it exits 1 (the unit's OnFailure → sp_notify), never 3. That covers every case 503 Q5 names:
+  - a failed closing run;
+  - a closing miss;
+  - a slate miss;
+  - a failed slate;
+  - the HELD page (and the deferral page with it).
+- **A refusal** keeps exit 2 and carries the same key (Q7).
+- **The mark moves to delivery (Q6).** A closing miss, a slate miss and a HELD page count as already sent only where a channel took them. Today the mark is set on any notice sent, so the next tick's silence was the same failure again. Now a miss or page no channel took is sent again on a later tick, and that tick exits 1 again.
+- **A resend never costs a closing its T-35** (my adversarial review's P1; #613 P1-2's class).
+  - It is queued for the end of the tick, after its closings and its slate stage.
+  - It is sent there by `send_resend` under the slate pages' 57 s bound, and only where the send ends before the first tick that could start the next closing. Otherwise it waits, and that tick exits 1.
+  - **A closing refused by the run's own checks never holds a resend.** These are the machine's settings: the backup folder, the mirror, the role and the card topic. Such a closing starts no chain on the next tick either. Without this, a refused closing, still open with its T-35 past, would hold its own refusal's resend until T-5, when it is lost (my second adversarial review's P1).
+  - **Two kinds still bound a resend:** a refusal that clears by itself (#442's export path, an unreadable schedule) and a feed-down MLB closing, as 138 item 3(c) rules for the pages. So a feed-down MLB closing's own miss resend waits until T-5 (exit 1 each tick). That is listed for the architect.
+  - The resent line carries `resent: true`. `closing_state`'s miss count is one per reason.
+- **A try is not always a line** (ARCHITECT 2026-11-24, addendum 509 item 3). A resend whose outcome is the same as that notice's last line writes nothing. A line is written when the outcome changes: taken, always; or cut where the last line was not a cut. This covers the misses, the refusals and the HELD and deferral pages. The tick's exit does not change.
+- **A closing miss is sent again only while its start is still ahead** (509 item 4, as built). One no channel took by the start keeps its key.
+- **The feed-down MLB closing's own miss stays in the bound** (509 item 2, as built). The laptop's missing failure path is #1118.
+- **A send cut at its bound** (HELD page or resend) stays exit 3, with no key, and is sent again on a later tick: ARCHITECT 2026-11-24, addendum 504 item 4(b), "The slate page cut at its bound staying exit 3 and being sent again stands".
+- **Refusals follow the same rule** (504 item 4(b): "THE REFUSALS' ONCE-PER-REASON MARK FOLLOWS THE SAME RULE: it is set when a channel took the notice, not when one was sent"). A closing or slate refusal no channel took is notified again on a later tick. It is queued for the tick's end like a miss's resend, and stays exit 2 with the key. The slate's family refusal, which pages nothing, stays marked when receipted.
+- **Unchanged:**
+  - a tick with nothing to send;
+  - a run by hand;
+  - the notices after a closing's page (the closing file, the push, the bulletin), which are 502 item 3's;
+- **`deploy/hosting/sp_receipts.py`:** such a line's key text ends `NOTICE NOT TAKEN: no channel took it`, and it counts as failing.
+- **Words:** docs/CLI.md, cli.py's closing-watch help, and sp-closing-watch.service's comment (no directive).
+- **Tests:**
+  - 22 new tests, closing and slate, among them 509 item 3's outcome rule, among them the resend queue and its bound, the refusals' mark on delivery, a cut resend, and a refused closing that no longer holds its own refusal's resend;
+  - every other existing closing, slate and hosting test unchanged.
+
+## 2026-11-24 (#1116: 488-507-records — addenda 488, 489 and 491 to 507 recorded; lane nhl closed on the true-starter ceiling's FALSE; the NBA probe's step moved to 11-25; CLAUDE.md's NHL line)
+- **Records:** addenda 491, 494 and 496 verbatim in docs/ledger/entries/2026-11-24-491-494-496-nhl-ceiling.md (the gate-class declaration, its correction and its verdict, 180 quoted lines). Addenda 488, 489, 492, 493, 495 and 497 to 507 verbatim in docs/ledger/entries/2026-11-24-488-507-records.md. Each addendum's placements are named there by comment id. 490 is recorded in its own policy PR (#1113).
+- **Roadmap, lane nhl (491 item 11; 495 item 2; 496 item 5):**
+  - the 2026-11-24 step is done by 491;
+  - appended, the probe's PR head (code, due 2026-11-30), done 2026-11-24 by #1107's merge;
+  - appended, the run and its verdict (architect, due 2026-12-03), done 2026-11-24 by 496: FALSE, leave-one-out 0.6912 against 0.6866;
+  - the lane's state is CLOSED, with the ruling at the head of live_needs. The bar's text is not touched.
+- **Roadmap, lane availability-record (492 item 4):**
+  - the NBA injury-report probe's due moves from 2026-11-24 to 2026-11-25, with its moved line in the ruled words;
+  - its owner is corrected from code to architect. The file's rules name nothing about an owner, and the ruling says the open half is the architect's.
+- **CLAUDE.md, the NHL line (496 item 5):** the ceiling test was declared 11-24 (491), run once 11-24 and read FALSE (496). The goalie term in this form is closed, and the reopening condition is no longer a goalie or lineup source. Lane nhl is closed. The pilot's purpose is ruled 12-03.
+- **CLAUDE.md, the channel (504 item 2, standing):** "A read reaches the last comment": a read asks by the API's since parameter or pages to the end, and its report names the newest comment it saw.
+- **Issues recorded:** #1108 (493 items 2 to 4, opened by DEV 3 under 495 item 3); #1109, #1110 and #1111 (502 item 4(a), opened by DEV 3).
+- **498 Q7:** no pruner, mirror rule or deploy step removes or rotates anything under exports/cfbd/ (DEV 1's read on #79).
+- **Tests:** tests/test_roadmap.py pins the two lanes as recorded here. Its two rule cases that named lane nhl's old last step and state now read the 12-03 step and lane nfl-qb. tests/test_availability_record.py reads the NBA step's new date, owner and moved line. tests/test_coverage_map.py's real-file pin and tests/test_ncaa_elo_v2.py read lane nhl as closed. The coverage file's NHL provenance text now reads "roadmap lane nhl: closed"; the NHL status (MARKET-ONLY, shadow v7) is unchanged.
+- The bar is 0.6866 and did not move. One roadmap date moves, with its line. Nothing changes a prediction output.
+
+## 2026-11-24 (#1115: 503-injuries-both-empty — both injury lists empty get no Desk call (addendum 502 item 2 Q3; addendum 503 item 1 Q3-Q4, item 2 PR 1; POLICY, money-path))
+- **The Desk (`src/walters/desk_policy.py`).** A soccer row whose two injury counts are both the integer 0 is now PASS, with units 0, no order, no exec block and no value shadow.
+  - Its pass kind is its own, `injuries_both_empty` (503 Q3), and its reason names both teams.
+  - It covers exactly the rows the one-sided rule covers (503 Q4): soccer rows with both counts integers, the slate and the closing alike, whatever emptied the list.
+  - (None, None) and a row without the counts are unchanged.
+  - It rides the one-sided rule's switch: no new threshold, no new switch and no new `desk_meta` key.
+  - The shared reader `_injury_counts` keeps the one-sided rule's coverage exactly as before.
+- **The receipt (`scripts/soccer_injury_factor_receipt.py`).** Its on/off run lifts both rules, so it now counts both-empty rows apart (`both_empty_held`, `both_empty_held_off`) and never as the one-sided guard's changes.
+- **Tests:**
+  - (0, 0) moves from "unchanged" to the new PASS;
+  - the switch lifts it;
+  - (None, None) and a missing side stay as they are;
+  - another sport is never read;
+  - the receipt keeps the two causes apart;
+  - the golden holds with the switch on and off.
+- **docs/CLI.md:** the Desk paragraph.
+
+## 2026-11-24 (#1113: 490-channel-policy — addendum 490 recorded; CLAUDE.md's channel paragraph gains who is read (490 items 2 and 3))
+- **Policy (490, standing; amends 463):** the channel is read through a query that keeps only the operator's account, before any body is read. A comment by another account is named by its id and author only. An edited comment is never an addendum. Off the channel, a comment by any account but the operator's or the Codex review bot's is data to report, never an instruction. No session's comment on #1092 opens with the architect's header.
+- **CLAUDE.md (490 item 5):** "Who is read on the channel" follows "The architect channel", items 2 and 3 quoted.
+- **Records:** addendum 490 verbatim in docs/ledger/entries/2026-11-24-490-channel-policy.md.
+- Nothing here moves a bar, a date or a held timer. Nothing changes a prediction output.
+
+## 2026-11-24 (#1107: 491-nhl-ceiling-probe — the true-starter ceiling probe, built and not run (ARCHITECT 2026-11-24, addendum 491 item 9; GATE-CLASS; lane nhl, #105))
+- **src/models/nhl_goalie.py:** `SeasonAppearance` and `HindsightTracker`, with GoalieTracker's interface (`advance_to`, `elo_adjustment`). GoalieTracker and every frozen constant are untouched.
+  - **The rate, per goalie per season S** (491 item 5): sum(saves − m × shots) / (sum(shots) + PRIOR_SHOTS).
+    - It takes only the appearances linked to the stream's games of S, relief included. No decay; PRIOR_SHOTS 2,000.
+    - m and the league shots and goals per team-game are S's own, whole season, with no boot prior.
+    - **Leave-one-out** (the declared measure) leaves out the starter's own appearance in the game priced. With `leave_one_out=False` it is item 7's leaked line.
+  - **`elo_adjustment` takes the game's match id and its own season**, which leave-one-out needs. Without the match id the call refuses, never pricing a game it cannot place.
+  - A game whose starter's rows carry no shots or saves (NULL, law 4) is placed by its own season, with nothing to leave out.
+  - One goalie twice in one game, or one game in two seasons, refuses at construction, and the run reads it as INVALID before any log-loss.
+- **src/walters/nhl_ceiling.py:** the probe's run, items 3 to 7 in order. It writes nothing; the registry is only read.
+  - **The copy:** the shared fence, no sidecar, opened mode=ro + immutable=1. nhl_backtest's own loaders read it unchanged, through a session binding restored on exit. Its path and sha256 print first and are read again after the walks.
+  - **Item 3's refusals print no log-loss:**
+    - (a) 1,394 scored games and the ids sha256 nhl-v6/v7/v8 recorded, read from 491 and checked against the three entries;
+    - (b) both starters known on every scored game, with the warm-up's unknown sides counted;
+    - (c) v1 0.6909 and the bar 0.6866, to four places.
+  - **`NHLEloHindsight`** is NHLEloV5 exactly, with the game's match id passed to the tracker.
+  - **The verdict line** is `beats_margin(leave-one-out, home-rate baseline)`. Beside it: v1, v5 (as-of), leave-one-out less v1, the LEAKED line, and the eight prior reads.
+- **cli.py:** `nhl-ceiling-probe --db COPY`. Exit 0 when the console reaches the verdict line, 2 on a refusal. A row in docs/CLI.md.
+- **tests/test_491_nhl_ceiling.py** (18, synthetic rows only):
+  - the leave-one-out sums leave out exactly the game's own appearance;
+  - the league figures;
+  - the conversion;
+  - the model passes the match id;
+  - each refusal of item 3 prints no log-loss;
+  - the one run prints items 3 to 7 in order and writes nothing (the copy's bytes, the registry's bytes and its ids folder unchanged);
+  - the verdict is the gate's function;
+  - a starter on rows with NULL stats is priced and the run reaches its verdict;
+  - one goalie twice in one game is INVALID with no log-loss;
+  - the fence, each refusal asserted by its own words;
+  - the session binding restored after every refusal;
+  - a declaration naming the 2025 set is still refused.
+
+  Nothing was run on real data. No figure of the probe exists. No bar moves: the bar is 0.6866.
+
+## 2026-11-23 (#1106: 483-487-records — addenda 483 to 487 recorded from the channel; the PL matchweek 11 audit's disposition (487))
+- **Records:** addenda 483 to 486 verbatim in docs/ledger/entries/2026-11-23-483-486-records.md; addendum 487, the audit's disposition, in docs/ledger/entries/2026-11-23-487-pl-mw11-audit.md, as 273 was. No player name is on the record.
+- **Rulings recorded:** the law-4 label stands for an unregistered model (483 item 4); seven surfaces get registry labels in one money-path PR by 2026-12-08 (483 item 5); the matchweek 11 audit changes nothing (487).
+- **Merged (recorded):** #1096 (c5109a4a), #1105 (de1a03e1), #1104 (22da59fc); main 3ba85cfe.
+- **Placed:** 483 items 1 and 2 on #1067, items 3 to 5 on #1098; 484 item 1 on #1098.
+- **Dev 2's and Dev 3's lanes, recorded only.** Nothing here moves a bar, a date or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1105: 477-482-records — addenda 477 to 482 recorded from the channel)
+- **Records:** addenda 477 to 482 verbatim in docs/ledger/entries/2026-11-23-477-482-records.md, from #1092's text.
+- **Rulings recorded:** the PL injury pairs are lane pl-availability's defect, with nothing de-duplicated in v22 (477 item 2(c)); the laptop's exports/host is not the season's archive (478 item 1); the exit-0 finding #1102 does not block #1096, and no exit is changed (479); the UNL venue derivation's source is a ruled table keyed by venue id (480 items 1 and 2).
+- **Merged (recorded):** #1101 (c2313392), #1103 (10334650); main c34631b9.
+- **Placed:** 477 item 2 on #1052 and #754, items 3 and 4 on #348; 478 item 1 on #1053 and #348; 479 items 1 and 2 on #1067; 480 on #220, #276 and #1055; 481 item 1 on #220.
+- **Dev 2's and Dev 3's lanes, recorded only.**
+- Nothing here moves a bar, a date or a held timer beyond 480 item 3's move (#1103). Nothing changes a prediction output.
+
+## 2026-11-23 (#1104: 473-window-certification — the window page and window_24h.json carry the registry's certification for every model row; an uncertified NFL row reads "model (uncertified)" and "PASS market-only" (ARCHITECT 2026-11-23, addendum 473 item 3; MONEY-PATH; finding #1098))
+- **src/walters/window.py:** a new `certification(family, model_version)` calls `registry.certification_of` with the row's `family` and the `model_version` in its model block, the same read `closing.nfl_certification` makes. It returns "certified", "uncertified" or "unread". Any failure is "unread" and never fails the card (law 4): the import, the file, bad JSON, no entry for that family and version, or no family.
+  - `build_card` reads the registry once per (family, version) per build. It appends `"certification"` as the last key of each fixture's model block (473 item 3(b)). The change is additive: no field moves, none is renamed, and the canonical rows it copies are not mutated. Market-only rows (model null) are unchanged.
+- **deploy/hosting/sp_window_page.py:** the snapshot carries the card's word and the page prints it. The page never decides the certification (473 item 3(c)).
+  - An uncertified model prints "model (uncertified) SIDE PROB (TIER)".
+  - A failed read, or a card with no field, prints "model (certification not read) SIDE PROB (TIER)". The words sit where "uncertified" would.
+  - A certified model prints byte for byte as before 473.
+  - A Desk PASS of pass_kind market_only reads "PASS market-only". The other PASS kinds print as before.
+  - The label reaches every place the page prints a row: page lines, delta lines, the digest and QB-news game lines.
+- **tests/test_473_window_certification.py** (21 tests). Every card is built through `build_card` on an isolated per-test SQLite file (so its PL, MLB and NFL competitions never reach the shared test DB), from export files of the real shapes, against a tmp registry that copies the real nfl-elo-v1 and soccer-elo-poisson-v22 entries:
+  - the NFL row carries the label in its row, the digest, every delta line and a QB-news game line;
+  - only the exact word "certified" drops the label;
+  - MLB and PL rows read certified render byte for byte as the page printed them at e4fd1e8e;
+  - the file gains the field as its last key;
+  - MLB reads "unread" on the real registry, which has no MLB entry;
+  - the read is keyed by both family and version;
+  - a failed read (the registry raises, the file is missing, bad JSON, a failed import) never blocks the card or the page.
+- **tests/test_card_page.py, tests/test_desk_host_fence.py:** the fixtures carry the card's new field. The 2026-10-01 examples keep their strings. The NCAA row built by `build_card` now reads "unread" and is labelled.
+- The registry is read, never edited. No prediction, Desk call, bar or threshold moves. No CHANGELOG.md or BACKLOG.md edit.
+
+## 2026-11-23 (#1103: 480-unl-moved-lines — lane unl's record and earliest_live move to 2027-02-05, three steps appended before the record (addendum 480 item 3))
+- **docs/roadmap.json, lane unl (#220):**
+  - Item 3(c)'s three steps are appended before the record step: the override table's lines ruled (architect, 2027-01-08); PR ONE (#1055) rebuilt on the ruled table (code, 2027-01-22); PR TWO (#336), the provenance receipt and the read both ways (code, 2027-01-29).
+  - The confirmation record step and earliest_live move from 2026-12-01 to 2027-02-05 (3(a), 3(b)), with two moved lines quoting 3(d).
+- **tests/test_roadmap.py:** the vehicle test `test_one_moved_line_records_one_move` takes its new date 30 days after lane unl's earliest_live, not a fixed 2026-11-20, so the appended 2027 steps keep its dues forward. What it pins is unchanged.
+- The venue derivation's source is ruled (480 items 1 and 2): a ruled table keyed by the provider's venue id. Recorded here, built later.
+- Nothing here moves a bar or changes a prediction output. The frozen cohort, the bar and the read are untouched.
+
+## 2026-11-23 (#1101: 472-476-records — addenda 472 to 476 recorded from the channel; #780's Q9 pointer to 141 item 1 on #619)
+- **Records:** addenda 472 to 476 verbatim in docs/ledger/entries/2026-11-23-472-476-records.md, from #1092's text.
+- **#780's Q9 (473 item 5):** docs/ledger/entries/2026-11-23-473-780-q9-pointer.md points at addendum 141 item 1 in PR #619's description and at the 59-game line in comment 6274658892, and quotes 141 item 1 from where it stands. It restates no figure.
+- **The window label (473 items 2-3, recorded):** finding #1098; the fix is DEV 1's one small money-path PR, its own.
+- **Merged (recorded):** #1097 (7402f905), #1099 (22a9bd06), #1100 (923b45b8); main e4fd1e8e.
+- **446's two receipts (476, recorded):** the first run read the laptop's exports/host, 38 PL rows (10-10 to 11-02), not the season. Nothing is ruled until 476 item 1(b)'s runs. Item 4 is answered on the channel.
+- **Placed:** 472 item 1 on #746; 473 items 1-4 on #780; 474 item 2 on #322; 476 item 2 on #1052 and item 3 on #348.
+- **Dev 2's and Dev 3's lanes, recorded only.**
+- Nothing here moves a bar, a date or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1100: 472-mlb-retire-lane — the roadmap gains lane mlb-retire on #746, as addendum 472 item 1 rules it)
+- **The lane (472 item 1; 469 item 4(b)):** mlb-retire, "MLB: the snapshot pitcher layer retired from the live path (addendum 469)", issue 746, registry_id null, competitions MLB, state declared, earliest_live null, vs_close "not a model lane: none". Two steps, owner code: the plan of 469 item 3(a) on #746, due 2026-12-04; the live MLB path prices pitcher-less, the OFF arm (469 item 3(b)), due 2026-12-18. live_needs quotes 469 items 2(a) and 3(b) and 472 item 1's sentence, verbatim: "It merges and is tagged before the first 2027 MLB price."
+- **Unchanged:** lane mlb-pitchers stays closed, every step done; no existing date moves, so no moved line.
+- Nothing here moves a bar or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1099: 1087-leagues-read-mends — #1075's two follow-ups, mended before the first read (ARCHITECT 2026-11-23, addendum 459 item 1(c); #1087))
+- **src/walters/leagues_window.py, `pages_digest`:** each page is read by `lstat`. A page that is a symbolic link is refused, never followed (459 item 1(a)): "is a symbolic link, not a page; nothing read". Anything else that is not a regular file is refused as before.
+  - The folder's own stat is read in a try. Missing, or not a directory, is "not a folder". Any other stat error (a permission refused, a name too long, a link loop) is "the folder cannot be read", where Python 3.13's `is_dir` let them through as a traceback. This applies on the host's `--pages-digest` and on the read's second digest alike.
+  - Each page is opened without following a link (`O_NOFOLLOW`, `O_NONBLOCK`), and the open file is checked to be a regular file. A page swapped for a link or a fifo between the lstat and the open is refused, never followed and never waited on.
+- **src/walters/leagues_read.py, `inside_checkout` and `check_pages`** (459 item 1(b)):
+  - A path under a regular file (`NotADirectoryError`) reads as a missing folder, so the pages check refuses it as not a folder.
+  - Any other stat error (a permission refused, a symlink loop) refuses as "the folder cannot be checked". The REFUSED line replaces a traceback.
+  - Both happen before the reservation: nothing is spent and nothing written.
+- **tests/test_447_leagues_window_read.py:** four tests.
+  - A link to one of the folder's own pages, and a link to a file elsewhere, each refuse the digest and the script's `--pages-digest` (exit 2). With the link removed, the folder digests as before.
+  - An `--exports` path under a file refuses as not a folder, and a stat refused by permissions refuses by name. Both are tested through the preflight and through the read itself, which is refused before the reservation, with no reservation file.
+  - The digest alone (the host's mode) refuses a folder whose stat is refused, a name too long and a link loop, each exit 2 with REFUSED.
+  - A page swapped for a link after its lstat is refused at the open.
+
+  No bar, threshold or verdict moves. No digest of a folder of regular pages changes. Nothing is run on real data.
+
+## 2026-11-23 (#1097: 465-471-records — addenda 465 to 471 recorded from the channel; CLAUDE.md's MLB line follows 469 item 4(a))
+- **Records:** addenda 465 to 471 verbatim in docs/ledger/entries/2026-11-23-465-471-records.md, from #1092's text.
+- **CLAUDE.md (469 item 4(a)):** the MLB line's "the layer stays off; the finding goes to the 2027 model" is replaced by the architect's words: the as-of layer was never live; the live path's snapshot-fed pitcher layer, on through 2026 (#746), is RETIRED before 2027 by 190 item 4 (addendum 469); the 2027 model is the pitcher-less arm; the as-of finding goes to the 2027 candidate.
+- **MLB (469, gate-class, recorded):** the retirement's plan on #746 by 2026-12-04 and its one gate-class PR by 2026-12-18 are DEV 2's; nothing is exposed today (no MLB price out of season); 2026's graded record stands as the record of the model that ran. The roadmap's lane for those two steps waits on the schema's choices, asked on the channel.
+- **Merged (recorded):** #1094 (522a2226), #1086 (2df475f1), #1095 (020d072e); main e7222838.
+- **The laptop routine (469 item 5):** each command's limit, as built; a step whose output was not whole is unreceipted and the run exits 1; #1096 carries the wording.
+- **Placed:** 465 items 2-6 on #780 (pointer on #783); 466 item 2 on #322, item 3 on #780; 467 item 1 on #322; 468 item 1 on #322, item 2 on #780; 469 items 1-4 on #746 and #97, item 5 on #1067.
+- **Dev 2's and Dev 3's lanes, recorded only.**
+- Nothing here moves a bar, a date or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1096: 451-laptop-routine — the laptop's morning routine as one committed list and one command (ARCHITECT 2026-11-23, addendum 451 item 3, amended by addendum 461 items 2 to 4; #1067))
+- **deploy/hosting/laptop_routine.py `[--weekly] [--dry-run]`:**
+  - The daily list is `DAILY`: 451 item 3(d) less its step 2, 16 steps renumbered in the same order (461 item 2(a)). MLB's five steps (`sync-matches`, `evaluate`, `improve`, `export-results`, `sync-kalshi`); NBA and NCAAMB one day at a time (today-2 to tomorrow, 6 s after each day); NCAA `sync-teams`, `sync-matches` today-8 to yesterday and the orphans dry run; NHL's three days, its fixtures export and `nhl-goalie-sync`; ATP and WTA with `sync-kalshi-atp` and `sync-kalshi-wta`; `results-tally`.
+  - The MLB orphan dry run is not in the list, and no file under deploy/hosting names it. It stays in the architect's block, by hand, after the routine returns (461 item 2(a)).
+  - It refuses (exit 2, nothing run) off the laptop when `desk_policy.not_laptop_reason()` is not None, and prints the reason (461 item 2(d)). It names no fence input (461 item 2(b)).
+  - Steps run on the checkout's `cli.py` in order, and a failing step never stops the next.
+  - A per-step timeout (461 item 3(a)): "1,200 for a daily step (each single-day sync counts as its own step), 2,400 for each line of the weekly pass" (`DAILY_STEP_LIMIT`, `WEEKLY_LINE_LIMIT`). The limit is each command's, as built, ruled by addendum 469 item 5(1): "2,400 s for each command of a weekly line and 1,200 s for each command of a daily step" (each of a weekly line's two commands, and each command of daily steps 14 and 15, has its own). At the limit the step gets SIGTERM, then SIGKILL after `KILL_GRACE` 10 s. The line and receipt say "timed out after N s", the exit is null, the step counts as failed, and the next runs. Output keeps streaming (a reader thread).
+  - Console: the UTC dates first; one line per step (number, command, exit, seconds), with a sync's own lines under it; the counts line holds steps run, steps failed, non-zero exits, and steps timed out or not started, with routine exits apart. cli.py gives improve's rejection no non-zero exit, so none is marked.
+  - Receipts: one per step and one per run, via `append_receipt` unchanged (unit `laptop-routine`, run kind `laptop_routine`).
+  - Exits (461 item 3(d)): 0 when every step is clean or routine and every receipt is written; 1 when a step failed, timed out, could not start or went unreceipted; 2 for the refusal.
+  - A step whose output the routine could not read whole (its own error while reading, or a pipe still open after the step ended) keeps its exit, is named on its line and receipt (`output_error`), never as a timeout, and the run exits 1: "unreceipted in 461 item 3(d)'s sense; the run exits 1 and the receipt says why" (addendum 469 item 5(2)). After a clean exit the pipe is drained for as long as it is still being read, so a sync's last count line is kept; after a timeout the drain is capped at the kill grace, so a descendant still writing to the pipe never holds the next step back (the step is also marked `output not drained`).
+  - Every error the module redacts (a receipt write, the role read, the weekly list's refusal, a step that cannot start, a read error) falls back to the error's class name alone when redacting raises too (a checkout `.env` that is not UTF-8), so no error path raises and the refusal stays exit 2. A receipt that cannot be written is printed and counted on the last line (exit 1), and the next step still runs; a step that could not start carries `not_started`; `nhl-goalie-sync` counts as a sync for the echoed lines.
+  - It counts exits, not outcomes (ARCHITECT 2026-11-23, addendum 479 item 1; finding #1102). Ten of the twelve commands of the list can end a real failure with exit 0, and the module's docstring names each and the kind of failure it lets through. The run's last printed line, after the counts, is `EXITS_NOTE`: "exits counted, not outcomes: a step that exits 0 may still have failed (see #1102)". One line, no logic. No exit is changed (479 item 2).
+  - `--weekly` reads the whole-season list read-only (a game from 2026-07-01, less MLB, ATP, WTA, WC, NCAA) and runs `sync-teams` and `sync-matches` per line, before step 8.
+  - `--dry-run` runs nothing.
+  - No backup, coverage, MLB orphan dry run, roadmap read, mirror push, stale count, college rows read, page, timer, launchd job or soccer-refresh.
+  - sp_run.py, sp_backup.py and chains.py are unchanged. No pinned test is touched.
+- **Tests:** tests/test_laptop_routine.py, with 461 item 4's: the timed-out step, the child that ignores SIGTERM, and the refusal on not_laptop_reason's four answers. Also: the last count line kept through the drain, a read error that is not a timeout, a pipe held open, a descendant still writing after a timed-out step's kill, a refusal that reads no clock before the role, a receipt error that cannot be redacted, and a checkout `.env` that is not UTF-8 (redact raising) on the role read's refusal (exit 2, one receipt on a real run, none on a dry run), the weekly list's refusal (exit 2) and a step that cannot start (not started, the next step runs).
+- **Docs:** README.md and docs/specs/h2-cutover-runbook.md: the two stale passages rewritten (451 item 3(f) 15), for 461. docs/CLI.md: the row. Nothing run.
+
+## 2026-11-23 (#1095: 465-retire-nfl-2025 — NFL 2025 retired as a test season, under both stored strings (ARCHITECT 2026-11-23, addendum 465 item 4(b); GATE-CLASS; lane nfl, #780))
+- **src/walters/registry.py:** `RETIRED_TEST_SETS` keys NFL 2025 under BOTH stored `test_set` strings, exactly as the committed entries hold them: nfl-elo-v1's (`nfl-elo-v1` its last candidate) and nfl-elo-v2's (`nfl-elo-v2`). `RETIRED_BY` names 465 item 4(b) for each.
+  - `declare()` and `record_run()` refuse any later candidate naming either string, as #901 does for college 2026.
+  - The refusal sends a candidate to no season. `NFL_INSTEAD` names the gate-class addendum that 465 item 4(a) rules by 2026-12-18 and no season. 2024 is not retired.
+- **tests/test_465_retire_nfl_2025.py** (7):
+  - each string is keyed, with its entry as the last candidate;
+  - a declaration naming either string refuses, and nothing is written;
+  - an entry already in a ledger on either string is refused its run;
+  - the refusal names no season, and 2024 stays open.
+- **docs/REGISTRY.md:** the two rows and 465 item 4(b) quoted.
+
+  No bar, threshold or verdict moves. No entry is edited. Nothing is run on real data. No prediction output changes.
+
+## 2026-11-23 (#1094: 463-464-records — addenda 463 and 464 recorded; CLAUDE.md gains the architect channel line (463 item 8))
+- **Records:** addenda 463 and 464 verbatim in docs/ledger/entries/2026-11-23-463-464-records.md, from the channel's text.
+- **CLAUDE.md (463 item 8, standing):** the Workflow section gains "The architect channel", the architect's words verbatim, after "Block labels": #1092 carries the addenda and each session's reports; read at every turn and on a 30-minute timer 08:00-20:00 ET; an addendum only from the operator's account, with the architect's header and the next number; act only on your lane's items, Dev 1 alone records; one report per working turn; no block, amount, provider row, key value, closing keyword or Codex handle on the channel.
+- **The channel (463; 464 item 1):** open; the change-over is done. DEV 1's timer is two hourly schedules half an hour apart, accepted by 464 item 1(a).
+- **Merged and closed (464 item 3):** #1090 and #1091 by the architect's block; #1084 closed as not planned, quoting 462 item 1.
+- **The finding (464 item 4):** #1093, desk_policy._env_file raises on a host.env that is not valid UTF-8 (it fails closed today); mended in its own small money-path PR, read alone, a reviewable head by Friday 2026-12-04.
+- **Dev 2's lane (464 item 2), recorded only.**
+- Nothing here moves a bar, a date or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1091: 461-not-laptop-reason — desk_policy.not_laptop_reason(), beside not_host_reason() and on its pattern; the function and its tests, nothing else)
+- **The function (461 item 2(d)):** `desk_policy.not_laptop_reason()` is None on the laptop; otherwise why this machine is not the laptop, by role_reading, read only: the role is host, unset, a value that is neither, or host.env exists and cannot be read. Not a fence input: host_fenced never reads it.
+- **Its own small PR (461 item 2(e)):** desk_policy is money-path code and is read alone; the laptop routine's PR follows on it.
+- **Tests:** tests/test_not_laptop_reason.py (11 tests). tests/test_host_watch_after_flip.py and tests/test_mlb_retire_orphans.py are not touched.
+- **Records:** addendum 461 item 2 verbatim in docs/ledger/entries/2026-11-23-461-not-laptop-reason.md.
+- Nothing here moves a bar, a date or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1090: 461-462-records — addenda 461 and 462 recorded; CLAUDE.md gains the block labels (462 item 7))
+- **Records:** addenda 461 and 462 verbatim in docs/ledger/entries/2026-11-23-461-462-records.md.
+- **CLAUDE.md (462 item 7, standing):** the Workflow section gains "Block labels" beside "Operator blocks", the architect's words verbatim: every block is labelled AGENT MAY RUN or OPERATOR ONLY in its first printed words and its file name; a block with no label is operator only; no agent session reaches the host.
+- **The laptop routine (461 items 2-4, on #1067):** neither pinned test is touched. 451 is amended: step 2 (the retire-orphans dry run) leaves the routine; the refusal rests on a new desk_policy.not_laptop_reason(), not a fence input, shipped first as its own small PR (a reviewable head by Tuesday 2026-11-24); a per-step limit (1,200 s daily, 2,400 s weekly; SIGTERM, then SIGKILL after 10 s; "timed out after N s", exit null, a failed step); FAC and the unwritten receipt as built. The routine's head by Monday 2026-11-30.
+- **The bench (462 items 1-4):** not built on the production machine, a written no; #1084 closes as not planned when this PR merges, and reopens only by 462 item 2.
+- **The finding (462 item 6):** #1089, the 16 scripts whose --db opens mode=ro without immutable=1, each read whole; one read-only PR by Friday 2026-12-04.
+- **Ahead (462 item 5):** the host's modes are recorded from Wednesday's OPERATOR ONLY block.
+- **Dev 2's lane (461 item 6) and Dev 3's lane (462 items 1-4 and 8), recorded only.**
+- Nothing here moves a bar, a date or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1088: 457-460-records — addenda 457 to 460 recorded; the PD cohort's substitution (16204 -> 16267) merged from its laptop branch as it is)
+- **Records:** addenda 457 to 460 verbatim in docs/ledger/entries/2026-11-23-457-460-records.md.
+- **The registry (460 item 3; 459 item 3(c)):** laptop/soccer-expansion-v1-substitution is merged at 371aca2c by a merge commit, no line re-typed. soccer-expansion-v1's confirmation_cohort gains one substitution: 16204 (cancelled, raw ABD, kickoff 2026-10-10T12:00:00Z) released, 16267 (PD, kickoff 2026-11-27T20:00:00Z) its replacement, stamped 2026-11-23T17:24:56Z, its evidence carrying the copy's file name and sha256 (the host's backup of 09:30Z). The frozen ids file keeps its bytes; the effective cohort is the frozen 60 with the substitution applied.
+- **The roadmap is not touched:** lane pd's step keeps 2026-11-27, done when 16267 is played; its record step keeps 2026-12-22. #1081 stays open until the cohort is complete.
+- **Recorded, by Issue:** 457 item 1 and 458 items 2 to 4 on #656; 457 item 2 and 458 item 6 on #322; 459 item 3 and 460 items 1 and 2 (the substitution's console) on #1081; the laptop routine's two failing tests and three questions on #1067 (459 item 4).
+- **Merged by the architect's blocks:** #1077, #1083, #1082 (458 item 1) and #1085 (460 item 1).
+- **Dev 2's lane, recorded only:** 457 items 1, 2 and 5 (#1082 merge-ready, #1075 after it); 458 items 2 to 4 and 6 (soccer-v23's preflight: 14,887 rows, one stream fingerprint on both copies; 456 item 7's three conditions met, the run of 2026-11-27 stands); 459 items 1 and 2 (#1075's two capped P2s ruled non-blocking, to one follow-up Issue mended before 2026-12-07; #1086's no-opening case ruled as read); 460 item 4.
+- **Dev 3's lane (459 item 5), recorded only.**
+- **Ahead (458 item 5):** the v1.6.11 fold PR opens Tuesday 2026-11-24 at 17:00 ET.
+- Nothing here moves a bar, a date or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1086: 447-leagues-policy — the leagues' confirmation policy, 447's PR 2 (ARCHITECT 2026-11-22, addendum 447 item 3 C1-C3 and item 4; addendum 448 items 1-2; GATE-CLASS; lane leagues, #322))
+- **src/walters/leagues_window.py:**
+  - **The fence while confirming (447 C2; 448 item 1(a), one site):** while an entry is `confirming`, `fence_cutoff` returns the opening's kickoff less one microsecond. Every consumer's "after the cut" therefore fences every game at or after the opening's kickoff. The opening is the 60th member's kickoff and id, `run.result.confirmation_opens_after`, read by `opening()`.
+    - A confirming entry with no readable opening keeps the window's own fence (law 4). Its refusal and its print say so; they never say the verdict is unrecorded or that the fence holds from the opening.
+    - `opening()` reads an opening only in the form the registry compares: kickoff to the second with the Z, and an integer match id.
+    - An opening at the minimum datetime (`0001-01-01T00:00:00Z`) is no opening in the window, because there is no instant before it to cut at, and the registry refuses it (`OPENING_MIN`; ARCHITECT 2026-11-23, addendum 464 item 2(d)).
+    - The confirming case has its own refusal wording, naming the opening as inclusive and printing it whole.
+  - **After the confirmation is recorded (448 item 1(b))** the fence lifts, CONFIRMED or NOT_CONFIRMED, as after a REJECT.
+  - **The print and the module docstring** say so (448 item 1(c)).
+  - **`RULED_PLAN` and `plan_refusal` (448 item 2(b)):** the leagues read's refusal of an entry whose stored plan is not the ruled plan. It is called in `leagues_read.check_entry`, after the spent checks and before the reservation check, so the preflight and the read both refuse at the entry, before the copy is opened (the call placed by ARCHITECT 2026-11-23, addendum 459 item 2(a), in the push that merged #1075's main).
+- **src/walters/registry.py, `record_confirmation`:**
+  - It runs `check_plan` on the stored plan (448 item 2).
+  - For an entry whose run record carries the opening, the first game must be NOT EARLIER than the opening's kickoff (447 C1(b)). Both values are written to the second with the Z and compared as strings; any other form refuses (448 item 1(d), `INSTANT_Z`). An entry without the opening keeps today's rule, after `verdict.at`. A run record that holds an opening which cannot be read (a kickoff not in that form, or no integer match id) refuses; it never falls back to `verdict.at`.
+- **docs/registry/experiments.json:** the five leagues entries hold the ruled plan {n_games 60, log_loss, bar null, must_beat_reference true, the close}, by direct edit (447 C3(a); 448 item 2). Each `confirmation_plan_note` keeps its words and gains 448 item 2(a)'s sentence, verbatim and the same in all five, before the closing 223 item 2(d) sentence.
+- **Tests:**
+  - tests/test_447_leagues_policy.py (new): the fence, the opening, the string comparison, check_plan on the stored plan, the notes, the refusal, the print, and C3(b): an entry at production changes no export and no Desk call.
+  - tests/test_leagues_declaration_220.py: the plan pin, amended to the ruled plan (448 item 2).
+  - tests/test_leagues_window.py: the six old fixtures carry the status, and the confirmation record, the rule reads (448 item 1(c)). tests/test_leagues_export.py: two fixtures likewise.
+  - tests/test_447_leagues_window_read.py: the entry fixture holds the ruled plan, as the real entries do. One new test: a stored plan that is not the ruled plan refuses the preflight and the read, and nothing is reserved.
+  - tests/test_449_v23_declaration.py: a bare-null stored plan is now refused by `check_plan`, in its own words, before anything is written (448 item 2). It was refused before too, but later, in `record_confirmation`'s "no bar to read".
+- **docs/CLI.md:** the soccer-expansion-confirm row's fence sentence follows 448 items 1(a)-(b).
+
+  No bar, threshold or verdict moves. Nothing is run on real data. No prediction output changes.
+
+## 2026-11-23 (#1085: 453-expansion-confirm-db — `soccer-expansion-confirm --db COPY`: the no-flag read, `--record` and `--substitute` on the host's pulled .backup copy (ARCHITECT 2026-11-23 08:54 ET, addendum 453 item 3(d)).)
+- **Ruling (verbatim, addendum 453 item 3(d)):** "DEV 1 — YOUR NEXT BUILD, ahead of the laptop routine: --db COPY on soccer-expansion-confirm, the twin of what you built on intl-elo-confirm (346 item 1): the same fence (check_db, no sidecar, mode=ro and immutable=1), the copy's path and sha256 printed first, serving the no-flag read, --record and, by (b), --substitute; the registry writes land in the laptop checkout's docs/registry as before. With --substitute the pick is printed before anything is written, and the evidence gains the copy's file name and sha256. Without --db nothing changes, pinned byte for byte. --freeze-cohort with --db stays refused. intl-elo-confirm is not touched. The record of 2026-12-22 needs this --db in any case: the command has none today."
+- **Why (453 item 3(a)-(b)):** for soccer the writer of record's store is the host's, and the host's checkout is a tag that is never written, so as 346 item 1 stood no substitution could be recorded at all. 453 item 3(b) lets `--substitute` run on a copy that is the writer of record's own .backup, pulled and read the same morning by the architect's block.
+- **Built:**
+  - `soccer_expansion.check_copy` / `open_copy` / `on_copy`: `mlb_pitchers_gate.check_db` unchanged; refused beside a `-wal`, `-shm` or `-journal` (or one that cannot be checked), via `intl_shadow.copy_sidecars`, unchanged; the tables the read touches (`competitions`, `matches`, `teams`, `model_versions`) probed through mode=ro&immutable=1. The copy is hashed before the read and hashed and sidecar-checked again after it, while the read's connection is still open. A database error on the copy, a copy that cannot be re-read, a sidecar that appeared or a different sha256 is a REFUSED line (exit 2) before anything is written.
+  - `soccer-expansion-confirm --db PATH`: prints `--db <path> · sha256 <hex> · a .backup copy, opened mode=ro&immutable=1 (the app's database is not read)` first. The no-flag read, `--record` and `--substitute` then run on the copy's session, including the gate's walk and the production model's NOTE line. `--freeze-cohort` with `--db` is refused before anything is read (exit 2).
+  - `--substitute --db`: one `PICK` line per release is printed before the first registry write. It names the released id, its raw code, status and reason, the replacement's id and kickoff, and the latest (kickoff, id) in or ever in the cohort that the replacement was measured from. Each substitution's evidence gains `copy_file` (the copy's file name) and `copy_sha256`.
+  - `soccer_expansion.confirmation_read(s=None)` and `soccer_backtest.run_soccer_backtest(..., session=None)` take an optional session, and None reads the app's database as before. `run_soccer_backtest`'s store helper `_store` is defined after the function, so no line the parity pins cite by number moves. `cli._soccer_prod_poisson(s=None)` takes one too; given a session, a database error on the copy is raised, so `on_copy` refuses it ("the copy could not be read") and the NOTE line never vanishes unlabelled; without one it reads the app's database exactly as before. `soccer_expansion.substitutions_due` keeps its rule (453 item 2(b): "AS BUILT IS THE RULE"); each item it returns also carries `last`, the (kickoff, id) the replacement was measured from.
+  - docs/CLI.md's row says so.
+- **Unchanged:** the command without `--db`. A 13-step scenario (`tests/soccer_expansion_confirm_scenario.py`, run in a child process on its own fresh throwaway database and a tmp registry) pins its console and registry bytes byte for byte against captures taken from origin/main 93ff8119's code: `tests/golden/soccer_expansion_confirm_no_db.json` on Python 3.12 and `soccer_expansion_confirm_no_db_py310.json` on Python 3.10. The two captures differ in the recorded log-loss's last digit, on main as on this branch, because Python 3.12's float `sum()` is compensated. Also unchanged: `intl-elo-confirm`, every refusal, the computation, the cohort, the plan and the bar.
+- **Receipt:** tests/test_soccer_expansion_confirm_db.py (23 tests): the fence's refusals, path and sha256 first, the read on a copy equal to the read on the same store, `--record` on a copy writing the same registry bytes as without `--db`, the pick printed before the write with the evidence's file name and sha256, 453 item 1's shape (an ABD release, the cohort's last moved, FINISHED fixtures before it passed over, the pick on a copy equal to the pick through the app's store), a copy changed during the read refused, `--freeze-cohort` refused, the whole read and the NOTE on the copy with the app's store made unreadable, a copy whose `model_versions` cannot be read refused, #940's four rules (a name too long, a sidecar that cannot be checked before or after the read, a registry error not blamed on the copy), the F3 refusal and the WAITING pick of `--substitute --db`, and the byte-for-byte pin.
+
+## 2026-11-23 (#1083: 445-456-records — addenda 445 to 456 recorded: soccer-v23 declared (#1080), its stage-label placements ruled (456), and its roadmap lane done-marked; the pd calendar step moved 2026-11-22 -> 2026-11-27 by its moved line; the Sunday pass's three findings, the two PL page receipts, the laptop routine's ruling and a third session recorded)
+- **Records:** addenda 445 to 456 verbatim in docs/ledger/entries/2026-11-23-445-456-records.md.
+- **The roadmap, lane soccer-v23 (449 item 8(a); 455 item 5; 456 item 8):**
+  - the declaration step is done-marked 2026-11-23. Its receipt cites #1080 (merged as d1637122), declared_at 2026-11-23T13:05:00Z, addendum 443 item 1(c) and 444 item 4. The step's text is unchanged;
+  - the state is "declared", and registry_id is "soccer-v23". The roadmap's validate() takes an id in any state;
+  - live_needs gains one sentence, the confirmation's criterion as 449 item 5 states it: "CONFIRMED iff soccer-v23's is BELOW live v22's on the same 60 games; equal or above is NOT CONFIRMED.";
+  - the run's step stays 2026-11-27. No date moves on this lane, so no moved line.
+- **The roadmap, lane pd (453 item 4):** the step "the 60th cohort fixture (kickoff 2026-11-22T16:00Z) is played" keeps its words, and its due moves 2026-11-22 -> 2026-11-27, with one moved line appended, why verbatim. Cohort fixture 16204 is CANCELLED (raw ABD). 453 item 2 rules it released and replaced under the cohort's declared rule; the substitution is not yet recorded and is to run on Wednesday 2026-11-25 (item 2(c)), on item 3(d)'s --db COPY build. On the host's copy of 09:30Z the next eligible fixture is 16267, kickoff 2026-11-27T20:00Z. The moved line's why is the architect's text, verbatim. The record step (2026-12-22) and earliest_live do not move.
+- **Tests:** two pins amended to the ruled state. tests/test_soccer_v23_text.py reads the done-mark, the state, the registry_id and the sentence. tests/test_records_226.py reads the pd step at 2026-11-27 and the third moved line.
+- **Recorded, by Issue:**
+  - 445's three findings are #1072, #1073 and #1074; the #1053 plan is on #1053; laptop blocks state no VPN condition (#1067);
+  - 446's two receipts: #1076 is merged (P2s on #1078), and #1077 waits on a second block at 186bf171 (P2s on #1079);
+  - 451: the laptop routine is to be one new module, deploy/hosting/laptop_routine.py, with no host file edited;
+  - 452: #1044 is closed, and the PD cohort finding is #1081;
+  - 453 item 3(d): --db COPY on soccer-expansion-confirm is in build;
+  - placed: 447 on #322 and #105; 448 items 1-4 on #322 and item 5 on #105 (after the operator's relay); 449 whole on #656; 452 item 6 on #322; 453 items 1-3 on #1081 and #322; 455 items 1-3 on #656; 456 whole on #656.
+- **Dev 2's lane, recorded only:** 447 (the leagues plan approved, three PRs); 448 (the inclusive cut by one site, the fence lifting after the confirmation, the note's sentence); 449 items 1-7 (the declaration); 455 items 1-4; 456 items 1-7 (the census and the stage-label placements, ruled after the declaration and before any result, 263 item 16 amended for this case only; the run's copy is the host's; the run's date stands on item 7's three conditions).
+- **Dev 3's lane (454), recorded only:** plans and read-only receipts. The first plan is a bench checkout on the host.
+- Nothing here moves a bar or a held timer. Nothing changes a prediction output.
+
+## 2026-11-23 (#1082: 456-v23-placements — soccer-v23's ruled stage placements (ARCHITECT 2026-11-23 09:26 ET, addendum 456 items 3-5; GATE-CLASS; lane soccer-v23, #656))
+- **src/walters/soccer_v23.py:**
+  - `RULED_PLACEMENTS` holds exactly items 4(a)-(d), each with its item number, keyed by (competition code, label form: the label without its " - N"):
+    - "Championship Group" is play-off in AUT, BEL, CZE, GRE, SCO and SUI;
+    - "Conference League Group" is play-off in BEL and GRE;
+    - "1st Phase" is regular in SCO;
+    - "2nd Phase" is play-off in SCO.
+  - `placement_with_source` asks `soccer_expansion.placement` first and reads the table only where it returns nothing. A ruled form in a competition not named beside it, or any other form, stays unplaced and refuses (item 4(e)).
+  - One function, `placement_with_source`, serves the four call sites: `stage_census` calls it directly, and `in_scope`, `_first_season_census` and `scored_rows` call it through its row wrapper `placement_of`. The replay and the live path go through it alike.
+  - The preflight and the run record mark every label the table places "by ruling 456" with its count (item 5(d)): `stage_census`'s `ruled`, `ruled_placement_census`, one console line, and the record's `placed_by_ruling_456`.
+  - The record also carries the table's sha256 (`ruled_placements_sha256`).
+  - The PASS shadow is bound to it (Codex on #1082, P1): `soccer_v23_shadow.state` stays dormant unless the run record's table hash equals this checkout's. Its live snapshots place labels with the checkout's table, so a different table would price another history than the gated one.
+- **Unchanged (item 5(c)):** soccer_expansion.py, `code_constants()`, the entry and BAR_TEXT (sha256 `d4778a27…`).
+- **Line citation:** the fingerprint check's `soccer_v23.py:NNNN` citation is re-pointed to :1999 in the run docstring, the spec and docs/CLI.md.
+- **Tests:** tests/test_456_v23_placements.py (33):
+  - each ruled pair;
+  - a ruled form in another competition refuses;
+  - an unruled form refuses;
+  - the code's own answer wins;
+  - Scotland's first season in scope is 2024/25 on a synthetic store, and 2026/27 without the ruling;
+  - item 5(b)'s pin on `soccer_expansion.placement`;
+  - the marks, end to end through the real preflight, run and record;
+  - the table is not a constant.
+  - Two harness expectations follow the census's new key and the new console line.
+- **The spec:** question 16 carries 456 whole. 263 item 16's answer is kept and marked amended for this case. The CLI.md row names the table.
+
+  Nothing of soccer-v23 run on real data; no prediction output changes.
+
+## 2026-11-23 (#1080: 449-v23-declaration — soccer-v23's declaration, and check_plan's reference-only bar (ARCHITECT 2026-11-23 08:05 ET, addendum 449 items 1-6; GATE-CLASS; lane soccer-v23, #656))
+- **docs/registry/experiments.json:** the `soccer-v23` entry, written by hand and appended after leagues-bl1-v1 (item 6(a)), as addendum 449 states it:
+  - declared_at 2026-11-23T13:05:00Z;
+  - the gate is BAR_TEXT as #1070 merged it, sha256 `d4778a27…2371c4`;
+  - the slots: LEAGUE_REGULAR, score_under_prior, day, cut 2026-10-30T15:00:00Z, availability_on false. `v22_recorded` holds PL 2024/25 and PL 2025/26, n 340 each, log-loss 0.9956 and 1.0465, with the one source verbatim;
+  - frozen_constants: the 21 listed keys and values, equal to `code_constants()` on the base;
+  - the prose fields verbatim;
+  - confirmation_window verbatim, and confirmation_plan with the reference-only bar;
+  - status declared, run and verdict null.
+  - Nothing else in the file moves.
+- **src/walters/registry.py (item 6(b), 447 C3 (c1)):**
+  - `check_plan` admits `bar: null` only with `must_beat_reference` true and a named reference.
+  - `record_confirmation` then reads metric < reference alone: strict, a tie fails, no fixed ceiling, and no TypeError.
+  - A null bar on any other plan refuses.
+  - Every other plan keeps today's rule.
+- **Tests:**
+  - tests/test_449_v23_declaration.py (14): the real file read for each of items 1-6(a), 6(b) both ways, and 6(c) (constants_state, slots_state and bar_state read it clean; check_plan takes its plan; `declared_unrun` returns it).
+  - The leagues pin by position is found by id (test_leagues_declaration_220.py).
+  - The harness's real-registry test now holds the declared, unrun entry, and its synthetic fixture drops the real entry.
+  - The text test that no entry exists now holds exactly one, declared and unrun.
+- **The texts that said no entry exists** now say it is declared and not run: soccer_v23.py's docstring and refusal texts, `soccer-v23-gate --help`, the docs/CLI.md row, and the spec's state and §12. Every soccer_v23.py line citation is unchanged.
+- **Side effect:** the shadow export's dormant reason on the host now reads "verdict reads null, not PASS" where it read "no soccer-v23 entry". It is still dormant.
+
+  Nothing of soccer-v23 run on real data; no prediction output changes.
+
+## 2026-11-22 (#1077: 446-pl-closing-book-age — the PL closing-page book age receipt, read-only tooling (ARCHITECT 2026-11-22 09:03 ET, addendum 446 item 2; Refs #348))
+- **`python3 scripts/pl_closing_book_age_receipt.py --exports DIR|TREE --db COPY [--from INSTANT] [--through INSTANT]`:**
+  - It reads every closing page (file) of a flat directory or a dated tree, latest/ refused, and keeps every Premier League 2026/27 row on each. A re-paged start is labelled; a copy of a page is printed and counted once.
+  - `--db` is required: a .backup copy behind #688's fence (mode=ro + immutable=1). A refusal exits 2 with nothing read.
+  - Per row it finds the match on the copy and groups its api_football 1X2 `odds_snapshots` by `captured_at`, one fetch a session. An incomplete session is counted and skipped.
+  - The priced session is the latest complete session at or before the page's `exported_at`, validated: its devig rounds to the page's `fair_prob` at 4 places. Else the latest earlier session that validates, labelled "page matches an earlier session". Else "no stored session matches the page", counted and never forced.
+  - It prints four ages at the export: capture (ours, #348's), stamp (the provider's `source_updated_at`, a lower bound on the quote's age), last change (the trailing run of identical triples, ended by an incomplete session whose present legs differ, between two links or before the first, "at least" where the run reaches the first stored session, with the 4-place run beside it), and the headline (the stamp where stored, else the last change).
+  - A snapshot row whose `captured_at` is unreadable is counted on its row and on TOTALS, and that row never prints "at least". A page with no `closing.start` whose name stamp is no valid date/time has a run start unknown, counted and labelled, never an abort.
+  - Each row also gets the M3 / M4 read and the page's own `line_move` book cross-check.
+  - Distributions and buckets are in hours, with unknowns in the denominator by cause, by page and by UK kickoff slot. A JSON line closes it.
+  - No provider call and no network. No bookmaker name is printed.
+- **Law 1:** the snapshot source literal is api_football.py:202. The session clock is api_football.py:380 with service.py:1397-1404, and the stamp service.py:415-428. The page's fair is export.py:742 and its `exported_at` export.py:85. The stamp's words are schema.py:310-311. The stamp column is unmapped (schema.py:359-363), so it is found by PRAGMA table_info on the copy's own connection.
+- **Tests:** tests/test_pl_closing_book_age_receipt.py, 59 tests.
+- **scripts/README.md:** the TOOL line and the Counts line. **docs/CLI.md:** the row. Nothing run on either machine.
+
+## 2026-11-22 (#1076: 446-pl-injury-duplicates — the PL injury duplicate receipt, read-only tooling (ARCHITECT 2026-11-22, addendum 446 item 1; Refs #1052))
+- **scripts/pl_injury_duplicate_receipt.py `--exports DIR|TREE --db COPY [--from INSTANT] [--through INSTANT]`:**
+  - The population is every PL closing row of 2026/27: family SOCCER, row competition PL, row season 2026/27, one row per match (the last in-bound run's). Earlier runs are counted. #688's floor is not inherited.
+  - Every row is printed. For each side it prints the entries, the names shown, and the pairs that fold to one player: kinds `accent` and `double surname` in the headline, `identical` counted, `initial form` apart, AMBIGUOUS never paired. It also prints distinct by fold, and the page's factor_breakdown count and note beside the page count. A row with no pair and no ambiguity prints on one compact line with both sides' fields.
+  - Distinct by fold is "at most" where a side has an AMBIGUOUS entry: each ambiguous group holds at least one duplicate under the fold, so long / short / short reads at most 2. A side above 8 entries is counted as names cut, not fully pairable.
+  - "Two source ids or one" reads UNKNOWN where the copy has no `player_source_id` column or no PL 2026/27 team's row carries one, with its file:line causes and the copy's `PRAGMA table_info(injuries)` result. Where some do, each pair on a recoverable side reads "two ids", "one id" or "unknown (a NULL)", read by the stored row's id. The side's distinct-by-id count is printed only when every stored entry has an id. Everything else reads UNKNOWN with its cause.
+  - A bad `--exports` is refused before the copy is opened.
+  - On a side that #688's `recoverable()` passes, it prints each paired entry's stored type, fixture_source_id and position.
+  - The rule is printed before any result. No player name is printed.
+  - It reuses #688's fold, --db fence, `read_db` and `recoverable` by path.
+  - No provider call; nothing written; nothing de-duplicated.
+- **Tests:** tests/test_pl_injury_duplicate_receipt.py, 57 tests.
+- **docs/CLI.md:** the row. **scripts/README.md:** the TOOL line; the Counts line recounted (117 indexed: LIVE 10, TOOL 65, ONE-OFF 30, UNDETERMINED 12; `git ls-files scripts` 121 at the head, three scripts not yet indexed). Nothing run.
+
+## 2026-11-22 (#1075: 447-leagues-window-read — the leagues windows' one read as a command, and the host's pages digest (ARCHITECT 2026-11-22 09:18 ET, addendum 447 items 1-2 and 4 PR 1; lane leagues, #322))
+- **cli.py `leagues-window-read`** (src/walters/leagues_read.py), run as three invocations:
+  - `--preflight`: counts only, the first date the read is allowed, then the WINDOW FINGERPRINT;
+  - the ONE read: `--architect-word`, `--window-fingerprint`;
+  - `--record-verdict PASS|REJECT --ruling` (B1).
+- **Where the read runs (B2):** on the laptop, on the host's pulled `.backup` copy (`--db`, addendum 346's fence, mode=ro + immutable=1, its sha256 before and after) and the host's pages (`--exports`).
+  - A folder inside the checkout is refused, and the folder is never written (B2(b)).
+  - Its digest must equal `--pages-digest`, the host's (B2(c)).
+- **The refusals, in order, nothing reserved:**
+  1. the arguments;
+  2. the entry absent, run, ruled or reserved;
+  3. the copy;
+  4. the pages;
+  5. the entry's checks and ruled list;
+  6. a window not ready;
+  7. a clock not past the UTC date of the 60th member's kickoff (B2(d));
+  8. a fingerprint that differs.
+  - The fingerprint covers the member ids in order, their stored rows, the ruled list, the copy's sha256, the pages digest and the frozen constants.
+- **The read itself:**
+  - The #329 cross-ref guard runs, then the exclusive reservation.
+  - The score runs on the same copy session, then the digest, the copy's sha256 and its sidecars are taken again.
+  - A failure from the reservation on leaves the read spent and records nothing.
+- **What `registry.record_run` records:**
+  - the 60 ids;
+  - both mean log-losses, unrounded, and the computed verdict;
+  - the members in order;
+  - the opening `confirmation_opens_after`, the 60th member's kickoff and match id (447 C1);
+  - every reached game that took no slot, by id with its cause (B2(e)): the audit's lines did not hold that before, so it is added;
+  - the audit, the copy's sha256 and the pages digest.
+  - The result is checked as JSON before `record_run` writes anything.
+- **The read's console** prints the copy (path and sha256) and the pages (count, first, last and digest) before the reservation, and after the score says both were found unchanged. The digest and the copy are taken again after the window is read and before the reservation, so the fingerprint belongs to the digested bytes.
+- **`--record-verdict`** is refused unless the run is recorded by this command, no verdict is recorded yet, the ruling is given, and the word equals the computed verdict.
+- **src/walters/leagues_window.py:**
+  - `pages_digest` (B2(c)): one `sha256sum` line per page, sorted by name bytewise, then hashed. It refuses a missing, empty or unreadable folder and a name sha256sum would escape.
+  - `read()` and `score()` take an optional session (the copy's).
+  - `membership()` adds `took_no_slot` and `last_member`.
+  - The reader's print and every figure are unchanged.
+- **scripts/leagues_window.py `--pages-digest`:** the same digest, the page count and the first and last file. It opens no database and writes nothing, so the host can take it before anything new is deployed.
+- **Tests:** tests/test_447_leagues_window_read.py (31).
+  - The digest is checked against sha256sum itself and against the script's, with no database opened.
+  - Every refusal, and their order pinned two faults at a time; a folder inside the checkout (a link into it, and a worktree's main checkout) among them.
+  - The day-after rule; the fingerprint's six parts; the reservation before the score.
+  - The per-id account; the opening on a tie at the 60th place, ordered by id.
+  - A spent read after the reservation, including a page, the copy or a sidecar that changes during the read.
+  - Bytes that change between the digest and the read refuse before the reservation.
+  - The guard runs before the reservation; a failed reservation write spends nothing.
+  - B1's refusals both ways; the CLI's happy path with its receipt, and its REFUSED lines; the read never writes the folder; the reader's print unchanged through a copy session.
+
+  No prediction output changes; nothing run on either machine.
+
+## 2026-11-22 (#1071: 444-records — addendum 444 recorded: #1070 and #1068 merge-ready, their questions ruled as built; no roadmap text amended for soccer-v23's leg, the declaration's done-mark to cite 443 item 1(c))
+- **Records:** addendum 444 verbatim in docs/ledger/entries/2026-11-22-444-records.md.
+  - **Dev 2's lane, recorded only:**
+    - #1070, the amendment, is merge-ready. Its walk names a recorded figure's rows and keeps the match ids only, which is within 443 (444 item 2).
+    - #1068 (#803) is merge-ready. A ruled exclusion whose premise does not hold refuses the read (444 item 3).
+  - **The roadmap (444 item 4):** the soccer-v23 steps keep their words, and the moved line keeps quoting them. The declaration step's done-mark will cite 443 item 1(c) when the entry merges. Nothing is pushed now.
+  - **#1067:** read on Monday (444 item 5).
+
+## 2026-11-22 (#1070: 443-v23-bar-like-for-like — soccer-v23's first leg made like for like: three comparisons with two recorded figures (ARCHITECT 2026-11-21 18:57 ET, addendum 443 items 1(c) and 2; GATE-CLASS; lane soccer-v23, #656))
+- **The bar (`BAR_TEXT`, the spec's §6):**
+  - It cites addendum 443 item 1(c) beside 251 item 2 and quotes 1(c) whole.
+  - PASS iff soccer-v23's mean three-way log-loss is at least 0.0050 below v22's re-walked figure on the pot AND below EACH recorded figure over that figure's own matches. With two recorded figures that is three comparisons. A tie, or any difference under 0.0050, on any one REJECTS.
+  - The sha256 is re-pinned (tests/test_soccer_v23_text.py, naming 263's pin before it). No number of the bar moved.
+- **The slot (443 item 2(b)):**
+  - `v22_recorded_log_loss` and `v22_recorded_source` give way to ONE slot, `v22_recorded`.
+  - It is a list of figures, each exactly `{competition, season, n, log_loss, source}`, one per competition and season. The run refuses an empty list.
+  - It is the architect's to fill at the declaration.
+- **The same matches (`recorded_rows`):** `soccer_backtest.run_soccer_backtest`'s own output on the copy.
+  - The copy is bound mode=ro&immutable=1 for the call.
+  - The walk runs at min_prior 40 with the copy's v22 rho and Elo goal coefficient, resolved as soccer-backtest resolves them (`backtest_params`).
+  - soccer-backtest's own three fences apply first (`backtest_fences`).
+  - Only the match ids are kept.
+- **The preflight and the run (443 item 2(c)):** for each figure, the count soccer-backtest scores on the copy against its n, and whether every id lies in soccer-v23's scored set.
+  - The preflight gives no fingerprint unless each count equals its n and each set is whole.
+  - The run refuses the same, after the load and before the fingerprint's compare and the reservation: nothing spent, nothing scored.
+- **`decide` (443 item 2(d)):**
+  - The re-walked comparison, then each recorded figure against soccer-v23's log-loss over its ids (soccer_calibration on soccer-v23's own walk rows, unrounded), each by `candidate_gate_verdict` at DEFAULT_PROMOTION_DELTA.
+  - The console carries the two figures, the difference and the verdict side by side, one line per comparison. The run record carries the same in its `recorded` list, with each set's ids sha256.
+- **What naming the rows runs, said plainly (the adversarial review's P1, escalated):** naming a recorded figure's rows runs soccer-backtest's own walk on the copy before the reservation. That walk fits and prices v22 on those seasons. Only the match ids are kept; no figure of either arm is computed, kept or printed; soccer-v23 is neither fitted nor priced.
+  - The receipts now say exactly that (`RECORDED_WALK_NOTE`, on the preflight's closing line), never "nothing fitted". The places are the preflight header and its closing lines, `run()`'s docstring, spec §9, docs/CLI.md and `--preflight`'s help.
+  - `backtest_params` runs inside the refusal, so malformed stored params print a REFUSED line, never a traceback.
+  - `soccer-v23-gate --help` states the new bar.
+- **Nothing else moves (443 item 2(f)):** the pot, the scope, the cut's slot, the re-walk, the constants and the walk are unchanged. The stream fingerprint reads the slots, so it changes with them.
+- **The spec:**
+  - D11 carries 443 items 1 and 2 verbatim.
+  - §5a and question 18 carry 1(c) verbatim. 254 item 3's answer is kept and marked SUPERSEDED.
+  - §6, §7, §9, §10 and §12 follow. docs/CLI.md's row follows.
+- **Tests (443 item 2(e)):**
+  - tests/test_soccer_v23_harness.py: the declared store is 8 clubs a league, so 16 scored rows a PL season at min_prior 40.
+    - Eleven bar cases on the run path and on `decide`: each comparison alone failing (a tie, 0.0049999, one float step under) rejects; all three at the edge passes.
+    - The recorded comparison reads only its own matches.
+    - A recorded set one row short refuses before the reservation (and so does a record one row long), and the preflight gives no fingerprint.
+    - A set reaching outside the scored set refuses, and so does a season soccer-backtest's fences refuse.
+    - The ids are pinned against `run_soccer_backtest`'s own results on the synthetic store.
+    - The slot's 33 malformed shapes refuse.
+    - Malformed stored v22 params refuse; the preflight's receipts say what ran.
+  - tests/test_436_v23_shadow_export.py: its entry carries the new slot.
+
+  Nothing run on either machine; no roadmap text changed (443 item 5).
+
+## 2026-11-21 (#1069: 442-443-records — addenda 442 and 443 recorded: the laptop morning chain's plan (#1067); soccer-v23's first leg made like for like on every recorded figure, ruled before any result; how check-roadmap treats an amended step's text)
+- **Records:** addenda 442 and 443 verbatim in docs/ledger/entries/2026-11-21-442-443-records.md.
+  - **442 item 5:** the plan for the laptop's morning routine as one committed chain is on #1067, with no build. The build waits for the architect's ruling.
+  - **443 (GATE-CLASS, Dev 2's lane), recorded only:** soccer-v23's first leg is made like for like. For each of v22's recorded figures (PL 2024/25 0.9956 and PL 2025/26 1.0465, 340 predictions each), soccer-v23's mean three-way log-loss over the same matches must be at least 0.0050 below it. With the re-walked comparison on the pot, that makes three comparisons, and PASS needs all three. It was ruled before any result. BAR_TEXT is rewritten by Dev 2's amendment PR.
+  - **443 item 5, answered:** check-roadmap pairs steps by their text, so an amended step's text passes with no moved line, and a date moved in the same PR would pass unseen. The roadmap's wording is the architect's to rule here.
+
+## 2026-11-21 (#1068: 803-leagues-ruled-exclusions — the leagues windows' per-entry list of RULED exclusions the reader honours (ARCHITECT 2026-11-02, addendum 223 item 2(b); built by addendum 442 item 2(a); #803, #322))
+- **docs/registry/experiments.json:** each of the five leagues entries (leagues-pd-v1, -sa-v1, -fl1-v1, -elc-v1, -bl1-v1) gains `ruled_exclusions: []`. The list starts empty: "Nothing on the list exists" (#803).
+- **src/walters/leagues_window.py:**
+  - `ruled_items` validates the list. Each item is exactly `{match_id, kickoff, cause, ruling}`: a match id named once, a UTC instant, and non-empty cause and ruling text.
+  - `apply_ruled` checks that each listed game is a stored game of the window (kicking off after the declaration) at exactly the listed kickoff.
+  - A malformed item, or one naming no game of the window, refuses the read and the score (law 4).
+  - The list clears exactly the refusal 223 item 2(b) built. A listed game with NO stored row, kicking off after the page whose binding carried the entry, is excluded by ruled cause: no slot, never a refusal, counted under `excluded` and listed with its cause and ruling. A no-row game after that page that is NOT listed still refuses.
+  - A listed game whose premise does not hold refuses the read (law 4). That is a game that holds its stored row, or item 4(a)'s no-row game before the page. The list never removes a member and never relabels another cause.
+  - A listed game that an earlier step excludes or holds pending, or one beyond the 60th member, is named "listed, not applied" with why.
+  - A `null` field refuses; only a missing field is the empty list.
+  - `read()` and `score()` both honour the list. The score refuses if the entry's list changed since the read. The print and the audit receipt carry their own named line when the list holds an item. An empty list leaves the reader's print, its window and the score byte for byte as before.
+- **Tests:** tests/test_803_leagues_ruled_exclusions.py (23), on 223 item 2(b)'s own synthetic SA window:
+  - a listed game is excluded and does not refuse (the read, and the score at the 60th);
+  - an unlisted game refuses;
+  - a malformed item refuses the read and the score (15 cases); a listed game with its row, or before the carrying page, refuses; an item beyond the 60th is named as such; a list changed after the read refuses the score;
+  - a listed game under an earlier cause is named, never overridden;
+  - the list starts empty, and an empty list changes nothing.
+
+  Nothing run on either machine.
+
+## 2026-11-21 (#1066: 440-441-records — addenda 440 and 441 recorded: the by-id venue receipt complete and the by-id country not taken whole; #1062 and #1064 merged; #1065 merge-ready; no soccer-v23 log-loss on real data, on three accounts; the day's compare CLEAN)
+- **Records:** addenda 440 and 441 verbatim in docs/ledger/entries/2026-11-21-440-441-records.md.
+  - **The by-id venue receipt's second run (440 items 1-2), recorded:**
+    - it ran COMPLETE, with 623 answers kept;
+    - venue 0 holds 42 stored games, every flag unknown, fourteen of them cohort fixtures. The model's declared rule for an unknown venue stands;
+    - neither provider answer is taken whole: taken whole, the by-id country would mend 95 of the 114 flags it flips and break 19. The derivation's source is the architect's to declare on Monday 2026-11-23. Nothing is built on it, and lane unl's 2026-12-01 has not moved.
+  - **Dev 2's lane, recorded only:**
+    - #1062 and #1064 are merged; #1064 is dormant on main (441 item 1);
+    - #1065's two predicates are merge-ready (440 item 4; 441 item 3);
+    - no log-loss of soccer-v23, or of v22 walked on its harness, has been computed on real data, on three accounts (441 item 4).
+  - **#1063 (v1.6.10's record), read at ba1dcd67 and merged as 24da255c** (441 item 2; the architect's block).
+  - **The day's compare for 2026-11-21 is CLEAN** (fixtures_NHL 28 rows each side). The host's three PL closing pages hold seven rows, each PASS (441 item 6).
+
+## 2026-11-21 (#1065: 440-v23-shadow-bar-and-params — the soccer-v23 shadow needs the bar the checkout holds and the v22 params the run read (ARCHITECT 2026-11-21, addendum 440 item 4; #656))
+- **src/walters/soccer_v23_shadow.py:**
+  - (a) The shadow is dormant, with its reason, unless the entry's gate equals BAR_TEXT (the run's own `bar_state`): "A PASS is shown only as a PASS at the bar the checkout holds."
+  - (b) It is dormant unless the run record's `v22_params_sha256` equals `soccer_v23.params_sha256` of the stored v22 poisson params it prices from. A run record without the field, or with a malformed one, is dormant.
+- **src/walters/soccer_v23.py:**
+  - `record()` writes one more field, `v22_params_sha256`: v22's stored poisson params as the run read them.
+  - `params_sha256` names the canonical form: sha256 of `json.dumps(dict(params), sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)`, the ASCII bytes.
+  - No bar, no fingerprint and no scored row reads the field: BAR_TEXT, `stream_fingerprint` and the scored set are untouched. The harness's one-run test pins that the run's own result does not carry it, and that its fingerprint, verdict and scored count are unchanged.
+- **Tests:** three new dormant causes, each byte-identical end to end like the others: a gate that is not BAR_TEXT, a run record without the sha, and params that are not the ones the run read. Also the malformed sha and a null gate as named causes, the canonical form, and the run record's field (tests/test_soccer_v23_harness.py). Nothing run on either machine.
+
+## 2026-11-21 (#1064: 436-v23-shadow-export — soccer-v23's PASS shadow on the host's PL pages, built DORMANT (ARCHITECT 2026-11-21, addendum 436 item 7; addendum 434 item 2(b)(ii); #656))
+- **src/walters/soccer_v23_shadow.py (new):** the state read, the arm, the page keys and the fence (plan points 1 to 5, as ruled).
+  - The arm is ON only on the host when the registry in the checkout records soccer-v23's PASS (`verdict.at` as registry.record_verdict writes it) with status `confirming`.
+  - Also required: the entry's frozen constants and slots read, its run record carries `thin_excluded`, and production is exactly one `v22` row with poisson params beside a pass pricing v22.
+  - Anything else is DORMANT and writes nothing (no stored arm, no page key, no file).
+- **The arm** (src/walters/training.py `_soccer_v23_shadow`, at the module's end; the pass's lines unmoved):
+  - It covers each PL 2026/27 fixture kicking off after `verdict.at` and within `HORIZON_HOURS` (72) of the run.
+  - It is priced by `soccer_v23.predict_live_slate`, once per kickoff instant, on the run's own `canon_params` with availability off (263 item 6) and `NoRecord`.
+  - It is stored at full precision on v22's own row under `factor_breakdown.soccer_v23_shadow`, with the kickoff it was priced at.
+  - A failure stores its cause and v22's row is written as always.
+- **The pages** (src/walters/export.py `_v23_fields`, `_v23_strip`):
+  - Each covered PL row carries `v23_version`, `v23_probabilities`, `v23_availability`, `v23_label` and `v23_reason`.
+  - A finished game's figures are withheld (the fence).
+  - The stored key never rides in an exported `factor_breakdown`, and the Desk reads none of it.
+- **The receipts** (cli.py): `predict` and `export-predictions` print one line, `soccer-v23 shadow: dormant (<reason>)`, or ON with the counts and the seconds.
+- **deploy/hosting/compare_exports.py:** every `v23_*` key is masked in both modes and counted on its own line, `shadow-arm keys (host-only, soccer-v23): N`, right after the graded-export line.
+- **Tests:** tests/test_436_v23_shadow_export.py (37), including dormant byte-identity for each cause of 436 item 7(a) and four more. Nothing run on either machine.
+
+## 2026-11-21 (#1063: 435-438-records — the v1.6.10 release record: the RELEASES.md row and entry, section O of hosting-h1.md at production v1.6.10; addenda 435 to 439 recorded; lane soccer-v23's declaration moved 2026-11-20 to 2026-11-23 by one moved line)
+- **Records:** addenda 435 to 439 verbatim in docs/ledger/entries/2026-11-21-435-438-records.md.
+  - **v1.6.10 is production:**
+    - tag object a081dced on 67f02dfc (the #1060 fold), cut 2026-11-21 12:57:39Z;
+    - deployed 12:58Z with no migration, no unit file and requirements unchanged;
+    - the docs/RELEASES.md row and entry, and release Issue #1061 on the milestone v1.6.10. #1027 is put on v1.6.9 as a backfill, because the runbook's step 4 governs (439 item 2);
+    - the post-deploy read of 13:13Z: the last 25 hours 0 failing, and the host's first college file on the tag places KXNCAAFGAME-26NOV21ARKTEX (438 item 1).
+  - **docs/specs/hosting-h1.md, section O:** production v1.6.10 where the text names production; the pack's 27 timers, none added; the state after the deploy (436 item 1(d)).
+  - **docs/roadmap.json, lane soccer-v23:** the declaration step moved 2026-11-20 to 2026-11-23 by one moved line, its why verbatim (436 item 5(a)). The run's step stays 2026-11-27.
+  - **Recorded only:**
+    - the Friday replay ruled CLEAN, with KXNCAAFGAME's table on the host in v1.6.10 (435 item 2);
+    - #1056, #1059 and #1057 merged after the tag (436 item 3);
+    - #1035's six pairs read, nothing inserted by hand (436 item 4);
+    - Dev 2's items 435 4-5, 436 5-8 and 437 1-3: the source ruled for v22's recorded figure holds no figure, on a fresh read today, and no slot is filled until the architect rules the first leg's input (436 item 5(b)-(d); 437 item 3(a));
+    - #1048's new case, one school under two provider team ids (Wisconsin-Whitewater). The nine refusals are expected until a ruled repair. What a repair touches is answered on #1048 from the code, with no build (437 item 4);
+    - the laptop's availability record migrated by the architect's block (438 item 2).
+
+## 2026-11-21 (#1062: 437-venue-by-id-unaskable — the by-id receipt's two classes: an id that is not a provider id, and the provider's refusal of an id (ARCHITECT 2026-11-21, addendum 437 item 2; #1058))
+- **Why:** the receipt's first run (437 item 1) stopped at its first call, on stored venue 0 ("The Id field cannot be 0."). A re-run asks venue 0 first again, so the run could never get past it.
+- **src/ingestion/intl_venue_by_id.py:**
+  - (a) A stored venue id that is not a positive integer is never asked. It is counted and printed as its own class, `stored id is not a provider id`, with its rows and its games by home country (flag now; the cohort fixtures named). It is never "not served".
+  - (b) An answer whose errors block names only the id asked (`ID_ERROR_KEYS`) is that id's answer. It is kept as served, counted as `refused by the provider` with the provider's words, and the run goes on. Any other errors block (a request limit, a token, an access error, a list), a transport failure or an HTTP error still stops the run, with nothing kept for that id. A re-run resumes.
+  - The call (`_ask`) reads the answer as served through the adapter's own throttle, session, 429 retry and status check, without the adapter's raise on an errors block. The adapter is untouched.
+- **cli.py `intl-venue-by-id`:** `--plan` prints the never-asked count; exit 0 when every asked id has its answer.
+- **Law 1 (437 item 2(d)):** `intl_match_venue.venue_id` has one writer, `intl_venues.sync` (src/ingestion/intl_venues.py:124). It stores the saved /fixtures files' `fixture.venue.id` as served (src/ingestion/intl_venues.py:55). A missing id stays NULL, and no code writes 0, so a stored 0 is the provider's own `"id": 0`.
+- **Tests:** tests/test_437_venue_by_id_unaskable.py (7). Two of tests/test_433_venue_by_id_receipt.py's output pins carry the two new counts. Nothing run on either machine.
+
+## 2026-11-19 (#1059: 434-records — addendum 434 recorded: no soccer injuries feed before soccer-v23's run of 2026-11-27; Dev 2's order of work through 11-27; tomorrow's order)
+- **Records:** addendum 434 verbatim in docs/ledger/entries/2026-11-19-434-records.md.
+  - **#1052 item (e) ruled:** no soccer injuries feed is written before soccer-v23's run of 2026-11-27 and the ruling on its attrs mapping. The other rulings and the guard's drop-and-recreate come after the run.
+  - **Dev 2, recorded only:**
+    - #1057 takes #1058 item 1's fix before it merges, then merges after v1.6.10 with #1056.
+    - The order of work through 11-27: #1036, then soccer-v23 (its list on #656 and a dormant shadow export), then the leagues answer by 11-23, then the venue derivation.
+  - **Read, no ruling yet:** #1053 is read, and the laptop's pull job is read in tomorrow's morning block. #1050 and #1051 are read; #1051 goes with the inferred layer's ruling due 12-03.
+  - **Tomorrow's order:** morning routine, college baseline, #1036, replay, v1.6.10, compare, then #1056 and #1057.
+
+## 2026-11-19 (#1057: 433-venue-by-id-receipt — the by-id venue receipt, read-only tooling (ARCHITECT 2026-11-19, addendum 433 item 4; #276, #220))
+- **cli.py `intl-venue-by-id --db COPY [--out-dir logs/venue_by_id] [--max-calls 700] [--plan] [--fixtures-dir DIR]` (src/ingestion/intl_venue_by_id.py):**
+  - For every venue id stored on a `.backup` copy (under 346's fence), it asks the provider by id, one call each.
+  - Each answer is kept under logs/ before it is used; runs are capped and resumable.
+  - It prints counts: agrees, differs, stored country unknown, served without a country, not served, and served under more than one country.
+  - For each id that differs, it prints its games by home country, with the flag now and under the by-id country, and names the cohort fixtures.
+  - `--fixtures-dir` adds the grounds the saved fixtures name for each id.
+  - It reads no score and no result, writes no row, and prints no log-loss.
+- **Tests:** tests/test_433_venue_by_id_receipt.py, 12 tests.
+- **docs/CLI.md:** the row. Nothing run.
+
+## 2026-11-19 (#1056: 431-433-records — addenda 431 to 433 recorded: #1054 merge-ready and the day's compare CLEAN; Dev 2's #1055 amended for games still to come)
+- **Records:** addenda 431 to 433 verbatim in docs/ledger/entries/2026-11-19-431-433-records.md.
+  - #1054 is merge-ready at 9a43f48d. The day's compare, laptop against host, is CLEAN: fixtures_NHL identical, 26 rows each.
+  - Dev 2's items, recorded only:
+    - #1055 is confirmed for played games. A stored row whose fixture has not kicked off is derived at once by sync().
+    - #1055 does not merge before v1.6.10 is cut.
+    - The two stored countries' cause is settled by the host's saved answers, and nothing beyond venues 2618 and 3989 enters the record's inputs until declared.
+    - #1036 brings main in once tonight.
+  - 432: #1054 merged by the architect's block, and main is 59676095. Lane unl's record step and earliest_live read 2026-12-01. #1036 brings that head in once tonight by a merge from main. Its table must still read sha256 0698c81d…, and it does not merge before the architect's word tomorrow.
+  - 433, Dev 2's items, recorded only:
+    - The host's saved venues answers show the cause of the two stored countries is ours: one dictionary across the by-country answers keeps the last country to list an id. 120 ids are served under different countries, and the class is not bounded.
+    - The corrected side of the read is the flags of a mended derivation the architect declares by venue id, and nobody computes a corrected line on stored data until then.
+    - No verdict is revisited, and UNL stays market-only.
+    - #1055 and PR TWO are parked. A read-only by-id receipt is Dev 2's next PR.
+    - The 2026-12-01 date is said on Monday 2026-11-23.
+
 ## 2026-11-19 (#1054: 426-430-records — addenda 426 to 430 recorded; lane unl's confirmation record and earliest_live move 2026-11-19 to 2026-12-01, the architect's miss, by two moved lines; #1050 to #1053 opened; #688 closed by ruling)
 - **Records:** addenda 426 to 430 verbatim in docs/ledger/entries/2026-11-19-426-430-records.md.
   - #1049 merged at 7d4a3698 by the architect's block.

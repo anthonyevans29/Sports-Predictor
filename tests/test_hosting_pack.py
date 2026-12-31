@@ -29,6 +29,10 @@ import sp_prune  # noqa: E402
 import sp_receipts  # noqa: E402
 import sp_run  # noqa: E402
 
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import src.private.store as pst  # noqa: E402
+
 
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch):
@@ -43,6 +47,12 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "base_prefix", sys.prefix)
     for k in ("SP_PARALLEL_MODE", "SP_DESIGNATED_DAYS", "NTFY_TOPIC", "NTFY_SERVER", "SP_FULLSEASON_LIST"):
         monkeypatch.delenv(k, raising=False)
+    # the private store (lane inferred-layer, PR 1; critique F2): no private store unless a test makes one, and the
+    # private backups folder is a tmp path that does not exist, never the real /var/backups/sports-predictor-private
+    # (store.PRIVATE_BACKUP_DIR is read at call time from the module that defines it)
+    monkeypatch.delenv("SP_PRIVATE_DIR", raising=False)
+    monkeypatch.delenv(pst.HELD_ENV, raising=False)
+    monkeypatch.setattr(pst, "PRIVATE_BACKUP_DIR", str(tmp_path / "no-private-backups"))
     monkeypatch.setenv("SP_RECEIPTS", str(tmp_path / "log" / "receipts.jsonl"))
     monkeypatch.setenv("SP_LOCK", str(tmp_path / "lib" / "db.lock"))
     monkeypatch.setenv("SP_BACKUP_DIR", str(tmp_path / "backups"))
@@ -627,13 +637,484 @@ def test_a_failed_pull_removes_every_partial(sandbox, monkeypatch):
 
     def run(cmd, **kw):
         if cmd[0] == "ssh" and cmd[-1].startswith("ls"):
-            return types.SimpleNamespace(stdout="sports_2026-10-15.db\nsports_2026-10-15.db.sha256\n")
+            return types.SimpleNamespace(returncode=0, stderr="",
+                                         stdout="sports_2026-10-15.db\nsports_2026-10-15.db.sha256\n")
         if cmd[0] == "ssh":
-            return types.SimpleNamespace(stdout="0" * 64 + "  sports_2026-10-15.db\n")
-        raise pull_backup.subprocess.CalledProcessError(1, cmd)               # scp fails
+            return types.SimpleNamespace(returncode=0, stderr="", stdout="0" * 64 + "  sports_2026-10-15.db\n")
+        return types.SimpleNamespace(returncode=1, stderr="scp: failed", stdout="")    # scp fails
     monkeypatch.setattr(pull_backup.subprocess, "run", run)
+    _quiet_pages(monkeypatch)
     assert pull_backup.main(["--dest", str(dest)]) == 1
     assert sorted(x.name for x in dest.iterdir()) == ["sports_2026-10-14.db"]
+    assert [r for r in receipts(sandbox) if r["kind"] == "pull"][-1]["stage"] == "copy"
+
+
+# ---- ARCHITECT 2026-11-25, addendum 552 item 3 (DEV 3's plan as ruled; #1053's nine points, 554 item 2): the job tells
+
+PULL_HOST, PULL_USER = "sp-vps-test", "spu"
+PULL_NOW = datetime(2026, 11, 25, 22, 0, tzinfo=timezone.utc)
+
+
+def _quiet_pages(monkeypatch, card=False, operator=False):
+    """closing's two senders, recorded (never the network); the screen fails the test if it is ever used."""
+    import closing
+    sent = []
+    monkeypatch.setattr(closing, "page_phone", lambda t, b, p="default": sent.append(("card", t, b)) or {"accepted": card})
+    monkeypatch.setattr(closing, "page_operator", lambda t, b: sent.append(("operator", t, b)) or {"accepted": operator})
+    monkeypatch.setattr(closing, "notify", lambda *a, **k: pytest.fail("the screen is never a channel (552 3(d))"))
+    return sent
+
+
+def _held(dest: Path, *names: str) -> None:
+    """Verified copies by name: junk bytes with a sidecar beside each (the age is read from the name alone)."""
+    dest.mkdir(parents=True, exist_ok=True)
+    for n in names:
+        (dest / n).write_bytes(b"x")
+        (dest / f"{n}.sha256").write_text("0" * 64 + f"  {n}\n")
+
+
+def _fake_host(monkeypatch, sandbox, name="sports_2026-11-25.db", fail=None):
+    """ssh and scp answered here; anything else (git, for the receipt's release) runs for real. The pulled bytes are
+    the sandbox's own SQLite file, so the copy verifies. `fail`: (stage, 'timeout' or a return code, stderr). Returns
+    the list of (argv, kill seconds) asked."""
+    src = (sandbox / "live" / "sports.db").read_bytes()
+    import hashlib
+    digest = hashlib.sha256(src).hexdigest()
+    calls = []
+    real = pull_backup.subprocess.run
+
+    def run(cmd, **kw):
+        if cmd[0] not in ("ssh", "scp"):
+            return real(cmd, **kw)
+        calls.append((list(cmd), kw.get("timeout")))
+        stage = ("list" if cmd[0] == "ssh" and cmd[-1].startswith("ls") else
+                 "sidecar" if cmd[0] == "ssh" else "copy")
+        if fail and fail[0] == stage:
+            if fail[1] == "timeout":
+                raise pull_backup.subprocess.TimeoutExpired(cmd, kw.get("timeout"), stderr=fail[2])
+            return types.SimpleNamespace(returncode=fail[1], stderr=fail[2], stdout="")
+        if stage == "list":
+            return types.SimpleNamespace(returncode=0, stderr="", stdout=f"{name}\n{name}.sha256\n" if name else "")
+        if stage == "sidecar":
+            return types.SimpleNamespace(returncode=0, stderr="", stdout=f"{digest}  {name}\n")
+        dst = Path(cmd[-1])
+        assert dst.parent.is_relative_to(sandbox)                # the fake writes nowhere but the sandbox
+        dst.write_bytes(src) if not dst.name.endswith(".sha256.partial") else dst.write_text(f"{digest}  {name}\n")
+        return types.SimpleNamespace(returncode=0, stderr="", stdout="")
+    monkeypatch.setattr(pull_backup.subprocess, "run", run)
+    return calls
+
+
+def _pull(dest, now=PULL_NOW):
+    return pull_backup.main(["--host", PULL_HOST, "--user", PULL_USER, "--dest", str(dest)], now=now)
+
+
+def _last(sandbox, kind="pull"):
+    return [r for r in receipts(sandbox) if r["kind"] == kind][-1]
+
+
+def _notices(sandbox):
+    return [r for r in receipts(sandbox) if r["kind"] == "pull_notice"]
+
+
+def test_1053_ssh_and_scp_carry_a_connect_timeout_below_the_kill_and_a_good_pull_says_done(sandbox, monkeypatch):
+    calls = _fake_host(monkeypatch, sandbox)
+    sent = _quiet_pages(monkeypatch)
+    dest = sandbox / "pulled"
+    assert _pull(dest) == 0
+    assert [a[0] for a, _ in calls] == ["ssh", "ssh", "scp", "scp"]
+    for argv, kill in calls:
+        assert argv[argv.index("ConnectTimeout=15") - 1] == "-o" and "BatchMode=yes" in argv
+        assert 15 < kill and kill in (60, 1800)                 # 552 item 3(f): below the 60-second kill
+    r = _last(sandbox)
+    assert r["exit"] == 0 and r["stage"] == "done" and r["integrity"] == "ok" and "error" not in r
+    assert r["newest_copy"] == {"name": "sports_2026-11-25.db", "age_hours": 22.0, "age_days": 0.92}
+    assert _notices(sandbox) == [] and sent == []              # a fresh copy tells nothing
+    assert sorted(x.name for x in dest.iterdir()) == ["sports_2026-11-25.db", "sports_2026-11-25.db.sha256"]
+    assert _pull(dest) == 0 and _last(sandbox)["note"] == "already present"
+    assert _last(sandbox)["stage"] == "done" and _last(sandbox)["newest_copy"]["name"] == "sports_2026-11-25.db"
+
+
+def test_1053_a_night_the_host_does_not_answer_leaves_ssh_s_message_scrubbed_and_the_stage(sandbox, monkeypatch, capsys):
+    msg = (f"debug: something earlier\nssh: connect to host {PULL_HOST.upper()}.tail1234.ts.net port 22: timed out\n"
+           f"{PULL_USER}@{PULL_HOST}: via 100.101.102.103 and fd7a:115c:a1e0::1 at 12:34:56\n")
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, msg))
+    _quiet_pages(monkeypatch)
+    dest = sandbox / "pulled"
+    _held(dest, "sports_2026-11-24.db")
+    assert _pull(dest) == 1                                     # 552 item 3(f): the exit stays 1
+    r = _last(sandbox)
+    assert r["stage"] == "list" and r["file"] is None and r["error_class"] == "StepFailed"
+    assert r["error"] == "StepFailed at list, exit 255" and "reason" not in r
+    assert r["ssh_tail"] == ("ssh: connect to host <host> port 22: timed out\n"
+                             "<user>@<host>: via <addr> and <addr> at 12:34:56")
+    body = json.dumps({k: v for k, v in r.items() if k not in ("from", "host")})
+    assert PULL_HOST not in body.lower() and f"{PULL_USER}@" not in body and "100.101" not in body
+    assert "tail1234" not in body
+    assert r["from"] == PULL_HOST                               # 554 item 2(c): the laptop's own record keeps it
+    assert PULL_HOST in capsys.readouterr().out                 # the printed line too
+    assert r["newest_copy"]["name"] == "sports_2026-11-24.db" and _notices(sandbox) == []
+
+
+def test_1053_a_timeout_stores_its_class_and_stage_never_the_command(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("sidecar", "timeout", None))
+    _quiet_pages(monkeypatch)
+    assert _pull(sandbox / "pulled") == 1
+    r = _last(sandbox)
+    assert r["stage"] == "sidecar" and r["error"] == "TimeoutExpired at sidecar" and "ssh_tail" not in r
+    assert f"{PULL_USER}@{PULL_HOST}" not in json.dumps(receipts(sandbox)) and "cat /var" not in json.dumps(r)
+
+
+def test_1053_every_stage_is_named_where_the_run_ended(sandbox, monkeypatch):
+    _quiet_pages(monkeypatch)
+    _fake_host(monkeypatch, sandbox, fail=("copy", 1, "scp: /var/backups/x: No such file\n"))
+    assert _pull(sandbox / "a") == 1
+    r = _last(sandbox)
+    assert r["stage"] == "copy" and r["ssh_tail"] == "scp: /var/backups/x: No such file"
+    _fake_host(monkeypatch, sandbox, name=None)
+    assert _pull(sandbox / "b") == 1
+    r = _last(sandbox)
+    assert r["error"] == "PullError at list" and r["reason"] == "no daily backup on the host"
+    _fake_host(monkeypatch, sandbox)
+    real_integrity = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "*** in database main *** Page 2 is never used")
+    assert _pull(sandbox / "c") == 1
+    r = _last(sandbox)
+    assert r["stage"] == "verify" and r["error"] == "PullError at verify" and r["reason"].startswith("integrity_check")
+    assert sorted(x.name for x in (sandbox / "c").iterdir()) == []              # every partial removed
+    monkeypatch.setattr(c, "copy_integrity", real_integrity)
+
+    held = sandbox / "e"                                          # a copy already here whose hash cannot be read
+    _held(held, "sports_2026-11-25.db")
+    real_sha = c.sha256_file
+    monkeypatch.setattr(c, "sha256_file", lambda p: (_ for _ in ()).throw(OSError("unreadable")))
+    assert _pull(held) == 1 and _last(sandbox)["stage"] == "verify"           # not "sidecar" (Codex on #1154)
+    monkeypatch.setattr(c, "sha256_file", real_sha)
+
+    def denied(*a, **k):
+        raise PermissionError("denied")
+    monkeypatch.setattr(pull_backup.os, "chmod", denied)          # os is global: undone at the test's end
+    assert _pull(sandbox / "d") == 1
+    assert _last(sandbox)["stage"] == "place" and _last(sandbox)["error"] == "PermissionError at place"
+
+
+def test_1053_the_newest_verified_copy_is_a_daily_with_its_sidecar_never_a_partial(tmp_path):
+    import os as _os
+    d = tmp_path / "bk"
+    _held(d, "sports_2026-11-20.db", "sports_2026-11-21_093000.db", "sports_2026-11-22_prerefresh_0900.db",
+          "sports_2026-13-40.db")
+    later = PULL_NOW.timestamp()
+    _os.utime(d / "sports_2026-11-20.db", (later, later))                      # the older name, the newer file
+    (d / "sports_2026-11-23.db").write_bytes(b"x")                             # no sidecar: not verified
+    (d / "sports_2026-11-24.db.partial").write_bytes(b"x")
+    (d / "sports_2026-11-24.db.sha256.partial").write_text("0" * 64)
+    (d / "sports_2026-11-25.db").mkdir()                                       # a directory is not a copy
+    (d / "sports_2026-11-25.db.sha256").write_text("0" * 64)
+    assert pull_backup.newest_verified(d) == "sports_2026-11-21_093000.db"
+    assert pull_backup.newest_verified(tmp_path / "missing") is None
+    assert pull_backup.copy_age(tmp_path / "missing", PULL_NOW) is None
+
+
+def test_1053_the_age_is_read_from_the_name_never_from_the_files_time(tmp_path):
+    import os as _os
+    d = tmp_path / "bk"
+    _held(d, "sports_2026-11-20.db")
+    _os.utime(d / "sports_2026-11-20.db", (PULL_NOW.timestamp(), PULL_NOW.timestamp()))   # pulled "just now"
+    assert pull_backup.copy_age(d, PULL_NOW) == {"name": "sports_2026-11-20.db", "age_hours": 142.0, "age_days": 5.92}
+    assert pull_backup.copy_time("sports_2026-11-20_093015.db") == datetime(2026, 11, 20, 9, 30, 15, tzinfo=timezone.utc)
+    assert pull_backup.copy_time("sports_2026-11-20.db") == datetime(2026, 11, 20, tzinfo=timezone.utc)
+    assert pull_backup.copy_time("sports_2026-02-30.db") is None and pull_backup.copy_time("x.db") is None
+
+
+def test_1053_the_step_is_read_from_the_exact_age(tmp_path):
+    t0 = datetime(2026, 11, 21, tzinfo=timezone.utc)
+    newest = {"name": "sports_2026-11-21.db"}
+    assert pull_backup.notice_step(newest, t0 + timedelta(hours=72)) is None           # 3 days: not older than 3
+    assert pull_backup.notice_step(newest, t0 + timedelta(hours=72, seconds=60)) == 1
+    assert pull_backup.notice_step(newest, t0 + timedelta(hours=144, seconds=-60)) == 1
+    assert pull_backup.notice_step(newest, t0 + timedelta(hours=144)) == 2
+    assert pull_backup.notice_step(None, t0) == "none"
+
+
+def test_1053_one_notice_past_three_days_and_one_more_each_further_three(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, "ssh: connect to host x port 22: timed out"))
+    sent = _quiet_pages(monkeypatch, card=True)
+    dest = sandbox / "pulled"
+    _held(dest, "sports_2026-11-21.db")
+    t0 = datetime(2026, 11, 21, tzinfo=timezone.utc)
+    told = []
+    for hours in (24, 71, 72, 73, 80, 140, 144, 145, 200, 217, 218):
+        before = len(_notices(sandbox))
+        _pull(dest, now=t0 + timedelta(hours=hours))
+        if len(_notices(sandbox)) > before:
+            told.append((hours, _notices(sandbox)[-1]["step"]))
+    # exactly 3 days is not "older than 3 days"; then the step is floor(age / 3 days), as #1053 P7 was ruled (554
+    # item 2): step 1 once, step 2 once (from 6 days), step 3 once (from 9)
+    assert told == [(73, 1), (144, 2), (217, 3)]
+    assert [ch for ch, _, _ in sent] == ["card", "card", "card"]               # the card took each: no operator page
+
+
+def test_1053_the_pull_receipt_is_written_before_the_notice_is_sent(sandbox, monkeypatch):
+    """#1053 P7: "after the receipt, inside its own try": a run killed during the send has its receipt already."""
+    import closing
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    dest = sandbox / "pulled"
+    _held(dest, "sports_2026-11-20.db")
+    seen = []
+
+    def card(t, b, p="default"):
+        seen.append([r["kind"] for r in receipts(sandbox)])
+        raise KeyboardInterrupt
+    _quiet_pages(monkeypatch)
+    monkeypatch.setattr(closing, "page_phone", card)
+    assert _pull(dest) == 1
+    assert seen == [["pull"]]                                   # the pull's line was written before the card was asked
+    assert _notices(sandbox)[-1] == {**_notices(sandbox)[-1], "channel": None, "error": "KeyboardInterrupt"}
+
+
+def test_1053_a_send_that_hangs_is_cut_at_its_bound_and_sent_again(sandbox, monkeypatch):
+    import closing
+    import threading
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    dest = sandbox / "pulled"
+    _held(dest, "sports_2026-11-20.db")
+    release = threading.Event()
+    _quiet_pages(monkeypatch)
+    monkeypatch.setattr(closing, "page_phone", lambda *a, **k: release.wait(5) and {"accepted": True})
+    monkeypatch.setattr(pull_backup, "NOTICE_MAX_S", 0.2)
+    assert _pull(dest) == 1
+    release.set()
+    n = _notices(sandbox)[-1]
+    assert n["channel"] is None and n["cut_at_bound_s"] == 0.2 and n["step"] == 1
+    sent = _quiet_pages(monkeypatch, card=True)
+    assert _pull(dest) == 1 and _notices(sandbox)[-1]["channel"] == "card" and len(sent) == 1   # sent again
+
+
+def test_1053_a_notice_no_channel_took_is_sent_again_and_the_operator_topic_is_tried(sandbox, monkeypatch, capsys):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, f"ssh: connect to host {PULL_HOST}: timed out"))
+    dest = sandbox / "pulled"
+    _held(dest, "sports_2026-11-20.db")
+    sent = _quiet_pages(monkeypatch)                                          # neither takes it
+    assert _pull(dest) == 1
+    n = _notices(sandbox)[-1]
+    assert n["step"] == 1 and n["channel"] is None and [ch for ch, _, _ in sent] == ["card", "operator"]
+    assert "notice NOT TAKEN" in capsys.readouterr().out
+    text = sent[0][2]                                           # a failed night's words: copy, age, stage, class
+    assert "5.9 days old (sports_2026-11-20.db)" in text and "Tonight's pull: failed at list (StepFailed)." in text
+    assert PULL_HOST not in text and PULL_USER not in text and "<host>" not in text and "timed out" not in text
+    sent = _quiet_pages(monkeypatch, operator=True)                           # the next run: sent again
+    assert _pull(dest) == 1
+    assert _notices(sandbox)[-1]["channel"] == "operator" and [ch for ch, _, _ in sent] == ["card", "operator"]
+    sent = _quiet_pages(monkeypatch, card=True)
+    count = len(_notices(sandbox))
+    assert _pull(dest) == 1 and len(_notices(sandbox)) == count and sent == []   # taken: not again
+
+
+def test_1053_no_verified_copy_is_a_step_of_its_own_told_once_in_each_spell(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    sent = _quiet_pages(monkeypatch, card=True)
+    dest = sandbox / "pulled"
+    assert _pull(dest) == 1
+    n = _notices(sandbox)[-1]
+    assert _last(sandbox)["newest_copy"] is None and n["step"] == "none" and n["copy"] is None
+    assert "holds no verified copy" in sent[0][2] and n["channel"] == "card"
+    assert _pull(dest) == 1 and len(_notices(sandbox)) == 1                   # the same spell: not again
+    _held(dest, "sports_2026-11-25.db")                                       # a copy is held, fresh: nothing
+    assert _pull(dest) == 1 and len(_notices(sandbox)) == 1
+    for p in dest.iterdir():                                                  # every copy lost again
+        p.unlink()
+    assert _pull(dest) == 1 and len(_notices(sandbox)) == 2 and _notices(sandbox)[-1]["step"] == "none"
+    assert _pull(dest) == 1 and len(_notices(sandbox)) == 2
+
+
+def test_1053_a_folder_that_cannot_be_read_is_its_own_state_never_no_copy(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    sent = _quiet_pages(monkeypatch, card=True)
+    dest = sandbox / "pulled"
+    _held(dest, "sports_2026-11-25.db")
+    real_iterdir = Path.iterdir
+
+    def iterdir(self):
+        if self == dest:
+            raise PermissionError("denied")
+        return real_iterdir(self)
+    monkeypatch.setattr(Path, "iterdir", iterdir)
+    assert _pull(dest) == 1
+    r, n = _last(sandbox), _notices(sandbox)[-1]
+    assert r["newest_copy"] is None and r["newest_copy_error"] == "PermissionError"
+    assert n["step"] == "unread" and "could not be read (PermissionError)" in sent[0][2]
+    assert "holds no verified copy" not in sent[0][2]
+    monkeypatch.setattr(Path, "iterdir", real_iterdir)
+    for p in dest.iterdir():
+        p.unlink()
+    assert _pull(dest) == 1 and _notices(sandbox)[-1]["step"] == "none"      # a real "none" is still told
+    assert _pull(dest) == 1 and len(_notices(sandbox)) == 2                   # once in its spell
+    monkeypatch.setattr(Path, "iterdir", iterdir)                             # unread again: a new spell, told
+    assert _pull(dest) == 1 and len(_notices(sandbox)) == 3 and _notices(sandbox)[-1]["step"] == "unread"
+    monkeypatch.setattr(Path, "iterdir", real_iterdir)                        # empty again (Codex on #1154): told
+    assert _pull(dest) == 1 and len(_notices(sandbox)) == 4 and _notices(sandbox)[-1]["step"] == "none"
+
+
+def test_1053_a_good_pull_of_an_old_copy_tells_too_and_the_text_names_no_host(sandbox, monkeypatch):
+    monkeypatch.setenv("SP_EXPORTS_MIRROR_ROLE", "laptop")
+    _fake_host(monkeypatch, sandbox, name="sports_2026-11-21.db")            # the host's own newest is 4 days old
+    sent = _quiet_pages(monkeypatch, card=True)
+    assert _pull(sandbox / "pulled") == 0
+    assert _last(sandbox)["exit"] == 0
+    n = _notices(sandbox)[-1]
+    assert n["step"] == 1 and n["channel"] == "card" and n["copy"] == "sports_2026-11-21.db"
+    (_, title, text), = sent
+    assert title == "Backup pull" and "4.9 days old (sports_2026-11-21.db)" in text and "Tonight's pull: pulled." in text
+    assert text.endswith("\nmachine: laptop")
+    assert PULL_HOST not in text and PULL_USER not in text and "sp-backups" not in text and str(sandbox) not in text
+
+
+def test_1053_a_notice_that_fails_never_changes_the_exit(sandbox, monkeypatch):
+    import closing
+
+    def boom(*a, **k):
+        raise RuntimeError("no network")
+    _fake_host(monkeypatch, sandbox, name="sports_2026-11-21.db")
+    _quiet_pages(monkeypatch)
+    monkeypatch.setattr(closing, "page_phone", boom)
+    monkeypatch.setattr(closing, "page_operator", boom)
+    assert _pull(sandbox / "pulled") == 0                                      # a good pull stays 0
+    n = _notices(sandbox)[-1]
+    assert n["channel"] is None and n["card"] == {"accepted": False, "error": "RuntimeError"}
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    monkeypatch.setattr(pull_backup, "tell", boom)
+    assert _pull(sandbox / "pulled") == 1                                      # a failed night stays 1
+    assert _notices(sandbox)[-1] == {**_notices(sandbox)[-1], "copy": "sports_2026-11-21.db", "step": 1,
+                                     "channel": None, "error": "RuntimeError"}
+
+
+def test_1053_the_scrub_replaces_host_user_and_addresses_keeps_a_clock_and_is_bounded():
+    import time
+    s = pull_backup._scrub("SPU@SP-VPS-TEST said 10.0.0.1, fe80::1%en0 and 2001:db8:1:2:3:4:5:6 at 12:34:56; "
+                           "spu@other; sports_x and sp-vps-tester stay", "sp-vps-test", "spu")
+    assert s == ("<user>@<host> said <addr>, <addr>%en0 and <addr> at 12:34:56; <user>@other; sports_x and "
+                 "sp-vps-tester stay")
+    assert pull_backup._tail("a\n\nb\nc\n", "h", "u") == "b\nc" and pull_backup._tail(b"x\n", "h", "u") == "x"
+    assert pull_backup._tail(None, "h", "u") is None and pull_backup._tail("  \n", "h", "u") is None
+    t = time.monotonic()
+    out = pull_backup._tail(" " + "a:" * 50000 + "g\n", "h", "u")
+    assert time.monotonic() - t < 2 and len(out) <= pull_backup.TAIL_CHARS
+
+# ---- #1158 (#1154's follow-up, addendum 557 item 2(a)): the mixed address form; a job identity on the history ------
+
+def test_1158_a_mixed_or_ported_address_is_scrubbed_as_one_token_and_a_clock_is_not():
+    s = pull_backup._scrub("via ::ffff:192.0.2.1, 64:ff9b::198.51.100.7. ::ffff:192.0.2.1:22 host:10.0.0.1 "
+                           "bad:10.0.0.2 at 12:34:56.789; OpenSSH_9.6p1 deadbeef 2026-11-26", "h", "u")
+    assert s == ("via <addr>, <addr>. <addr> host:<addr> bad:<addr> at 12:34:56.789; OpenSSH_9.6p1 deadbeef "
+                 "2026-11-26")
+    for leak in ("192", "198", "10.0", ".0.2.1"):
+        assert leak not in s
+    # a word glued to a run keeps its letters (the pre-PR pass); an address glued to a word still goes
+    assert pull_backup._scrub("std::runtime_error Bad::Thing 2001:db8::1.Connection a10.0.0.1x [fe80::1]:22",
+                              "h", "u") == "std::runtime_error Bad::Thing <addr>.Connection a<addr>x [<addr>]:22"
+    # a digit glued to a word stays the address's (Codex on #1159): nothing of the address is given back
+    assert pull_backup._scrub("::ffff:192.0.2.1x x2001:db8::1 y10.0.0.9z", "h", "u") == "<addr>x x<addr> y<addr>z"
+
+
+def test_1158_a_notice_of_one_job_never_quiets_another(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    sent = _quiet_pages(monkeypatch, card=True)
+    a, b = sandbox / "a", sandbox / "b"
+    _held(a, "sports_2026-11-20.db")
+    _held(b, "sports_2026-11-20.db")                                           # the same daily name in both
+    assert _pull(a) == 1 and _pull(b) == 1
+    assert len(_notices(sandbox)) == 2 and len(sent) == 2                      # each job told once
+    ja, jb = (pull_backup.job_id(PULL_HOST, d) for d in (a, b))
+    assert ja != jb and {n["job"] for n in _notices(sandbox)} == {ja, jb}
+    assert {r["job"] for r in receipts(sandbox) if r["kind"] == "pull"} == {ja, jb}
+    assert all(PULL_HOST not in json.dumps(n) for n in _notices(sandbox))     # the identity names no host
+    assert _pull(a) == 1 and _pull(b) == 1 and len(_notices(sandbox)) == 2     # taken: neither again
+
+
+def test_1158_another_jobs_receipts_neither_end_nor_restart_this_jobs_spell(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    _quiet_pages(monkeypatch, card=True)
+    empty, held = sandbox / "empty", sandbox / "held"
+    empty.mkdir()
+    _held(held, "sports_2026-11-25.db")
+    assert _pull(empty) == 1 and len(_notices(sandbox)) == 1                   # "none" told for the empty job
+    assert _pull(held) == 1 and len(_notices(sandbox)) == 1                    # a fresh copy elsewhere: nothing
+    assert _pull(empty) == 1 and len(_notices(sandbox)) == 1                   # the empty job's spell did not end
+
+
+def test_1158_a_line_from_before_identities_is_read_as_the_installed_jobs(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    sent = _quiet_pages(monkeypatch, card=True)
+    installed, other = sandbox / "sp-backups", sandbox / "other"
+    monkeypatch.setattr(pull_backup, "DEFAULT_DEST", installed)
+    _held(installed, "sports_2026-11-20.db")
+    _held(other, "sports_2026-11-20.db")
+    c.append_receipt({"kind": "pull_notice", "copy": "sports_2026-11-20.db", "step": 1, "channel": "card"})  # old
+    assert pull_backup.main(["--dest", str(installed)], now=PULL_NOW) == 1      # the installed job: already told
+    assert sent == []
+    assert pull_backup.main(["--dest", str(other)], now=PULL_NOW) == 1          # another job: its own history
+    assert len(sent) == 1
+
+
+def test_1158_the_host_is_half_of_the_identity(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    sent = _quiet_pages(monkeypatch, card=True)
+    d = sandbox / "d"
+    _held(d, "sports_2026-11-20.db")
+    for host in (PULL_HOST, "sp-vps-other"):
+        assert pull_backup.main(["--host", host, "--user", PULL_USER, "--dest", str(d)], now=PULL_NOW) == 1
+    assert len(_notices(sandbox)) == 2 and len(sent) == 2                       # one folder, two hosts: two jobs
+    assert len({r["job"] for r in receipts(sandbox) if r["kind"] == "pull"}) == 2
+    for host in (PULL_HOST, "sp-vps-other"):
+        assert pull_backup.main(["--host", host, "--user", PULL_USER, "--dest", str(d)], now=PULL_NOW) == 1
+    assert len(_notices(sandbox)) == 2                                          # each taken: neither again
+    assert "sp-vps-other" not in json.dumps(_notices(sandbox))
+
+
+def test_1158_the_identity_folds_the_hosts_case_and_resolves_the_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "x").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "x")
+    want = pull_backup.job_id("sp-vps-1", tmp_path / "x")
+    assert pull_backup.job_id("SP-VPS-1", Path("~/x")) == want
+    assert pull_backup.job_id(" sp-vps-1 ", Path("x")) == want
+    assert pull_backup.job_id("sp-vps-1", tmp_path / "link") == want
+    assert pull_backup.job_id("sp-vps-2", tmp_path / "x") != want and len(want) == 12
+
+
+def test_1158_a_pull_line_from_before_identities_ends_the_installed_jobs_spell(sandbox, monkeypatch):
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    sent = _quiet_pages(monkeypatch, card=True)
+    installed = sandbox / "sp-backups"
+    installed.mkdir()
+    monkeypatch.setattr(pull_backup, "DEFAULT_DEST", installed)
+    c.append_receipt({"kind": "pull_notice", "copy": None, "step": "none", "channel": "card"})     # old, told
+    assert pull_backup.main(["--dest", str(installed)], now=PULL_NOW) == 1 and sent == []        # same spell
+    c.append_receipt({"kind": "pull", "exit": 0, "newest_copy": {"name": "sports_2026-11-25.db"}})  # old: a copy
+    assert pull_backup.main(["--dest", str(installed)], now=PULL_NOW) == 1 and len(sent) == 1    # a new spell
+
+
+def test_1158_legacy_history_is_the_default_folders_whatever_host_was_installed(sandbox, monkeypatch):
+    """Codex on #1159: scripts/setup_backup_pull.sh takes a host; the installed job is the one on the default --dest,
+    so a custom host keeps its pre-upgrade history. A legacy pull line names its host and must be that host."""
+    _fake_host(monkeypatch, sandbox, fail=("list", 255, ""))
+    sent = _quiet_pages(monkeypatch, card=True)
+    installed = sandbox / "sp-backups"
+    monkeypatch.setattr(pull_backup, "DEFAULT_DEST", installed)
+    _held(installed, "sports_2026-11-20.db")
+    c.append_receipt({"kind": "pull_notice", "copy": "sports_2026-11-20.db", "step": 1, "channel": "card"})  # old
+    assert pull_backup.main(["--host", "custom-box", "--dest", str(installed)], now=PULL_NOW) == 1
+    assert sent == []                                                             # the custom host: already told
+    for p in installed.iterdir():
+        p.unlink()
+    c.append_receipt({"kind": "pull_notice", "copy": None, "step": "none", "channel": "card"})               # old
+    c.append_receipt({"kind": "pull", "from": "elsewhere", "newest_copy": {"name": "sports_2026-11-25.db"}})  # old
+    assert pull_backup.main(["--host", "custom-box", "--dest", str(installed)], now=PULL_NOW) == 1
+    assert sent == []                                  # another host's old pull line did not end this job's spell
+    c.append_receipt({"kind": "pull", "from": "CUSTOM-BOX", "newest_copy": {"name": "sports_2026-11-25.db"}})
+    assert pull_backup.main(["--host", "custom-box", "--dest", str(installed)], now=PULL_NOW) == 1
+    assert len(sent) == 1                              # its own host's old pull line did: a new spell, told
 
 
 def test_prune_leaves_partial_files_to_the_cleanup(tmp_path):
@@ -805,7 +1286,8 @@ def test_the_three_timers_keep_their_schedules_and_run_only_the_kept_steps():
 
 def test_185_d2_the_shadow_export_is_the_last_step_of_every_soccer_sync_chain_and_nowhere_else():
     """D2: the bare step closes soccer-prematch (sp-soccer-friday, sp-soccer-saturday) and soccer-morning-after; not
-    intl-daily (no league sync precedes it there) and no other chain; no new timer; UNMETERED (it reads the DB only, so
+    intl-daily (no league sync preceded it there; the second wave's six lines that do since addendum 731 item 4(a) Q4
+    have "no shadow export follows them") and no other chain; no new timer; UNMETERED (it reads the DB only, so
     designated-days mode never skips it as a provider call). The three timers that start those chains are the ones
     soccer_expansion.SYNC_CHAIN_TIMERS declares (pinned to the timer files in tests/test_leagues_export.py)."""
     from src.walters import soccer_expansion as sx
@@ -909,7 +1391,7 @@ def test_the_deploy_receipt_names_the_shipped_timers_the_host_has_not_enabled(tm
     ok = sp_deploy.timers_state(enabled_path=_enabled(tmp_path, lists["TIMERS"]))
     assert ok["by_list"].keys() == {"MLB_LAPTOP_ONLY", "TIMERS_BY_BLOCK"}      # 351 item 2: counted as MLB's are
     assert sp_deploy.timers_line(ok) == (f"\n  · shipped timers not in {c.TIMERS_ENABLED}: 3 on MLB_LAPTOP_ONLY (held off "
-                                         "by T11) · 3 on TIMERS_BY_BLOCK (held off by T11)")
+                                         "by T11) · 4 on TIMERS_BY_BLOCK (held off by T11)")      # addendum 669 item 3: the fourth
     every = sp_deploy.timers_state(enabled_path=_enabled(tmp_path, c.shipped_timers()))
     assert every["not_enabled"] == [] and "every shipped timer is in" in sp_deploy.timers_line(every)
 
@@ -972,7 +1454,8 @@ def test_the_t11_lists_are_read_from_the_real_runbook_as_it_holds_them():
                                     "sp-availability-observe.timer"]
     assert lists["MLB_LAPTOP_ONLY"] == ["sp-mlb-morning.timer", "sp-mlb-preslate.timer", "sp-clv-capture.timer"]
     assert lists["TIMERS_BY_BLOCK"] == ["sp-availability-graph.timer", "sp-tennis-daily.timer",
-                                        "sp-ncaamb-daily.timer"]       # addendum 352 item 3(iii)
+                                        "sp-ncaamb-daily.timer",       # addendum 352 item 3(iii)
+                                        "sp-pl-midweek-grade.timer"]   # addendum 669 item 3 (Form C)
     assert sp_cutover.runbook_timers() == lists["TIMERS"]
 
 
@@ -1017,7 +1500,7 @@ def test_the_timers_line_for_the_v1_6_1_host_names_only_the_two_timers_timers(tm
     assert len(path.read_text().split()) == 18 and "sp-availability-daily.timer" in host
     want = (f"\n  ! shipped timers not in {c.TIMERS_ENABLED}: "
             "sp-availability-observe.timer, sp-cup-observe.timer, sp-nba-daily.timer, "
-            "sp-nfl-prematch.timer (TIMERS) · 3 on MLB_LAPTOP_ONLY (held off by T11) · 3 on TIMERS_BY_BLOCK (held off "
+            "sp-nfl-prematch.timer (TIMERS) · 3 on MLB_LAPTOP_ONLY (held off by T11) · 4 on TIMERS_BY_BLOCK (held off "
             "by T11) — a TIMERS timer not enabled: install and enable it by hosting-h1.md T11's recipe for a live host")
     st = sp_deploy.timers_state(enabled_path=path)
     assert st["by_list"] == {"TIMERS": ["sp-availability-observe.timer", "sp-cup-observe.timer", "sp-nba-daily.timer",
@@ -1565,6 +2048,8 @@ def test_window_kalshi_table_pinned_to_adapter_series():
     soccer = {code for code, steps in chains.WINDOW_KALSHI.items()
               if steps and steps[0][0] == "sync-kalshi-soccer"}
     capture = set(chains.KALSHI_CAPTURE_ONLY)       # ARCHITECT 2026-10-07: pinned, capture only, never live
+    capture |= set(chains.WAVE_CODES)               # ARCHITECT 2026-12-18, addendum 731 item 4: the second wave's six
+    assert capture == set(chains.WINDOW_KALSHI_CAPTURE_ONLY)
     assert not soccer & capture
     assert soccer | capture == set(KalshiAdapter.SOCCER_GAME_SERIES) | set(KalshiAdapter.SOCCER_SERIES_DISCOVERY)
     cli = _cli()
@@ -1573,17 +2058,20 @@ def test_window_kalshi_table_pinned_to_adapter_series():
             assert st[0] in cli.commands
 
 
-def test_window_capture_only_table_is_the_expansion_leagues_one_series_per_step():
+def test_window_capture_only_table_is_the_five_and_the_wave_one_series_per_step():
     """CAPTURE QUALITY (ARCHITECT 2026-10-24, addendum 164 item 2(a)): "the four series plus KXLALIGAGAME join the
     host's hourly window chain's Kalshi capture [...] a capture-only step, no export, no call; [...] one series per
-    call". The table is KALSHI_CAPTURE_ONLY, one sync-kalshi-soccer step per code, each code mapped in the adapter (no
-    --series flag); WINDOW_KALSHI still excludes them (the card's venue lines are unchanged)."""
+    call". The table is KALSHI_CAPTURE_ONLY and, since ARCHITECT 2026-12-18, addendum 731 item 4(a) ("Q3: not paged;
+    logged in the capture-only table."), WAVE_CODES: one sync-kalshi-soccer step per code, each code mapped in the
+    adapter (no --series flag); WINDOW_KALSHI still excludes them (the card's venue lines are unchanged)."""
     from src.adapters.kalshi import KalshiAdapter
     assert chains.WINDOW_KALSHI_CAPTURE_ONLY == {c: [["sync-kalshi-soccer", "--competition", c]]
-                                                 for c in chains.KALSHI_CAPTURE_ONLY}
+                                                 for c in (*chains.KALSHI_CAPTURE_ONLY, *chains.WAVE_CODES)}
     assert set(chains.KALSHI_CAPTURE_ONLY) == {"PD", "SA", "BL1", "FL1", "ELC"}
     assert {KalshiAdapter.SOCCER_GAME_SERIES[c] for c in chains.WINDOW_KALSHI_CAPTURE_ONLY} == {
-        "KXLALIGAGAME", "KXSERIEAGAME", "KXBUNDESLIGAGAME", "KXLIGUE1GAME", "KXEFLCHAMPIONSHIPGAME"}
+        "KXLALIGAGAME", "KXSERIEAGAME", "KXBUNDESLIGAGAME", "KXLIGUE1GAME", "KXEFLCHAMPIONSHIPGAME",
+        "KXEFLL1GAME", "KXSCOTTISHPREMGAME", "KXEREDIVISIEGAME", "KXCZEFLGAME", "KXAUTBUNDESGAME",
+        "KXSWISSLEAGUEGAME"}                                            # addendum 678 item 1's six
     assert not set(chains.WINDOW_KALSHI_CAPTURE_ONLY) & set(chains.WINDOW_KALSHI)
     assert not any("--series" in st for sts in chains.WINDOW_KALSHI_CAPTURE_ONLY.values() for st in sts)
     cli = _cli()
@@ -2480,7 +2968,9 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
     kickoff) [...] Test: a 6pp move on a captured ELC quote produces the log line and no page; the same move on a PL
     quote still pages." """
     assert sp_window_page.CAPTURE_ONLY == frozenset(chains.WINDOW_KALSHI_CAPTURE_ONLY) - frozenset(chains.WINDOW_KALSHI)
-    assert sp_window_page.CAPTURE_ONLY == {"PD", "SA", "BL1", "FL1", "ELC"} and "PL" not in sp_window_page.CAPTURE_ONLY
+    assert sp_window_page.CAPTURE_ONLY == {"PD", "SA", "BL1", "FL1", "ELC",            # the five, and since addendum
+                                           "EL1", "SCO", "NED", "CZE", "AUT", "SUI"}   # 731 item 4(a) Q3 the wave's six
+    assert "PL" not in sp_window_page.CAPTURE_ONLY
     monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
     day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
     quiet = _card({1: {"competition": "ELC", "sport": "soccer", "engine": "market_only", "tier": None},
@@ -2514,7 +3004,8 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
     assert capsys.readouterr().out.splitlines() == [
         "· capture-only line move (addendum 165 item 1): SA - - 0.500->0.570 (+7.0pp) · 30 min to kickoff · venue book"]
     assert sent == [] and rec["freshen_needed"] == []
-    # every other class still pages on a capture-only league (only the line move is held back)
+    # every other class still pages on a capture-only league (only the line move is held back; on the second wave's six
+    # the stale flag too, addendum 795 item 3(A): the next test)
     monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws-q.json"))
     _page(sandbox, monkeypatch, quiet, day)
     rec, sent = _page(sandbox, monkeypatch, _card({1: {"competition": "ELC", "sport": "soccer", "quarantine": True,
@@ -2522,6 +3013,72 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
                                                    2: {"competition": "ELC", "sport": "soccer",
                                                        "engine": "market_only", "tier": None}}), day)
     assert rec["deltas"]["quarantine"] == 1 and len(sent) == 1 and "QUARANTINE ON" in sent[0][2]
+
+
+def _flag_card(comp, flag, **over):
+    """One row of competition `comp` whose books-against-Kalshi flag is `flag` (window.py's venue_flag), as the window
+    card carries it: the two home prices, their gap and the HOME leg's ticker. SYNTHETIC."""
+    kal = 0.43 if flag else 0.49
+    return {**_card({1: {"competition": comp, "sport": "soccer", "engine": "market_only", "tier": None,
+                         "market": {"fair_prob": {"HOME": 0.52, "DRAW": 0.26, "AWAY": 0.22}}, "venue_flag": flag,
+                         "kalshi_home_norm": kal, "venue_gap_pp": round((0.52 - kal) * 100, 1),
+                         "kalshi_legs": {"AWAY": {"ticker": "KXTESTGAME-26OCT04AAABBB-BBB"},
+                                         "HOME": {"ticker": "KXTESTGAME-26OCT04AAABBB-AAA"}}, **over}}),
+            "exported_at": "2026-10-04T15:00:00Z"}
+
+
+@pytest.mark.parametrize("comp", ["EL1", "SCO", "NED", "CZE", "AUT", "SUI"])
+def test_a_wave_leagues_stale_book_flip_is_logged_and_receipted_never_paged(sandbox, monkeypatch, capsys, comp):
+    """ARCHITECT 2026-12-24, addendum 795 item 3(A): "HELD BACK FOR THE SIX [...] For the six a flip of the flag is one
+    line in the window's log, in the line move's form, and no page." On and off, in and out of the quiet hours; a flip
+    is a transition, logged once; every other class on the row still pages."""
+    assert sp_window_page.WAVE_LOGGED == frozenset(chains.WAVE_CODES) == {"EL1", "SCO", "NED", "CZE", "AUT", "SUI"}
+    monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
+    day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
+    _page(sandbox, monkeypatch, _flag_card(comp, None), day)                   # baseline (and the day's digest)
+    capsys.readouterr()
+    on = (f"· wave-league venue flag (addendum 795 item 3(A)): {comp} KXTESTGAME KXTESTGAME-26OCT04AAABBB-AAA "
+          "ok->STALE-BOOK? (9.0pp) · 120 min to kickoff · home: books 0.520, Kalshi 0.430")
+    off = (f"· wave-league venue flag (addendum 795 item 3(A)): {comp} KXTESTGAME KXTESTGAME-26OCT04AAABBB-AAA "
+           "STALE-BOOK?->ok (3.0pp) · 120 min to kickoff · home: books 0.520, Kalshi 0.490")
+    night = datetime(2026, 10, 5, 7, 30, tzinfo=timezone.utc)                  # 03:30 ET: quiet hours
+    for flag, when, want in (("STALE-BOOK?", day, [on]), ("STALE-BOOK?", day, []), (None, night, [off])):
+        rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, flag), when)
+        assert capsys.readouterr().out.splitlines() == want                    # one line, in the window's log
+        assert rec["wave_flag_flips"] == {"count": len(want), "lines": want}
+        assert sent == [] and not rec["paged"]                                 # no page
+        assert rec["deltas"]["stale"] == 0 and rec["suppressed"] == 0 and rec["freshen_needed"] == []
+        assert rec["capture_only_moves"] == {"count": 0, "lines": []}
+    # what the row does not carry prints '-', never a guess (law 4)
+    rec, sent = _page(sandbox, monkeypatch, {"fixtures": [{**_flag_card(comp, "STALE-BOOK?")["fixtures"][0],
+                                                           "kalshi_legs": None, "market": None, "venue_gap_pp": None,
+                                                           "kalshi_home_norm": None}]}, day)
+    assert capsys.readouterr().out.splitlines() == [
+        f"· wave-league venue flag (addendum 795 item 3(A)): {comp} - - ok->STALE-BOOK? (-pp) · - min to kickoff · "
+        "home: books -, Kalshi -"]
+    assert sent == []
+    # only the flag is held back: a quarantine flip on the same row pages, and its line does not name the flag's flip
+    rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, None, quarantine=True), day)
+    assert rec["wave_flag_flips"]["count"] == 1 and rec["deltas"]["stale"] == 0
+    assert rec["deltas"]["quarantine"] == 1 and len(sent) == 1
+    assert "QUARANTINE ON" in sent[0][2] and "venue STALE" not in sent[0][2]
+
+
+@pytest.mark.parametrize("comp", ["PD", "SA", "BL1", "FL1", "ELC", "PL", "CL"])
+def test_the_same_flip_on_the_five_and_on_a_live_league_still_pages(sandbox, monkeypatch, capsys, comp):
+    """Addendum 795 item 3(A): "THE FIVE STAY AS THEY ARE"; item 4(a): "the same flip on a row of the five and on a
+    Premier League row still pages"."""
+    assert comp not in sp_window_page.WAVE_LOGGED
+    monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
+    day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
+    _page(sandbox, monkeypatch, _flag_card(comp, None), day)
+    capsys.readouterr()
+    for flag, what in (("STALE-BOOK?", "venue ok -> STALE-BOOK?"), (None, "venue STALE-BOOK? -> ok")):
+        rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, flag), day)
+        assert "wave-league venue flag" not in capsys.readouterr().out
+        assert rec["wave_flag_flips"] == {"count": 0, "lines": []}
+        assert rec["deltas"]["stale"] == 1 and len(sent) == 1 and sent[0][3] == "default"
+        assert sent[0][2].endswith(f"↳ {what}")
 
 
 def test_live_line_move_still_pages_high_with_freshen(sandbox, monkeypatch, capsys):
@@ -2941,6 +3498,7 @@ def test_review_round_five_same_commit_order_renames_and_locked_validation(sandb
     assert plan["run"] == [] and plan["undetermined"] == ["migrate_a_consumer.py", "migrate_z_prerequisite.py"]
     assert plan["renamed"] == {"migrate_new_name.py": "migrate_old_name.py"}
     assert "migrate_new_name.py" not in plan["new"] and "migrate_new_name.py" in plan["modified"]
+    assert "migrate_old_name.py" not in plan["modified"]                  # a rename's source is gone (820 item 3(c))
     seen = []
     real_lock = c.db_lock
 
@@ -4223,17 +4781,21 @@ def test_343_the_throttled_units_name_the_two_five_minute_watches():
     assert sp_notify.held_behind("sp-chain@window.service") is None                # a chain unit is never held
 
 
-def test_intl_daily_reads_the_four_cup_schedules_last():
+def test_intl_daily_reads_the_four_cup_schedules_then_the_wave():
     """#707 (ARCHITECT 2026-10-27): "a daily cup schedule step (EFL, CL, UEL, FAC) on an existing daily chain [...],
-    listed in the chain's steps". intl-daily runs every day (07:20 UTC); the cup reads come after the intl steps."""
+    listed in the chain's steps". intl-daily runs every day (07:20 UTC); the cup reads come after the intl steps, and
+    the second wave's six sync-matches lines after the cups' (ARCHITECT 2026-12-18, addendum 731 item 4(a) Q5: "On
+    intl-daily the six go last among the syncs, before the coverage step, at the cups' risk, with no go_on.")."""
     steps = chains.CHAINS["intl-daily"]["steps"]
     assert steps[:3] == [["intl-sync", "--since", "{today}", "--save", "exports/intl_daily"],
                          ["intl-venue-sync", "--from-dir", "exports/intl_daily", "--venues-dir", "exports/intl_venues"],
                          ["export-unl-predictions"]]
     # #728 (ARCHITECT 2026-11-01, addendum 204 item 3(b)): each cup's sync-teams immediately before its sync-matches
-    assert steps[3:-1] == [[v, "--competition", c, "--season", "2026/27"] for c in ("EFL", "CL", "UEL", "FAC")
+    assert steps[3:11] == [[v, "--competition", c, "--season", "2026/27"] for c in ("EFL", "CL", "UEL", "FAC")
                            for v in ("sync-teams", "sync-matches")]
-    assert steps[-1] == ["coverage", "--json"]                    # #805 (addendum 225 item 5): after the cups, last
+    assert steps[11:-1] == [["sync-matches", "--competition", c, "--season", "2026/27"]
+                            for c in ("EL1", "SCO", "NED", "CZE", "AUT", "SUI")]          # addendum 731 item 4(a) Q5
+    assert steps[-1] == ["coverage", "--json"]                    # #805 (addendum 225 item 5): after the syncs, last
     t = (HOSTING / "systemd" / "sp-intl-daily.timer").read_text()
     assert re.findall(r"^OnCalendar=(.+)$", t, re.M) == ["*-*-* 07:20:00 UTC"]           # daily
 
@@ -4320,6 +4882,74 @@ def test_950_a_new_migration_in_the_range_clears_the_warning_and_a_modified_one_
     assert mod["modified"] == ["migrate_old.py"] and mod["run"] == [] and mod["schema_changed_no_migration"] is True
 
 
+def test_820_a_migration_the_range_deletes_is_named_on_the_deletion_line_alone(sandbox, monkeypatch):
+    """ARCHITECT 2026-12-28, addendum 820 item 3(c) (#1392): the planner's list of migrations MODIFIED held the files a
+    range deleted, so the deploy announced a deleted file twice, once wrongly (v1.6.16..358fd2cf: the eleven of 768 on
+    the deletion line and again as MODIFIED). `changed` here is the deploy's own `git diff --name-only`. A deleted
+    migration is on the deletion line alone; a migration the range changed and kept is still MODIFIED, a deleted-then-
+    re-added one included; the lineage rule is untouched (any deletion still sets lineage unknown)."""
+    import subprocess
+
+    import sp_deploy
+
+    def mk(name):
+        repo = sandbox / name
+        repo.mkdir()
+
+        def g(*a):
+            return subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                                  check=True, capture_output=True, text=True).stdout.strip()
+        g("init", "-q", "-b", "main")
+        (repo / "migrate_gone.py").write_text("print('gone')\n")
+        (repo / "migrate_kept.py").write_text("print('kept')\n")
+        (repo / "migrate_same.py").write_text("print('same')\n")
+        g("add", "-A")
+        g("commit", "-q", "-m", "base")
+        return repo, g, g("rev-parse", "HEAD")
+
+    def plan(repo, g, base):
+        head = g("rev-parse", "HEAD")
+        monkeypatch.setattr(c, "REPO", repo)
+        return sp_deploy.migration_plan(base, head, g("diff", "--name-only", base, head).splitlines())
+
+    repo, g, base = mk("only-deleted")                                   # a range whose one migration change is a delete
+    g("rm", "-q", "migrate_gone.py")
+    g("commit", "-q", "-m", "delete")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == [] and p["new"] == [] and p["run"] == [] and p["forward"]
+
+    repo, g, base = mk("deleted-and-modified")                           # a delete beside a modified migration
+    g("rm", "-q", "migrate_gone.py")
+    (repo / "migrate_kept.py").write_text("print('kept, edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "delete one, edit one")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == ["migrate_kept.py"] and p["new"] == [] and p["run"] == []
+
+    repo, g, base = mk("odd-name")                                       # a name the deletion line cannot carry
+    (repo / "migrate_odd-name.py").write_text("print('odd')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "odd")
+    base = g("rev-parse", "HEAD")
+    (repo / "migrate_odd-name.py").write_text("print('odd, edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "edit odd")
+    p = plan(repo, g, base)
+    assert p["modified"] == ["migrate_odd-name.py"] and p["deleted_migrations"] == []     # never dropped in silence
+
+    repo, g, base = mk("deleted-then-readded")                           # present at both ends: still modified
+    g("rm", "-q", "migrate_gone.py")
+    g("commit", "-q", "-m", "delete")
+    (repo / "migrate_gone.py").write_text("print('gone, back and edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "re-add")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == ["migrate_gone.py"] and p["new"] == [] and p["run"] == []
+
+
 def test_950_no_schema_change_never_runs_the_ancestry_check_on_the_empty_path(sandbox, monkeypatch):
     """The ancestry check runs on the no-migration path ONLY when the schema changed, so a check that errors cannot
     refuse a deploy that touches neither a migration nor the schema (as before #950). When the schema changed, an
@@ -4369,12 +4999,849 @@ def test_950_the_dry_run_and_the_deploy_print_the_warning_with_no_command_and_re
     capsys.readouterr()
     assert sp_deploy.main(["--tag", "v1.0.1", "--dry-run"]) == 0
     dry = capsys.readouterr().out
-    assert "; ! src/db/schema.py changed in this range and the plan lists no new migration" in dry
+    assert "; ! src/db/schema.py or src/private/schema.py changed in this range and the plan lists no new migration" \
+           in dry
     assert "--run-migrations" not in dry
     assert sp_deploy.main(["--tag", "v1.0.1"]) == 0
     out = capsys.readouterr().out
-    assert "\n  ! src/db/schema.py changed in this range and the plan lists no new migration: no command can be " \
-           "generated" in out
+    assert "\n  ! src/db/schema.py or src/private/schema.py changed in this range and the plan lists no new " \
+           "migration: no command can be generated" in out
     assert "--run-migrations" not in out and "new migrations" not in out
     deploys = [r for r in receipts(sandbox) if r.get("kind") == "deploy"]
     assert deploys[-1]["schema_changed_no_migration"] is True and deploys[-1]["new_migrations"] == []
+
+
+# ------------------------------------------------- the private stores' backup and prune (inferred-layer PR 1) ----
+# ARCHITECT 2026-12-03, addendum 634 items 2(k), 2(l) and 5; addendum 642 item 3 Q2 and Q4; #1114 item 13; the PR 1
+# critique's F2, F3 and F21. Synthetic stores only, in tmp folders (spec 6: never data/, never a real host path).
+
+import ast  # noqa: E402
+
+import sp_private  # noqa: E402
+
+PRIV_WHEN = datetime(2026, 12, 3, 7, 20, 5, tzinfo=timezone.utc)
+
+
+def _priv_folder(p, mode=0o700):
+    p.mkdir(parents=True, exist_ok=True)
+    os.chmod(p, mode)
+    return p
+
+
+@pytest.fixture
+def private(sandbox, monkeypatch):
+    """The sandbox plus a private folder and a private backups folder (0700) in tmp, SP_PRIVATE_DIR set, the clock
+    fixed, and two synthetic stores: `example_news` (inferred) and `inferred_calls` (the ledger). Returns
+    (the private folder, the private backups folder)."""
+    root = _priv_folder(sandbox / "private")
+    broot = _priv_folder(sandbox / "private-backups")
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(root))
+    monkeypatch.setattr(pst, "PRIVATE_BACKUP_DIR", str(broot))
+    monkeypatch.setattr(c, "utc_now", lambda: PRIV_WHEN)
+    pst.init_store("example_news", "inferred", root=root)
+    pst.init_store("inferred_calls", "ledger", root=root)
+    return root, broot
+
+
+def _kinds(tmp):
+    return [(r["kind"], r.get("source")) for r in receipts(tmp)]
+
+
+def test_private_daily_backup_runs_after_the_sports_backup_on_its_recipe(private, monkeypatch, capsys):
+    """Spec 2 and 634 2(k): each store gets a daily .backup to PRIVATE_BACKUP_DIR/<source>/<source>_YYYY-MM-DD.db
+    (#1114 item 13, option 1), mode 0600, with a .sha256 sidecar, its integrity read on the copy opened immutable (as
+    sp_backup's own). The sports backup and its receipt come first, unchanged (kind "backup"), and each source's
+    receipt is "private-backup"."""
+    root, broot = private
+    uris = _uris(monkeypatch)
+    assert sp_backup.main(["daily"]) == 0
+    assert _kinds(private[0].parent) == [("backup", None), ("private-backup", "example_news"),
+                                         ("private-backup", "inferred_calls")]
+    sports, *privs = receipts(private[0].parent)
+    assert sports["backup_kind"] == "daily" and sports["file"] == "sports_2026-12-03.db" and sports["exit"] == 0
+    for r in privs:
+        src = r["source"]
+        assert r["exit"] == 0 and r["integrity"] == "ok" and r["backup_kind"] == "daily"
+        assert r["file"] == f"{src}_2026-12-03.db"
+        d = broot / src
+        assert oct(d.stat().st_mode & 0o777) == "0o700"
+        assert sorted(x.name for x in d.iterdir()) == [r["file"], r["file"] + ".sha256"]   # no .partial left
+        f = d / r["file"]
+        assert oct(f.stat().st_mode & 0o777) == "0o600"
+        assert r["sha256"] == c.sha256_file(f) and r["bytes"] == f.stat().st_size
+        assert (d / (r["file"] + ".sha256")).read_text() == f"{r['sha256']}  {r['file']}\n"
+        assert pst.backup_re(src).match(r["file"])                    # the one pattern of backup, prune and destroy
+        assert any(u.endswith(f"{r['file']}.partial?mode=ro&immutable=1") for u in uris)
+        assert c.copy_integrity(f) == "ok" and pst.store_type(f) == pst.store_type(root / src / "store.db")
+    out = capsys.readouterr().out
+    assert out.index("✓ backup daily") < out.index("✓ private-backup daily example_news")
+    assert "SP_PRIVATE_DIR unset" not in out
+
+
+def test_a_second_private_backup_the_same_day_adds_hhmmss_and_never_overwrites(private):
+    root, broot = private
+    first = sp_private.backup_all("daily")
+    assert [r["exit"] for r in first] == [0, 0]
+    before = (broot / "example_news" / "example_news_2026-12-03.db").read_bytes()
+    again = sp_private.backup_all("daily")
+    assert [r["file"] for r in again] == ["example_news_2026-12-03_072005.db", "inferred_calls_2026-12-03_072005.db"]
+    assert (broot / "example_news" / "example_news_2026-12-03.db").read_bytes() == before
+    assert all(pst.backup_re(r["source"]).match(r["file"]) for r in again)
+
+
+def test_a_failed_private_backup_is_a_failing_receipt_and_the_unit_leaves_clean(private, monkeypatch):
+    """642 item 3 Q2: "a failed private backup is (b): receipted as failing under a kind of its own while the unit
+    leaves clean." The failing source's folder keeps no *.partial* (sp_backup's cleanup glob) and keeps its earlier
+    backups; the other source is still backed up."""
+    root, broot = private
+    d = _priv_folder(broot / "example_news")
+    keep = ["example_news_2026-12-01.db", "example_news_2026-12-01.db.sha256"]
+    for n in keep + ["example_news_2026-12-01.db.partial-shm"]:
+        (d / n).write_bytes(b"x")
+    real = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity",
+                        lambda p: "*** Page 2 is never used" if "example_news_" in Path(p).name else real(p))
+    assert sp_backup.main(["daily"]) == 0                              # the sports run's exit only
+    by = {r.get("source"): r for r in receipts(private[0].parent)}
+    assert by[None]["kind"] == "backup" and by[None]["exit"] == 0
+    bad = by["example_news"]
+    assert bad["kind"] == "private-backup" and bad["exit"] == 1 and "integrity_check" in bad["error"]
+    assert sorted(x.name for x in d.iterdir()) == keep
+    assert by["inferred_calls"]["exit"] == 0
+    assert sp_receipts.failed(bad) and not sp_receipts.failed(by["inferred_calls"])
+
+
+def test_the_private_backup_runs_when_the_sports_backup_failed_and_the_exit_stays_the_sports_one(private,
+                                                                                                 monkeypatch):
+    """642 item 3 Q2: the private backups run after the sports backup is done and receipted, whatever its exit, and
+    main() returns the sports run's exit (here 1), whatever the private ones did."""
+    real = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "bad" if Path(p).name.startswith("sports_") else real(p))
+    assert sp_backup.main(["daily"]) == 1
+    rs = receipts(private[0].parent)
+    assert rs[0]["kind"] == "backup" and rs[0]["exit"] == 1
+    assert [(r["kind"], r["exit"]) for r in rs[1:]] == [("private-backup", 0), ("private-backup", 0)]
+
+
+def test_a_held_source_lock_fails_that_source_only(private):
+    """Spec 4: the daily private backup holds the source's lock, taken non-blocking; a held lock is that source's
+    failure (never a wait), receipted, and the other source is still backed up."""
+    root, broot = private
+    with pst.source_lock("example_news", root):
+        assert sp_backup.main(["daily"]) == 0
+    by = {r.get("source"): r for r in receipts(private[0].parent)}
+    assert by["example_news"]["exit"] == 1 and "held" in by["example_news"]["error"]
+    assert by["example_news"]["file"] is None and not (broot / "example_news").exists()
+    assert by["inferred_calls"]["exit"] == 0
+
+
+def test_prerefresh_backs_up_no_private_store(private, capsys):
+    root, broot = private
+    assert sp_backup.main(["prerefresh"]) == 0
+    assert _kinds(private[0].parent) == [("backup", None)]
+    assert list(broot.iterdir()) == []
+    assert "private" not in capsys.readouterr().out
+    assert sp_backup.run_backup("daily")["exit"] == 0                  # run_backup alone never backs up a private store
+    assert _kinds(private[0].parent) == [("backup", None), ("backup", None)]
+
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_sp_private_dir_unset_or_empty_is_one_line_no_receipt_exit_unchanged(sandbox, monkeypatch, capsys, value):
+    """642 item 3 Q2: "while the NAME is unset, one line and the exit unchanged." An empty value is unset. sp_private
+    is not even imported."""
+    if value is not None:
+        monkeypatch.setenv("SP_PRIVATE_DIR", value)
+    monkeypatch.delitem(sys.modules, "sp_private", raising=False)
+    assert sp_backup.main(["daily"]) == 0
+    out = capsys.readouterr().out
+    assert [ln for ln in out.splitlines() if "private" in ln] == ["private: SP_PRIVATE_DIR unset — no private store"]
+    assert _kinds(sandbox) == [("backup", None)]
+    assert "sp_private" not in sys.modules
+    real = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "bad")
+    assert sp_backup.main(["daily"]) == 1                              # unchanged: the sports exit
+    monkeypatch.setattr(c, "copy_integrity", real)
+    assert sp_backup.private_configured() is False and sp_backup.PRIVATE_UNSET_LINE == sp_private.UNSET_LINE
+
+
+def test_the_unset_reads_agree(sandbox, monkeypatch):
+    """sp_backup.private_configured (read without importing sp_private) and store.setting_value say the same thing."""
+    for v in (None, "", "  ", "/x", " /x "):
+        if v is None:
+            monkeypatch.delenv("SP_PRIVATE_DIR", raising=False)
+        else:
+            monkeypatch.setenv("SP_PRIVATE_DIR", v)
+        assert sp_backup.private_configured() == (pst.setting_value() is not None) == sp_private.configured()
+
+
+def test_a_broken_src_private_does_not_stop_the_sports_backup(private, monkeypatch, capsys):
+    """Critique F3 and 642 item 3 Q2: sp_private (and with it src.private) is imported lazily inside main()'s daily
+    branch, so an import failure is caught and receipted as a failing private-backup while the sports backup and
+    the unit's exit are untouched. run_backup's callers never import it."""
+    monkeypatch.delitem(sys.modules, "sp_private", raising=False)
+    monkeypatch.setitem(sys.modules, "src.private.store", None)        # `import src.private.store` now fails
+    assert sp_backup.main(["daily"]) == 0
+    rs = receipts(private[0].parent)
+    assert [(r["kind"], r["exit"]) for r in rs] == [("backup", 0), ("private-backup", 1)]
+    assert rs[1]["source"] is None and "src.private.store" in rs[1]["error"]
+    assert "✗ private-backup daily: error=" in capsys.readouterr().out
+    assert sp_backup.run_backup("daily")["exit"] == 0
+    # no module-level import of sp_private (or src.private) in sp_backup or sp_prune: only inside a function
+    for mod in (sp_backup, sp_prune):
+        tree = ast.parse(Path(mod.__file__).read_text())
+        top = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+        names = {a.name for n in top for a in n.names} | {n.module for n in top if isinstance(n, ast.ImportFrom)}
+        assert not any(x and ("sp_private" in x or x.startswith("src")) for x in names), mod.__name__
+
+
+def test_a_refused_private_folder_is_one_failing_receipt(private, monkeypatch):
+    """Critique F14: a private folder not 0700 is refused (never chmod-ed here); that is one failing private-backup
+    receipt naming the cause, and the unit still leaves clean."""
+    root, broot = private
+    os.chmod(root, 0o755)
+    assert sp_backup.main(["daily"]) == 0
+    rs = receipts(private[0].parent)
+    assert [(r["kind"], r.get("source"), r["exit"]) for r in rs] == [("backup", None, 0), ("private-backup", None, 1)]
+    assert "0755" in rs[1]["error"] and list(broot.iterdir()) == []
+
+
+def test_find_sources_agrees_with_the_migrate_file(private):
+    """The backup and migrate_private_0001 read one same set of stores: a symlinked source folder and a store.db
+    that is not a regular file are refused; .locks, an .init-* staging folder, a stray file, a bad name and a folder
+    with no store.db are not sources."""
+    import migrate_private_0001 as mp
+    root, broot = private
+    other = _priv_folder(root.parent / "elsewhere")
+    (root / "linked").symlink_to(other)
+    _priv_folder(root / "dirstore" / "store.db")
+    _priv_folder(root / "empty_source")
+    _priv_folder(root / ".init-x-1")
+    _priv_folder(root / "Upper")
+    (root / "stray").write_text("x")
+    got = sp_private.find_sources(root)
+    assert got == mp.find_stores(root)
+    assert got[0] == ["example_news", "inferred_calls"]
+    assert [n for n, _ in got[1]] == ["dirstore", "linked"]
+    assert sp_backup.main(["daily"]) == 0
+    by = {r.get("source"): r for r in receipts(private[0].parent) if r["kind"] == "private-backup"}
+    assert by["linked"]["exit"] == 1 and by["dirstore"]["exit"] == 1
+    assert by["example_news"]["exit"] == 0 and by["inferred_calls"]["exit"] == 0
+    assert not (broot / "linked").exists() and not (broot / "empty_source").exists()
+
+
+def _seed_private_backups(broot, source, days, extra=()):
+    d = _priv_folder(broot / source)
+    for day in days:
+        (d / f"{source}_{day}.db").write_text("x")
+        (d / f"{source}_{day}.db.sha256").write_text("x")
+    for n in extra:
+        (d / n).write_text("x")
+    return d
+
+
+def test_private_prune_plan_is_14_14_per_source(tmp_path):
+    """634 item 2(k): "a file goes when it is older than 14 days and is not among its source's newest 14", per source
+    folder. `foo`'s rule never reaches a `foo_bar` name (#1114 item 13); a .partial, a .sha256, a stray name and an
+    impossible date are never planned."""
+    now = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+    days = [f"2026-11-{i:02d}" for i in range(1, 31)]
+    _seed_private_backups(tmp_path, "foo", days,
+                          extra=["foo_2026-11-10_101500.db", "foo_2026-09-01.db.partial", "foo_bar_2026-09-01.db",
+                                 "foo_2026-02-31.db", "notes.db"])
+    _seed_private_backups(tmp_path, "foo_bar", ["2026-09-01", "2026-11-29"])
+    _seed_private_backups(tmp_path, "few", ["2026-01-01", "2026-01-02"])   # old, but among its newest 14
+    _priv_folder(tmp_path / ".locks")
+    (tmp_path / "Bad").mkdir()
+    plan = {k: [p.name for p in v] for k, v in sp_private.prune_plan(tmp_path, now).items()}
+    assert set(plan) == {"foo", "foo_bar", "few"}
+    assert plan["foo"] == sorted([f"foo_2026-11-{i:02d}.db" for i in range(1, 17)] + ["foo_2026-11-10_101500.db"])
+    assert "foo_2026-11-17.db" not in plan["foo"]
+    assert plan["foo_bar"] == [] and plan["few"] == []
+    assert sp_private.PRIVATE_KEEP == 14 and sp_private.PRIVATE_RETAIN_DAYS == 14
+
+
+def test_private_prune_plan_keeps_a_file_younger_than_14_days_outside_the_newest_14(tmp_path):
+    """The age half of 634 item 2(k), on its own (review finding: no fixture told the halves apart). 20 files over
+    the last 10 days, the _HHMMSS same-day repeats among them (run_migrations' premigrate copies and a second run land
+    there): more than 14, none older than 14 days, so none is planned."""
+    now = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+    days = [f"2026-11-{i:02d}" for i in range(21, 31)]
+    _seed_private_backups(tmp_path, "foo", days, extra=[f"foo_{d}_101500.db" for d in days])
+    assert len(list((tmp_path / "foo").glob("*.db"))) == 20
+    assert sp_private.prune_plan(tmp_path, now) == {"foo": []}
+
+
+def test_private_prune_plan_age_boundary_is_strictly_older_than_14_days(tmp_path):
+    """A file 14 days old exactly is kept; at 14 days and one second it goes (now - day > 14 days; a backup's day is
+    its name's date at 00:00Z). The 11-16 file is outside the newest 14 (11-17..11-30), so only its age decides."""
+    _seed_private_backups(tmp_path, "foo", [f"2026-11-{i:02d}" for i in range(16, 31)])
+    exactly = datetime(2026, 11, 30, 0, 0, 0, tzinfo=timezone.utc)
+    assert sp_private.prune_plan(tmp_path, exactly) == {"foo": []}
+    plan = sp_private.prune_plan(tmp_path, exactly + timedelta(seconds=1))
+    assert [p.name for p in plan["foo"]] == ["foo_2026-11-16.db"]
+
+def test_private_prune_plan_passes_over_a_folder_that_vanishes_and_links(tmp_path, monkeypatch):
+    """Critique F21: a source folder removed mid-run (a destroy) is passed over; a linked folder or file is never
+    followed."""
+    now = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+    _seed_private_backups(tmp_path, "gone", ["2026-01-01"])
+    real = _seed_private_backups(tmp_path / "x", "real", [f"2026-10-{i:02d}" for i in range(1, 31)])
+    (tmp_path / "linked").symlink_to(real)
+    d = _seed_private_backups(tmp_path, "solo", [f"2026-10-{i:02d}" for i in range(1, 21)])
+    (d / "solo_2026-01-01.db").symlink_to(real / "real_2026-10-01.db")
+    listdir = os.listdir
+    monkeypatch.setattr(sp_private.os, "listdir",
+                        lambda p: (_ for _ in ()).throw(FileNotFoundError(p)) if str(p).endswith("gone")
+                        else listdir(p))
+    plan = sp_private.prune_plan(tmp_path, now)
+    assert "gone" not in plan and "linked" not in plan and "x" in plan and plan["x"] == []
+    assert [p.name for p in plan["solo"]] == [f"solo_2026-10-{i:02d}.db" for i in range(1, 7)]
+    assert sp_private.prune_plan(tmp_path / "absent", now) == {}
+
+
+def test_the_private_prune_is_report_only_and_sp_prune_apply_does_not_apply_it(private, monkeypatch, capsys):
+    """642 item 3 Q4: "report-only in code; my block reviews a first private prune and a small patch turns it on".
+    sp_prune.main runs it after the sports plan; its receipt is "private-prune" with "applied": false; SP_PRUNE_APPLY
+    (on since 12-01) applies the sports prune only."""
+    root, broot = private
+    monkeypatch.setattr(c, "utc_now", lambda: datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+    d = _seed_private_backups(broot, "example_news", [f"2026-11-{i:02d}" for i in range(1, 31)])
+    bk = _priv_folder(private[0].parent / "backups")
+    for i in range(1, 31):
+        (bk / f"sports_2026-11-{i:02d}.db").write_text("x")
+    monkeypatch.setenv("SP_PRUNE_APPLY", "1")
+    assert sp_prune.main() == 0
+    sports, priv = receipts(private[0].parent)
+    assert sports["kind"] == "prune" and sports["applied"] is True and len(sports["files"]) == 16
+    assert len(list(bk.glob("*.db"))) == 14                              # the sports prune applied
+    assert priv["kind"] == "private-prune" and priv["applied"] is False and priv["exit"] == 0
+    assert priv["files"]["example_news"] == [f"example_news_2026-11-{i:02d}.db" for i in range(1, 17)]
+    assert len(list(d.glob("*.db"))) == 30 and len(list(d.glob("*.sha256"))) == 30   # nothing deleted
+    assert "private: would delete (report-only): 16" in capsys.readouterr().out
+    assert sp_private.PRIVATE_PRUNE_APPLY is False
+    src = Path(sp_private.__file__).read_text()
+    assert ("# turned on by a small patch after the architect's block reviews a first private prune (642 item 3 Q4)\n"
+            "PRIVATE_PRUNE_APPLY = False\n") in src
+    assert "SP_PRUNE_APPLY" not in src.split("PRIVATE_PRUNE_APPLY = False", 1)[1]
+    # the small patch's effect, once made: the planned files and their sidecars go, nothing else
+    monkeypatch.setattr(sp_private, "PRIVATE_PRUNE_APPLY", True)
+    assert sp_prune.main() == 0
+    assert receipts(private[0].parent)[-1]["applied"] is True
+    assert sorted(p.name for p in d.glob("*.db")) == [f"example_news_2026-11-{i:02d}.db" for i in range(17, 31)]
+    assert len(list(d.glob("*.sha256"))) == 14
+
+
+def test_the_private_prune_unset_is_one_line_and_a_failure_is_its_own_failing_receipt(sandbox, monkeypatch, capsys):
+    """While SP_PRIVATE_DIR is unset the sports prune's receipt stays the last one (test_retention_default_is_14_
+    dailies_report_only stands unchanged). Once set, a broken src.private or an absent private backups folder is a
+    failing private-prune receipt and sp_prune.main still returns the sports prune's 0."""
+    assert sp_prune.main() == 0
+    assert _kinds(sandbox) == [("prune", None)]
+    assert "private: SP_PRIVATE_DIR unset — no private store" in capsys.readouterr().out
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(_priv_folder(sandbox / "private")))
+    assert sp_prune.main() == 0                                     # the sandbox's private backups folder is absent
+    r = receipts(sandbox)[-1]
+    assert r["kind"] == "private-prune" and r["exit"] == 1 and "does not exist" in r["error"]
+    monkeypatch.delitem(sys.modules, "sp_private", raising=False)
+    monkeypatch.setitem(sys.modules, "src.private.store", None)
+    assert sp_prune.main() == 0
+    r = receipts(sandbox)[-1]
+    assert r["kind"] == "private-prune" and r["exit"] == 1 and "src.private.store" in r["error"]
+    assert receipts(sandbox)[-2]["kind"] == "prune" and receipts(sandbox)[-2]["exit"] == 0
+
+
+@pytest.mark.parametrize("masked", ["absent", "mode-0000"])
+def test_the_private_prune_runs_while_its_unit_masks_sp_private_dir(private, monkeypatch, masked):
+    """sp-backup-prune carries InaccessiblePaths=-<SP_PRIVATE_DIR> (642 item 3 Q1): inside that unit the private
+    folder is a mode-0000 node that is not sp's, or absent (the dash). prune_report reads it with must_exist=False
+    (the overlap refusals only), so the nightly private prune still writes its passing report-only receipt (review
+    finding: no test reached that case)."""
+    root, broot = private
+    monkeypatch.setattr(c, "utc_now", lambda: datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+    _seed_private_backups(broot, "example_news", [f"2026-11-{i:02d}" for i in range(1, 31)])
+    if masked == "absent":
+        monkeypatch.setenv("SP_PRIVATE_DIR", str(root.parent / "private-not-made"))
+    else:
+        masked_dir = _priv_folder(root.parent / "private-masked", 0o000)
+        monkeypatch.setenv("SP_PRIVATE_DIR", str(masked_dir))
+    try:
+        assert sp_prune.main() == 0
+    finally:
+        if masked != "absent":
+            os.chmod(masked_dir, 0o700)
+    r = receipts(private[0].parent)[-1]
+    assert r["kind"] == "private-prune" and r["exit"] == 0 and r["applied"] is False, r
+    assert r["files"]["example_news"] == [f"example_news_2026-11-{i:02d}.db" for i in range(1, 17)]
+
+
+def test_a_symlinked_source_backups_folder_is_that_source_s_failing_receipt(private, tmp_path):
+    """backup_source_dir refuses PRIVATE_BACKUP_DIR/<source> as a link (review finding: plan section 4, each refusal
+    has a test): that source's private-backup receipt fails and nothing is written or chmod-ed in the link's target;
+    the other source is backed up."""
+    root, broot = private
+    target = tmp_path / "backups-elsewhere"
+    target.mkdir(mode=0o755)
+    os.chmod(target, 0o755)
+    (broot / "example_news").symlink_to(target, target_is_directory=True)
+    recs = {r["source"]: r for r in sp_private.backup_all("daily")}
+    assert recs["example_news"]["exit"] == 1 and "is a symlink" in recs["example_news"]["error"]
+    assert recs["inferred_calls"]["exit"] == 0
+    assert list(target.iterdir()) == [] and oct(target.stat().st_mode & 0o777) == "0o755"
+    assert (broot / "example_news").is_symlink()
+
+def test_backup_for_migration_holds_every_lock_and_names_them_for_the_children(private):
+    """Spec 1.4 and 4: run_migrations' private backup takes each store's lock before it opens the store, backs every
+    store up (kind premigrate), and yields holding the locks with HELD_ENV naming them; on exit the locks and the
+    marker are released."""
+    root, broot = private
+    with sp_private.backup_for_migration() as held:
+        assert held == ["example_news", "inferred_calls"]
+        assert os.environ[pst.HELD_ENV] == f"{os.getpid()}:example_news,inferred_calls"
+        for s in held:
+            with pytest.raises(pst.Refused, match="held"):
+                with pst.source_lock(s, root):
+                    pass
+    assert pst.HELD_ENV not in os.environ
+    with pst.source_lock("example_news", root):                       # released
+        pass
+    rs = [r for r in receipts(private[0].parent) if r["kind"] == "private-backup"]
+    assert [(r["source"], r["backup_kind"], r["exit"]) for r in rs] == [("example_news", "premigrate", 0),
+                                                                        ("inferred_calls", "premigrate", 0)]
+    assert (broot / "example_news" / rs[0]["file"]).exists()
+
+
+def test_backup_for_migration_refuses_before_any_backup_when_a_lock_is_held(private, capsys):
+    """Critique F9: a held store is decided before the first script. Nothing is backed up, the held store is printed
+    and receipted, every lock taken is released, and Refused says no migration ran."""
+    root, broot = private
+    with pst.source_lock("inferred_calls", root):
+        with pytest.raises(pst.Refused, match="no migration ran"):
+            with sp_private.backup_for_migration():
+                raise AssertionError("must not be reached")
+    assert "! inferred_calls: lock held — not backed up, not migrated" in capsys.readouterr().out
+    assert list(broot.iterdir()) == []
+    rs = receipts(private[0].parent)
+    assert [(r["kind"], r["source"], r["exit"]) for r in rs] == [("private-backup", "inferred_calls", 1)]
+    with pst.source_lock("example_news", root):                       # the lock it had taken was released
+        pass
+
+
+def test_backup_for_migration_refuses_on_a_failed_backup_and_unset_is_one_line(private, monkeypatch, capsys):
+    root, broot = private
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "bad")
+    with pytest.raises(pst.Refused, match="private backup failed for example_news, inferred_calls; no migration ran"):
+        with sp_private.backup_for_migration():
+            raise AssertionError("must not be reached")
+    assert pst.HELD_ENV not in os.environ
+    monkeypatch.delenv("SP_PRIVATE_DIR")
+    with sp_private.backup_for_migration() as held:
+        assert held == []
+    assert capsys.readouterr().out.endswith("private: SP_PRIVATE_DIR unset — no private store\n")
+
+
+# ---- run_migrations' private backup and the schema warning (inferred-layer PR 1; spec 1.4; critique F3 and F9) ----
+
+# A migrate probe: from the child, it records whether each private store's lock is taken (a non-blocking flock that
+# fails), the marker it inherited, and which private backups exist before it runs. One JSON file per script.
+_PRIV_PROBE = ("import fcntl, json, os, sys\n"
+               "root = os.environ['SP_PRIVATE_DIR']\n"
+               "held = {}\n"
+               "for s in ('example_news', 'inferred_calls'):\n"
+               "    f = open(os.path.join(root, '.locks', s + '.lock'), 'a+')\n"
+               "    try:\n"
+               "        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+               "        held[s] = False\n"
+               "        fcntl.flock(f, fcntl.LOCK_UN)\n"
+               "    except BlockingIOError:\n"
+               "        held[s] = True\n"
+               "    f.close()\n"
+               "broot = sys.argv[1] if len(sys.argv) > 1 else os.environ['PROBE_BROOT']\n"
+               "backups = sorted(n for d in (os.listdir(broot) if os.path.isdir(broot) else [])\n"
+               "                 for n in os.listdir(os.path.join(broot, d)) if n.endswith('.db'))\n"
+               "json.dump({'held': held, 'marker': os.environ.get('SP_PRIVATE_LOCKS_HELD'), 'backups': backups,\n"
+               "           'parent': os.getppid()}, open(sys.argv[0] + '.json', 'w'))\n")
+
+
+def _priv_migrations_repo(monkeypatch, broot, names):
+    """c.REPO (the sandbox's tmp checkout) as a git repo holding a probe for each name; returns HEAD."""
+    import subprocess
+    for m in names:
+        (c.REPO / m).write_text(_PRIV_PROBE)
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(c.REPO), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    g("init", "-q")
+    g("add", "-A")
+    g("commit", "-q", "-m", "migrations")
+    monkeypatch.setenv("PROBE_BROOT", str(broot))
+    return g("rev-parse", "HEAD")
+
+
+def _probe(name):
+    return json.loads((c.REPO / f"{name}.json").read_text())
+
+
+def test_run_migrations_backs_up_and_holds_every_private_store_through_the_scripts(private, monkeypatch, capsys):
+    """Spec 1.4 and 4, critique F9: with a migrate_private_* file in the list, after the sports backup and before the
+    first script, every store is backed up under its source lock, and the locks are held through EVERY script, sports
+    ones included, with the marker naming them from the deploy's pid. Released after."""
+    import sp_deploy
+    root, broot = private
+    names = ["migrate_a.py", "migrate_private_0099.py"]
+    head = _priv_migrations_repo(monkeypatch, broot, names)
+    assert sp_deploy.run_migrations(names, head) == 0
+    for m in names:
+        p = _probe(m)
+        assert p["held"] == {"example_news": True, "inferred_calls": True}
+        assert p["marker"] == f"{os.getpid()}:example_news,inferred_calls"
+        assert p["backups"] == ["example_news_2026-12-03.db", "inferred_calls_2026-12-03.db"]   # before the 1st
+    out = capsys.readouterr().out
+    assert "✓ private backup: 2 store(s) backed up, locks held through the migrations: " \
+           "['example_news', 'inferred_calls']" in out
+    rs = receipts(root.parent)
+    kinds = [(r["kind"], r.get("source") or r.get("step")) for r in rs]
+    assert kinds == [("backup", None), ("private-backup", "example_news"), ("private-backup", "inferred_calls"),
+                     ("migrations", "migrate_a.py"), ("migrations", "migrate_private_0099.py")]
+    assert all(r["backup_kind"] == "premigrate" and r["exit"] == 0 for r in rs if r["kind"] == "private-backup")
+    assert all(r["private_held"] == ["example_news", "inferred_calls"] for r in rs if r["kind"] == "migrations")
+    assert pst.HELD_ENV not in os.environ                              # the marker is gone
+    for s in ("example_news", "inferred_calls"):                       # and the locks were released
+        with pst.source_lock(s, root):
+            pass
+
+
+def test_run_migrations_refuses_before_any_script_when_a_private_lock_is_held(private, monkeypatch, capsys):
+    """Critique F9: ANY held store lock is decided before the first script. The run returns 1 with "no migration
+    ran" and a receipt; no script runs, the sports migration included; no store is backed up."""
+    import sp_deploy
+    root, broot = private
+    names = ["migrate_a.py", "migrate_private_0099.py"]
+    head = _priv_migrations_repo(monkeypatch, broot, names)
+    with pst.source_lock("inferred_calls", root):
+        assert sp_deploy.run_migrations(names, head) == 1
+    assert not any((c.REPO / f"{m}.json").exists() for m in names)
+    out = capsys.readouterr().out
+    assert "! inferred_calls: lock held — not backed up, not migrated" in out
+    assert "— no migration ran" in out.splitlines()[-1] and "✗ private backup refused (Refused: " in out
+    assert list(broot.iterdir()) == []
+    rs = receipts(root.parent)
+    assert [(r["kind"], r.get("source") or r.get("step"), r["exit"]) for r in rs] == [
+        ("backup", None, 0), ("private-backup", "inferred_calls", 1), ("migrations", "private-backup", 1)]
+    assert "no migration ran" in rs[-1]["error"] and rs[-1]["scripts"] == names
+    with pst.source_lock("example_news", root):                       # the lock it had taken was released
+        pass
+
+
+def test_run_migrations_a_failed_private_backup_or_import_runs_no_migration(private, monkeypatch, capsys):
+    """642 item 3: run_migrations' private backup is not sp-backup's unit; a failed private backup stops the
+    migrations (return 1, no migration runs). A failed import of sp_private (critique F3) does the same."""
+    import sp_deploy
+    root, broot = private
+    names = ["migrate_private_0099.py"]
+    head = _priv_migrations_repo(monkeypatch, broot, names)
+    real = c.copy_integrity
+    monkeypatch.setattr(c, "copy_integrity", lambda p: "bad" if "inferred_calls" in str(p) else real(p))
+    assert sp_deploy.run_migrations(names, head) == 1
+    assert not (c.REPO / "migrate_private_0099.py.json").exists()
+    r = receipts(root.parent)[-1]
+    assert r["kind"] == "migrations" and r["step"] == "private-backup" and r["exit"] == 1
+    assert "private backup failed for inferred_calls; no migration ran" in r["error"]
+    monkeypatch.setattr(c, "copy_integrity", real)
+    monkeypatch.setitem(sys.modules, "sp_private", None)               # an unimportable sp_private
+    assert sp_deploy.run_migrations(names, head) == 1
+    assert not (c.REPO / "migrate_private_0099.py.json").exists()
+    r = receipts(root.parent)[-1]
+    assert r["kind"] == "migrations" and r["step"] == "private-backup" and "import of sp_private" in r["error"]
+    assert capsys.readouterr().out.rstrip().endswith("— no migration ran")
+
+
+def test_run_migrations_without_a_private_script_has_no_private_step(private, monkeypatch, capsys):
+    """Spec 1.4: the private backup runs only before a migrate_private_* file. Without one, sp_private is not even
+    imported (it is made unimportable here and the run still passes), no store is locked or backed up, and the
+    receipts are the ones they were before PR 1."""
+    import sp_deploy
+    root, broot = private
+    names = ["migrate_a.py"]
+    head = _priv_migrations_repo(monkeypatch, broot, names)
+    monkeypatch.setitem(sys.modules, "sp_private", None)
+    assert sp_deploy.run_migrations(names, head) == 0
+    p = _probe("migrate_a.py")
+    assert p["held"] == {"example_news": False, "inferred_calls": False} and p["marker"] is None
+    assert p["backups"] == []
+    rs = receipts(root.parent)
+    assert [r["kind"] for r in rs] == ["backup", "migrations"] and "private_held" not in rs[-1]
+    assert "private" not in capsys.readouterr().out
+
+
+def test_run_migrations_private_script_with_sp_private_dir_unset_is_one_line(sandbox, monkeypatch, capsys):
+    """SP_PRIVATE_DIR unset: nothing to back up or hold; the one line, and the scripts run."""
+    import sp_deploy
+    names = ["migrate_private_0099.py"]
+    (c.REPO / "migrate_private_0099.py").write_text("open('ran', 'w')\n")
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(c.REPO), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    g("init", "-q")
+    g("add", "-A")
+    g("commit", "-q", "-m", "m")
+    assert sp_deploy.run_migrations(names, g("rev-parse", "HEAD")) == 0
+    assert (c.REPO / "ran").exists()
+    out = capsys.readouterr().out
+    assert "private: SP_PRIVATE_DIR unset — no private store\n✓ private backup: 0 store(s)" in out
+    r = receipts(sandbox)[-1]
+    assert r["kind"] == "migrations" and r["exit"] == 0 and r["private_held"] == []
+
+
+def test_the_schema_warning_reads_the_private_schema_too(sandbox, monkeypatch):
+    """Spec 1.4: "sp_deploy's schema warning (SCHEMA_FILE, today src/db/schema.py only) reads src/private/schema.py
+    too". A forward change to src/private/schema.py with no new migration sets the warning; one that ships its own
+    migrate_private_<what>.py does not. The warning names both files."""
+    import sp_deploy
+    assert sp_deploy.SCHEMA_FILES == ("src/db/schema.py", "src/private/schema.py")
+    assert not hasattr(sp_deploy, "SCHEMA_FILE")
+    w = sp_deploy.SCHEMA_WARNING
+    assert "src/db/schema.py or src/private/schema.py changed in this range" in w
+    assert "migrate_private_<what>.py" in w and "no command can be generated" in w
+    repo, g, base = _schema_repo(sandbox, "p1")
+    (repo / "src" / "private").mkdir()
+    (repo / "src" / "private" / "schema.py").write_text("TABLES = ['inferred_observations']\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "a private column with no migration")
+    head = g("rev-parse", "HEAD")
+    monkeypatch.setattr(c, "REPO", repo)
+    plan = sp_deploy.migration_plan(base, head, ["src/private/schema.py"])
+    assert plan["forward"] and plan["schema_changed_no_migration"] is True and plan["run"] == []
+    (repo / "migrate_private_0002.py").write_text("print('the column')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "its migration")
+    head2 = g("rev-parse", "HEAD")
+    plan = sp_deploy.migration_plan(base, head2, ["migrate_private_0002.py", "src/private/schema.py"])
+    assert plan["run"] == ["migrate_private_0002.py"] and plan["schema_changed_no_migration"] is False
+
+
+# -------------------------------------------------------- the carriers' pins (inferred-layer PR 1) ----
+# docs/specs/inferred-layer.md section 1: "The folders are outside the checkout and outside /var/backups/sports-
+# predictor. Each carrier is pinned by its own test, so a later change that would carry a private file off the host
+# fails CI". ARCHITECT 2026-12-03, addendum 634 item 5 ("the carriers' pins"). exports_mirror's pins are in
+# tests/test_exports_mirror.py. Synthetic only: tmp folders stand in for the private folders.
+
+RULED_STORES = "/var/lib/sports-predictor/private"
+RULED_BACKUPS = "/var/backups/sports-predictor-private"
+
+
+def test_the_ruled_private_folders_are_one_value_in_every_copy():
+    """pull_exports and sp_migrate stay stdlib-only, so they hold their own copy of the two ruled folders; each copy
+    equals src/private/store.py's (read here outside the sandbox, which points store's at a tmp folder)."""
+    assert pst.RULED_PRIVATE_DIR == RULED_STORES and pst.PRIVATE_BACKUP_DIR == RULED_BACKUPS
+    assert pull_exports.PRIVATE_DIR_RULED == RULED_STORES and pull_exports.PRIVATE_BACKUP_DIR == RULED_BACKUPS
+    assert sp_migrate.PRIVATE_DIR_RULED == RULED_STORES and sp_migrate.PRIVATE_BACKUP_DIR == RULED_BACKUPS
+
+
+# --- pull_backup: pins only, no code change
+
+def test_pull_backup_carrier_pins():
+    """Spec section 1: pull_backup's REMOTE_DIR and its daily pattern; it lists that one folder (`ls -1 REMOTE_DIR`)
+    and takes no option that could point it anywhere else (exactly --host, --user, --dest). The private backups folder
+    is the SIBLING of REMOTE_DIR, never inside it (by components: its name only starts with REMOTE_DIR's as a
+    string)."""
+    assert pull_backup.REMOTE_DIR == "/var/backups/sports-predictor"
+    assert pull_backup.DAILY.pattern == r"^sports_\d{4}-\d{2}-\d{2}(_\d{6})?\.db$"
+    src = inspect.getsource(pull_backup)
+    assert re.findall(r"add_argument\(\"(--?[\w-]+)\"", src) == ["--host", "--user", "--dest"]
+    assert 'f"ls -1 {REMOTE_DIR}"' in inspect.getsource(pull_backup.main)
+    assert not pst.inside(RULED_BACKUPS, pull_backup.REMOTE_DIR)
+    assert not pst.inside(RULED_STORES, pull_backup.REMOTE_DIR)
+    assert RULED_BACKUPS.startswith(pull_backup.REMOTE_DIR)          # why a string prefix would be wrong (F4)
+
+
+def test_pull_backup_never_selects_a_private_backup_name():
+    """Spec section 1: "The source name `sports` is reserved and refused, so no private file can ever match the backup
+    pull's pattern". Every private backup name (a plain day and a same-day repeat), even of a source whose name begins
+    with sports_ and a date, and the per-source folder names, are passed over by newest_daily."""
+    when = datetime(2026, 12, 3, 7, 20, 5, tzinfo=timezone.utc)
+    with pytest.raises(pst.Refused):
+        pst.check_source("sports")
+    names = []
+    for source in ("example_news", "inferred_calls", "sports_2026-12-01", "sports_x", "sports-2026-12-01"):
+        names += [pst.backup_name(source, when), pst.backup_name(source, when, repeat=True), source, f"{source}/"]
+        names += [n + ".sha256" for n in names[-4:-2]]
+    assert not [n for n in names if pull_backup.DAILY.match(n)], names
+    assert pull_backup.newest_daily(names) is None
+    assert pull_backup.newest_daily(names + ["sports_2026-12-02.db"]) == "sports_2026-12-02.db"
+
+
+# --- pull_exports: the --remote-dir refusal
+
+def _ssh_log(sandbox, monkeypatch):
+    """A fake ssh that only records that it ran (and the remote command), then runs it locally."""
+    log = sandbox / "ssh.log"
+    _fake_bin(sandbox, monkeypatch, scp=True,
+              ssh_mode=f"open({str(log)!r}, 'a').write(cmd + chr(10))")
+    return log
+
+
+def test_pull_exports_carrier_pins_and_top_level_only(sandbox, monkeypatch):
+    """Spec section 1: pull_exports' REMOTE_DIR and its top-level-only listing (`find ... -maxdepth 1 -type f`), in
+    source and by behaviour: a host exports/ holding inferred/x.md and a nested folder pulls neither. The --remote-dir
+    default is SP_HOST_EXPORTS, else REMOTE_DIR."""
+    assert pull_exports.REMOTE_DIR == "/opt/sports-predictor/exports"
+    src = inspect.getsource(pull_exports.main)
+    assert "-maxdepth 1 -type f" in src
+    assert 'default=os.environ.get("SP_HOST_EXPORTS") or REMOTE_DIR' in src
+    log = _ssh_log(sandbox, monkeypatch)
+    h = _host_exports(sandbox)
+    (h / "inferred").mkdir()
+    (h / "inferred" / "nhl_goalies.md").write_text("PRIVATE-DERIVED\n")
+    (h / "nested" / "deeper").mkdir(parents=True)
+    (h / "nested" / "deeper" / "x.json").write_text("{}")
+    assert pull_exports.main(_args(h, "--transport", "scp")) == 0
+    got = c.REPO / "exports" / "host"
+    assert sorted(p.name for p in got.iterdir()) == ["predictions_PL_2026-10-08.json", "window_24h.json"]
+    assert not list(got.rglob("nhl_goalies.md")) and not list(got.rglob("x.json"))
+    assert f"find {h} -maxdepth 1 -type f" in log.read_text()
+    # the default: SP_HOST_EXPORTS, else REMOTE_DIR (the fake ssh records the command; the listing itself fails here)
+    log.unlink()
+    monkeypatch.delenv("SP_HOST_EXPORTS", raising=False)
+    pull_exports.main(["--host", "sp-vps-1", "--transport", "scp"])
+    assert log.read_text().startswith(f"find {pull_exports.REMOTE_DIR} -maxdepth 1 ")
+    log.unlink()
+    monkeypatch.setenv("SP_HOST_EXPORTS", str(h))
+    assert pull_exports.main(["--host", "sp-vps-1", "--transport", "scp"]) == 0
+    assert log.read_text().startswith(f"find {h} -maxdepth 1 ")
+
+
+@pytest.mark.parametrize("remote_dir", [
+    RULED_STORES, RULED_STORES + "/", RULED_STORES + "/example_news/payloads",
+    RULED_BACKUPS, RULED_BACKUPS + "/example_news",
+    "/opt/sports-predictor/exports/../../../var/lib/sports-predictor/private",      # a `..` form
+    "/var/lib/sports-predictor/./private/.",
+    "//var/lib/sports-predictor/private",                                          # two leading slashes, same root
+    "/var/lib/sports-predictor/priv*",                                             # the host's shell would expand it
+    "exports", "../var/lib/sports-predictor/private", "~/exports", "$HOME/exports",
+    "/opt/sports-predictor/exports;ls",
+    RULED_STORES + "\n", "/opt/sports-predictor/exports\n",                        # "$" would let a final newline in
+])
+def test_pull_exports_refuses_a_private_remote_dir_before_any_ssh(sandbox, monkeypatch, capsys, remote_dir):
+    """Spec section 1: "The --remote-dir override, which defaults to SP_HOST_EXPORTS, is pinned too, so a changed
+    override cannot point it under SP_PRIVATE_DIR". Equal to or under either private folder, after posixpath.normpath
+    and by components, or a form the check cannot judge (relative, a glob, ~, $, ;): exit 2, NO ssh run, no receipt,
+    nothing made. By the flag and by SP_HOST_EXPORTS alike."""
+    log = _ssh_log(sandbox, monkeypatch)
+    for argv in (["--host", "sp-vps-1", "--remote-dir", remote_dir], ["--host", "sp-vps-1"]):
+        if "--remote-dir" not in argv:
+            monkeypatch.setenv("SP_HOST_EXPORTS", remote_dir)
+        assert pull_exports.main(argv) == 2
+        assert "refusing --remote-dir" in capsys.readouterr().err
+        assert not log.exists() and receipts(sandbox) == []
+        assert not (c.REPO / "exports").exists()
+
+
+def test_pull_exports_remote_dir_check_is_by_components(sandbox, monkeypatch):
+    """PR 1 critique F4: a sibling whose name only starts with a private folder's is NOT under it, and the sports
+    backups folder (whose name the private backups folder starts with) is accepted; SP_PRIVATE_DIR, when this
+    machine's settings hold one, is refused too."""
+    ok = ["/opt/sports-predictor/exports", "/var/backups/sports-predictor", "/var/lib/sports-predictor/private-old",
+          "/var/lib/sports-predictor/privatex", "/var/backups/sports-predictor-privatex", "/srv/elsewhere/exports"]
+    for d in ok:
+        assert pull_exports.remote_dir_refusal(d) is None, d
+    monkeypatch.setenv("SP_PRIVATE_DIR", "/srv/elsewhere/private")
+    assert "is under the private folder /srv/elsewhere/private" in pull_exports.remote_dir_refusal(
+        "/srv/elsewhere/private/example_news")
+    assert pull_exports.remote_dir_refusal("/srv/elsewhere/exports") is None
+    assert "it is the private folder " + RULED_STORES in pull_exports.remote_dir_refusal(RULED_STORES + "//")
+
+
+# --- sp_migrate pack: exports/inferred/** left out; nothing under a private folder
+
+def _pack_private(sandbox, monkeypatch):
+    """tmp stand-ins for the two ruled folders on sp_migrate (read at call time), each holding one private file."""
+    stores, backups = sandbox / "priv-stores", sandbox / "priv-backups"
+    (stores / "example_news" / "payloads").mkdir(parents=True)
+    (stores / "example_news" / "payloads" / "page.md").write_text("PRIVATE\n")
+    (backups / "example_news").mkdir(parents=True)
+    (backups / "example_news" / "example_news_2026-12-03.db").write_text("PRIVATE\n")
+    monkeypatch.setattr(sp_migrate, "PRIVATE_DIR_RULED", str(stores))
+    monkeypatch.setattr(sp_migrate, "PRIVATE_BACKUP_DIR", str(backups))
+    return stores, backups
+
+
+def test_pack_leaves_exports_inferred_out(sandbox, monkeypatch, capsys):
+    """Spec section 1: "the pack leaves out exports/inferred/". Every file under it, at any depth, is absent from
+    MANIFEST.json's files and from the pack; a top-level file whose NAME starts with inferred, and the other
+    subfolders, still go (the pack's recursive copy is otherwise unchanged)."""
+    exp = c.REPO / "exports"
+    for rel in ("ok.json", "inferred_notes.json", "nested/y.json", "inferred/nhl_goalies.md",
+                "inferred/deeper/nhl_goalies.json"):
+        (exp / rel).parent.mkdir(parents=True, exist_ok=True)
+        (exp / rel).write_text("{}")
+    pk = sandbox / "pack"
+    assert sp_migrate.main(["pack", "--out", str(pk)]) == 0
+    man = json.loads((pk / "MANIFEST.json").read_text())
+    assert {k for k in man["files"] if k.startswith("exports/")} == {
+        "exports/ok.json", "exports/inferred_notes.json", "exports/nested/y.json"}
+    assert not (pk / "exports" / "inferred").exists()
+    assert "left out: 2 file(s) under exports/inferred/" in capsys.readouterr().out
+    assert sp_migrate.main(["verify", "--pack", str(pk)]) == 0
+
+
+def test_pack_refuses_an_out_inside_a_private_folder(sandbox, monkeypatch):
+    """An --out equal to or inside either private folder, directly or through a symlink, or inside SP_PRIVATE_DIR as
+    set: refused (SystemExit) before anything is made, and no receipt."""
+    stores, backups = _pack_private(sandbox, monkeypatch)
+    (sandbox / "link-to-stores").symlink_to(stores, target_is_directory=True)
+    other = sandbox / "set-private"
+    other.mkdir()
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(other))
+    for out in (stores, stores / "pack", backups / "example_news" / "pack", sandbox / "link-to-stores" / "pack",
+                other / "pack"):
+        with pytest.raises(SystemExit, match="REFUSED.*private folder"):
+            sp_migrate.main(["pack", "--out", str(out)])
+        assert not out.exists() or out == stores
+    assert not (stores / "pack").exists() and receipts(sandbox) == []
+    ok = sandbox / "priv-stores-sibling"                                  # a sibling by name only: packed
+    assert sp_migrate.main(["pack", "--out", str(ok)]) == 0
+
+
+def test_pack_refuses_an_export_that_resolves_into_a_private_folder(sandbox, monkeypatch):
+    """A file under exports/ that is a symlink into a private folder (or an exports/ that is itself such a link)
+    refuses the whole pack before anything is made: no pack folder, no receipt. A link into exports/inferred/ is
+    left out with the folder, never followed."""
+    stores, backups = _pack_private(sandbox, monkeypatch)
+    exp = c.REPO / "exports"
+    exp.mkdir()
+    (exp / "ok.json").write_text("{}")
+    pk = sandbox / "pack"
+    for name, target in (("leak.md", stores / "example_news" / "payloads" / "page.md"),
+                         ("leak.db", backups / "example_news" / "example_news_2026-12-03.db")):
+        (exp / name).symlink_to(target)
+        with pytest.raises(SystemExit, match="REFUSED: the export .*private folder"):
+            sp_migrate.main(["pack", "--out", str(pk)])
+        assert not pk.exists() and receipts(sandbox) == []
+        (exp / name).unlink()
+    (exp / "inferred").mkdir()
+    (exp / "inferred" / "x.md").symlink_to(stores / "example_news" / "payloads" / "page.md")
+    assert sp_migrate.main(["pack", "--out", str(pk)]) == 0
+    man = json.loads((pk / "MANIFEST.json").read_text())
+    assert {k for k in man["files"] if k.startswith("exports/")} == {"exports/ok.json"}
+    shutil.rmtree(exp)
+    (stores / "exports").mkdir()
+    (stores / "exports" / "a.json").write_text("{}")
+    exp.symlink_to(stores / "exports", target_is_directory=True)        # exports/ itself a link into the stores
+    with pytest.raises(SystemExit, match="private folder"):
+        sp_migrate.main(["pack", "--out", str(sandbox / "pack2")])
+    assert not (sandbox / "pack2").exists()
+
+
+def test_pack_private_folders_fall_back_to_the_ruled_constant(sandbox, monkeypatch):
+    """SP_PRIVATE_DIR unset (or empty): the ruled folder and the private backups folder. Set: that folder too, the
+    ruled one still kept."""
+    monkeypatch.delenv("SP_PRIVATE_DIR", raising=False)
+    real = [Path(os.path.realpath(p)) for p in (RULED_STORES, RULED_BACKUPS)]
+    assert sp_migrate.private_dirs() == real
+    monkeypatch.setenv("SP_PRIVATE_DIR", "  ")
+    assert sp_migrate.private_dirs() == real
+    monkeypatch.setenv("SP_PRIVATE_DIR", str(sandbox / "p"))
+    assert sp_migrate.private_dirs() == [Path(os.path.realpath(sandbox / "p")), *real]

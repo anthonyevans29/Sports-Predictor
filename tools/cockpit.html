@@ -18,6 +18,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cockpit</title>
+<meta name="claude:search" content="A one-page cockpit for a sports prediction desk: it reads the day's exported model forecasts and market prices and applies a written policy to each game, showing a call or a pass with its reasons. A person loads the export files or the exports mirror, reads the card, desk, ledger, upcoming and today tabs, checks the shadow models, suggested parlays and profit and loss, and can tune the policy's knobs. It looks like a plain report: tabs over white cards of tables and short text on a warm off-white background, with a dark theme that follows the device.">
 <style>
 :root{
   box-sizing:border-box;
@@ -168,7 +169,7 @@ details.sig pre{max-height:220px;margin:6px 0 0}
   <div class="note" style="margin-top:4px;line-height:1.7">
     <b>SOCCER</b> — floor 4pp · pick-prob ≥ 0.50 · away/draw edges ≥ 10pp → double-chance ladder 0.5u · any edge ≥ 10pp half-units <span style="opacity:.75">(cohort 6/16: big edges anti-predictive, die by draw)</span><br>
     <b>NFL</b> — PASS all <span style="opacity:.75">(market-only since 2026-11-02, addendum 214: nfl_elo_v1 uncertified until the confirmation read)</span> · the model's numbers, divergence and quarantine stay on the page, labelled uncertified · the rules below still size the record (quarantine and value shadows unstaked; the chain's own call shown as a hold, record only): floor 4pp · divergence ≥ 15pp quarantine = never a straight play <span style="opacity:.75">(wk 1–2 mega-edges 1-5; ATL 34-3)</span> · QB-flagged games half-units<br>
-    <b>MLB</b> — floor 4pp · edge &gt; 8pp vs its reference (book close or kalshi-only mid) = QUARANTINE, never a straight play, logged as a quarantine shadow <span style="opacity:.75">(ARCHITECT 2026-10-07: &gt;8pp went 7 of 34; the 15pp caution tier is superseded)</span> · road picks unrestricted <span style="opacity:.75">(380-row read: away 56% / home 60% — watch, not penalty)</span> · totals untouched (M16 caution)<br>
+    <b>MLB</b> — PASS all <span style="opacity:.75">(market-only, addendum 744 of 2026-12-21: mlb v2 uncertified until a successor is certified and confirmed; no venue call, no Kalshi-only call)</span> · the chain's own call shown as a hold, record only; the rules below still size the record: floor 4pp · edge &gt; 8pp vs its reference (book close or kalshi-only mid) = QUARANTINE, never a straight play, logged as a quarantine shadow <span style="opacity:.75">(ARCHITECT 2026-10-07: &gt;8pp went 7 of 34; the 15pp caution tier is superseded)</span> · road picks unrestricted <span style="opacity:.75">(380-row read: away 56% / home 60% — watch, not penalty)</span> · totals untouched (M16 caution)<br>
     <b>NHL</b> — PASS all <span style="opacity:.75">(pre-gate: no production model)</span> · Base 1u · parlays 0.25u ≤3 legs, positive edge, no shared teams (model_edge only).<br>
     <b>VALUE-SIDE</b> (v1.2 CANDIDATE, shadow 2026-09-29; model sports) — edge = model − market on EVERY side · the value side is not the model's top pick and clears the 4pp floor → value_shadow at 0.25u notional, NOT staked · graded like quarantine shadows · promotion to real sizing only via version bump after ≥ 30 graded · <b id="vsProgress">graded —/30</b> <span style="opacity:.75">(MNF wk 4: CHI +13.4pp as the dog, Desk said PASS, CHI won 27-7)</span><br>
     <b>POSTSEASON</b> (sizing caution, v1.1 addendum 2026-10-01) — rows the export marks <code>stage = postseason</code> (MLB, from our gameType mapping F/D/L/W) get HALF units until 30 postseason calls are graded · <b id="psProgress">graded —/30</b> · stage unknown (null) = labelled, not halved<br>
@@ -379,6 +380,23 @@ function normalize(doc){
       DRAW:pr.probabilities.draw??null, AWAY:pr.probabilities.away_win}; }
     else if(pr.home_win_prob!=null){ probs={HOME:pr.home_win_prob,
       DRAW:null, AWAY:1-pr.home_win_prob}; }
+    // 647 item 2(9) (ARCHITECT 2026-12-04): a row the export WITHHELD for the provider's dispute of its sides carries no
+    // probabilities but a Desk block (desk_policy.withheld_block: PASS, no pick, no model price, the reason). It keeps its
+    // place in the Desk table as a PASS with its reason and is counted in the PASS count; its null price renders "—".
+    // Kept only with its desk block; without one it is skipped as before. Every other view skips it (r.withheld).
+    if(!probs && typeof p.prediction_withheld==="string" && p.prediction_withheld && p.desk && typeof p.desk==="object"){
+      const _w=n=>n&&n.length>18?n.slice(0,16)+"…":n;
+      out.push({game:`${_w(away)} @ ${_w(home)}`,home,away,match_id:p.match_id??null,
+        pick:null,prob:null,mkt:null,twoSided:false,mktHasDraw:false,kal:(p.input_quality||{}).kalshi||null,sport,
+        when:(p.utc_date||"").slice(0,16).replace("T"," "),utc:p.utc_date||"",
+        probsAll:{},fairAll:{},over:null,div:null,quar:false,books:(p.market||{}).bookmaker_count,qbs:[],
+        rawIQ:p.input_quality||{},live:doc.rehearsal===false,
+        comp:(p.competition||doc.sport||"").toUpperCase(),kalProb:null,threeWay:false,iq:"",
+        tier:null,fileDesk:p.desk,deskMeta:doc.desk_meta||null,cert:doc.certification??null,
+        exportedAt:(doc.desk_meta&&doc.desk_meta.as_of)||doc.exported_at||null,
+        withheld:p.prediction_withheld});
+      continue;
+    }
     if(!probs) continue;
     let market={};
     const mk=p.market||{};
@@ -597,13 +615,19 @@ function passKindTag(k){
     // more than the matcher's 2h under addendum 72). The Cockpit compares no clocks itself.
     :k==="kickoff_clock"?'<span class="passkind">kickoff disputed</span>'
     // addendum 214 (ARCHITECT 2026-11-02): every NFL row is PASS, "nfl_elo_v1 uncertified (addendum 214): market-only
-    // until the confirmation read" (desk_policy.NFL_MARKET_ONLY_KIND; the reason is rendered from the file)
+    // until the confirmation read" (desk_policy.NFL_MARKET_ONLY_KIND; the reason is rendered from the file). Addendum
+    // 744 item 2 (ARCHITECT 2026-12-21): every MLB row too, on the same kind (desk_policy.MLB_MARKET_ONLY_KIND)
     :k==="market_only"?'<span class="passkind">market-only · uncertified</span>'
     // addendum 305 (ARCHITECT 2026-11-09): a PLAY whose exec edge is <= 0 is PASS, "the Desk never buys above its own
     // price": the gate's or the final order's exec edge (addendum 309 item 1; desk_policy pass kind exec_non_positive;
     // the reason, naming the figure that failed, its all-in cost and the model's price, is rendered from the file).
     // The Cockpit computes no exec PASS itself.
-    :k==="exec_non_positive"?'<span class="passkind">exec ≤ 0</span>':"";
+    :k==="exec_non_positive"?'<span class="passkind">exec ≤ 0</span>'
+    // addendum 650 item 1 (ARCHITECT 2026-12-04): a soccer PLAY or LADDER on the books' reference whose close holds
+    // fewer than four complete books is PASS, "no call on a thin reference" (desk_policy pass kind thin_close, one of
+    // NO_CALL_KINDS: no order, exec block or value shadow; the reason, naming the count, is rendered from the file).
+    // The tag is 650 item 1(f)'s second small PR (767 item 6). The Cockpit counts no books itself.
+    :k==="thin_close"?'<span class="passkind">thin close</span>':"";
 }
 // Q3 K3: the file's kalshi_only_hold — what the 2026-10-01 rule would have done, FOR THE RECORD ONLY. Never a call:
 // nothing here is counted, logged or staked.
@@ -617,6 +641,7 @@ function koHoldHTML(h){
 }
 // addendum 214: the file's market_only_hold — the call the Desk's own chain gave an NFL row before market-only turned it
 // PASS, FOR THE RECORD ONLY (the confirmation's record). Never a call: nothing here is counted, logged or staked.
+// Addendum 744 item 2(b): an MLB row's hold is the same block (its rule "addendum 744 (MLB market-only)").
 function mktOnlyHoldHTML(h){
   if(!h) return "";
   return `<div class="note">hold (record only, not a call; ${esc(String(h.certification??"uncertified"))}): the chain's call`
@@ -644,8 +669,19 @@ function koLine(r,held){
 // postseason calls are graded in this ledger (sized model_edge calls:
 // straight + ladder). stage null = unknown: labelled, never guessed.
 const POSTSEASON={reviewN:30};
+// A LADDER ON A DRAW PICK (#1201, ARCHITECT 2026-12-04, addendum 651, ruling B): "for a LADDER whose pick is DRAW the
+// page stores no figure and no result, null and labelled". Its double chance is 1X or X2, the Desk prices neither, so
+// there is no instrument: the writer stores model_p and market_p null with this label; the close keeps its block and
+// per-side fair with q_close and both reference moves null; the grade is "not graded" (result and both returns null)
+// and the call still closes on the lifecycle (status "graded"). The readers leave it out of the fair-odds P&L, the
+// timing lines, the early line and the reference movement and count it on a line of its own. The test reads the call's
+// type and pick alone, so a DRAW ladder stored before the rule reads as not graded too; no stored row is rewritten
+// (651 item 1(d)). It is never executed and nothing bought on it is the Desk's (651 item 2). The Desk's module, words,
+// policy card and golden are unchanged (651 item 1(e)); scripts/soccer_injury_factor_receipt.py reads it the same way.
+const DRAW_LADDER_LABEL="a double chance on a draw pick is 1X or X2, the Desk prices neither: no instrument (addendum 651)";
+function isDrawLadder(c){ return !!c&&c.call_type==="ladder"&&c.pick==="DRAW"; }
 function gradedCount(pred){
-  try{ return loadLedger().calls.filter(c=>c.result&&!c.void_redated&&pred(c)).length; }catch(e){ return 0; }
+  try{ return loadLedger().calls.filter(c=>c.result&&!c.void_redated&&!isDrawLadder(c)&&pred(c)).length; }catch(e){ return 0; }
 }
 function postseasonGraded(){
   return gradedCount(c=>c.stage==="postseason"&&c.engine==="model_edge"
@@ -704,33 +740,46 @@ function fileVenue(r){ const v=r.fileDesk.venue||{};
     held:!!v.quote_age_hold}; }
 
 // The summary's PASS breakdown: each kind counted once, "other" the rest (addendum 214 added market-only, NFL;
-// addendum 305 added exec <= 0, counted on its own, never under "other").
-function passSummary(n){
+// addendum 305 added exec <= 0, counted on its own, never under "other"; addendum 650 item 1(f) added the thin close,
+// counted on its own the same way). Addendum 744 item 2: MLB is market-only too, on the same kind; `mk`, the market-only
+// count by the row's own sport, names each sport ("market-only (MLB, uncertified)"), MLB's and NFL's each counted once.
+// Without it (any argument that is not such an object), the one count reads as NFL's, as before.
+function passSummary(n,mk){
   if(!n.passes) return "";
-  const other=n.passes-n.passNoRef-n.passFloor-n.passStarted-n.passShadow-n.passKoSusp-n.passMktOnly-(n.passExecNonPos||0);
+  const mkBy=mk&&typeof mk==="object"&&!Array.isArray(mk)&&Object.keys(mk).length?mk:{NFL:n.passMktOnly};
+  const other=n.passes-n.passNoRef-n.passFloor-n.passStarted-n.passShadow-n.passKoSusp-n.passMktOnly-(n.passExecNonPos||0)
+    -(n.passThinClose||0);
   return ` (${n.passNoRef} no reference · ${n.passFloor} below floor${n.passStarted?` · ${n.passStarted} started`:""}`
     +`${n.passShadow?` · ${n.passShadow} shadow league`:""}${n.passKoSusp?` · ${n.passKoSusp} kalshi-only suspended (MLB)`:""}`
-    +`${n.passMktOnly?` · ${n.passMktOnly} market-only (NFL, uncertified)`:""}`
-    +`${n.passExecNonPos?` · ${n.passExecNonPos} exec ≤ 0`:""}${other?` · ${other} other`:""})`;
+    +(n.passMktOnly?Object.keys(mkBy).sort().filter(sp=>mkBy[sp]).map(sp=>` · ${mkBy[sp]} market-only (${sp}, uncertified)`).join(""):"")
+    +`${n.passExecNonPos?` · ${n.passExecNonPos} exec ≤ 0`:""}${n.passThinClose?` · ${n.passThinClose} thin close`:""}`
+    +`${other?` · ${other} other`:""})`;
 }
+// 647 2(9): does the slate hold a row that is not withheld? A withheld row is on the Desk table only, so a slate of
+// withheld rows alone sends no audit or ask to Claude and enables no Audit or Log control (as before, when such a file
+// loaded no row). On a slate with no withheld row this reads exactly as rows.length did.
+function hasUnwithheldRows(){ return rows.some(r=>!r.withheld); }
 function policy(){
   renderProgress();
-  let plays=0,ladders=0,passes=0,passNoRef=0,passFloor=0,passStarted=0,passShadow=0,passKoSusp=0,passMktOnly=0,passExecNonPos=0;
+  let plays=0,ladders=0,passes=0,passNoRef=0,passFloor=0,passStarted=0,passShadow=0,passKoSusp=0,passMktOnly=0,passExecNonPos=0,passThinClose=0;
+  const mktOnlyBy={};   // addendum 744 item 2: the market-only PASS count by the row's own sport (NFL, MLB)
   const tb=$("slate").querySelector("tbody"); tb.innerHTML="";
   deskCalls=[]; deskValue=[];
   for(const r of rows){
     if(r.marketOnly) continue;  // gated comps: model policy n/a (venue engine below)
     // F1c: every row is RENDERED from its file's desk block (never computed here).
     const {call,cls,units,edge,tags,reasons,shadowUnits,passKind,mktRef,kalOnly}=fileCall(r);
-    deskCalls.push({r,call,units,edge,tags:tags.slice(),reasons:reasons.slice(),cls,shadowUnits,passKind,mktRef,kalOnly});
+    if(!r.withheld)   // 647 2(9): a withheld row is on the table and in the PASS count, never in a claim, audit or log
+      deskCalls.push({r,call,units,edge,tags:tags.slice(),reasons:reasons.slice(),cls,shadowUnits,passKind,mktRef,kalOnly});
     const vs=fileValue(r); if(vs) deskValue.push({r,v:vs});
-    if(call==="PASS"){passes++; if(passKind==="noref")passNoRef++; else if(passKind==="floor")passFloor++; else if(passKind==="started")passStarted++; else if(passKind==="shadow_league")passShadow++; else if(passKind==="kalshi_only_suspended")passKoSusp++; else if(passKind==="market_only")passMktOnly++; else if(passKind==="exec_non_positive")passExecNonPos++;}
+    if(call==="PASS"){passes++; if(passKind==="noref")passNoRef++; else if(passKind==="floor")passFloor++; else if(passKind==="started")passStarted++; else if(passKind==="shadow_league")passShadow++; else if(passKind==="kalshi_only_suspended")passKoSusp++; else if(passKind==="market_only"){passMktOnly++; mktOnlyBy[r.sport]=(mktOnlyBy[r.sport]||0)+1;} else if(passKind==="exec_non_positive")passExecNonPos++; else if(passKind==="thin_close")passThinClose++;}
     else if(call==="LADDER")ladders++; else plays++;
     const tr=document.createElement("tr");
+    if(r.withheld) tr.dataset.withheld="1";   // 647 2(9): the slate audit's table text skips it
     if(passKind==="noref"||passKind==="started"||passKind==="shadow_league"||passKind==="kalshi_only_suspended"
        ||passKind==="kickoff_clock") tr.className="noref";
-    tr.innerHTML=`<td data-game="${esc(r.game)}">${esc(r.game)}${koLine(r)}</td><td title="${esc(r.pick)}">${esc(sideName(r,r.pick))}</td>
-      <td>${r.prob.toFixed(3)}</td><td>${mktRef!=null?mktRef.toFixed(3)+(kalOnly?' <span class="passkind">kalshi-only</span>':""):"—"}</td>
+    tr.innerHTML=`<td data-game="${esc(r.game)}">${esc(r.game)}${koLine(r)}</td><td title="${esc(r.pick)}">${r.pick!=null?esc(sideName(r,r.pick)):"—"}</td>
+      <td>${r.prob!=null?r.prob.toFixed(3):"—"}</td><td>${mktRef!=null?mktRef.toFixed(3)+(kalOnly?' <span class="passkind">kalshi-only</span>':""):"—"}</td>
       <td>${edge!=null?(edge>0?"+":"")+edge.toFixed(1)+"pp":"—"}${execHTMLFrom(r.fileDesk.exec,r.prob)}</td>
       <td class="${cls}">${call}${passKindTag(passKind)}${orderHTML(r.fileDesk.order)}</td><td>${units||"—"}</td>
       <td class="reason">${esc(reasons.join(" · "))}${passKind==="noref"?rerunHint(r):""}${koHoldHTML(r.fileDesk.kalshi_only_hold)}${mktOnlyHoldHTML(r.fileDesk.market_only_hold)}</td>`;
@@ -755,14 +804,14 @@ function policy(){
     }});
   const corr=Object.entries(teamCount).filter(([t,n])=>n>1).map(([t,n])=>`${t}×${n}`);
   $("summary").textContent=`${sportLabel} · ${rows.length} rows → ${plays} play · ${ladders} ladder · ${passes} pass`
-    +passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos})
+    +passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos,passThinClose},mktOnlyBy)
     +(deskValue.length?` · ${deskValue.length} value shadow (not staked)`:"")
     +(corr.length?` · ⚠ correlated exposure: ${corr.join(", ")}`:"")
     +deskSourceNote();
-  $("auditBtn").hidden=!(sampleNS&&rows.length);
+  $("auditBtn").hidden=!(sampleNS&&hasUnwithheldRows());
   buildParlays();
   renderVenue();
-  $("logBtn").disabled=!rows.length;
+  $("logBtn").disabled=!hasUnwithheldRows();
   perGameAudit();
 }
 
@@ -783,6 +832,7 @@ function renderVenue(){
   deskVenue=[];
   const tb=$("venueTable").querySelector("tbody"); tb.innerHTML="";
   for(const r of rows){
+    if(r.withheld) continue;   // 647 2(9): the Desk table alone shows a withheld row
     const v=fileVenue(r); deskVenue.push({r,v});
     const side=v.side?sideName(r,v.side):"—";
     const stale=v.divPP!=null&&Math.abs(v.divPP)>=VENUE.staleGapPP;
@@ -796,7 +846,7 @@ function renderVenue(){
       <td class="reason">${esc(v.reason+(v.eligible&&stale?" · gap ≥ 8pp: STALE-BOOK? zone — distrust the book side":""))}${vk==="noref"&&!v.held?rerunHint(r):""}</td>`;
     tb.appendChild(tr);
   }
-  $("venueCard").hidden=!rows.length;
+  $("venueCard").hidden=!rows.some(r=>!r.withheld);
 }
 
 // ---------------------------------------------------------------------
@@ -808,7 +858,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="913 · 2026-11-10";
+const COCKPIT_BUILD="1332 · 2026-12-24";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -983,6 +1033,8 @@ function baseCall(r,logDate){
 // backfilled (law 4). No sizing changes.
 function stampTiming(pos,fresh,isNew){
   const at=fresh.captured_at||new Date().toISOString();
+  // #1201: a re-log merged under one call key whose pick left DRAW (callKey has no pick) drops the DRAW ladder's label
+  if(pos.no_instrument&&!isDrawLadder(pos)) delete pos.no_instrument;
   // REPRICE LOG (#178 audit, 2026-10-01): every capture of a position is
   // appended here, so an audit can fall back to the last pre-kickoff price.
   // Positions logged before this have no log (claim + execution only).
@@ -1101,9 +1153,9 @@ function snapshotCalls(now,opts){
     const r=x.r;
     if((x.call==="PLAY"||x.call==="LADDER"||isQuarShadow(x,r))&&!live(r)) continue;
     if(x.call==="PLAY"||x.call==="LADDER"){
-      const lad=x.call==="LADDER";
-      const mp=lad?(r.probsAll[r.pick]??0)+(r.probsAll.DRAW??0):r.prob;
-      const kp=lad?(r.fairAll[r.pick]??0)+(r.fairAll.DRAW??0):(x.mktRef??r.mkt);
+      const lad=x.call==="LADDER", dl=lad&&r.pick==="DRAW";   // #1201 (651 1(a)): a DRAW ladder has no instrument
+      const mp=dl?null:lad?(r.probsAll[r.pick]??0)+(r.probsAll.DRAW??0):r.prob;
+      const kp=dl?null:lad?(r.fairAll[r.pick]??0)+(r.fairAll.DRAW??0):(x.mktRef??r.mkt);
       // #87 v1.1 files: the ledger records the FILE's executable cost and join price (copy-exact with its order)
       const fx=r.fileDesk&&r.fileDesk.exec, addn=!!(fx&&fx.doctrine);
       add(r,{...baseCall(r,dOf(r)),pick:r.pick,tier:r.tier||"—",engine:"model_edge",
@@ -1111,7 +1163,8 @@ function snapshotCalls(now,opts){
         kalshi_exec_cost:lad?null:(addn?(("order_cost" in fx)?fx.order_cost:(fx.cost??null)):execCostFor(r,r.pick)),   // the EMITTED order
         kalshi_exec_cost_maker:lad?null:(addn?fx.maker_cost??null:makerCostFor(r,r.pick)),
         kalshi_join_bid:lad?null:(addn?fx.join_price??null:((joinBidFor(r,r.pick)||{}).price??null)),
-        venue_hint:x.kalOnly?"kalshi":"books",reference:x.kalOnly?"kalshi_only":"books",rules:x.tags});
+        venue_hint:x.kalOnly?"kalshi":"books",reference:x.kalOnly?"kalshi_only":"books",rules:x.tags,
+        ...(dl?{no_instrument:DRAW_LADDER_LABEL}:{})});   // the label, on a DRAW ladder only (readers test isDrawLadder)
     } else if(isQuarShadow(x,r)){
       add(r,{...baseCall(r,dOf(r)),pick:r.pick,tier:r.tier||"—",engine:"model_edge",
         call_type:"quarantine_shadow",units:0,shadow_units:x.shadowUnits,
@@ -1308,6 +1361,9 @@ function redatedLabel(recorded,current){
 // the void calls counted by label (src/walters/redated.py void_counts, same text)
 function voidCounts(L){ const v=L.calls.filter(c=>c.void_redated), p=v.filter(c=>c.void_redated===PLACEHOLDER_LABEL).length;
   return `re-dated ${v.length-p} · placeholder kickoff ${p}`; }
+// #1201 (651 1(d)): the DRAW ladders on a line of their own (void ones stay in the void count)
+function drawLadderCount(L){ const d=L.calls.filter(c=>isDrawLadder(c)&&!c.void_redated), o=d.filter(c=>c.status==="open").length;
+  return `${d.length} (${d.length-o} closed, not graded · ${o} open — ${DRAW_LADDER_LABEL}; out of the fair-odds P&L, the timing lines, the early line and the reference movement)`; }
 // INTL calls (ARCHITECT 2026-10-07 addendum 3, item C): "graded on the 90-MINUTE result, never on a score that
 // includes extra time or penalties". Only an INTL results file (export-intl-results: actual = the 90-minute
 // score; games without one are listed there as ungraded) may grade them: a fixtures file's score includes extra
@@ -1379,11 +1435,16 @@ function isShadow(c){return c.call_type==="quarantine_shadow"||c.call_type==="va
 const CLOSE_REF_V="p0-3 v2";
 function clvBlock(c,o){
   const f=o&&o.close&&o.close.fair;
+  // #1201 (651 1(b)): a DRAW ladder keeps the block and its per-side fair (a held contract is still priced from it);
+  // q_close and the reference moves are null and labelled (no instrument, so no pick price to move)
+  const dl=isDrawLadder(c);
   // a LADDER covers pick-or-draw, exactly as its market_p was built (pick + DRAW fair)
-  const q=!f||f[c.pick]==null?null:c.call_type==="ladder"?(f.DRAW==null?null:f[c.pick]+f.DRAW):f[c.pick];
-  if(q==null||c.call_type==="parlay_leg") return null;
+  const q=dl||!f||f[c.pick]==null?null:c.call_type==="ladder"?(f.DRAW==null?null:f[c.pick]+f.DRAW):f[c.pick];
+  if(!f||c.call_type==="parlay_leg"||(q==null&&!dl)) return null;
   const r4=x=>x==null?null:+(+x).toFixed(4);
   const fair={}; for(const k of ["HOME","AWAY","DRAW"]) if(f[k]!=null) fair[k]=r4(f[k]);
+  if(dl) return {version:CLOSE_REF_V,q_close:null,fair,close_at:o.close.at||null,close_source:o.close.source||null,
+    ref_move_claim:null,ref_move_relog:null,quoted_edge_relog:null,no_instrument:DRAW_LADDER_LABEL};
   return {version:CLOSE_REF_V,q_close:r4(q),fair,close_at:o.close.at||null,close_source:o.close.source||null,
     ref_move_claim:c.claim_market_p!=null?r4(q-c.claim_market_p):null,
     ref_move_relog:c.exec_market_p!=null?r4(q-c.exec_market_p):null,
@@ -1422,6 +1483,14 @@ function gradeLedger(L,outs){
     const rd=redatedLabel(c.kickoff,o.date);
     if(rd){ c.void_redated=rd; c.status="void"; continue; }
     if(c.void_redated){ delete c.void_redated; c.status="open"; }
+    // #1201 (651 1(c)): a DRAW ladder is "not graded", null and labelled, and still closes on the lifecycle: status
+    // "graded" takes it off the open list and keeps it from being re-priced or graded again; it is not counted as graded
+    if(isDrawLadder(c)){
+      c.result=null; c.graded_date=today; c.status="graded";
+      const b=clvBlock(c,o); if(b) c.close_ref=b;
+      c.units_returned=null; c.claim_units_returned=null;
+      c.no_instrument=DRAW_LADDER_LABEL; c.not_graded="not graded: "+DRAW_LADDER_LABEL;
+      continue; }
     c.result=legResult(c,o); c.graded_date=today;
     if(c.call_type!=="parlay_leg"){ const b=clvBlock(c,o); if(b) c.close_ref=b; }
     if(c.call_type!=="parlay_leg"){
@@ -1490,7 +1559,7 @@ async function ingestResultsDocs(fs){
   const L=loadLedger(); const n=gradeLedger(L,outs); const np=harvestPicks(L,picks); const dd=saveLedger(L);
   const open=L.calls.filter(c=>c.status==="open").length, lj=L.calls.filter(c=>c.legacy_join).length,
     im=L.calls.filter(c=>c.id_mismatch).length;
-  $("ledgerNote").textContent=`${outs.length} finished results read · ${n} calls/tickets graded · ${open} still open (unmatched listed below) · void: ${voidCounts(L)} (listed below, out of every tally except an every-leg-moved ticket's push) · legacy join ${lj} (no match id: the ±1-day team join, listed below) · id mismatch ${im} (match id on another game: counted, never graded) · stored predictions: ${picks.length} read, ${np} new (fills re-matched).`
+  $("ledgerNote").textContent=`${outs.length} finished results read · ${n} calls/tickets graded · ${open} still open (unmatched listed below) · void: ${voidCounts(L)} (listed below, out of every tally except an every-leg-moved ticket's push) · legacy join ${lj} (no match id: the ±1-day team join, listed below) · id mismatch ${im} (match id on another game: counted, never graded) · DRAW ladders ${drawLadderCount(L)} · stored predictions: ${picks.length} read, ${np} new (fills re-matched).`
     +dedupeNote(dd)+(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it.");
   renderLedger();
 }
@@ -1531,6 +1600,7 @@ function settledBets(L){
         claim_p:null,exec_p:null,tz:flagged,bShadow:(named.find(l=>l.b_shadow_cut)||{}).b_shadow_cut||null});
       continue;
     }
+    if(isDrawLadder(c)) continue;                   // #1201 (651 1(d)): not graded, out of the P&L (before the audit tally)
     const a=auditCall(c); tally(a);
     if(a.excluded) continue;                        // no pre-kickoff price: out of the P&L, never deleted
     const sh=isShadow(c), u=sh?(c.shadow_units||0):c.units;
@@ -1597,7 +1667,8 @@ function earlyMarkerLine(){
   const seen=new Set(), pos=[];
   // re-dated: out of every tally (addendum 106 item 4), except a ticket whose every leg moved: a settled push carried by
   // its void legs (addendum 115 item 4), counted as a pushed straight is (settledBets' own entry check)
-  for(const c of loadLedger().calls){ if(c.exec_mode!=="operator_early"||(c.void_redated&&c.ticket_result==null)) continue;
+  // #1201 (651 1(d)): a DRAW ladder is out of the early line (never executed, 651 item 2)
+  for(const c of loadLedger().calls){ if(c.exec_mode!=="operator_early"||isDrawLadder(c)||(c.void_redated&&c.ticket_result==null)) continue;
     const k=c.parlay_id||c.id; if(seen.has(k)) continue; seen.add(k); pos.push(c); }
   const below=pos.filter(c=>(c.early_inputs||{}).below_marker===true).length;
   return `Early executions: ${pos.length} position(s) · below the provisional ${EARLY_MARKER_PP}pp marker: ${below}`
@@ -1652,9 +1723,11 @@ function seriesStats(label,pts){
 function executedPositions(L){
   const graded=new Map(L.calls.filter(c=>c.status==="graded"&&c.close_ref&&!isShadow(c)
     &&c.call_type!=="parlay_leg"&&!c.void_redated).map(c=>[c.id,c]));
-  const by=new Map(), unpriced=new Set();
+  const by=new Map(), unpriced=new Set(), byId=callsById(L.calls);
   for(const f of classifyFills(L)){
-    if(f.book!=="system_matched"||!f.call_id||!(f.qty>0)||f.entry==null) continue;
+    // 590 item 5: the Desk's fills; a row built without the class has it derived here (the port's rule)
+    const cls=FILL_CLASSES.includes(f.fill_class)?f.fill_class:fillClass(f,byId);
+    if(cls!=="desk"||!f.call_id||!(f.qty>0)||f.entry==null) continue;
     const c=graded.get(f.call_id); if(!c) continue;
     const qf=heldContractFair(f,c,c.close_ref.fair||{});
     if(qf==null){ unpriced.add(c.id); continue; }
@@ -1673,7 +1746,8 @@ function executedPositions(L){
     fee_combined:pos.filter(p=>p.fee_status==="combined_only").length};
 }
 function clvLines(L){
-  const refs=L.calls.filter(c=>c.status==="graded"&&c.close_ref&&!isShadow(c)&&c.call_type!=="parlay_leg"&&!c.void_redated);
+  // #1201 (651 1(d)): a DRAW ladder is out of the reference movement (a stored one carries the doubled moves)
+  const refs=L.calls.filter(c=>c.status==="graded"&&c.close_ref&&!isShadow(c)&&c.call_type!=="parlay_leg"&&!c.void_redated&&!isDrawLadder(c));
   const ref=(f)=>refs.filter(c=>c.close_ref[f]!=null).map(c=>({v:c.close_ref[f],day:c.graded_date||c.log_date,c}));
   const {pos,unpriced,fee_missing,fee_combined}=executedPositions(L);
   const ex=k=>pos.filter(p=>p[k]!=null).map(p=>({v:p[k],day:p.day,c:p.c}));
@@ -1716,6 +1790,7 @@ function pnlBlock(L){
     `Value-side counterfactual (v1.2 candidate shadow, NOT staked): n ${vf.n} · notional staked ${fmt(vf.staked)} · net ${vf.net>=0?"+":""}${fmt(vf.net)} · hit ${vf.hit==null?"—":fmt(vf.hit,1)+"%"} · promotion review at ${VALUE.reviewN} graded (${Math.min(vf.n,VALUE.reviewN)}/${VALUE.reviewN}), version bump only`,
     `Open calls: ${L.calls.filter(c=>c.status==="open"&&!c.result).length} unmatched (listed in the Cockpit)`,
     `Void: ${voidCounts(L)} (out of every line above, except a ticket whose every leg moved: counted there once, as a push; the fresh call on the new date is its own call, graded, never a leg of the old ticket)`,
+    `DRAW ladders: ${drawLadderCount(L)}`,
     `Legacy join: ${L.calls.filter(c=>c.legacy_join).length} call(s) paired with their result by the ±1-day team join (no match id: logged before the field; addendum 109 item 2; those graded before the match-id pairing included, labelled, never re-graded: addendum 114 item 2)`,
     bShadowLine(L,bets),
     auditLine(),
@@ -1761,7 +1836,7 @@ function renderLedger(){
   // addendum 114 item 2: those graded before the match-id pairing too (labelLegacy), so the list folds under its count
   const lj=L.calls.filter(c=>c.legacy_join&&!c.void_redated);
   const legacyHTML=lj.length?`<details class="note" id="legacyJoin"><summary><b>${lj.length} call(s) legacy join</b> (no match id: paired with their result by the ±1-day team join, as before the field; those graded before the match-id pairing included, labelled, never re-graded)</summary>`
-    +lj.map(c=>`${esc(c.log_date)} · ${esc(c.sport)} · ${esc(c.game)} · ${side(c)} · ${esc(c.engine)} ${esc(c.call_type)} · ${esc(c.result||c.status)}${LJ}`).join("<br>")+"</details>":"";
+    +lj.map(c=>`${esc(c.log_date)} · ${esc(c.sport)} · ${esc(c.game)} · ${side(c)} · ${esc(c.engine)} ${esc(c.call_type)} · ${esc(isDrawLadder(c)?"not graded":(c.result||c.status))}${LJ}`).join("<br>")+"</details>":"";
   // the calls whose match id a loaded result row carries for another game (machine-local ids): open, never graded
   const im=L.calls.filter(c=>c.id_mismatch);
   const idmHTML=im.length?`<div class="note" id="idMismatch"><b>${im.length} call(s) id mismatch</b> (a loaded result row carries the call's match id for another game: match ids are machine-local; counted, never graded):`
@@ -1769,11 +1844,12 @@ function renderLedger(){
   const px=v=>v==null?"—":(+v).toFixed(3), hm=s=>s?String(s).slice(5,16).replace("T"," "):"";
   $("openList").innerHTML=voidHTML+legacyHTML+idmHTML+(waiting?`<div class="note">${waiting} parlay leg(s) graded, ticket awaiting its other legs.</div>`:"")+(open.length?`<div class="tablewrap"><table><thead><tr><th>Logged</th><th>Kickoff</th><th>Sport</th><th>Game</th><th>Pick</th><th>Engine</th><th>Type</th><th>Units</th><th>Claim</th><th>Execution</th><th>Order / fill</th><th></th></tr></thead><tbody>`
     +open.map(c=>{const early=c.exec_mode==="operator_early";
-      const canExec=!early&&!isShadow(c)&&!kickedOff({utc:c.kickoff},Date.now());
+      const dl=isDrawLadder(c);                   // #1201 (651 item 2): no instrument, never executed, never filled here
+      const canExec=!early&&!isShadow(c)&&!dl&&!kickedOff({utc:c.kickoff},Date.now());
       return `<tr><td>${esc(c.log_date)}</td><td>${esc((c.kickoff||"").slice(0,16).replace("T"," "))}</td><td>${esc(c.sport)}</td><td>${esc(c.game)}</td><td>${esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick)}</td><td>${esc(c.engine)}</td><td>${esc(c.call_type)}</td><td>${esc(c.units)}</td>`
-      +`<td>${c.claim_at?`${px(c.claim_market_p)}${c.claim_exec_cost!=null?` <span class="note">k ${px(c.claim_exec_cost)}</span>`:""} <span class="note">${esc(hm(c.claim_at))}</span>`:'<span class="note">unknown (pre-rule)</span>'}</td>`
-      +`<td>${auditCall(c).flagged?`<b class="caution">${TZ_FLAG}</b> `:""}${c.leg_check&&c.leg_check.status==="not_play"?`<b class="caution">${LEG_FLAG}</b> `:""}${c.exec_mode?`${early?"<b>early</b>":"at close"} ${px(execP(c))}${c.exec_cost!=null?` <span class="note">k ${px(c.exec_cost)}</span>`:""} <span class="note">${esc(hm(c.executed_at))}</span>`:'<span class="note">—</span>'}</td>`
-      +`<td>${c.order_type?`${esc(c.order_type)} @ ${px(c.fill_price)}`:""}${!isShadow(c)
+      +`<td>${dl?'<span class="note">no instrument</span>':c.claim_at?`${px(c.claim_market_p)}${c.claim_exec_cost!=null?` <span class="note">k ${px(c.claim_exec_cost)}</span>`:""} <span class="note">${esc(hm(c.claim_at))}</span>`:'<span class="note">unknown (pre-rule)</span>'}</td>`
+      +`<td>${auditCall(c).flagged?`<b class="caution">${TZ_FLAG}</b> `:""}${c.leg_check&&c.leg_check.status==="not_play"?`<b class="caution">${LEG_FLAG}</b> `:""}${dl?'<span class="note">no instrument</span>':c.exec_mode?`${early?"<b>early</b>":"at close"} ${px(execP(c))}${c.exec_cost!=null?` <span class="note">k ${px(c.exec_cost)}</span>`:""} <span class="note">${esc(hm(c.executed_at))}</span>`:'<span class="note">—</span>'}</td>`
+      +`<td>${c.order_type?`${esc(c.order_type)} @ ${px(c.fill_price)}`:""}${dl?`<span class="note">${esc(DRAW_LADDER_LABEL)}: never executed; a contract bought by hand is the operator's own, outside the Desk</span>`:!isShadow(c)
           // No default: a row without a Kalshi ladder shows "—", never a suggested
           // order (architect 2026-09-30: "limit 0.59" sat on every Week 5 row).
           ?` <select class="fillType" data-id="${esc(c.id)}"><option value="">—</option><option value="limit">limit</option><option value="market">market</option></select>`
@@ -1802,6 +1878,7 @@ function recordFill(id,type,priceText){
   const L=loadLedger(), c=L.calls.find(x=>x.id===id);
   if(!c||c.status!=="open") return "Nothing to record.";
   if(isShadow(c)) return "Shadow positions are never executed — no fill to record.";
+  if(isDrawLadder(c)) return "Nothing to record: "+DRAW_LADDER_LABEL+" (never executed; a contract bought by hand is the operator's own, outside the Desk).";
   if(!["limit","market"].includes(type)) return "Order type must be limit or market.";
   const raw=String(priceText||"").replace(/[$¢\s]/g,"");
   const px=raw===""?NaN:Number(raw);                // strict: "0.99x" is refused, never read as 0.99
@@ -1821,6 +1898,7 @@ function recordFill(id,type,priceText){
 function executeEarly(id){
   const L=loadLedger(), c=L.calls.find(x=>x.id===id);
   if(!c||c.status!=="open"||c.exec_mode==="operator_early") return "Nothing to execute.";
+  if(isDrawLadder(c)) return "Nothing to execute: "+DRAW_LADDER_LABEL+".";   // #1201 (651 item 2)
   if(kickedOff({utc:c.kickoff},Date.now())) return "Past kickoff — not executable.";
   const at=new Date().toISOString();
   const group=c.parlay_id?L.calls.filter(x=>x.parlay_id===c.parlay_id&&x.status==="open"):[c];
@@ -1865,7 +1943,7 @@ $("exportLedgerBtn").addEventListener("click",()=>{
 // export reads the default 0. Counts only: no positions, no prices.
 function ledgerSummary(){
   const per={};
-  for(const c of loadLedger().calls){ if(!c.result||c.void_redated) continue;
+  for(const c of loadLedger().calls){ if(!c.result||c.void_redated||isDrawLadder(c)) continue;   // #1201: not graded
     for(const t of (c.rules&&c.rules.length?c.rules:["(no rule tag)"])) per[t]=(per[t]||0)+1; }
   return {kind:"bd_ledger_summary_v1",generated_at:new Date().toISOString(),policy_version:POLICY_VERSION,
     counts:{postseason_graded:postseasonGraded(),value_shadow_graded:valueShadowGraded(),
@@ -1940,6 +2018,17 @@ $("dedupeBtn").addEventListener("click",()=>{
 // ---------------------------------------------------------------------
 const FAMILY_SPORTS={MLB:["MLB"],NFL:["NFL"],NCAAF:["NCAA"],NHL:["NHL"],
   EPL:["SOCCER","PL"],UCL:["CL","SOCCER"],FACUP:["FAC","SOCCER"],UEFANL:["UNL","INTL"]}; // INTL: the production intl calls (Codex on #325)
+// THE TEAM BLOCK's ORDER, BY FAMILY (ARCHITECT 2026-11-30, addendum 602 item 4(b)(i); finding #1202): the side whose
+// code comes FIRST in a game ticker's team block. "The three-way families home first, the others away first": the
+// venue's soccer series put the HOME side first, the US series the AWAY side first (602 item 2(b), the mirror's
+// receipt; 604 item 1(a) the counts per family). A family with no entry takes no role and no codes from the ticker:
+// null, never guessed. FACUP has NO ENTRY (604 item 1(a): the mirror holds no event of it). The legacy "A vs B
+// Winner?" title reads in the same order (604 item 1(d)). Port twin: ledger_fills.TICKER_FIRST_SIDE
+// (tests/test_1202_ticker_order_by_family.py holds the two equal).
+const TICKER_FIRST_SIDE={MLB:"AWAY",NFL:"AWAY",NCAAF:"AWAY",NHL:"AWAY",EPL:"HOME",UCL:"HOME",UEFANL:"HOME"};
+// #1197 OPTION A (ARCHITECT 2026-11-30, addendum 602 item 3): a straight contract on a LADDER call's own side is never
+// the ladder's execution (a ladder is executed only as the NO on the other side, the composite path): kept, outside.
+const LADDER_SIDE_STRAIGHT="on a ladder call's side as a straight contract — not its execution";
 const MONTHS={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
 function parseCSV(text){
   const rows=[]; let row=[], f="", q=false;
@@ -2007,11 +2096,14 @@ function etToUtcIso(y,mo,d,hh,mm){
 }
 // SIDE RESOLUTION (architect 2026-09-30; 33 fills were "side not resolvable
 // (title not 'A vs B')"). Kalshi's game grammar: ticker
-// KX{FAM}GAME-{date}{AWAY}{HOME}-{SIDE}, title "{Team} wins — {Team}", TIE = the
-// draw. The TICKER SUFFIX decides first: the side code is the away code
-// (prefix of the teams block) or the home code (suffix), so the backed ROLE is
-// known without any name. The title comes second: it supplies names (and the
-// old "A vs B" form still parses). Re-derived for every stored fill at
+// KX{FAM}GAME-{date}{FIRST}{SECOND}-{SIDE}, title "{Team} wins — {Team}", TIE =
+// the draw. The TICKER SUFFIX decides first: the side code is the block's prefix
+// (the family's first side, TICKER_FIRST_SIDE) or its suffix (the second side),
+// so the backed ROLE is known without any name. #1202 (ARCHITECT 2026-11-30,
+// addendum 602 item 4(b)): the three-way soccer series write {HOME}{AWAY}, the US
+// series {AWAY}{HOME}; a family with no entry takes no role (null). The title
+// comes second: it supplies names (and the old "A vs B" form still parses, in
+// the family's order, 604 item 1(d)). Re-derived for every stored fill at
 // classification, so earlier imports re-classify without re-importing.
 function titleTeams(title){
   const t=String(title||"").replace(/winner\??/i,"").trim();
@@ -2041,13 +2133,20 @@ function codeFits(code,name){
   if(c.length>=2&&ini.startsWith(c.slice(0,2))) return 1;
   return 0;
 }
-function tickerRole(p){
+// (first, second): the sides of the team block's first and second code in this family, or null (no entry: never guessed)
+function blockSides(family){
+  const first=Object.prototype.hasOwnProperty.call(TICKER_FIRST_SIDE,family)?TICKER_FIRST_SIDE[family]:null;
+  return first?[first,first==="AWAY"?"HOME":"AWAY"]:null;
+}
+function tickerRole(p){                             // the block read in the FAMILY's order (602 item 4(b)(i))
   const T=p.teams||"", S=p.sideCode||"";
-  if(S==="TIE") return {role:"DRAW",codes:null};
-  if(!S||T.length<=S.length) return {role:null,codes:null};
+  if(S==="TIE") return {role:"DRAW",codes:null};   // TIE names the draw in every family (no order)
+  const sides=blockSides(p.family);
+  if(!S||T.length<=S.length||!sides) return {role:null,codes:null};
+  const [first,second]=sides, f=first.toLowerCase(), g=second.toLowerCase();
   const e=T.endsWith(S), b=T.startsWith(S);
-  if(e&&!b) return {role:"HOME",codes:{away:T.slice(0,-S.length),home:S}};
-  if(b&&!e) return {role:"AWAY",codes:{away:S,home:T.slice(S.length)}};
+  if(e&&!b) return {role:second,codes:{[f]:T.slice(0,-S.length),[g]:S}};
+  if(b&&!e) return {role:first,codes:{[f]:S,[g]:T.slice(S.length)}};
   return {role:null,codes:null};                    // both or neither: never guessed
 }
 function resolveSide(p,title,side){
@@ -2074,10 +2173,13 @@ function resolveSide(p,title,side){
       return {...r,role:null,backed:null,why:"NO on the tie leg (not a single outcome)"};
     }
     // THREE-WAY NO = COMPOSITE (ARCHITECT 2026-10-06): NO on HOME is DRAW-or-AWAY, two outcomes, never a
-    // single-side straight. The held contract stays known (noOn/noRole) for its closing fair.
-    if(THREE_WAY_FAMILIES.has(p.family)&&(r.role==="HOME"||r.role==="AWAY"))
-      return {...r,role:null,backed:null,noOn:r.backed||r.role,noRole:r.role,composite:true,
-              why:`NO on ${r.backed||r.role} in a three-way market (composite: two outcomes)`};
+    // single-side straight. The held contract stays known (noOn/noRole) for its closing fair. A role the ticker does
+    // not give (a family with no entry in TICKER_FIRST_SIDE, #1202) is still a three-way NO: composite with no role,
+    // never flipped onto the other team as a straight.
+    if(THREE_WAY_FAMILIES.has(p.family)&&(r.role==="HOME"||r.role==="AWAY"||!r.role))
+      return {...r,role:null,backed:null,noOn:r.backed||r.role,noRole:r.role||null,composite:true,
+              why:r.role?`NO on ${r.backed||r.role} in a three-way market (composite: two outcomes)`
+                :`NO on ${r.backed} in a three-way market, role not read from the ticker (composite: two outcomes)`};
     const flip={HOME:"AWAY",AWAY:"HOME"}[r.role]||null;
     const other=r.backed&&r.teams?(sameTeam(r.backed,r.teams[0])?r.teams[1]:r.teams[0]):null;
     return {...r,role:flip,backed:other,noOn:r.backed||r.role,noRole:r.role||null,why:"NO on "+(r.backed||r.role)};
@@ -2085,7 +2187,10 @@ function resolveSide(p,title,side){
   return r;
 }
 // The title's teams BOUND TO SIDES (Codex on #299): "X wins — Y" puts X on the contract's (ticker) side and Y on
-// the other; the legacy "A vs B Winner?" grammar is AWAY vs HOME (BUFKC = "Buffalo vs Kansas City"). null = none.
+// the other; the legacy "A vs B Winner?" grammar reads in the FAMILY's order (blockSides; ARCHITECT 2026-11-30,
+// addendum 604 item 1(d)): AWAY vs HOME in the US families (BUFKC = "Buffalo vs Kansas City"), HOME vs AWAY in a
+// three-way family (the title's order is the ticker's, 604 item 1(c): AVLARS = "Aston Villa vs Arsenal"); a family
+// with no entry binds nothing. null = none.
 function titleBySide(fx){
   const tp=titleParse(fx.title); if(!tp||!tp.teams||tp.teams.length!==2) return null;
   const role=fx.no_on_role||fx.backed_role;
@@ -2094,10 +2199,11 @@ function titleBySide(fx){
     const other=tp.teams[0]===tp.backed?tp.teams[1]:tp.teams[0];
     return role==="HOME"?{home:tp.backed,away:other}:{away:tp.backed,home:other};
   }
-  if(!tp.backed) return {away:tp.teams[0],home:tp.teams[1]};
+  if(!tp.backed){ const sides=blockSides(fx.family); if(!sides) return null;
+    return {[sides[0].toLowerCase()]:tp.teams[0],[sides[1].toLowerCase()]:tp.teams[1]}; }
   return null;
 }
-function codesFit(T,c,tt,bySide){                   // the ticker's {AWAY}{HOME} block fits this game
+function codesFit(T,c,tt,bySide,family){            // the ticker's block, in its FAMILY's order, fits this game
   // Both codes must fit. A WEAK fit (two-letter initials only) is a same-city collision unless a title team
   // confirms that side word by word (each title word a prefix of a name word): NYG ~ "New York Jets" is
   // rejected by "New York G", while KC ~ "Kansas City" and MCI ~ "Man City" are confirmed (Codex on #297/#299).
@@ -2107,9 +2213,11 @@ function codesFit(T,c,tt,bySide){                   // the ticker's {AWAY}{HOME}
   // a weak code is confirmed only by the title team on the SAME side (never by the opposite team)
   const ok=(sc,code,name,side)=>sc>=2||(sc===1&&(ini(name).startsWith(code.toLowerCase())
     ||(!!bySide&&!!bySide[side]&&tokPrefixSubset(bySide[side],name))));
+  const sides=blockSides(family); if(!sides) return false;          // no entry: fits nothing, never guessed
+  const [f,s]=sides.map(x=>x.toLowerCase());
   for(let i=2;i<=Math.min(4,T.length-2);i++){
-    const a=codeFits(T.slice(0,i),c.away), h=codeFits(T.slice(i),c.home);
-    if(ok(a,T.slice(0,i),c.away,"away")&&ok(h,T.slice(i),c.home,"home")) return true;
+    const a=codeFits(T.slice(0,i),c[f]), h=codeFits(T.slice(i),c[s]);
+    if(ok(a,T.slice(0,i),c[f],f)&&ok(h,T.slice(i),c[s],s)) return true;
   }
   return false;
 }
@@ -2141,7 +2249,8 @@ function contractOriented(fx,g){
   const tp=titleParse(fx.title);
   const name=tp&&tp.backed&&tp.backed!=="Draw"?tp.backed:(fx.no_on_role?fx.no_on:fx.backed);
   if(name&&name!=="HOME"&&name!=="AWAY"&&tokSubset(name,role==="HOME"?g.home:g.away)) return true;
-  // a legacy "A vs B" title is AWAY vs HOME: both teams on their own sides orients it (two non-prefix codes too)
+  // a legacy "A vs B" title, in the family's order (titleBySide): both teams on their own sides orients it (two
+  // non-prefix codes too)
   const bs=titleBySide(fx);
   if(bs&&!(titleParse(fx.title)||{}).backed&&tokSubset(bs.away,g.away)&&tokSubset(bs.home,g.home)) return true;
   // no usable name (legacy "A vs B Winner?" titles): the OTHER code fits the call's opposite side strongly
@@ -2152,7 +2261,7 @@ function gameFits(fx,g){
   // FILL MATCHER LANE (Codex on #299): with ticker codes, the codes fit OR a strict two-team title fit. One
   // shared word ("United", "City") is never team identity, and a standard non-prefix code (JAX, BHA) still
   // matches through the title. Tickers without codes keep the original title rule.
-  if(fx.teams) return codesFit(fx.teams,g,fx.teams_title,titleBySide(fx))||(titleFitsStrict(fx.teams_title,g)&&contractOriented(fx,g));
+  if(fx.teams) return codesFit(fx.teams,g,fx.teams_title,titleBySide(fx),fx.family)||(titleFitsStrict(fx.teams_title,g)&&contractOriented(fx,g));
   // no codes (legacy titles): the two title teams fit two DIFFERENT sides (one-to-one, Codex post-merge on #297)
   const tt=fx.teams_title;
   if(tt&&tt.length===2) return (sameTeam(tt[0],g.home)&&sameTeam(tt[1],g.away))||(sameTeam(tt[0],g.away)&&sameTeam(tt[1],g.home));
@@ -2216,12 +2325,17 @@ function matchFill(fx,calls,picks){
   // and those more than 3h off drop out when any is within 3h; no time (or no kickoff) keeps the old order.
   const near3h=startNearest(fx,cands);
   const agree=near3h.filter(sideAgrees);
-  const real=agree.filter(c=>c.call_type!=="quarantine_shadow"&&(c.units||0)>0);
+  // #1197 OPTION A (602 item 3): the straight path skips LADDER calls; the fill falls to the next agreeing straight
+  const real=agree.filter(c=>c.call_type!=="quarantine_shadow"&&c.call_type!=="ladder"&&(c.units||0)>0);
   // several real calls still tied (e.g. an untimed doubleheader): the first is taken, the tie is FLAGGED with
   // every candidate (parity with the receipt port, Codex on #299)
   if(real.length){ const c=real[0];
     return {book:"system_matched",category:`${c.engine} · ${c.tier}`,engine:c.engine,tier:c.tier,call_id:c.id,
             ...(real.length>1?{ambiguous_calls:real.map(x=>x.id)}:{})}; }
+  // ...or, with none, it is kept outside the Desk under its own category (602 item 3; checked before the shadow line,
+  // which reads any other agreeing call)
+  if(agree.some(c=>c.call_type==="ladder"&&(c.units||0)>0))
+    return {book:"off_book_sports",category:LADDER_SIDE_STRAIGHT,plausible:true};
   if(agree.length) return {book:"off_book_sports",category:"matches a quarantine SHADOW (off-policy play)",plausible:true};
   return {book:"off_book_sports",category:"logged call exists but the side disagrees",plausible:true};
 }
@@ -2316,12 +2430,41 @@ function mveClass(fx,calls){
   if(nS) return {book:"fun",category:`MVE combo, mixed legs (${nS}/${legs.length} sports)`};
   return {book:"fun",category:legs.length?`MVE combo, non-sport legs (${legs.length})`:"MVE combo, legs not identified"};
 }
+// THE DESK CLASS (ARCHITECT 2026-11-27, addendum 583 item 2(a), as ruled by 2026-11-28 addendum 590 item 5(a); plan
+// #1182): a fill is the Desk's when the matcher booked it system_matched under the id of a logged straight or ladder
+// with units, not a shadow, of either engine (a VENUE call with units is a Desk call); every other fill is outside the
+// Desk: kept, its own class, in no figure the record cites. Derived at every read, like the book (the export stores
+// neither); the port is ledger_fills.desk_call / fill_class, and tests/test_1182_desk_class.py holds the two equal.
+const FILL_CLASSES=["desk","outside_the_desk"];
+function deskCall(c){ return !!c&&(c.call_type==="straight"||c.call_type==="ladder")&&(c.units||0)>0&&!isShadow(c); }
+function fillClass(m,byId){ return m.book==="system_matched"&&m.call_id!=null&&deskCall(byId.get(m.call_id))?"desk":"outside_the_desk"; }
+// HOW A LOT CLOSED (ARCHITECT 2026-11-30, addendum 597 item 5(a); finding #1192, from 594 item 4): three readings of a
+// fill from its own stored fields, derived at every read like the class (the export stores none). SOLD before
+// settlement: a close fee above zero, or an exit strictly between 0 and 1 (either alone is enough). SETTLED: an exit of
+// exactly 0 or 1 with a close fee of zero, a reading and not proof (a resting sell filled at the extreme with no fee
+// looks the same). NOT ESTABLISHED: a null decides (no exit; no close fee on an exit of 0 or 1, a pre-split import,
+// #93), its own count, never folded (law 4). A value of no other shape (an exit outside 0 to 1, a negative close fee,
+// a non-number) also reads not established: "VALUES OF NO SHAPE: KEEP THEM NOT ESTABLISHED (law 4), and widen both
+// printed parentheticals to say so: 'a null or unreadable exit or close fee'" (ARCHITECT 2026-12-07, addendum 670 item 1
+// R1). A null exit with a close fee above zero reads sold, as built (670 item 1 R2). One row is one close leg, an
+// assumption (670 item 1 R6). The close time is no evidence and is never printed. The port is ledger_fills.lot_reading;
+// tests/test_1192_sold_lot_line.py holds the two equal.
+const LOT_READINGS=["sold","settled","not_established"];
+function lotReading(f){
+  const n=v=>typeof v==="number"&&isFinite(v)?v:null, x=n(f.exit), cf=n(f.close_fee);
+  if(cf!=null&&cf>0) return "sold";
+  if(x!=null&&x>0&&x<1) return "sold";
+  if(x===0||x===1) return cf===0?"settled":"not_established";
+  return "not_established";
+}
+function callsById(calls){ const by=new Map(); for(const c of calls||[]) if(c&&c.id!=null&&!by.has(c.id)) by.set(c.id,c); return by; }   // first wins
 function classifyFills(L){
-  const calls=L.calls||[], picks=(L.system_picks||[]).concat(deskPicks());
+  const calls=L.calls||[], picks=(L.system_picks||[]).concat(deskPicks()), byId=callsById(calls);
   return (L.fills||[]).map(f=>{
     const g=f.ticker?{...f,...parseTicker(f.ticker)}:f;                    // ticker re-parsed: old imports gain `start`
     const fx=g.kind==="sport"?{...g,...sideFields(g,g.title,g.side)}:g;   // re-derived: old imports re-classify
-    return {...fx,...(fx.kind==="parlay"?mveClass(fx,calls):matchFill(fx,calls,picks)),...fillFeeClass(fx)};});
+    const m=fx.kind==="parlay"?mveClass(fx,calls):matchFill(fx,calls,picks);
+    return {...fx,...m,fill_class:fillClass(m,byId),lot_reading:lotReading(fx),...fillFeeClass(fx)};});   // 590 item 5(a), 597 item 5(a): derived, never stored
 }
 // MAKER / TAKER PER FILL (#93 ruling (3), architect 2026-09-30): the CSV's fee
 // amount vs the schedule's formula at the fill's price and quantity:
@@ -2379,22 +2522,53 @@ function fillAgg(fs){
 }
 const BOOKS=[["system_matched","system-matched"],["system_pick_unlogged","system-pick, unlogged"],
   ["off_book_sports","off-book sports"],["fun","fun"]];
+// THE TWO TOTALS (ARCHITECT 2026-11-28, addendum 590 item 5(c), verbatim: "Q3: CONFIRMED for the copied block: two
+// totals, never summed. The page's Realized card may keep one further row, the account's sum, labelled for
+// reconciling against Kalshi's own statement and named as no figure of the record."). Each total is taken by the fill
+// class (fillClass), never by summing book rows: a system_matched fill on a call that is not a Desk call sits in its
+// book row and in the outside total.
+const CLASS_TOTALS=[["desk","DESK TOTAL","the Desk"],["outside_the_desk","OUTSIDE THE DESK","outside the Desk"]];
+const TOTALS_NOTE="the two totals are never summed (addendum 590 item 5(c)): the Desk's fills execute its logged calls; every other fill is outside the Desk, in no figure of the record";
+const ACCOUNT_SUM_LABEL="ACCOUNT SUM (for reconciling with Kalshi's own statement; no figure of the record)";
+// THE LOT LINE (ARCHITECT 2026-11-30, addendum 597 item 5(b)): "THE LINE PRINTS ALL THREE COUNTS, of the Desk's fills:
+// sold before settlement, settled, not established. Law 4: the third is its own count, never folded. Under the Desk's
+// total, in the copied block and on the card, with the sentence of 594 item 4(c)." Counts only, never an amount.
+const LOT_SALE_SENTENCE="the unit record reads each of those calls held to settlement while this section reads the sale";
+// 670 item 1 R3: "ONE COUNT, WORDED AS A READING ... the lot line says how many of that count rest on the exit alone ...
+// The page and the port carry the sub-count together." sold_by_exit_alone: a sold lot whose close fee is not above zero
+// (zero, null or unreadable), so its exit inside 0 and 1 alone decided; a sub-count of sold, never a fourth reading.
+function lotSoldByExitAlone(f){ const cf=typeof f.close_fee==="number"&&isFinite(f.close_fee)?f.close_fee:null;
+  return lotReading(f)==="sold"&&!(cf!=null&&cf>0); }
+function lotCounts(fs){ const c={sold:0,settled:0,not_established:0,sold_by_exit_alone:0};
+  for(const x of fs){ c[lotReading(x)]++; if(lotSoldByExitAlone(x)) c.sold_by_exit_alone++; } return c; }
+function deskLotLine(fs){ const c=lotCounts(fs);
+  return `the Desk's fills by how each lot closed: ${c.sold} sold before settlement (${LOT_SALE_SENTENCE}; `
+    +`${c.sold_by_exit_alone} of them by the exit alone, which also fits a settlement at a part value) · `
+    +`${c.settled} settled (an exit of 0 or 1 with a close fee of zero: a reading, not proof) · ${c.not_established} not established `
+    +`(a null or unreadable exit or close fee: its own count) — read from each fill's exit and close fee, `
+    +`the close time no evidence (addendum 597 item 5; 670 item 1)`; }
+function byClass(fs){ return CLASS_TOTALS.map(([k,lab,who])=>({k,lab,who,fs:fs.filter(x=>(x.fill_class==="desk"?"desk":"outside_the_desk")===k)})); }
 function realizedHTML(L){
   const fs=classifyFills(L); if(!fs.length) return '<div class="note">No Kalshi fills imported.</div>';
   const $$=v=>(v<0?"−$":"$")+Math.abs(v).toFixed(2);
   const row=(k,a)=>`<tr><td>${esc(k)}</td><td>${a.n}</td><td>${$$(a.staked)}</td><td>${$$(a.fees)}</td>
     <td class="${a.pre>=0?"play":"caution"}">${$$(a.pre)}</td><td class="${a.net>=0?"play":"caution"}">${$$(a.net)}</td>
     <td>${a.avg==null?"—":$$(a.avg)}</td><td>${a.feePct==null?"—":a.feePct.toFixed(0)+"%"}</td></tr>`;
-  const all=fillAgg(fs);
+  const all=fillAgg(fs), cls=byClass(fs);
   const cats={}; fs.forEach(x=>{const k=`${x.book} · ${x.category}`;(cats[k]=cats[k]||[]).push(x);});
   const plaus=fs.filter(x=>x.plausible);
-  return `<div class="summary">${all.n} fills · staked ${$$(all.staked)} · fees ${$$(all.fees)} · pre-fee ${$$(all.pre)} · net <b class="${all.net>=0?"play":"caution"}">${$$(all.net)}</b>`
-    +(all.feePct!=null?` · <b>fees = ${all.feePct.toFixed(0)}% of the loss</b>`:"")+` · avg fill ${$$(all.avg)} · fee per $ staked ${(all.feePerDollar*100).toFixed(1)}¢</div>`
-    +(()=>{const fc=feeClassSummary(fs); return `<div class="note">Fee class (open legs, fee vs formula — #93): ${fc.txt}`
-      +(fc.live?` · <b class="caution">${fc.live} MLB fill(s) at the LIVE rate — doctrine: MLB is never executed live</b>`:"")+`</div>`;})()
-    +(()=>{const t=fillAgg(trailing30(fs)); return `<div class="note">Trailing 30 days (by close time): ${t.n} fills · avg fill ${t.avg==null?"—":$$(t.avg)} · fee per $ staked ${t.feePerDollar==null?"—":(t.feePerDollar*100).toFixed(1)+"¢"}</div>`;})()
+  // 590 item 5(c): the summary, the fee class and the trailing 30 days print once for each class, never for the account
+  return cls.map(({who,fs:cf})=>{const a=fillAgg(cf); return `<div class="summary">${esc(who)}: ${a.n} fills · staked ${$$(a.staked)} · fees ${$$(a.fees)} · pre-fee ${$$(a.pre)} · net <b class="${a.net>=0?"play":"caution"}">${$$(a.net)}</b>`
+    +(a.feePct!=null?` · <b>fees = ${a.feePct.toFixed(0)}% of the loss</b>`:"")+` · avg fill ${a.avg==null?"—":$$(a.avg)} · fee per $ staked ${a.feePerDollar==null?"—":(a.feePerDollar*100).toFixed(1)+"¢"}</div>`;}).join("")
+    +`<div class="note">${esc(TOTALS_NOTE)}</div>`
+    +cls.map(({who,fs:cf})=>{const fc=feeClassSummary(cf); return `<div class="note">${esc(who)} · Fee class (open legs, fee vs formula — #93): ${fc.txt}`
+      +(fc.live?` · <b class="caution">${fc.live} MLB fill(s) at the LIVE rate — doctrine: MLB is never executed live</b>`:"")+`</div>`;}).join("")
+    +cls.map(({who,fs:cf})=>{const t=fillAgg(trailing30(cf)); return `<div class="note">${esc(who)} · Trailing 30 days (by close time): ${t.n} fills · avg fill ${t.avg==null?"—":$$(t.avg)} · fee per $ staked ${t.feePerDollar==null?"—":(t.feePerDollar*100).toFixed(1)+"¢"}</div>`;}).join("")
     +`<div class="tablewrap"><table><thead><tr><th>book</th><th>n</th><th>staked</th><th>fees</th><th>pre-fee P&amp;L</th><th>net</th><th>avg fill</th><th>fees % of loss</th></tr></thead><tbody>`
-    +BOOKS.map(([k,lab])=>row(lab,fillAgg(fs.filter(x=>x.book===k)))).join("")+row("TOTAL",all)+"</tbody></table></div>"
+    +BOOKS.map(([k,lab])=>row(lab,fillAgg(fs.filter(x=>x.book===k)))).join("")
+    +cls.map(({k,lab,fs:cf})=>row(lab,fillAgg(cf))   // 597 item 5(b): the lot line under the Desk's total
+      +(k==="desk"?`<tr class="lotline"><td colspan="8" class="note">${esc(deskLotLine(cf))}</td></tr>`:"")).join("")
+    +row(ACCOUNT_SUM_LABEL,all)+"</tbody></table></div>"
     +`<h2>by category</h2><div class="tablewrap"><table><thead><tr><th>book · category</th><th>n</th><th>staked</th><th>fees</th><th>pre-fee P&amp;L</th><th>net</th><th>avg fill</th><th>fees % of loss</th></tr></thead><tbody>`
     +Object.entries(cats).sort().map(([k,v])=>row(k,fillAgg(v))).join("")+"</tbody></table></div>"
     +`<h2>Unmatched-but-plausible — manual review (${plaus.length})</h2>`
@@ -2504,7 +2678,7 @@ const FILL_KIND_TEXT={unmatched:FILL_UNMATCHED_LABEL,after_fill:"no loaded page 
   no_open_time:"the fill's opened time does not read",conflict:"the latest pages differ on the unit",
   label_unread:"the order's unit label does not read"};
 function fillExposure(L,index){
-  const games={}; let excludedRole=0, excludedEvent=0;
+  const games={}; let excludedRole=0, excludedEvent=0, soldOut=0, notEstablishedIn=0;
   for(const f of (L.fills||[])){
     if(f.kind!=="sport"){ continue; }
     const tr=tickerRole(f), qty=+f.qty||0;
@@ -2516,6 +2690,13 @@ function fillExposure(L,index){
     const k=cut>0?T.slice(0,cut):"";
     if(!/^KX[A-Z]+GAME-\d{2}[A-Z]{3}\d{2}(\d{4})?[A-Z0-9]+$/.test(k)||T.slice(cut+1)!==f.sideCode
        ||!k.endsWith(f.teams)){ excludedEvent++; continue; }
+    // 597 item 5(c): "A SOLD LOT COMES OUT OF ITS SUMS, and the line says how many came out. A lot that is not
+    // established STAYS IN, and the line says how many: an exposure may be overstated and said so, never understated in
+    // silence." Read after the role and event exclusions, which keep their counts; a game whose every fill was sold is
+    // no game here.
+    const lr=lotReading(f);
+    if(lr==="sold"){ soldOut++; continue; }
+    if(lr==="not_established") notEstablishedIn++;
     const z=()=>Object.fromEntries(outs.map(o=>[o,0]));
     const g=games[k]=games[k]||{key:k,family:f.family,date:f.date,teams:f.teams,outs,fills:0,gross:0,fees:0,
       pay:z(),cost:z(),conv:z(),convN:z(),unconv:z(),units:{},codes:tr.codes||null};
@@ -2548,7 +2729,7 @@ function fillExposure(L,index){
   const byKind={}, labels=new Set(); let matched=0;
   for(const g of list) for(const x of g.units){
     if(x.kind==="matched"){ matched+=x.fills; labels.add(x.label); } else byKind[x.kind]=(byKind[x.kind]||0)+x.fills; }
-  return {games:list,excluded:excludedRole+excludedEvent,excludedRole,excludedEvent,
+  return {games:list,excluded:excludedRole+excludedEvent,excludedRole,excludedEvent,soldOut,notEstablishedIn,
     summary:{games:list.length,teamOutcomes:outcomes.length,withUnit:full.length,
       over:full.length?full.filter(o=>o.over).length:null,
       partial:outcomes.filter(o=>o.units!=null&&o.unconverted>0).length,
@@ -2581,9 +2762,12 @@ function exposureHeadline(x){ const s=x.summary;
       :` · over the ${BTRACK_CAP_U}u cap-equivalent ${s.over} (of ${s.withUnit} team-outcome(s) fully converted)`)
     +(s.partial?` · ${s.partial} team-outcome(s) partly converted (no cap read)`:"")
     +(x.excludedRole?` · ${x.excludedRole} fill(s) excluded (contract role not decided by the ticker)`:"")
-    +(x.excludedEvent?` · ${x.excludedEvent} fill(s) excluded (event identity ambiguous)`:""); }
+    +(x.excludedEvent?` · ${x.excludedEvent} fill(s) excluded (event identity ambiguous)`:"")
+    +` · how each lot closed, of every sport fill past the exclusions, the Desk's and outside alike (addendum 597 item 5(c); 670 item 1 R5): `
+    +`${x.soldOut} fill(s) sold before settlement, out of the sums · ${x.notEstablishedIn} fill(s) not established `
+    +`(a null or unreadable exit or close fee), kept in: the exposure may be overstated by them · no figure of the record`; }
 function exposureHTML(L){
-  const x=fillExposure(L,fillOrderIndex(rows,fileParlays)); if(!x.games.length&&!x.excluded) return "";
+  const x=fillExposure(L,fillOrderIndex(rows,fileParlays)); if(!x.games.length&&!x.excluded&&!x.soldOut) return "";
   const $$=v=>(v<0?"−$":"$")+Math.abs(v).toFixed(2);
   const trs=x.games.slice(0,25).map(g=>`<tr><td>${esc(g.key)}</td><td>${g.fills}</td>`
     +`<td>${$$(g.gross)}</td><td>${$$(g.fees)}</td><td>${g.hedge?$$(g.hedge):"—"}</td><td><b>${$$(g.cashAtRisk)}</b></td><td>`
@@ -2599,20 +2783,24 @@ function exposureHTML(L){
     +`<div class="tablewrap"><table id="exposureTable"><thead><tr><th>settlement event (ticker)</th><th>fills</th><th>gross stake</th><th>fees</th>`
     +`<th>hedge offset</th><th>cash at risk</th><th>per team-outcome (${esc(head)})</th></tr></thead>`
     +`<tbody>${trs}</tbody></table></div>`+(x.games.length>25?`<div class="note">top 25 of ${x.games.length} by cash at risk</div>`:"")
-    +`<div class="note">Cash at risk = gross + fees − the worst outcome's payout; a hedge offset counts only contracts of the SAME settlement event that pay on EVERY outcome (a tie leaves a home/away pair unhedged in soccer; a doubleheader is two events). Units by the stamp, never a date (addendum 197): each fill is matched by its ticker to the loaded Desk rows whose order names it; of those, the latest row whose page time is before the fill opened produced it (the closing row stands over the slate row), and that row's own unit label converts it ("1u = $N" → the fill's entry cost, fees left out, ÷ N; "1u = N contracts" → its contracts ÷ N) — a v1.1 row by its v1.1 label, a v1.2 row by its day's label. A fill no loaded page carries the order of (an off-book bet included), or carries it only after the fill opened, is contracts only, labelled; so is a fill whose row's label does not read or whose latest rows differ. No fill is read on the game's day or a file's date. A team-outcome with any contracts-only fill has no cap comparison. The cap stays units-based and is NOT applied here.</div>`;
+    +`<div class="note">Cash at risk = gross + fees − the worst outcome's payout; a hedge offset counts only contracts of the SAME settlement event that pay on EVERY outcome (a tie leaves a home/away pair unhedged in soccer; a doubleheader is two events). Units by the stamp, never a date (addendum 197): each fill is matched by its ticker to the loaded Desk rows whose order names it; of those, the latest row whose page time is before the fill opened produced it (the closing row stands over the slate row), and that row's own unit label converts it ("1u = $N" → the fill's entry cost, fees left out, ÷ N; "1u = N contracts" → its contracts ÷ N) — a v1.1 row by its v1.1 label, a v1.2 row by its day's label. A fill no loaded page carries the order of (an off-book bet included), or carries it only after the fill opened, is contracts only, labelled; so is a fill whose row's label does not read or whose latest rows differ. No fill is read on the game's day or a file's date. A team-outcome with any contracts-only fill has no cap comparison. The cap stays units-based and is NOT applied here. A fill its own fields read as sold before settlement (a close fee above zero, or an exit strictly between 0 and 1) is out of the sums; a fill whose exit, or whose close fee on an exit of 0 or 1, is null or unreadable is not established and stays in, so the exposure may be overstated and the headline says by how many fills, never understated in silence (addendum 597 item 5(c)). The close time is no evidence. No figure here is a figure of the record.</div>`;
 }
 function realizedLines(L){
   const fs=classifyFills(L); if(!fs.length) return ["REALIZED (Kalshi fills): none imported"];
   const m=v=>(v<0?"-":"+")+"$"+Math.abs(v).toFixed(2);
   const ln=(k,a)=>`${k.padEnd(22)}${String(a.n).padStart(5)}${("$"+a.staked.toFixed(2)).padStart(11)}${("$"+a.fees.toFixed(2)).padStart(9)}${m(a.pre).padStart(11)}${m(a.net).padStart(11)}`;
-  const all=fillAgg(fs);
+  const cls=byClass(fs);
+  // 590 item 5(c): TWO TOTALS, NEVER SUMMED; the fee, trailing-30-day and fee-class lines once for each; no account line
   return ["","REALIZED (Kalshi fills, real money, fees included — matching is a name/date heuristic)",
     `${"book".padEnd(22)}${"n".padStart(5)}${"staked".padStart(11)}${"fees".padStart(9)}${"pre-fee".padStart(11)}${"net".padStart(11)}`,
-    ...BOOKS.map(([k,lab])=>ln(lab,fillAgg(fs.filter(x=>x.book===k)))), ln("TOTAL",all),
-    `fees = ${all.feePct==null?"n/a (not a loss)":all.feePct.toFixed(0)+"% of the loss"} · avg fill $${(all.avg||0).toFixed(2)} · fee per $ staked ${((all.feePerDollar||0)*100).toFixed(1)}c`,
-    (()=>{const t=fillAgg(trailing30(fs)); return `trailing 30d: ${t.n} fills · avg fill ${t.avg==null?"n/a":"$"+t.avg.toFixed(2)} · fee per $ staked ${t.feePerDollar==null?"n/a":(t.feePerDollar*100).toFixed(1)+"c"}`;})(),
-    (()=>{const fc=feeClassSummary(fs); return `fee class (open legs, fee vs formula): ${fc.txt}`
-      +(fc.live?` · ${fc.live} MLB fill(s) at the LIVE rate (doctrine: MLB is never executed live)`:"");})(),
+    ...BOOKS.map(([k,lab])=>ln(lab,fillAgg(fs.filter(x=>x.book===k)))),
+    ...cls.flatMap(({k,lab,fs:cf})=>k==="desk"?[ln(lab,fillAgg(cf)),deskLotLine(cf)]:[ln(lab,fillAgg(cf))]),   // 597 item 5(b)
+    TOTALS_NOTE,
+    ...cls.flatMap(({who,fs:cf})=>{const a=fillAgg(cf), t=fillAgg(trailing30(cf)), fc=feeClassSummary(cf); return [
+      `${who}: fees = ${a.feePct==null?"n/a (not a loss)":a.feePct.toFixed(0)+"% of the loss"} · avg fill ${a.avg==null?"n/a":"$"+a.avg.toFixed(2)} · fee per $ staked ${a.feePerDollar==null?"n/a":(a.feePerDollar*100).toFixed(1)+"c"}`,
+      `${who}: trailing 30d: ${t.n} fills · avg fill ${t.avg==null?"n/a":"$"+t.avg.toFixed(2)} · fee per $ staked ${t.feePerDollar==null?"n/a":(t.feePerDollar*100).toFixed(1)+"c"}`,
+      `${who}: fee class (open legs, fee vs formula): ${fc.txt}`
+        +(fc.live?` · ${fc.live} MLB fill(s) at the LIVE rate (doctrine: MLB is never executed live)`:"")];}),
     `unmatched-but-plausible for manual review: ${fs.filter(x=>x.plausible).length}`,
     exposureHeadline(fillExposure(L,fillOrderIndex(rows,fileParlays))),""];
 }
@@ -2921,8 +3109,8 @@ $("mirrorBtn").addEventListener("click",loadLatestFromHost);
 
 let gameReads={};
 async function perGameAudit(){
-  if(!sampleNS||!rows.length)return;
-  const lines=rows.map((r,i)=>`${i}|${r.sport}|${r.game}|pick ${r.pick} ${(r.prob*100).toFixed(1)}%${r.mkt!=null?` vs mkt ${(r.mkt*100).toFixed(1)}%`:""}${rowQuar(r)?" QUARANTINE":""}${r.qbs.length?" QB:"+r.qbs.join(","):""}`).join("\n");
+  if(!sampleNS||!hasUnwithheldRows())return;
+  const lines=rows.map((r,i)=>r.withheld?null:`${i}|${r.sport}|${r.game}|pick ${r.pick} ${(r.prob*100).toFixed(1)}%${r.mkt!=null?` vs mkt ${(r.mkt*100).toFixed(1)}%`:""}${rowQuar(r)?" QUARANTINE":""}${r.qbs.length?" QB:"+r.qbs.join(","):""}`).filter(Boolean).join("\n");
   const p=`You are a disciplined betting-desk auditor. For EACH numbered game
 below, return ONE short verdict + recommendation (max 18 words each):
 lean/pass/watch, the key risk or signal, referring to teams BY NAME
@@ -2936,10 +3124,10 @@ lean/pass/watch, the key risk or signal, referring to teams BY NAME
   }catch(e){ console.error("per-game audit",(e&&e.message)||e); }
 }
 $("askBtn")&&$("askBtn").addEventListener("click",async()=>{
-  if(!sampleNS||!rows.length){$("askOut").textContent="Load files first.";return;}
+  if(!sampleNS||!hasUnwithheldRows()){$("askOut").textContent="Load files first.";return;}
   const q=$("askBox").value.trim(); if(!q)return;
   $("askOut").textContent="…";
-  const ctx=rows.map(r=>`${r.sport} ${r.game}: pick ${r.pick} ${(r.prob*100).toFixed(1)}%${r.mkt!=null?` vs ${(r.mkt*100).toFixed(1)}%`:""}${rowQuar(r)?" QUAR":""}`).join("\n");
+  const ctx=rows.filter(r=>!r.withheld).map(r=>`${r.sport} ${r.game}: pick ${r.pick} ${(r.prob*100).toFixed(1)}%${r.mkt!=null?` vs ${(r.mkt*100).toFixed(1)}%`:""}${rowQuar(r)?" QUAR":""}`).join("\n");
   const parlayTxt=$("parlayCard").hidden?"(none)":$("parlayOut").innerText;
   try{
     await sampleNS(`Disciplined betting desk (house doctrine: floors, half-unit big edges,
@@ -2962,7 +3150,8 @@ function sideName(r,k){return k==="HOME"?r.home:k==="AWAY"?r.away:"Draw";}
 // names, statuses and Claude reads are data, never markup.
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);}
 // addendum 214 (ARCHITECT 2026-11-02): a row is an uncertified shadow when its file carries `certification` (the NFL
-// export's additive label) or its Desk call is PASS market_only (desk_policy.NFL_MARKET_ONLY_KIND). Such a sport is
+// export's additive label) or its Desk call is PASS market_only (desk_policy.NFL_MARKET_ONLY_KIND; MLB's too from
+// addendum 744 item 2, desk_policy.MLB_MARKET_ONLY_KIND, the same string). Such a sport is
 // never shown LIVE: the Card shows it as it shows NHL's, not a live model; the bars stay (the confirmation's record).
 function cardUncertified(r){
   return !!(r.cert||(r.fileDesk&&r.fileDesk.pass_kind==="market_only"));
@@ -2978,7 +3167,7 @@ function cardChip(rs){
 function renderCard(){
   const el=$("cardView"); el.innerHTML="";
   const bySport={};
-  rows.forEach(r=>{(bySport[r.sport]=bySport[r.sport]||[]).push(r);});
+  rows.forEach(r=>{if(r.withheld)return; (bySport[r.sport]=bySport[r.sport]||[]).push(r);});
   for(const [sport,rs] of Object.entries(bySport)){
     el.insertAdjacentHTML("beforeend",
       `<h2 style="margin:16px 0 6px">${esc(sport)} <span class="chip">${esc(cardChip(rs))} · ${rs.length} games</span></h2>`);
@@ -3028,6 +3217,18 @@ function renderCard(){
 // from the file: window.py stamps each fixture's desk_venue (desk_policy.venue_edge,
 // as of the card's exported_at) — one charter, computed in Python only (F1c).
 // ---------------------------------------------------------------------
+// The Next-24h Model cell's certification label (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): "each label
+// read from the registry (certification_of, as #1104 and closing read it)". The Cockpit reads no registry and computes
+// nothing (F1c): the word is the window card's own, model.certification, which window.py writes from
+// registry.certification_of(family, model_version) (addendum 473 item 3; #1104). "certified" prints nothing (the cell as
+// before, byte for byte); "uncertified" prints " (uncertified)"; anything else (unread, a card written before 473 with no
+// field, a non-string) prints " (certification not read)" (law 4: an unknown never reads as certified), the phone window
+// page's _cert_label words. No model block: no label.
+function windowCertLabel(m){
+  if(!m) return "";
+  const c=m.certification;
+  return c==="certified"?"":c==="uncertified"?" (uncertified)":" (certification not read)";
+}
 function windowRows(doc){
   return (doc.fixtures||[]).map(f=>{
     const mk=f.market||{}, fair=mk.fair_prob||{};
@@ -3038,7 +3239,7 @@ function windowRows(doc){
       :{eligible:false,reason:"no desk_venue in this card (pre-F1c export)",side:null,divPP:null};
     const m=f.model||null, pick=m&&m.top_pick;
     return {f,v,m,pick,fair,
-      model:m&&m.top_pick_prob!=null?`${pick} ${(m.top_pick_prob*100).toFixed(1)}%`:"—",
+      model:m&&m.top_pick_prob!=null?`${pick} ${(m.top_pick_prob*100).toFixed(1)}%${windowCertLabel(m)}`:"—",
       book:pick&&fair[pick]!=null?`${(fair[pick]*100).toFixed(1)}%`:
            (fair.HOME!=null?`H ${(fair.HOME*100).toFixed(1)}%`:"—"),
       kal:f.kalshi_home_norm!=null?`H ${(f.kalshi_home_norm*100).toFixed(1)}%`:
@@ -3737,17 +3938,18 @@ setTab("desk");
 (async()=>{
   try{ sampleNS=await claude.use("sample"); }catch(e){ sampleNS=null; }
   if(!sampleNS){ $("auditNote").textContent="Claude audit unavailable in this view — policy engine runs regardless."; }
-  if(rows.length) $("auditBtn").hidden=!sampleNS;
+  if(hasUnwithheldRows()) $("auditBtn").hidden=!sampleNS;
 })();
 
 $("auditBtn").addEventListener("click",async()=>{
-  if(!sampleNS||!rows.length)return;
+  if(!sampleNS||!hasUnwithheldRows())return;
   $("auditBtn").disabled=true; $("auditOut").hidden=false;
   $("auditOut").textContent="Thinking…";
-  const table=Array.from($("slate").querySelectorAll("tbody tr"))
+  const table=Array.from($("slate").querySelectorAll("tbody tr")).filter(tr=>!tr.dataset.withheld)
     .map(tr=>Array.from(tr.children).map(td=>td.textContent).join(" | "))
     .join("\n");
-  const iqLines=rows.map(r=>`${r.sport} ${r.game}: ${r.iq||"no quality data"}`).join("\n");
+  const iqLines=rows.filter(r=>!r.withheld).map(r=>`${r.sport} ${r.game}: ${r.iq||"no quality data"}`).join("\n");
+  const auditSports=[...new Set(rows.filter(r=>!r.withheld).map(r=>r.sport))].join("+");   // 647 2(9): as sportLabel, withheld rows aside
   const parlayTxt=$("parlayCard").hidden?"(none)":$("parlayOut").innerText;
   const prompt=`You are the audit voice of a disciplined sports-betting desk.
 House doctrine: prediction quality, price quality, and realized results are
@@ -3765,7 +3967,7 @@ section addressed to the PREDICTION layer: which rows' input quality
 looks suspect (stale injuries, one-sided/absent kalshi, thin books, QB
 flags) and what signal improvements would most raise slate quality,
 6) explicit "what would change my mind". Keep under 500 words. Do not
-invent games or prices.\n\nSPORTS: ${sportLabel}\n${table}\n\nINPUT
+invent games or prices.\n\nSPORTS: ${auditSports}\n${table}\n\nINPUT
 QUALITY PER ROW:\n${iqLines}\n\nSUGGESTED PARLAYS:\n${parlayTxt}`;
   try{
     await sampleNS(prompt,{onText:({text})=>{$("auditOut").textContent=text;},

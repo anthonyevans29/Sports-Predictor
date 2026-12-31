@@ -54,8 +54,8 @@ WHAT IS PINNED (the addendum's equations, item 1): per-team average rating (3−
 before shrinkage; forecast total g·(1+b)·((3−b)/2)²; the home/away ratio the model expresses is b, the data's b/(2−b).
 
 THIRD READER of the stored contexts (beside the live path and, by default only, the backtest): the improve gate's
-holdout scorer, src/walters/training.py:2053-2120 (_score_model_on_holdout_soccer, contexts read at :2073-2074 and
-taken per competition at :2082; called from improve at :1810-1811).
+holdout scorer, src/walters/training.py:2100-2167 (_score_model_on_holdout_soccer, contexts read at :2120-2121 and
+taken per competition at :2129; called from improve at :1818-1819).
 """
 from __future__ import annotations
 

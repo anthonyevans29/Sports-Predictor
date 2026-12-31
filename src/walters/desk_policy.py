@@ -162,6 +162,16 @@ SKEW_TEST_VENUE_RULE = {"on": True}
 # refuse these competitions too: cli.py _refuse_shadow_league.) No switch: no frozen golden row is in the set.
 SHADOW_LEAGUE_REASON = "shadow league: never a call until CONFIRMED"
 SHADOW_LEAGUE_KIND = "shadow_league"
+# THE SECOND WAVE (ARCHITECT 2026-12-08, addendum 678 item 2, verbatim in part: "MARKET-ONLY CAPTURE AND NOTHING ELSE:
+# [...] no model, no gate, no venue call, no Desk call (the CL's template)."; ARCHITECT 2026-12-18, addendum 731 item
+# 4(a), verbatim: "Q2: a new set, its own reason, no switch."). The six leagues' Kalshi series are captured (the
+# window's capture-only table) and the window card spans every competition, so the venue engine stops on them before
+# its computation, as it does on CL; unlike CL's stop, this one has no switch: base_v11() and addendum_off() hold it
+# (no frozen golden row is in the set). The reason is the plan's text, word for word (#322, comment 7522047829, Q2's
+# default, which 731 item 4 ruled: "BUILD IT AS PLANNED"). A literal, not an import: the Desk cannot import deploy/, so
+# CI pins this tuple to deploy/hosting/chains.py WAVE_CODES. The model path is unchanged ("Q7: none, as CL has none").
+WAVE_VENUE_COMPS = ("EL1", "SCO", "NED", "CZE", "AUT", "SUI")
+WAVE_VENUE_REASON = "market-only wave league: no venue call (678 item 2)"
 # MLB KALSHI-ONLY SUSPENSION (ARCHITECT 2026-10-08, addendum 13 item 2, Q3, RULED): "K1. An MLB row is never a call on
 # a kalshi-only reference. Where the 2026-10-01 rule would have taken the Kalshi mid as the reference, the row is PASS
 # with no reference: units 0, no order, no shadow units. Reason on the row: 'kalshi-only suspended for MLB: the model
@@ -189,12 +199,100 @@ DEFAULT_RATING_RULING = "default rating, ARCHITECT 2026-10-10"
 # A ONE-SIDED INJURY LIST GETS NO CALL (ARCHITECT 2026-10-11, addendum 40 item 6, RULED): "A soccer row says, for
 # each side, how many names are listed and when that team's list was last written. Where one side's list is empty
 # and the other's is not, the row gets no Desk call and no value shadow: it is a PASS, and its reason names the
-# team. desk_meta says the rule is on. No probability changes." Read from input_quality.injuries.<side>.count; both
-# empty is not one-sided (the model's number then carries no injury term, as the gated model's does). A row without
-# the counts (an older file, the frozen golden's rows) is unchanged. Built as addendum 36's default_rating is.
+# team. desk_meta says the rule is on. No probability changes." Read from input_quality.injuries.<side>.count. A row
+# without the counts (an older file, the frozen golden's rows) is unchanged. Built as addendum 36's default_rating is.
 INJURIES_ONE_SIDED_RULE = {"on": True}
 INJURIES_ONE_SIDED_KIND = "injuries_one_sided"
 INJURIES_ONE_SIDED_RULING = "one-sided injury list, ARCHITECT 2026-10-11"
+# BOTH INJURY LISTS EMPTY GET NO CALL (ARCHITECT 2026-11-24, addendum 502 item 2 Q3, RULED): "'The empty answer never
+# vouches for itself' reaches a Premier League row: where both sides' injury lists are empty answers at a closing,
+# the row gets no Desk call, as a one-sided row gets none (40 item 6, extended)." Widened and placed by addendum 503
+# item 1 (RULED). Q3: "ITS OWN KIND, THE SAME SWITCH: a both-empty row is not a one-sided row, and a receipt that
+# counts causes must be able to tell them apart. One new name; no new threshold and no new switch. The rule is on
+# wherever the one-sided rule is on." Q4: "WHEREVER THE DESK RUNS, AND FOR EXACTLY THE ROWS THE ONE-SIDED RULE COVERS,
+# no wider and no narrower: slate and closing alike, and a count of 0 whatever emptied the list. A list whose entries
+# were all dropped is not a list that was read. [...] The pair (None, None) stays as it is today: it is the state of a
+# competition with no injury feed, not of a failed read." So: a soccer row whose two counts are both the integer 0 is
+# PASS, its reason naming both teams; the switch is INJURIES_ONE_SIDED_RULE (injuries_one_sided_rule_off turns both
+# off, and desk_meta.injuries_one_sided_rule says both are on); a row without both counts as integers is unchanged.
+INJURIES_BOTH_EMPTY_KIND = "injuries_both_empty"
+INJURIES_BOTH_EMPTY_RULING = "both injury lists empty, ARCHITECT 2026-11-24"
+# A STALE PRICE GETS NO CALL (#1102 PR2, THE DESK'S RULE; DEV 3's one text, comment 7167846609, PR2 bullets): kind
+# "stale_price", the slate's alone, its own switch, in NO_CALL_KINDS, by _no_call (PASS, units 0; reference books if a
+# book price, else null): no order, exec, shadow or parlay leg. It turns a PLAY or a LADDER (513 Q1), last, on
+# desk_call's return (after 214 and 744: NFL only with 214 off, MLB only with 744 off). F1 (the file's top-level
+# run_started_at) is read in evaluate, F2 (market.books_captured_at) and F3 (kalshi_legs_captured_at) through
+# normalize; the Desk reads F4 nowhere. The check is R2's (513 Q2): a stamp before F1 or in its second is stale
+# (law 4). Books where shown, F2 null stale; Kalshi
+# where shown: one leg or none, that leg (min F3); more, the legs the UNTURNED call reads, null stale, unread inert;
+# beyond the day. Reasons carry no time: "<P> captured before this run's start: no call" | "<P> never captured: no
+# call", P "books price" | "Kalshi <leg> leg"; a start present but not ISO Z (null too) turns every staked row, "this
+# run's start is unreadable: no call" (526 Q3); a file with no F1 is never turned, by a rescore either (532 Q3).
+# desk_meta.stale_price_rule: "on" | "on: run start unreadable" | "off: no run start" | "off" (switch off, any start).
+# ARCHITECT 2026-11-25 18:46 ET, addendum 555 item 1 (verbatim where quoted):
+#   Q1 "KALSHI SHOWN WITH NO LEG TO NAME: stale, as you read it, "Kalshi price never captured: no call". [...] The
+#      text's P gains "Kalshi price" for this one case".
+#   Q2 "F1's FORM IS THE CLI's SIX-DIGIT FORM AND NOTHING ELSE, by ONE definition in timeutil that the option and the
+#      Desk both call" (src/timeutil.py parse_run_start).
+#   Q3 "AN F2 OR F3 THAT WILL NOT PARSE IS STALE, YES; BUT NOT UNDER "never captured". [...] Its own wording, beside the
+#      run start's: the text's P, then " capture time unreadable: no call"."
+#   Q4 "ALL THE REASONS, in R2's order: the books first, then the legs sorted" (joined " · " by desk_block).
+#   Q5 "NO. The turned row keeps nothing of what the call would have been" (_no_call; the shadows null).
+#   Q6 "503's PATTERN [...]: counted apart beside "both empty"; "no executable quote"" (desk-rescore).
+#   (a) "The rule ships OFF. The addendum that turns it on will name the day from which a slate file is read under it,
+#      and what a rescore does with the files published between PR1 and that day. Until that addendum nothing turns,
+#      on a new file or an old one." So the switch's line below is {"on": False}, base_v11 holds it off too, and every
+#      file annotate writes says "off".
+STALE_PRICE_RULE = {"on": False}
+STALE_PRICE_KIND = "stale_price"
+STALE_UNREADABLE_REASON = "this run's start is unreadable: no call"      # 526 Q3, verbatim
+STALE_BEFORE = "{} captured before this run's start: no call"
+STALE_NEVER = "{} never captured: no call"
+STALE_UNPARSED = "{} capture time unreadable: no call"                   # addendum 555 item 1 Q3, verbatim
+STALE_BOOKS = "books price"
+STALE_LEG = "Kalshi {} leg"
+STALE_KALSHI = "Kalshi price"                                            # addendum 555 item 1 Q1: no leg to name
+RUN_START_UNREADABLE = object()                    # run_start_reading's answer for an F1 that is not the CLI's form
+# A THIN CLOSE GETS NO CALL (#1186; ARCHITECT 2026-12-04 09:36 ET, addendum 650 item 1, RULED on DEV 2's map 7317160109:
+# behaviour (iii), "no call on that row, Desk-only, placed LAST"). Verbatim where quoted:
+#   (a) "on a soccer row whose reference is the books, a PLAY or a LADDER becomes PASS when the close's session holds
+#       fewer than four complete books. It drops the call and holds nothing, as stale_price does, and its kind joins
+#       NO_CALL_KINDS." So _no_call (PASS, units 0; no order, exec block, value shadow or parlay leg; no hold).
+#   (b) "THE COUNT is the complete books of the close's own session, as the Desk already reads it; never the quoted
+#       count. FOUR." That is r["books"], market.bookmaker_count (src/walters/export.py _summarize_market: the complete
+#       books of close_1x2's last pre-kickoff session); bookmaker_count_quoted is never read here. A count that is not
+#       a whole number (absent, null, a string: an older or hand-made file) is not read as thin, as PASSCLASS reads it.
+#   (c) "ITS REASON, ruled: "PASS: N complete bookmaker(s) at the close, fewer than four; no call on a thin reference
+#       (addendum 650)."" The kind is named by the precedents (stale_price, kickoff_clock): "thin_close".
+#   (d) "SCOPE: soccer. Not MLB (K1 stands as it is) and not the NFL (market-only). Placed last, it turns a staked call
+#       and nothing else, so a floor, a no-reference or a shadow PASS keeps its own kind." The sport SOCCER alone
+#       (INTL is its own sport and is not named); last on desk_call's return, after the stale-price rule, so a row both
+#       stale and thin keeps stale_price. "Whose reference is the books": a call on the kalshi-only reference is not
+#       turned.
+#   (e) "NOTHING ELSE MOVES: the close, the grading close, the export and the results rows keep the thin close as
+#       stored, and close.py's written rule stands."
+#   (f) "THE PR IS THE RULE ALONE [...]: its switch OFF in base_v11, the golden unmoved, its own desk_meta flag, its
+#       rescore verdict and counter, its tests."
+#   (g) "I TURN IT ON by an addendum that names the tag, after the merge and after I have read desk-rescore over this
+#       season's published soccer closings with the switch on". So the switch shipped off (#1261), as the stale-price
+#       rule's did.
+# THE SWITCH IS ON (#1186; ARCHITECT 2026-12-23 09:53 ET, addendum 765 item 1, and 09:57 ET, addendum 766). Verbatim:
+#   765 item 1(d): "THE READ OF 650 item 1(g) IS MADE, and it is what I expected, one or none. THE RULE GOES ON AT THE
+#       NEXT TAG, ON ONE CONDITION: THE OPERATOR's YES". 766 item 1: "THE OPERATOR's DECISION, today at 09:56 ET [...]
+#       YES. The thin-close rule of 650 item 1 goes on at the next tag." 765 item 1(e): "one small PR, money-path. The
+#       switch's line on; the files' flag reading on; the golden and the rule's tests as the switch needs them."
+#   765 item 1(f): "a rescore reads every file under the Desk of the day it runs [...] The page as published stands: no
+#       published call, ledger line or results row is rewritten (650 item 1(e)). The day from which a new page is read
+#       under the rule is the tag's deploy, and the addendum that names the tag says it." 766 item 3: the floors, the
+#       sizes, the one-sided guard and the stale-price rule, which stays off (650 item 2), are as they were.
+#   base_v11() still holds it off, so the golden is unmoved; thin_close_rule_off() is the comparison arm.
+# TWO COUNTS STAND SIDE BY SIDE (650 item 1(b)): THIN_CLOSE["minBooks"] (four) turns a staked soccer call into a
+# no-call; PASSCLASS["minBooks"] (three) only RELABELS a floor PASS as noref, "what it is"; neither reads the other.
+THIN_CLOSE_RULE = {"on": True}
+THIN_CLOSE_KIND = "thin_close"
+THIN_CLOSE = {"minBooks": 4, "sports": ("SOCCER",)}
+THIN_CLOSE_REASON = ("PASS: {} complete bookmaker(s) at the close, fewer than four; no call on a thin reference "
+                     "(addendum 650).")                                  # addendum 650 item 1(c), verbatim
 # AN EMPTY NFL INJURY LIST IS UNREAD (ARCHITECT 2026-10-11, addendum 40 item 4, RULED): "An NFL team with no stored
 # injury row is a list we could not read, not a team with nobody hurt. A flag we could not look up is not a flag that
 # is off (addendum 23, A2). Where either team's list is empty, the Desk sizes an NFL PLAY as it sizes a QB-flagged
@@ -204,6 +302,10 @@ INJURIES_ONE_SIDED_RULING = "one-sided injury list, ARCHITECT 2026-10-11"
 # law 4. Its own switch and its own desk_meta line, as addendum 36's rule has.
 INJURY_EMPTY_RULE = {"on": True}
 INJURY_EMPTY_TAG = "QB unread half units"
+# ARCHITECT 2026-11-28, addendum 590 item 6(a) (#1177): a three-way HOME pick at the ladder edge. Ruled 592 item 4(a): a
+# row logged before the change keeps "ladder-size on 2-way board" in the Cockpit's stored rules, so one treatment stands
+# under two names there; nothing maps one onto the other.
+LADDER_HOME_TAG = "ladder-size straight on a home pick"
 # A STORED KICKOFF THE MARKET'S CLOCK DISPUTES GETS NO CALL (ARCHITECT 2026-10-15 08:46 ET, addendum 72 item 1, RULED,
 # law 4): "a row whose stored kickoff and Kalshi clock disagree by more than MAX_TICK_DRIFT (2h, kalshi_match.py:79 —
 # the matcher's own threshold, read it, do not add a second one) gets NO Desk call: PASS, units 0, no order, no value
@@ -259,13 +361,28 @@ HOST_ENV_DEFAULT = "/etc/sports-predictor/host.env"  # deploy/hosting/sp_common.
 # load_dotenv(PROJECT_ROOT / ".env")); sp_common._dotenv reads the same file (REPO / ".env"). tests/conftest.py points
 # it at a file that does not exist.
 DOTENV = Path(__file__).resolve().parents[2] / ".env"
+# A GAME WHOSE SIDES THE PROVIDER DISPUTES (ARCHITECT 2026-12-03 13:58 ET, addendum 642 item 2(b), verbatim: "THE DESK: a
+# row withheld for that reason, and for no other, gets a Desk block: PASS, no pick, no model price, the reason in words
+# ("venue unconfirmed: the provider's listing and the stored row disagree on the sides; no model price"). So the slate and
+# the closing page the rest of their games, and missing_from_export is not raised by it."). The export withholds the row's
+# prediction and writes `prediction_withheld` (the mark) and `prediction_reason` (src/walters/export.py _withheld_mark);
+# annotate gives such a row, keyed on that field alone, withheld_block. The two marks are score_orientation's REVERSED and
+# MISMATCH, written here as literals so this module imports nothing of the database (a test pins them to the readers).
+VENUE_UNCONFIRMED_KIND = "venue_unconfirmed"
+VENUE_UNCONFIRMED_REASON = ("venue unconfirmed: the provider's listing and the stored row disagree on the sides; "
+                            "no model price")
+WITHHELD_MARKS = ("reversed", "mismatch")
 NO_CALL_KINDS = ("started", SHADOW_LEAGUE_KIND,    # PASS rows with no order, no exec block, no value shadow
                  "no_series", "venue_unknown",      # + INTL v0 rules (4) and (3) (#325)
                  KALSHI_ONLY_SUSPENDED_KIND,        # + Q3 K1 (2026-10-08)
                  DEFAULT_RATING_KIND,               # + addendum 36 item 2 (2026-10-10)
                  INJURIES_ONE_SIDED_KIND,           # + addendum 40 item 6 (2026-10-11)
+                 INJURIES_BOTH_EMPTY_KIND,          # + addendum 502 item 2 Q3, 503 item 1 Q3-Q4 (2026-11-24)
                  KICKOFF_CLOCK_KIND,                # + addendum 72 item 1 (2026-10-15)
-                 HOST_FENCE_KIND)                   # + addendum 109 item 3 (2026-10-17)
+                 HOST_FENCE_KIND,                   # + addendum 109 item 3 (2026-10-17)
+                 STALE_PRICE_KIND,                  # + #1102 PR2, the one text; addendum 555 item 1 (2026-11-25)
+                 THIN_CLOSE_KIND,                   # + addendum 650 item 1(a) (2026-12-04)
+                 VENUE_UNCONFIRMED_KIND)            # + addendum 642 item 2 (2026-12-03); its row never reaches the chain
 # NFL MARKET-ONLY (ARCHITECT 2026-11-02 10:15 ET, addendum 214 item 2, RULED): "nfl_elo_v1's certification was earned
 # on defective data and is VOID on the evidence; the model is UNCERTIFIED as of this addendum. NFL goes MARKET-ONLY
 # (PAPER, exactly as NHL and NCAA: no model-edge call, no units, no position; the value shadow lines continue unstaked
@@ -286,6 +403,15 @@ NO_CALL_KINDS = ("started", SHADOW_LEAGUE_KIND,    # PASS rows with no order, no
 # shadow and the exec block follow the chain's own kind (a started row still has none). Its own switch: the frozen
 # golden predates it and runs with it off (base_v11()). Lifted only by the architect's ruling on the confirmation read
 # (addendum 214 item 3).
+# TYPED, NOT READ (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(c), verbatim): "THE TWO THAT TYPE THEIR LABEL
+# (#780's rows 3 and 4) STAY TYPED. The Desk's market-only rule and the export's own field change only with the ruling
+# that lifts them; neither follows a registry read by itself. Say so in a comment at each, in that PR." This is row 4:
+# NFL_MARKET_ONLY_RULE, NFL_MARKET_ONLY_REASON and NFL_MARKET_ONLY_TAG below, and the "certification": "uncertified"
+# typed into desk_block's market_only_hold, are never read from registry.certification_of (this module reads no
+# registry). A registry entry that reads nfl_elo_v1 certified turns no NFL row back into a call and relabels no hold;
+# only the architect's ruling that lifts addendum 214 (on the confirmation read, item 3) changes them. The labels of
+# addendum 483 item 5(a) (the closing page and receipt, the Cockpit's Next-24h table, the graded headers) are the
+# registry reads; this hold is not one of them, so both may stand side by side on one page.
 NFL_MARKET_ONLY_RULE = {"on": True}
 NFL_MARKET_ONLY_SPORTS = ("NFL",)
 NFL_MARKET_ONLY_KIND = "market_only"
@@ -294,6 +420,38 @@ NFL_MARKET_ONLY_TAG = "market-only: nfl_elo_v1 uncertified (addendum 214)"
 # "no model-edge call, no units, no position": a market-only NFL fixtures row is no venue call either (the venue engine
 # is held for every sport by the quote-age rule today; this holds NFL whatever that rule does).
 NFL_MARKET_ONLY_VENUE_REASON = "NFL market-only (addendum 214): no units, no position — no venue call"
+# MLB MARKET-ONLY (ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 2, GATE-CLASS): "(a) THE RULE. NO MLB ROW IS A
+# DESK CALL: no model-edge call, no venue call, no Kalshi-only call, no units, no position. It stands until a successor
+# is certified and has met its confirmation, and it is lifted by my ruling and by nothing else. v2 cannot lift it: it
+# is no candidate and has no confirmation window (item 5). (b) THE FORM IS 214's, as #778 built it for the NFL. The
+# chain runs for an MLB row as it does today; then the row is turned PASS, units 0, pass kind market_only. The chain's
+# own call, units, class, pass kind and reasons ride in market_only_hold, for the record only. The value shadow and the
+# exec block follow the chain's own kind. It is not passAll. It is TYPED, as 483 item 5(c) ruled for the NFL's: the rule
+# and its words change only with the ruling that lifts them, never by a registry read." Item 2(c) gives the three
+# lines below verbatim; item 2(e): K1 and K3 are not changed here.
+# As built, the NFL rule's form beside it with its own switch and words (never 'MLB' in NFL_MARKET_ONLY_SPORTS: the
+# words differ, and the modules that hold the NFL rule off must not lose this one): the v1.1/v1.2 chain runs for an
+# MLB row exactly as before (POLICY["MLB"], the quarantine, the postseason half, the exec gate and Q3 K1 still size the
+# record), and THEN the row is turned PASS (mlb_market_only), after K1 and after the NFL turn: units 0, class pass,
+# pass_kind MLB_MARKET_ONLY_KIND (the same string as the NFL's, "market_only"), its reasons the ruled line alone,
+# MLB_MARKET_ONLY_TAG appended to its tags. A Kalshi-only MLB row is first K1's PASS, so its hold's pass_kind reads
+# kalshi_only_suspended and its kalshi_only_hold stays beside the market-only hold. chain_kind reads the hold's kind,
+# so the value shadow and the exec block follow the chain as for the NFL.
+# TYPED, NOT READ (addendum 483 item 5(c), as at the NFL's rule above; addendum 744 item 2(b)): MLB_MARKET_ONLY_RULE,
+# MLB_MARKET_ONLY_REASON, MLB_MARKET_ONLY_TAG, MLB_MARKET_ONLY_VENUE_REASON and the "certification": "uncertified" typed
+# into desk_block's market_only_hold are never read from registry.certification_of (this module reads no registry). A
+# registry entry for mlb v2, whatever it reads, turns no MLB row back into a call; only the architect's ruling that
+# lifts addendum 744 item 2 changes them. Its own switch: the frozen golden predates it and runs with it off
+# (base_v11()).
+MLB_MARKET_ONLY_RULE = {"on": True}
+MLB_MARKET_ONLY_SPORTS = ("MLB",)
+MLB_MARKET_ONLY_KIND = NFL_MARKET_ONLY_KIND                 # "market_only": the one pass kind (744 item 2(b))
+MLB_MARKET_ONLY_REASON = ("mlb v2 uncertified (addendum 744): market-only until a successor is certified and "
+                          "confirmed")                      # verbatim, 744 item 2(c)
+MLB_MARKET_ONLY_TAG = "market-only: mlb v2 uncertified (addendum 744)"               # verbatim, 744 item 2(c)
+MLB_MARKET_ONLY_VENUE_REASON = "MLB market-only (addendum 744): no units, no position — no venue call"   # verbatim
+# the market_only_hold's "rule" per rule (desk_block): NFL's text byte for byte as #778 wrote it, MLB's beside it
+MARKET_ONLY_HOLD_RULE = {"NFL": "addendum 214 (NFL market-only)", "MLB": "addendum 744 (MLB market-only)"}
 # VENUE-EDGE: QUOTE AGE (ARCHITECT 2026-10-07, addendum 4 E, gate-class): "#91 means the age of the QUOTE. A fetch
 # time is not a quote age; where the quote's own time is not known the age is UNKNOWN, and the ratified rule for
 # unknown age is NO REFERENCE. [...] In code, from the next tag: venue-edge emits no call (PASS, noref, 'book quote
@@ -307,6 +465,9 @@ NFL_MARKET_ONLY_VENUE_REASON = "NFL market-only (addendum 214): no units, no pos
 QUOTE_AGE_RULE = {"on": True}
 QUOTE_AGE_REASON = "book quote age unknown: no reference"
 PARLAY_LABEL = "independence estimate: Π of single-game prices (legs assumed uncorrelated)"
+# PASSCLASS's minBooks (three) RELABELS a floor PASS on a thin reference as noref; it turns no call. The thin-close
+# rule's THIN_CLOSE["minBooks"] (four) turns a staked soccer call into PASS (addendum 650 item 1(b): "the two numbers
+# stand side by side and the code's comment says what each is").
 PASSCLASS = {"minBooks": 3, "rerunMin": 60}
 POSTSEASON = {"reviewN": 30}
 KALSHI_ONLY = {"maxSpreadC": 2, "sizeMult": 0.5, "reviewN": 30,
@@ -489,6 +650,9 @@ def normalize(doc: dict) -> list[dict]:
             "utc": p.get("utc_date") or "", "probsAll": probs, "fairAll": market,
             "div": p.get("market_divergence_pp"), "quar": bool(p.get("quarantine")),
             "books": mk.get("bookmaker_count"), "qbs": qbs, "injEmpty": inj_empty,
+            # #1102 PR2: F2 and F3, the capture stamps the stale-price rule reads (absent and null read the same:
+            # never captured, law 4). Not booksAt: that is #91's market.captured_at on the fixtures' rows
+            "booksCap": mk.get("books_captured_at"), "kalCap": p.get("kalshi_legs_captured_at"),
             "stage": p["stage"] if "stage" in p else MISSING,
             "comp": (p.get("competition") or doc.get("sport") or "").upper(),
             "kalProb": kal_from_prediction(p, mk, market),
@@ -526,6 +690,9 @@ def _venue_edge(r, now_ms: float) -> dict:
     if NFL_MARKET_ONLY_RULE["on"] and r["sport"] in NFL_MARKET_ONLY_SPORTS:     # addendum 214: no units, no position
         out["reason"] = NFL_MARKET_ONLY_VENUE_REASON
         return out
+    if MLB_MARKET_ONLY_RULE["on"] and r["sport"] in MLB_MARKET_ONLY_SPORTS:     # addendum 744 item 2(a): no venue call
+        out["reason"] = MLB_MARKET_ONLY_VENUE_REASON
+        return out
     if r["sport"] == "UNL":
         out["reason"] = "single venue — no pair (UNL)"
         return out
@@ -536,6 +703,9 @@ def _venue_edge(r, now_ms: float) -> dict:
     if r["sport"] in SHADOW_VENUE_COMPS or (r.get("comp") or "") in SHADOW_VENUE_COMPS:
         out["reason"] = (f"shadow league ({r.get('comp') or r['sport']}, soccer-expansion-v1): Kalshi captured for the "
                          "record only — never a venue call until CONFIRMED")
+        return out
+    if any(c in (r["sport"], r.get("comp") or "") for c in WAVE_VENUE_COMPS):    # addendum 731 item 4(a) Q2: no switch
+        out["reason"] = WAVE_VENUE_REASON
         return out
     if r["utc"] and utc_ms(r["utc"]) <= now_ms:
         out["reason"] = "in-play — never"
@@ -644,11 +814,15 @@ def base_v11():
     was_clock = KICKOFF_CLOCK_RULE["on"]       # addendum 72 item 1: frozen verification files stay frozen
     was_fence = HOST_FENCE_RULE["on"]          # addendum 109 item 3: the golden holds whatever the machine's role
     was_nfl_mo = NFL_MARKET_ONLY_RULE["on"]    # addendum 214: the frozen battery's NFL rows predate it
+    was_mlb_mo = MLB_MARKET_ONLY_RULE["on"]    # addendum 744 item 2(d): the frozen battery's MLB rows predate it
     was_xnp = EXEC_NON_POSITIVE["on"]          # addendum 305: postdates the frozen battery (moot with EXEC_RULES off)
+    was_stale = STALE_PRICE_RULE["on"]         # #1102 PR2: the one text, "own switch off in base_v11"
+    was_thin = THIN_CLOSE_RULE["on"]           # addendum 650 item 1(f): "its switch OFF in base_v11, the golden unmoved"
     EXEC_RULES["on"] = STARTED_RULE["on"] = MLB_QUARANTINE["on"] = QUOTE_AGE_RULE["on"] = False
     KALSHI_ONLY_MLB_SUSPENDED["on"] = INJURIES_ONE_SIDED_RULE["on"] = INJURY_EMPTY_RULE["on"] = False
     SKEW_TEST_VENUE_RULE["on"] = KICKOFF_CLOCK_RULE["on"] = HOST_FENCE_RULE["on"] = False
-    NFL_MARKET_ONLY_RULE["on"] = EXEC_NON_POSITIVE["on"] = False
+    NFL_MARKET_ONLY_RULE["on"] = EXEC_NON_POSITIVE["on"] = MLB_MARKET_ONLY_RULE["on"] = False
+    STALE_PRICE_RULE["on"] = THIN_CLOSE_RULE["on"] = False
     try:
         yield
     finally:
@@ -658,6 +832,8 @@ def base_v11():
         INJURY_EMPTY_RULE["on"], SKEW_TEST_VENUE_RULE["on"] = was_inj, was_skew
         KICKOFF_CLOCK_RULE["on"], HOST_FENCE_RULE["on"] = was_clock, was_fence
         NFL_MARKET_ONLY_RULE["on"], EXEC_NON_POSITIVE["on"] = was_nfl_mo, was_xnp
+        STALE_PRICE_RULE["on"], THIN_CLOSE_RULE["on"] = was_stale, was_thin
+        MLB_MARKET_ONLY_RULE["on"] = was_mlb_mo
 
 
 @contextmanager
@@ -729,8 +905,8 @@ def started_rule_off():
 
 @contextmanager
 def injuries_one_sided_rule_off():
-    """The Desk without the one-sided injury list rule (addendum 40 item 6) — for comparing a file with and without
-    it."""
+    """The Desk without the one-sided injury list rule (addendum 40 item 6) and, on the same switch, the both-empty
+    rule (addendum 503 item 1 Q3: "THE SAME SWITCH") — for comparing a file with and without them."""
     was = INJURIES_ONE_SIDED_RULE["on"]
     INJURIES_ONE_SIDED_RULE["on"] = False
     try:
@@ -794,6 +970,43 @@ def nfl_market_only_rule_off():
         yield
     finally:
         NFL_MARKET_ONLY_RULE["on"] = was
+
+
+@contextmanager
+def mlb_market_only_rule_off():
+    """The Desk without MLB market-only (addendum 744 item 2): the v1.1/v1.2 MLB calls as they were before it, for
+    comparing a file with and without it and for the tests that pin the MLB sizing rules the record still runs. Never
+    used by an export."""
+    was = MLB_MARKET_ONLY_RULE["on"]
+    MLB_MARKET_ONLY_RULE["on"] = False
+    try:
+        yield
+    finally:
+        MLB_MARKET_ONLY_RULE["on"] = was
+
+
+@contextmanager
+def stale_price_rule_off():
+    """The Desk without the stale-price rule (#1102 PR2) — for comparing a file with and without it. The switch ships
+    off (addendum 555 item 1(a)), so today this changes nothing; it holds once an addendum turns the rule on."""
+    was = STALE_PRICE_RULE["on"]
+    STALE_PRICE_RULE["on"] = False
+    try:
+        yield
+    finally:
+        STALE_PRICE_RULE["on"] = was
+
+
+@contextmanager
+def thin_close_rule_off():
+    """The Desk without the thin-close rule (addendum 650 item 1), for comparing a file with and without it. The switch
+    is on (addenda 765 item 1(d) and 766), so this is the Desk as it was before the rule: a file as published then."""
+    was = THIN_CLOSE_RULE["on"]
+    THIN_CLOSE_RULE["on"] = False
+    try:
+        yield
+    finally:
+        THIN_CLOSE_RULE["on"] = was
 
 
 def has_started(r, now_ms: float) -> bool:
@@ -1075,21 +1288,41 @@ def default_rated_teams(r) -> list[str]:
     return [name for side, name in (("home", r["home"]), ("away", r["away"])) if rs.get(side) == "default"]
 
 
-def one_sided_injuries(r) -> tuple[str, str, int] | None:
-    """addendum 40 item 6: (the team whose list is empty, the other team, its count) when exactly one side of a
-    soccer row lists no name and the other lists some; else None (rule off, another sport, no counts, both empty,
-    both listed)."""
+def _injury_counts(r) -> dict | None:
+    """The rows the one-sided rule covers (addendum 40 item 6) and, exactly those, the both-empty rule (addendum 503
+    item 1 Q4: "no wider and no narrower"): {"home": n, "away": n}, both integers, for a soccer row with the switch
+    on; else None (rule off, another sport, no per-side block, a count that is not an integer)."""
     inj = r.get("injSides")
     if not INJURIES_ONE_SIDED_RULE["on"] or r["sport"] != "SOCCER" or not isinstance(inj, dict):
         return None
     n = {s: (inj.get(s) or {}).get("count") if isinstance(inj.get(s), dict) else None for s in ("home", "away")}
     if not all(isinstance(v, int) for v in n.values()):
         return None
+    return n
+
+
+def one_sided_injuries(r) -> tuple[str, str, int] | None:
+    """addendum 40 item 6: (the team whose list is empty, the other team, its count) when exactly one side of a
+    soccer row lists no name and the other lists some; else None (rule off, another sport, no counts, both empty —
+    both_empty_injuries' kind, addendum 503 item 1 Q3 — or both listed)."""
+    n = _injury_counts(r)
+    if n is None:
+        return None
     name = {"home": r["home"], "away": r["away"]}
     for empty, other in (("home", "away"), ("away", "home")):
         if n[empty] == 0 and n[other] > 0:
             return name[empty], name[other], n[other]
     return None
+
+
+def both_empty_injuries(r) -> tuple[str, str] | None:
+    """addendum 502 item 2 Q3, addendum 503 item 1 Q3-Q4: (the home team, the away team) when both sides of a row
+    the one-sided rule covers list no name (both counts the integer 0, whatever emptied the list); else None (the
+    rule off, another sport, no counts, (None, None), a side that lists someone)."""
+    n = _injury_counts(r)
+    if n is None or n["home"] != 0 or n["away"] != 0:
+        return None
+    return r["home"], r["away"]
 
 
 def kalshi_only_suspended(r) -> bool:
@@ -1099,16 +1332,18 @@ def kalshi_only_suspended(r) -> bool:
 
 def _env_file(path, strict: bool = False):
     """An env file's KEY=VALUE pairs, read with config.py's reader (python-dotenv). A file that does not exist reads {}
-    and the next source decides. One that exists but cannot be read (host.env is root:sp 0640; a directory): with
-    `strict` (host.env, addendum 116 item 2) HOST_ENV_UNREADABLE, which makes the role unknown and stops the reading;
-    without it {} (the checkout's .env, the last source: nothing after it either way)."""
+    and the next source decides. One that exists but cannot be read (host.env is root:sp 0640; a directory), or that
+    cannot be decoded as UTF-8 (ARCHITECT 2026-11-23, addendum 464 item 4; #1093): with `strict` (host.env, addendum
+    116 item 2) HOST_ENV_UNREADABLE, which makes the role unknown and stops the reading; without it {} (the checkout's
+    .env, the last source: nothing after it either way). A decode error is a ValueError, not an OSError: before #1093
+    it passed through every caller of role_reading as a traceback instead of the reading."""
     from dotenv import dotenv_values
     try:
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
     except FileNotFoundError:
         return {}
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return HOST_ENV_UNREADABLE if strict else {}
     return dotenv_values(stream=io.StringIO(text))
 
@@ -1203,11 +1438,206 @@ def host_fenced(r) -> str | None:
     return HOST_FENCE_UNSET_REASON
 
 
-def desk_call(r, now_ms: float, postseason_graded: int = 0, intl_graded: int = 0) -> dict:
+def desk_call(r, now_ms: float, postseason_graded: int = 0, intl_graded: int = 0, run_start=None) -> dict:
     """The Desk's call for ONE model-sport row: the v1.1 policy (_desk_call), then Q3 K1 (ARCHITECT 2026-10-08):
     an MLB row whose reference would be the kalshi-only mid is PASS with no reference; its would-be call is kept
-    in `koHold` for the record (K3). Then NFL market-only (addendum 214): every NFL row is PASS (nfl_market_only)."""
-    return nfl_market_only(r, _desk_call_k1(r, now_ms, postseason_graded, intl_graded))
+    in `koHold` for the record (K3). Then NFL market-only (addendum 214): every NFL row is PASS (nfl_market_only).
+    Then MLB market-only (addendum 744 item 2): every MLB row is PASS (mlb_market_only), after K1, so a Kalshi-only
+    MLB row's hold keeps K1's kind.
+    Then the stale-price rule (#1102 PR2) on that return: `run_start` is evaluate's run_start_reading of the
+    file's F1 (None: no run start, the rule is off for the file; the default, for the callers that pass none). Then,
+    last, the thin-close rule (addendum 650 item 1) on what is left."""
+    c = _desk_call_k1(r, now_ms, postseason_graded, intl_graded)
+    return thin_close(r, stale_price(r, mlb_market_only(r, nfl_market_only(r, c)), run_start))
+
+
+# ------------------------------------------------------------ the stale-price rule (#1102 PR2) --
+
+STALE_STAKED_CALLS = ("PLAY", "LADDER")    # 513 Q1: the staked calls (deploy/hosting/closing.py STAKED_CALLS)
+
+
+def run_start_reading(doc: dict):
+    """F1, read from the file's top level only: None when the key is absent (the rule is off for the file: "off: no
+    run start"); the run's start as a naive UTC datetime CUT to its second when the value is the CLI's one form
+    (src/timeutil.py parse_run_start, addendum 555 item 1 Q2); RUN_START_UNREADABLE for anything else, null, a
+    non-str and a date that does not exist included (526 Q3: every staked row turns)."""
+    if "run_started_at" not in doc:
+        return None
+    from src.timeutil import parse_run_start
+    t = parse_run_start(doc["run_started_at"])
+    return RUN_START_UNREADABLE if t is None else t.replace(microsecond=0)
+
+
+def _stamp(s):
+    """An F2 / F3 stamp as written (src/timeutil.py iso_z_seconds: ISO Z, whole seconds, ASCII) as a naive UTC
+    datetime; None for anything else, a non-str included."""
+    import re
+    if not isinstance(s, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", s, re.ASCII):
+        return None
+    try:
+        return datetime.strptime(s[:-1], "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return None
+
+
+_UNPARSED = object()                       # a leg's value read from an F3 that is not a dict: no time can be read
+
+
+def _stale_reason(price: str, value, s0: datetime) -> str | None:
+    """One shown price's reason, or None when it is fresh. Absent and null: never captured (law 4); a value that will
+    not parse: its own wording (addendum 555 item 1 Q3); a stamp before F1 or in its second (s0 is F1 cut to its
+    second): captured before this run's start (513 Q2)."""
+    if value is None:
+        return STALE_NEVER.format(price)
+    t = _stamp(value)
+    if t is None:
+        return STALE_UNPARSED.format(price)
+    return STALE_BEFORE.format(price) if t <= s0 else None
+
+
+def shows_books_row(src: dict) -> bool:
+    """deploy/hosting/closing.py shows_books, ported (C8: the Desk never imports deploy/): the export row priced at
+    least one complete book (market.bookmaker_count > 0). A test pins the two."""
+    return bool(((src.get("market") or {}).get("bookmaker_count") or 0) > 0)
+
+
+def shows_kalshi_row(src: dict) -> bool:
+    """deploy/hosting/closing.py shows_kalshi, ported: the HOME contract's bid/ask, any captured leg, or a kalshi
+    market block that is not mismatched (addendum 37 item 3: a mismatched block carries no price)."""
+    k = (src.get("market") or {}).get("kalshi")
+    return (src.get("kalshi_bid") is not None or src.get("kalshi_ask") is not None or bool(src.get("kalshi_legs"))
+            or bool(k and k.get("status") != "mismatched"))
+
+
+def _read_leg(r, side):
+    """deploy/hosting/closing.py _side_leg, ported: the leg side_quotes reads for `side` (r["threeWay"] for its
+    _three_way). None: no Kalshi contract read."""
+    if side not in ("HOME", "DRAW", "AWAY"):
+        return None
+    legs = (r.get("src") or {}).get("kalshi_legs") or {}
+    leg = legs.get(side) or {}
+    if leg.get("ticker"):
+        return side
+    opp = {"HOME": "AWAY", "AWAY": "HOME"}.get(side)
+    if not r.get("threeWay") and opp and (legs.get(opp) or {}).get("ticker"):
+        return opp
+    if leg.get("ask") is not None:
+        return side
+    if side == "HOME" or (side == "AWAY" and not r.get("threeWay")):
+        return "HOME"                     # k_side: the HOME contract's quotes
+    return None
+
+
+def read_legs(r, c) -> set | None:
+    """deploy/hosting/closing.py desk_read_legs (A5), ported onto the UNTURNED call `c` (a turned PASS has no exec,
+    order or value shadow, so the legs are named from the call the rule judges): None = every leg (the reference is
+    the kalshi-only mid); else the exec block's leg, the order's leg (by its ticker only) and the value shadow's exec
+    leg. Runs in the caller's unit scope, as desk_block's order does. A test pins it to desk_read_legs."""
+    if c["kalOnly"] and c["mktRef"] is not None:
+        return None
+    out = set()
+    if call_exec_block(r, c) is not None:
+        out.add(_read_leg(r, r["pick"]))
+    if c["call"] in STALE_STAKED_CALLS:
+        o = order_line(r, r["pick"], c["units"], ladder=(c["call"] == "LADDER"))
+        if o and o.get("ticker"):
+            for sel, leg in ((r.get("src") or {}).get("kalshi_legs") or {}).items():
+                if (leg or {}).get("ticker") == o["ticker"]:
+                    out.add(sel)
+                    break
+    v = _value_for(r, c)
+    if v and exec_block(r, v["side"], v["modelP"], VALUE["units"]) is not None:
+        out.add(_read_leg(r, v["side"]))
+    out.discard(None)
+    return out
+
+
+def stale_reasons(r, c, s0: datetime) -> list[str]:
+    """The stale prices of a staked row, in R2's order (addendum 555 item 1 Q4: the books first, then the legs
+    sorted). `s0` is F1 cut to its second. Books where shown (F2); Kalshi where shown (F3): one leg or none, that leg
+    (none to name: "Kalshi price", Q1); more, the legs the unturned call reads (read_legs), a stale leg it does not
+    read inert."""
+    src = r["src"]
+    out = []
+    if shows_books_row(src):
+        x = _stale_reason(STALE_BOOKS, r.get("booksCap"), s0)
+        if x:
+            out.append(x)
+    if not shows_kalshi_row(src):
+        return out
+    raw = r.get("kalCap")
+    f3 = raw if isinstance(raw, dict) else {}
+
+    def at(leg):                           # an F3 that is neither a dict nor null reads no time for any leg (Q3)
+        return _UNPARSED if raw is not None and not isinstance(raw, dict) else f3.get(leg)
+    every = set(f3) | set(src.get("kalshi_legs") or {})
+    if len(every) <= 1:
+        if every:
+            (leg,) = every
+            x = _stale_reason(STALE_LEG.format(leg), at(leg), s0)
+        else:
+            x = _stale_reason(STALE_KALSHI, None if raw is None or isinstance(raw, dict) else _UNPARSED, s0)
+        if x:
+            out.append(x)
+        return out
+    read = read_legs(r, c)
+    read = every if read is None else read
+    for leg in sorted(every | read):       # a read leg with no capture is stale (law 4); an unread one is inert
+        if leg in read:
+            x = _stale_reason(STALE_LEG.format(leg), at(leg), s0)
+            if x:
+                out.append(x)
+    return out
+
+
+def stale_price(r, c: dict, rs) -> dict:
+    """#1102 PR2: the rule, last on desk_call's return. A PLAY or a LADDER with a stale price is PASS stale_price by
+    _no_call (no order, exec, value shadow or parlay leg; nothing of the would-be call is kept, addendum 555 item 1
+    Q5), every reason kept (Q4). The switch off, no run start (rs None) or any other call: unchanged. An unreadable
+    start turns every staked row with its one reason, no stamp read (526 Q3)."""
+    if not STALE_PRICE_RULE["on"] or rs is None or c["call"] not in STALE_STAKED_CALLS:
+        return c
+    if rs is RUN_START_UNREADABLE:
+        return _no_call(r, STALE_PRICE_KIND, STALE_UNREADABLE_REASON)
+    reasons = stale_reasons(r, c, rs)
+    if not reasons:
+        return c
+    out = _no_call(r, STALE_PRICE_KIND, reasons[0])
+    out["reasons"] = reasons
+    return out
+
+
+def stale_price_meta(doc: dict) -> str:
+    """desk_meta.stale_price_rule: "off" with the switch off (any start); else "off: no run start" (no F1 key), "on:
+    run start unreadable", or "on"."""
+    if not STALE_PRICE_RULE["on"]:
+        return "off"
+    rs = run_start_reading(doc)
+    if rs is None:
+        return "off: no run start"
+    return "on: run start unreadable" if rs is RUN_START_UNREADABLE else "on"
+
+
+# ------------------------------------------------------------ the thin-close rule (addendum 650 item 1) --
+
+def thin_close_count(r) -> int | None:
+    """The complete books of the close's own session (650 item 1(b)) when the row carries it as a whole number; None
+    otherwise (absent, null, a bool, a float, a string: never read as thin)."""
+    n = r["books"]
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
+
+
+def thin_close(r, c: dict) -> dict:
+    """Addendum 650 item 1, last on desk_call's return: a soccer PLAY or LADDER on the books' reference whose close
+    holds fewer than four complete books is PASS thin_close by _no_call, with the ruled reason; it holds nothing (item
+    1(a)). The switch off, another sport, any other call (a floor, no-reference, shadow or another no-call PASS keeps
+    its own kind, item 1(d)), a call on the kalshi-only reference, or a count that is not a whole number: unchanged."""
+    if not THIN_CLOSE_RULE["on"] or r["sport"] not in THIN_CLOSE["sports"] or c["call"] not in STALE_STAKED_CALLS:
+        return c
+    n = thin_close_count(r)
+    if c.get("kalOnly") or n is None or n >= THIN_CLOSE["minBooks"]:
+        return c
+    return _no_call(r, THIN_CLOSE_KIND, THIN_CLOSE_REASON.format(n))
 
 
 def nfl_market_only(r, c: dict) -> dict:
@@ -1225,9 +1655,25 @@ def nfl_market_only(r, c: dict) -> dict:
     return out
 
 
+def mlb_market_only(r, c: dict) -> dict:
+    """Addendum 744 item 2(b), 214's form: an MLB row's call is PASS, units 0, class pass, pass_kind
+    MLB_MARKET_ONLY_KIND, the ruled reason alone, MLB_MARKET_ONLY_TAG appended to the chain's tags. Every other field is
+    the chain's (edge, reference, shadowUnits, execUnits, koHold), and the chain's own call rides in `mktOnlyHold` for
+    the record. Other sports, or the rule off: unchanged."""
+    if not (MLB_MARKET_ONLY_RULE["on"] and r["sport"] in MLB_MARKET_ONLY_SPORTS):
+        return c
+    out = dict(c)
+    out.update(call="PASS", units=0, cls="pass", passKind=MLB_MARKET_ONLY_KIND, reasons=[MLB_MARKET_ONLY_REASON],
+               tags=list(c["tags"]) + [MLB_MARKET_ONLY_TAG],
+               mktOnlyHold={"call": c["call"], "units": c["units"], "cls": c["cls"], "pass_kind": c["passKind"],
+                            "reasons": list(c["reasons"])})
+    return out
+
+
 def chain_kind(c: dict):
-    """The pass kind the Desk's own chain gave the row: under NFL market-only, the held call's (a started NFL row is
-    still a no-call kind for the value shadow and the exec block); else the row's."""
+    """The pass kind the Desk's own chain gave the row: under NFL or MLB market-only, the held call's (a started NFL or
+    MLB row, or a Kalshi-only MLB row K1 suspended, is still a no-call kind for the value shadow and the exec block);
+    else the row's."""
     h = c.get("mktOnlyHold")
     return h["pass_kind"] if h else c["passKind"]
 
@@ -1302,6 +1748,10 @@ def _desk_call(r, now_ms: float, postseason_graded: int = 0, intl_graded: int = 
     if one:
         return _no_call(r, INJURIES_ONE_SIDED_KIND, f"injury list one-sided: {one[0]} lists no name, {one[1]} lists "
                                                     f"{one[2]} → no call ({INJURIES_ONE_SIDED_RULING})")
+    both = both_empty_injuries(r)
+    if both:
+        return _no_call(r, INJURIES_BOTH_EMPTY_KIND, f"injury lists both empty: {both[0]} and {both[1]} list no name "
+                                                     f"→ no call ({INJURIES_BOTH_EMPTY_RULING})")
     if r["sport"] == "INTL":
         if r["comp"] not in INTL["callComps"]:
             return _no_call(r, "no_series", f"{r['comp'] or '?'}: no wired Kalshi series → prediction without a "
@@ -1371,6 +1821,13 @@ def _desk_call(r, now_ms: float, postseason_graded: int = 0, intl_graded: int = 
                 reasons.append(f"edge ≥ {js_str(e_lad)}pp on away/draw (3-way) → double-chance "
                                f"({'X2' if r['pick'] == 'AWAY' else '1X/X2'}), half units")
                 tags.append("ladder: big away/draw edge → DC")
+            elif three_way and r["pick"] == "HOME":
+                # ARCHITECT 2026-11-28, addendum 590 item 6(a) (#1177): a three-way board's HOME pick is no two-way
+                # board; size, call and class as before. "Three-way" is this branch's own flag (592 item 4(d)).
+                cls = "caution"
+                reasons.append(f"edge ≥ {js_str(e_lad)}pp on home (3-way) → reduced-size straight (the double "
+                               f"chance is for away and draw picks), half units")
+                tags.append(LADDER_HOME_TAG)
             else:
                 cls = "caution"
                 reasons.append(f"edge ≥ {js_str(e_lad)}pp → reduced-size straight (2-way board: no DC instrument),"
@@ -1380,6 +1837,8 @@ def _desk_call(r, now_ms: float, postseason_graded: int = 0, intl_graded: int = 
         # is replaced by the pass text (reason as the Desk gives it); nothing else on those rows changes." A row that is
         # already PASS here is the pre-gate branch (passAll) only: it gets neither the caution's size nor its reason and
         # tag. A row the quarantine turns PASS below is still a PLAY here: its shadow keeps the caution's size and tag.
+        # The class is the row's treatment, not its call: a LADDER under the big-edge caution reads caution, as a PLAY
+        # does (ARCHITECT 2026-11-28, addendum 590 item 6(b), as built).
         if (edge >= e_hair and call != "PASS"
                 and not (MLB_QUARANTINE["on"] and r["sport"] == "MLB")):   # MLB: superseded (2026-10-07)
             units, cls = base / 2, "caution"
@@ -1686,6 +2145,13 @@ def _parlay_block(t) -> dict:
                       "order": order_line(l, l["pick"], PARLAY["units"])} for l in t["legs"]]}
 
 
+def _value_for(r, c):
+    """The row's value shadow (or None) for the call `c`. addenda 214 and 744: an NFL or MLB market-only row's value
+    shadow follows its chain's own kind (chain_kind). evaluate and the stale-price rule's read_legs share this one
+    definition."""
+    return None if chain_kind(c) in NO_CALL_KINDS else value_side(r, POLICY.get(r["sport"]) or POLICY["DEFAULT"])
+
+
 def evaluate(doc: dict, now_ms: float, counts: dict | None = None) -> dict:
     """Desk output for one export document, row order as the Cockpit's:
     calls (model rows), value shadows, venue (every row)."""
@@ -1694,13 +2160,13 @@ def evaluate(doc: dict, now_ms: float, counts: dict | None = None) -> dict:
     rows = normalize(doc)
     if any(r["sport"] == "INTL" for r in rows):     # INTL v0 (2): only an intl file carries the count
         counts[INTL_COUNT_KEY] = intl_graded
+    rs = run_start_reading(doc)                     # #1102 PR2: F1, read once for the file
     calls, values, venue = [], [], []
     for r in rows:
         if not r["marketOnly"]:
-            c = desk_call(r, now_ms, counts["postseason_graded"], intl_graded)
+            c = desk_call(r, now_ms, counts["postseason_graded"], intl_graded, run_start=rs)
             calls.append((r, c))
-            # addendum 214: an NFL market-only row's value shadow follows its chain's own kind (chain_kind)
-            v = None if chain_kind(c) in NO_CALL_KINDS else value_side(r, POLICY.get(r["sport"]) or POLICY["DEFAULT"])
+            v = _value_for(r, c)
             if v:
                 values.append((r, v))
     for r in rows:
@@ -1979,7 +2445,8 @@ def call_exec_block(r, c):
     on HOME, not the pick's leg) and for every no-call kind (no order: a suspended row is not priced). A quarantine
     shadow is priced at its shadow size. desk_block and the rescore read this one function (ARCHITECT 2026-10-08,
     addendum 15 item 2: "A cost is the cost of an order")."""
-    # addendum 214: an NFL market-only row is priced as its chain sized it (the record), never as an order of its own
+    # addenda 214 and 744: an NFL or MLB market-only row is priced as its chain sized it (the record), never as an
+    # order of its own
     h = c.get("mktOnlyHold") or {}
     call, units = h.get("call", c["call"]), h.get("units", c["units"])
     if (EXEC_RULES["on"] and call == "LADDER") or chain_kind(c) in NO_CALL_KINDS:
@@ -1990,7 +2457,8 @@ def call_exec_block(r, c):
     if out is not None and fin is not None:
         # addendum 309 item 1: "The exec block stays the gate's figures (h, the record), with the final order's cost
         # added beside it as its own field (`exec.final_cost`, `exec.final_edge_pp`, `exec.final_units`)": written for
-        # every row that reached the final check (a PLAY, the PASS it causes, an NFL market-only row's held chain call)
+        # every row that reached the final check (a PLAY, the PASS it causes, an NFL or MLB market-only row's held chain
+        # call; addenda 214 and 744)
         out.update(final_cost=fin["cost"], final_edge_pp=fin["edge_pp"], final_units=fin["units"])
     return out
 
@@ -2087,9 +2555,13 @@ def desk_block(r, c, v, ven) -> dict:
         out["ladder_exec"] = lx
     if c.get("koHold"):                                   # Q3 K3: for the record only; nothing reads it as a call
         out["kalshi_only_hold"] = {k: _num(x) for k, x in c["koHold"].items()}
-    if c.get("mktOnlyHold"):                              # addendum 214: the chain's own call, for the record only
+    if c.get("mktOnlyHold"):                              # addendum 214 and 744: the chain's own call, record only
         h = c["mktOnlyHold"]
-        out["market_only_hold"] = {"rule": "addendum 214 (NFL market-only)", "certification": "uncertified",
+        # typed "uncertified", never a registry read: addendum 483 item 5(c), at NFL_MARKET_ONLY_RULE and
+        # MLB_MARKET_ONLY_RULE above (744 item 2(b)); the rule's text is the row's own sport's
+        out["market_only_hold"] = {"rule": MARKET_ONLY_HOLD_RULE["MLB" if r["sport"] in MLB_MARKET_ONLY_SPORTS
+                                                                 else "NFL"],
+                                   "certification": "uncertified",
                                    "would_call": h["call"], "would_units": h["units"], "would_cls": h["cls"],
                                    "would_pass_kind": h["pass_kind"], "would_reasons": h["reasons"],
                                    "would_reason": " · ".join(h["reasons"]), "staked": False}
@@ -2139,11 +2611,26 @@ def _kalshi_leg_guard_on() -> bool:
     return bool(GUARD["on"])
 
 
+def withheld_block(sport: str, now_ms: float) -> dict:
+    """The `desk` field of a row whose prediction the export withheld for the provider's dispute of its sides (addendum
+    642 item 2(b)): PASS, no pick, no model price, the reason in the ruled words. The model branch's keys of desk_block,
+    with no order, exec or value shadow, and the venue verdict every model row carries (the model sport's own line)."""
+    ven = venue_edge({"marketOnly": False, "sport": sport}, now_ms)
+    return {"engine": "model_edge", "call": "PASS", "units": 0, "cls": "pass",
+            "tier": None, "pick": None, "model_p": None, "market_ref": None, "reference": None,
+            "edge_pp": None, "pass_kind": VENUE_UNCONFIRMED_KIND, "tags": [VENUE_UNCONFIRMED_KIND],
+            "reasons": [VENUE_UNCONFIRMED_REASON], "reason": VENUE_UNCONFIRMED_REASON,
+            "shadow_units": 0, "exec": None, "value_shadow": None, "order": None,
+            "venue": venue_block(ven)}
+
+
 def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = None,
              counts_source: str = "parameter") -> dict:
     """Attach `desk` to every row the Desk sees, plus `desk_meta`. In place;
     returns the doc. Rows the Cockpit skips (non-scheduled fixtures, rows with
-    no probabilities) get no desk block."""
+    no probabilities) get no desk block, with one exception: a row the export
+    withheld for the provider's dispute of its sides (`prediction_withheld`,
+    addendum 642 item 2(b)) gets withheld_block."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
@@ -2154,6 +2641,13 @@ def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = No
         values = {id(r): v for r, v in ev["values"]}
         for r, ven in ev["venue"]:
             r["src"]["desk"] = desk_block(r, calls.get(id(r)), values.get(id(r)), ven)
+        if doc.get("engine") != "model_shadow":           # as normalize: a shadow file carries no Desk call
+            sport = (doc.get("sport") or "?").upper()
+            for p in doc.get("predictions") or []:
+                # keyed on the export's field alone, never on a missing probability: a probless row without it keeps
+                # no desk block, so missing_from_export still fails a run for every other cause (642 item 2(b))
+                if isinstance(p, dict) and p.get("prediction_withheld") in WITHHELD_MARKS:
+                    p["desk"] = withheld_block(sport, now_ms)
         unit = unit_meta()
     doc["desk_meta"] = {"policy_version": POLICY_VERSION,
                         "as_of": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -2167,7 +2661,8 @@ def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = No
                         "mlb_kalshi_only_suspended": KALSHI_ONLY_MLB_SUSPENDED["on"],
                         # addendum 36 item 2 (2026-10-10): a default rating on either side is never a call
                         "default_rating_rule": DEFAULT_RATING_RULE["on"],
-                        # addendum 40 item 6 (2026-10-11): a one-sided soccer injury list is never a call
+                        # addendum 40 item 6 (2026-10-11): a one-sided soccer injury list is never a call; on the
+                        # same switch, two empty lists are never a call either (addendum 503 item 1 Q3)
                         "injuries_one_sided_rule": INJURIES_ONE_SIDED_RULE["on"],
                         # addendum 40 item 4 (2026-10-11): an empty NFL injury list sizes a PLAY as QB-flagged
                         "nfl_injury_list_empty_rule": INJURY_EMPTY_RULE["on"],
@@ -2181,8 +2676,18 @@ def annotate(doc: dict, *, now: datetime | None = None, counts: dict | None = No
                         "host_fence_rule": HOST_FENCE_RULE["on"],
                         # addendum 214 (2026-11-02): every NFL row is PASS, market-only until the confirmation read
                         "nfl_market_only_rule": NFL_MARKET_ONLY_RULE["on"],
+                        # addendum 744 item 2 (2026-12-21): every MLB row is PASS, market-only until a successor is
+                        # certified and confirmed
+                        "mlb_market_only_rule": MLB_MARKET_ONLY_RULE["on"],
                         # addendum 305 (2026-11-09): a PLAY whose exec edge is <= 0 is PASS exec_non_positive
                         "exec_non_positive_rule": EXEC_NON_POSITIVE["on"],
+                        # #1102 PR2: "on" | "on: run start unreadable" | "off: no run start" | "off" (switch off, any
+                        # start); the switch ships off (addendum 555 item 1(a)), so every file reads "off" today
+                        "stale_price_rule": stale_price_meta(doc),
+                        # addendum 650 item 1(f): a soccer PLAY or LADDER on fewer than four complete books is PASS
+                        # thin_close; the switch is on (addenda 765 item 1(d) and 766), so a file reads true, and
+                        # false only where the Desk ran with it held off (base_v11, thin_close_rule_off)
+                        "thin_close_rule": THIN_CLOSE_RULE["on"],
                         # addendum 37 item 3 (2026-10-10): legs of two events are never a pair (read in the export)
                         "kalshi_leg_guard": _kalshi_leg_guard_on(),
                         # addendum 179 (v1.2): the day's unit, its state and the fractions (the label is the order's)
@@ -2291,12 +2796,17 @@ def _rescore(doc: dict) -> list[dict]:
         base = {id(r["src"]): (r, c) for r, c in evaluate(clean, now_ms, counts)["calls"]}
     new = {id(r["src"]): (r, c) for r, c in evaluate(clean, now_ms, counts)["calls"]}
     for d, i in published:
-        if d.get("call") != "PLAY":
+        if d.get("call") not in ("PLAY", "LADDER"):
             continue
         src = clean["predictions"][i]
         if id(src) not in new:
             continue
         r, c = new[id(src)]
+        # addendum 650 item 1(g) reads "how many published calls it turns", and the rule turns a LADDER too (item 1(a)).
+        # A published LADDER is re-scored only where the current Desk turns it PASS thin_close, so every other
+        # verdict's receipt reads the published PLAYs alone, as since #87.
+        if d.get("call") == "LADDER" and c.get("passKind") != THIN_CLOSE_KIND:
+            continue
         _, b = base[id(src)]
         # ARCHITECT 2026-10-08, addendum 15 item 2 (RULED, verbatim): "A cost is the cost of an order. The
         # desk-rescore line carries the exec cost and exec edge of the row's own exec block under the current Desk,
@@ -2315,7 +2825,7 @@ def _rescore(doc: dict) -> list[dict]:
                     # labelled as the hold's (record only, never a live edge)
                     "hold_raw_edge_pp": (c.get("koHold") or {}).get("raw_edge_pp"),
                     "published_units": d.get("units"), "v11_units": b["units"], "addendum_units": c["units"],
-                    "addendum_call": c["call"],
+                    "addendum_call": c["call"], "published_call": d.get("call"),
                     # the PASS's own reason (the host fence's names the machine's role: host, unset or the value)
                     "pass_reason": (c.get("reasons") or [None])[0] if c["call"] == "PASS" else None,
                     # a published PLAY the CURRENT quarantine now shadows is its own transition, never "halved"
@@ -2324,13 +2834,30 @@ def _rescore(doc: dict) -> list[dict]:
                     # sides (addendum_off holds it), so 0u = 0u would read "unchanged" on a machine not the laptop
                     # addendum 214: on in both sides (addendum_off holds it), so 0u = 0u would read "unchanged"; it
                     # comes first: a held NFL quarantine shadow is not a call the quarantine took
-                    "verdict": ("nfl market-only" if c.get("passKind") == NFL_MARKET_ONLY_KIND else
+                    # addendum 744 item 2: the one kind string is both rules'; the verdict names the row's own rule
+                    # (NFL's words byte for byte). It comes first as NFL's does; the chain's own kind rides beside it
+                    # (chain_pass_kind) so desk-rescore still counts a Kalshi-only MLB row as K1 suspended it, and
+                    # whether the chain quarantined it (chain_quarantined: the row keeps the chain's shadow units and
+                    # tags) so desk-rescore still counts an MLB row the quarantine shadowed as quarantined (spec item 6)
+                    "chain_pass_kind": chain_kind(c),
+                    "chain_quarantined": is_quarantine_shadow(c),
+                    "verdict": (("mlb market-only" if r["sport"] in MLB_MARKET_ONLY_SPORTS else "nfl market-only")
+                                if c.get("passKind") == NFL_MARKET_ONLY_KIND else
                                 "quarantined" if is_quarantine_shadow(c) else
                                 "kalshi-only suspended" if c.get("passKind") == KALSHI_ONLY_SUSPENDED_KIND else
                                 "host fence" if c.get("passKind") == HOST_FENCE_KIND else
                                 # addendum 305: a published PLAY the current Desk passes at exec <= 0 is its own
                                 # transition, never "halved" (0u < the v1.1 units)
                                 "exec non-positive" if c.get("passKind") == EXEC_NON_POSITIVE_KIND else
+                                # addendum 503 item 1 Q3: the both-empty rule rides the one-sided switch, which
+                                # addendum_off holds, so a published PLAY it now passes would read 0u = 0u "unchanged"
+                                "injuries both empty" if c.get("passKind") == INJURIES_BOTH_EMPTY_KIND else
+                                # #1102 PR2 (addendum 555 item 1 Q6, 503's pattern): the stale-price switch,
+                                # which addendum_off holds, so a published PLAY it now passes would read 0u = 0u "unchanged"
+                                "stale price" if c.get("passKind") == STALE_PRICE_KIND else
+                                # addendum 650 item 1(f): its own verdict; addendum_off holds the switch as it is, so a
+                                # published PLAY it now passes would read 0u = 0u "unchanged"
+                                "thin close" if c.get("passKind") == THIN_CLOSE_KIND else
                                 "halved" if c["units"] < b["units"] else "unchanged" if c["units"] == b["units"]
                                 else "raised")})
     return out

@@ -1,17 +1,21 @@
 """THE TABLE OF KXNCAAMBGAME, as data (ARCHITECT 2026-11-15, addendum 392 items 2 and 4; its second data PR, addendum 396
-item 3: the 60 hand-ruled lines of 393 item 2 and 394 item 1, after the 253 and in their file's order).
+item 3: the 60 hand-ruled lines of 393 item 2 and 394 item 1, after the 253 and in their file's order; its third, addendum
+711 item 6(e): the 44 lines of ruled_1214_KXNCAAMBGAME_lines.txt, after the 313 and in their file's order).
 
 392 item 2(d), verbatim: "RULED: the first table of KXNCAAMBGAME is the 253 lines of the attached file, name | key | id,
 exactly as printed, less any of the three I strike. Its "ruled" field: "ARCHITECT 2026-11-15, addendum 392 item 2". No
 line of your own, no name normalised, no order imposed beyond the file's."
 392 item 4(b): "A test that every shipped table loads under the strict loader, and that this one holds the ruled lines,
 by count and by the sha256 of the file."
+711 item 6(e), verbatim: "THE DATA PR. The 44 lines after the 313, in the file's order, exactly as written: 357 lines.
+The "ruled" field gains this item; the pin takes the count and the sha256."
 
 What this file pins:
 - every table the repo ships (kalshi_table.declared() on the real folder) loads under the strict loader;
-- KXNCAAMBGAME's: its series and ruled field, 313 lines (the 253, then the 60), every key api_basketball, 313 distinct
-  names and ids, the sha256 of the file's bytes (any change to any line, its order or the file's form changes it), and
-  the 253 untouched (#1019's file to the byte);
+- KXNCAAMBGAME's: its series and ruled field, 357 lines (the 253, then the 60, then the 44), every key api_basketball,
+  357 distinct names and ids, the sha256 of the file's bytes (any change to any line, its order or the file's form
+  changes it), the 253 untouched (#1019's file to the byte), the 313 untouched (#1023's file to the byte), and the 44,
+  written back as name | key | id, the ruled file to the byte (its sha256 as 711 item 6(d) gives it);
 - the series under it, on the real folder: 353 item 2's sample (Alabama St. at San Jose St.) placed by the table on its
   own game; the lone half-fit of 356 item 4(a) refused for no fit; "UTSA" (one of the 60, refused by name under the
   first table) placed by its hand-ruled line; a name of no line refused under the reason naming it; and the real
@@ -32,9 +36,12 @@ from src.ingestion import kalshi_table as kt
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "src" / "ingestion" / "kalshi_tables" / "KXNCAAMBGAME.json"
-SHA256 = "4abfb1db6f7d3590e2aec2cd90ac857a39526a2605e9c7fa37e3aeefe4468103"
-RULED = ("ARCHITECT 2026-11-15, addendum 392 item 2 (the 253 proposed lines); addenda 393 item 2 and 394 item 1 "
-         "(the 60 hand-ruled lines)")
+SHA256 = "e476eb8cbf245d4eae21233cbe39594cbd39db61cd1f3ef17417ee36f76d61a1"
+RULED_313 = ("ARCHITECT 2026-11-15, addendum 392 item 2 (the 253 proposed lines); addenda 393 item 2 and 394 item 1 "
+             "(the 60 hand-ruled lines)")
+RULED = RULED_313 + "; ARCHITECT 2026-12-14, addendum 711 item 6 (the 44 lines)"
+FIRST_313_SHA256 = "4abfb1db6f7d3590e2aec2cd90ac857a39526a2605e9c7fa37e3aeefe4468103"     # the 313's file, as merged
+RULED_44_SHA256 = "031b0cbb0fd05d45b3eafd504f3f7191353adaab761bec4853d88381094a3f12"      # 711 item 6(d)'s file
 FIRST_253_SHA256 = "960267320bdef6992cdb5ad310db985a38b09fea15e2ef7b21f6d875e061edd1"     # #1019's file, as merged
 KEY = "api_basketball"
 Z = datetime.fromisoformat
@@ -53,13 +60,16 @@ def test_kxncaambgame_holds_the_ruled_lines_by_count_and_by_the_files_sha256():
     assert hashlib.sha256(TABLE.read_bytes()).hexdigest() == SHA256
     t = kt.load(TABLE)
     assert t.sha256 == SHA256 and t.series == "KXNCAAMBGAME" and t.ruled == RULED
-    assert len(t.lines) == 313
+    assert len(t.lines) == 357
     assert {ln.key for ln in t.lines.values()} == {KEY}
-    assert len({ln.id for ln in t.lines.values()}) == 313
+    assert len({ln.id for ln in t.lines.values()}) == 357
     names = list(t.lines)
     # the file's order, kept: the 253 of 392 item 2, then the 60 of 393 item 2 and 394 item 1 after them
     assert names[0] == "Abilene Christian" and names[252] == "Youngstown St."
-    assert names[253] == "Alabama A&M" and names[-1] == "William & Mary"
+    assert names[253] == "Alabama A&M" and names[312] == "William & Mary"
+    # 711 item 6(e): the 44 after the 313, the proposer's 30 whole reads, then the 14 ruled by hand (711 item 6(d))
+    assert names[313] == "Allen" and names[342] == "Wright St." and names[343] == "Bryan College"
+    assert names[-1] == "VCU"
     # the three lines 392 item 2(c) reads again before PR two merges: here, as printed
     assert {n: t.lines[n].id for n in ("Charlotte", "Florida International", "Loyola Marymount")} == {
         "Charlotte": "3429", "Florida International": "5628", "Loyola Marymount": "3382"}
@@ -79,6 +89,21 @@ def test_the_253_of_the_first_table_are_untouched_by_the_second():
     first = {"series": doc["series"], "ruled": "ARCHITECT 2026-11-15, addendum 392 item 2", "lines": doc["lines"][:253]}
     blob = (json.dumps(first, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
     assert hashlib.sha256(blob).hexdigest() == FIRST_253_SHA256
+
+
+
+def test_the_313_are_untouched_and_the_44_are_the_ruled_file_to_the_byte():
+    """711 item 6(e): "The 44 lines after the 313, in the file's order, exactly as written". The first 313, written back
+    under the 313's ruled field, are the 313's file to the byte; the last 44, written back as name | key | id, one to a
+    line, are ruled_1214_KXNCAAMBGAME_lines.txt to the byte (the sha256 711 item 6(d) gives)."""
+    import json
+    doc = json.loads(TABLE.read_text(encoding="utf-8"))
+    assert len(doc["lines"]) == 357
+    first = {"series": doc["series"], "ruled": RULED_313, "lines": doc["lines"][:313]}
+    blob = (json.dumps(first, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+    assert hashlib.sha256(blob).hexdigest() == FIRST_313_SHA256
+    ruled = "".join(f"{ln['name']} | {ln['key']} | {ln['id']}\n" for ln in doc["lines"][313:])
+    assert hashlib.sha256(ruled.encode("utf-8")).hexdigest() == RULED_44_SHA256
 
 
 def _team(i, name, pid):

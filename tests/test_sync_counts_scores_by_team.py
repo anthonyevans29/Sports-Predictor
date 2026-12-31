@@ -44,6 +44,21 @@ def test_the_line_is_one_of_the_lines_run_step_collects():
     assert not any(r.match("orientation reversed 1 · teams mismatch refused 0") for r in sp_run._SYNC_LINES)
 
 
+def test_the_placeholder_fill_line_is_collected_counted_and_echoed():
+    """ARCHITECT 2026-11-24, addendum 500 Q1, verbatim: "The fill is never silent: its own receipt line with the match
+    ids." sync-matches prints "placeholder_filled N: <ids>" only when N > 0 (service.placeholder_filled_line): run_step
+    collects it, sync_counts carries it on the step's receipt (each line of the step ADDS), and the laptop routine keeps
+    it in the step's echo."""
+    import laptop_routine as lr
+    line = "placeholder_filled 2: 33608, 33611"
+    assert any(r.match(line) for r in sp_run._SYNC_LINES)
+    assert any(r.match(line) for r in lr._COUNT_LINES)
+    got = sp_run.sync_counts(["✓ Matches (NCAA): created=0 updated=9 skipped=0", line, "placeholder_filled 1: 33612",
+                              "orientation_reversed 0 · teams_mismatch_refused 0"])
+    assert got["placeholder_filled"] == {"n": 3, "ids": ["33608", "33611", "33612"]}
+    assert "placeholder_filled" not in sp_run.sync_counts(["orientation_reversed 0 · teams_mismatch_refused 0"])
+
+
 FAKE_CLI = '''import sys
 a = sys.argv[1:]
 code = a[a.index("--competition") + 1]
@@ -252,3 +267,28 @@ def test_the_odds_warning_line_is_cut_at_600_and_the_receipt_keeps_every_id(sand
     assert len(warn) == 1 and len(warn[0]) == 600, [len(x) for x in warn]
     steps = receipts(sandbox)[-1]["odds_by_team"]["steps"]
     assert len(steps[0]["orientation_mismatch_unpriced"]["ids"]) == 300
+
+
+def test_sync_counts_reads_the_nfl_team_refused_line_and_every_such_line_adds():
+    """ARCHITECT 2026-11-24, addendum 500 item 3(a): "THE NFL-TEAM REFUSAL of Q9, with its count line"
+    (service.nfl_team_refused_line, printed by sync-matches only when N > 0)."""
+    got = sp_run.sync_counts(["✓ Matches (NCAA): created=0 updated=4 skipped=1", "nfl_team_refused 1: 61234"])
+    assert got["nfl_team_refused"] == {"n": 1, "ids": ["61234"], "matches": [None]}
+    assert got["matches"] == {"created": 0, "updated": 4, "skipped": 1}
+    two = sp_run.sync_counts(["nfl_team_refused 1: 61234", "nfl_team_refused 2: 61300, 61301"])
+    assert two["nfl_team_refused"] == {"n": 3, "ids": ["61234", "61300", "61301"], "matches": [None, None, None]}
+
+
+def test_sync_counts_keeps_the_listing_ids_and_puts_the_stored_match_ids_beside_them():
+    """ARCHITECT 2026-11-25, addendum 527 item 1 (3), verbatim: "YES, add it: the listing's id, and the stored match id
+    beside it where a row carries it." `ids` stay the listing ids; `matches` is beside them, None where none printed."""
+    from src.ingestion.service import nfl_team_refused_line
+
+    line = nfl_team_refused_line(["61234", "61300", "61301"], [66178, None, 7])
+    assert line == "nfl_team_refused 3: 61234 (match 66178), 61300, 61301 (match 7)"
+    got = sp_run.sync_counts([line, "nfl_team_refused 1: 61400 (match 9)"])
+    assert got["nfl_team_refused"] == {"n": 4, "ids": ["61234", "61300", "61301", "61400"],
+                                       "matches": ["66178", None, "7", "9"]}
+    assert any(r.match(line) for r in sp_run._SYNC_LINES)
+    assert "nfl_team_refused" not in sp_run.sync_counts(["✓ Matches (NCAA): created=0 updated=4 skipped=0"])
+    assert any(r.match("nfl_team_refused 1: 5") for r in sp_run._SYNC_LINES)

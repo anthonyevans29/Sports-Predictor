@@ -421,9 +421,10 @@ def test_the_script_opens_no_database_and_writes_nothing(tmp_path):
 
 # ------------------------------------------------------------------------------------------------------------ the lane --
 
-def test_the_lane_is_appended_with_261s_dates_and_no_date_moved():
+def test_the_lane_is_appended_with_261s_dates_and_one_date_moved_since():
     """Addendum 261 item 3: "The roadmap gains the two lanes with the dates above (no existing date moves)"; item 2's
-    dates: the probe 11-14, the wiring 12-12, the first PAPER record at the United Cup 12-28, the history pot 01-10."""
+    dates: the probe 11-14, the wiring 12-12, the first PAPER record at the United Cup 12-28, the history pot 01-10. The
+    PAPER record's date moved once since, to 2027-01-11 (821 item 3(e); tests/test_roadmap.py reads its line)."""
     from src import roadmap as rm
     doc = rm.load()
     names = [x["lane"] for x in doc["lanes"]]
@@ -433,7 +434,16 @@ def test_the_lane_is_appended_with_261s_dates_and_no_date_moved():
     assert ln["state"] in rm.STATES and ln["state"] == "to declare"
     # addendum 269 item 5 / 270 item 6 (the records PR): "the 11-14 probe step DONE on the stage-1 receipt"
     assert [(s["owner"], s["due"], s["done"] and s["done"]["date"]) for s in ln["steps"]] == [
-        ("code", "2026-11-14", "2026-11-06"), ("code", "2026-12-12", "2026-11-07"), ("operator", "2026-12-28", None)]
+        ("code", "2026-11-14", "2026-11-06"), ("code", "2026-12-12", "2026-11-07"), ("operator", "2027-01-11", None),
+        ("architect", "2027-01-19", None)]
+    # addendum 695 item 8(b): Form A's ruling appended, owner architect, due 2027-01-19, in 8(b)'s words; and the
+    # live_needs note on the archive's reopening (518 item 2) at the string's end, nothing else
+    assert ln["steps"][3]["what"] == ("Form A (#838, 7150800815 (h)): a declaration with its name, cohort, bar and "
+                                      "interval written before any result, or a written no (addendum 695 item 7(b))")
+    assert ln["live_needs"].endswith(
+        " NOTE (ARCHITECT 2026-12-10, addendum 695 item 8(b)): the GitHub match archive, closed by licence by 270 "
+        "item 3, was reopened by the operator's decision of 2026-11-24 (addendum 518 item 2): fetched by the "
+        "architect's block alone onto the laptop, nothing of it in the repo; a candidate may name it as history.")
     # addendum 286 item 4(f): the wiring step DONE EARLY (11-07, #868); its due stays as the record (222 item 3(a));
     # addendum 287 item 2: the undated step is a live_needs note (the validator has no undated step)
     assert "#868 merged 2026-11-07" in ln["steps"][1]["done"]["receipt"]
@@ -458,7 +468,7 @@ def test_the_lane_is_appended_with_261s_dates_and_no_date_moved():
     assert "#838 issuecomment-6690719842" in ln["steps"][0]["done"]["receipt"]
     assert ln["steps"][0]["what"].startswith("the provider probe (addendum 261 item 2(b))")
     assert "scripts/tennis_source_probe.py" in ln["steps"][0]["what"]
-    assert ln["earliest_live"] is None and ln["moved"] == []
+    assert ln["earliest_live"] is None and [(m["was"], m["now"]) for m in ln["moved"]] == [("2026-12-28", "2027-01-11")]
     assert "A MODEL: NONE DECLARED." in ln["live_needs"] and ln["vs_close"].startswith("n/a: no model")
     assert rm.validate(doc) == []
 

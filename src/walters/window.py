@@ -154,6 +154,7 @@ def build_card(now: datetime | None = None, hours: int = 24,
     from src.db.database import read_injury_player_ids
     from src.db.schema import Injury
     from src.walters.qb_audit import is_qb
+    from src.walters.export import WITHHELD_SPORTS, _withheld_mark
 
     now = now or utc_now_naive()
     hi = now + timedelta(hours=hours)
@@ -182,7 +183,14 @@ def build_card(now: datetime | None = None, hours: int = 24,
             # T-3h marks the row "late-news?"; sp_window_page pages it and
             # requests freshen:<family>. Stored snapshots only, no provider calls.
             lm = line_move_for_match(s, m, now, with_ticker=True)   # addendum 165 item 1: the card only
-            model = models.get(m.id)
+            # ARCHITECT 2026-12-03, addendum 642 item 2(a): "its prediction WITHHELD whatever Prediction row is
+            # stored". The card copies its model from the exports on disk, newest first, and canonical_models skips a
+            # row with no prediction, so an older file's priced row would come back for a game a newer export
+            # withholds. The mark is read here from the stored row by the export's own reader, on the families whose
+            # export withholds (MLB and soccer; the NFL export is outside 642 item 2): no model, and the reason beside
+            # it, only on such a row (every other row unchanged).
+            withheld = _withheld_mark(m) if m.sport in WITHHELD_SPORTS else None
+            model = None if withheld else models.get(m.id)
             if model:
                 # addendum 473 item 3(b): additive, appended last; the shared canonical row is never mutated
                 key = (row.get("family"), model.get("model_version"))
@@ -228,6 +236,10 @@ def build_card(now: datetime | None = None, hours: int = 24,
                 "qb_news": [{"team_id": i.team_id, "team": short_name(t), "player": i.player_name,
                              "player_id": qb_ids.get(i.id), "status": i.type or ""} for t, i in qbs],
             })
+            if withheld:
+                from src.walters.desk_policy import VENUE_UNCONFIRMED_REASON
+                row["prediction_withheld"] = withheld
+                row["prediction_reason"] = VENUE_UNCONFIRMED_REASON
             # F1c (#191): the venue verdict comes from the Python Desk (the
             # Cockpit no longer computes policy) — same inputs the card's
             # JS read before: book fair, books, Kalshi two-sided, kickoff.

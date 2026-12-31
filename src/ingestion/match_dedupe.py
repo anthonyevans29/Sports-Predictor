@@ -9,7 +9,9 @@ row the ledger or odds reference — merge into it)."
 A DUPLICATE PAIR: two rows of one competition with the same home AND away team,
 kickoffs within WINDOW_H, and DIFFERENT ids under the source. Clusters of three
 or more, and pairs that only match home/away SWAPPED, are reported, never
-merged.
+merged. THE TWIN GUARD (#1108, addendum 533 item 1): a pair with the provider's
+placeholder team on a side, and a pair whose two rows both hold a score and the
+scores differ, are reported under their own counts, never merged.
 
 MERGE (per pair): the KEEPER is the OLDER row (lower id) — the one the ledger,
 odds, Kalshi snapshots and predictions were written against before the resync.
@@ -114,8 +116,48 @@ def record_line(n) -> str:
     return f"{RECORD_LINE}: {n}"
 
 
+# THE TWIN GUARD (#1108; ARCHITECT 2026-11-25 11:01 ET, addendum 533 item 1, ruling DEV 3's plan, #1108 comment
+# 7165446448, "as planned"): a row with the provider's placeholder team on a side (P, the TBD team; placeholder.py) is
+# never merged as a twin, never relinked and never marked an orphan by a date search, because neither its kickoff nor its
+# pair can identify the game. 533 Q1: "any side that is the placeholder, and refused where no id of the set is live." Q2:
+# "THE PRIMARY ID, as the fill reads it" (service.py's _fill_placeholder). Q3: "NO competition gate: it only refuses, and
+# a refusal is the safe direction (law 4)." Q5: "find_pairs' merge of two placeholder rows is the same hazard; one skip,
+# its own count." The plan's (b): P is read by id, never by name or kickoff, and only where the source is one the fill
+# serves (service.REKEY_SOURCES), "the fill's gate".
+PLACEHOLDER_REFUSAL = "placeholder team on a side: a date search cannot identify the game"
+
+
+def placeholder_team_ids(s, sport, source: str) -> frozenset:
+    """The team ids of `sport` whose PRIMARY provider id under `source` is the placeholder (addendum 533 Q2): one query by
+    sport. Empty when `source` is not one the fill serves (the plan's (b), service.REKEY_SOURCES)."""
+    from sqlalchemy import select
+
+    from src.db.schema import Team
+    from src.ingestion.placeholder import is_placeholder_team
+    from src.ingestion.service import REKEY_SOURCES
+
+    if source not in REKEY_SOURCES:
+        return frozenset()
+    return frozenset(t.id for t in s.execute(select(Team).where(Team.sport == sport)).scalars()
+                     if is_placeholder_team((t.external_ids or {}).get(source)))
+
+
+def _has_placeholder_side(m, p_ids) -> bool:
+    return m.home_team_id in p_ids or m.away_team_id in p_ids
+
+
+def _scores_contradict(a, b) -> bool:
+    """Both rows hold a full score and the scores differ (addendum 703 item 5: rows 33278 and 58560, "the same kickoff,
+    the same sides, both played, and THE TWO SCORES DIFFER")."""
+    sa, sb = (a.home_score, a.away_score), (b.home_score, b.away_score)
+    return None not in sa and None not in sb and sa != sb
+
+
 def find_pairs(s, competition_code: str, source: str):
-    """(pairs, report): pairs = [(keeper, newer)]; report counts the rest."""
+    """(pairs, report): pairs = [(keeper, newer)]; report counts the rest. Two refusals of the twin guard (#1108), each its
+    own count: a cluster with the placeholder team on a side ("refused_placeholder_team", addendum 533 Q5), and a pair
+    whose two rows both hold a score and the scores differ ("refused_contradicting_scores", the case of addendum 703
+    item 5 and 711 item 7(d)): nothing of either is merged, and which row is right is not the code's to choose (law 4)."""
     from sqlalchemy import select
 
     from src.db.schema import Competition, Match
@@ -123,6 +165,7 @@ def find_pairs(s, competition_code: str, source: str):
     comp = s.execute(select(Competition).where(Competition.code == competition_code)).scalar_one_or_none()
     if comp is None:
         raise ValueError(f"competition {competition_code} not in DB")
+    p_ids = placeholder_team_ids(s, comp.sport, source)
     by_pair = defaultdict(list)
     for m in s.execute(select(Match).where(Match.competition_id == comp.id)).scalars():
         by_pair[(m.home_team_id, m.away_team_id)].append(m)
@@ -137,6 +180,9 @@ def find_pairs(s, competition_code: str, source: str):
             if len(cluster) < 2:
                 continue
             seen.update(x.id for x in cluster)
+            if _has_placeholder_side(m, p_ids):          # the twin guard, 533 Q5: one skip, its own count
+                rc["refused_placeholder_team"] += 1
+                continue
             ids = {(x.external_ids or {}).get(source) for x in cluster}
             if len(cluster) > 2:
                 rc["refused_cluster_gt2"] += 1
@@ -145,6 +191,9 @@ def find_pairs(s, competition_code: str, source: str):
                 rc["refused_same_or_missing_source_id"] += 1
                 continue
             keeper, newer = sorted(cluster, key=lambda x: x.id)
+            if _scores_contradict(keeper, newer):         # the twin guard, 703 item 5: neither score is chosen
+                rc["refused_contradicting_scores"] += 1
+                continue
             pairs.append((keeper, newer))
         for m in rows:                                   # swapped near-pairs: report only
             for x in by_pair.get((a, h), []):
@@ -316,7 +365,11 @@ def state(s, competition_code: str, source: str) -> dict:
 #                            renamed by 383 item 4(a)): another pair (neither
 #                            the stored one nor its reverse), or the same pair
 #                            under another season (a resync writes another row);
-#   * lookup error        -> UNRESOLVED: untouched (never read as absent);
+#   * lookup error        -> UNRESOLVED: untouched (never read as absent); the run exits 1 after printing
+#                            (addendum 497 step (1); outcome(), at the end of this module);
+#   * the provider's placeholder team on a side (THE TWIN GUARD, #1108, addendum 533 item 1) -> the row is no twin of any
+#     row (it stands alone in its set), and with no live id it is REFUSED before any date search: no merge, relink or
+#     orphan mark, it stays SCHEDULED; a found placeholder row keeps its by-id path below;
 #   * NOT FOUND + exactly one twin whose id IS found -> MERGE (keeper = the older
 #     row; when the stale row is the keeper it takes the twin's id and state,
 #     else the twin keeps its own and the stale id joins its _prev);
@@ -324,7 +377,9 @@ def state(s, competition_code: str, source: str) -> dict:
 #     searched for the same home AND away team: exactly one, its id held by no
 #     row -> RELINK (re-key in place, provider state applied); held by a row
 #     outside the twin window, two games, or only home/away swapped -> REFUSED
-#     (reported); none -> STALE_ORPHAN (never deleted).
+#     (reported); none -> STALE_ORPHAN (never deleted). A row whose home or away team has no provider id can
+#     match nothing in the search, so it plans STALE_ORPHAN too: a classification, counted on its own line, exit 0
+#     (497 Q8). One failed search day leaves the set UNRESOLVED (exit 1).
 # Dry-run by default; --apply needs a verified .backup (CLI).
 STALE_H = 6
 TWIN_H = 48
@@ -414,11 +469,19 @@ def orphans(competition_code: str, adapter, source: str = "api_american_football
                     if x.id != m.id and x.utc_date and m.utc_date and sid_of(x) and sid_of(x) != sid_of(m)
                     and abs(x.utc_date - m.utc_date) <= timedelta(hours=TWIN_H)]
 
+        p_ids = placeholder_team_ids(s, comp.sport, source)   # the twin guard (#1108, addendum 533 item 1)
+
+        def edge_twins(m):
+            """The component walk's twins: none for a row with the placeholder team on a side, so each such row stands
+            alone and no game's two placeholder rows merge (the plan's (b); candidacy keeps twins())."""
+            return [] if _has_placeholder_side(m, p_ids) else twins(m)
+
         stale_cut = now - timedelta(hours=STALE_H)
         cands = sorted((m for m in rows if unplayed(m) and sid_of(m) and m.utc_date
                         and (m.utc_date < stale_cut or twins(m))), key=lambda m: m.id)
         tsid = _team_sids(s, source, [t for m in cands for t in (m.home_team_id, m.away_team_id)])
         plan, claimed = [], set()                        # claimed: live ids a relink already takes
+        no_team_sid = []                                 # orphan plans whose home or away team has no provider id
 
         # PR #270 review 2 (Anthony): uniqueness is decided per CONNECTED COMPONENT of the twin graph
         # (same home+away, kickoffs within TWIN_H, different ids), never candidate by candidate — so no
@@ -432,7 +495,7 @@ def orphans(competition_code: str, adapter, source: str = "api_american_football
             while stack:
                 x = stack.pop()
                 comp.append(x)
-                for y in twins(x):
+                for y in edge_twins(x):
                     if y.id not in comp_of:
                         comp_of[y.id] = comp
                         stack.append(y)
@@ -615,6 +678,13 @@ def orphans(competition_code: str, adapter, source: str = "api_american_football
                            f"{[sid_of(x) for x in found]} — uniqueness not established, review")
                     plan.extend(entry(x, "refused", why=why) for x in absent)
                 continue
+            # THE TWIN GUARD's date-search half (#1108; 533 Q1): with no live id in the set, an absent candidate with the
+            # placeholder team on a side is refused before any search: no relink, no orphan mark, it stays SCHEDULED
+            # (law 4), and its other side is never searched alone
+            plan.extend(entry(x, "refused", why=PLACEHOLDER_REFUSAL) for x in absent if _has_placeholder_side(x, p_ids))
+            absent = [x for x in absent if not _has_placeholder_side(x, p_ids)]
+            if not absent:
+                continue
             # no live id anywhere in the set: each absent candidate is searched at the provider; one
             # failed search day leaves the WHOLE set unresolved
             searched = [(m, *date_search(m)) for m in absent]
@@ -646,7 +716,10 @@ def orphans(competition_code: str, adapter, source: str = "api_american_football
                                 f"{[n.source_id for n in swapped]}"))
                 else:
                     plan.append(entry(m, "orphan", _row=m))
+                    if not (tsid.get(m.home_team_id) and tsid.get(m.away_team_id)):
+                        no_team_sid.append(m.id)         # 497 Q8: date_search could match nothing; a classification
         out["counts"] = dict(Counter(p["action"] for p in plan))
+        out["orphan_no_provider_team_id"] = sorted(no_team_sid)
         out["provider_lookups"] = {"games_by_id": len(cache), "dates_searched": len(day_cache)}
         applied, refused = Counter(), []
         # the merges' newer rows are the ids retired (relink and orphan retire none: the row stays, re-keyed or marked)
@@ -696,3 +769,67 @@ def orphans(competition_code: str, adapter, source: str = "api_american_football
         out["plan"] = [{k: v for k, v in p.items() if not k.startswith("_")} for p in plan]
         out["after"] = state(s, competition_code, source) if apply else out["before"]
     return out
+
+
+# ---------------------------------------------------------------------------
+# THE EXIT (ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (1), Q1 and Q8; DEV 3's map on #1102, row 8).
+# Q8, verbatim: "A dedupe-matches team with no provider id, planned "orphan", is a classification: exit 0, printed and
+# counted." Q1, verbatim: "A ROUTINE STATE EXITS 0 AND PRINTS ONE LINE THAT NAMES IT [...] No code of its own [...]
+# The line's words are pinned by a test." The failure is the map's: a provider read that raised, planned "unresolved"
+# ("UNRESOLVED, never absent"), whether a by-id lookup in the candidate set (orphans' resolve) or a day of the date
+# search (games_on). The command prints everything it printed before and plans and writes exactly what it did, then
+# prints the outcome lines below, last, and exits 1 when anything is unresolved (refresh-by-id's rule: "Exits 1 when a
+# game stayed unresolved (a lookup error ...)"; NOT FOUND is not a failure). The pair path reads no provider: it has
+# no unresolved state and exits as before. A merge or an orphan mark refused at apply is reported as before and keeps
+# exit 0: neither is a provider read.
+EXIT_UNRESOLVED = 1
+NOTHING_TO_MERGE_LINE = "dedupe-matches: nothing to merge (no duplicate pairs)"
+NO_CANDIDATES_LINE = "dedupe-matches --orphans: nothing to do (no candidates)"
+
+
+def _ids_text(ids) -> str:
+    return ", ".join(str(i) for i in ids)
+
+
+def unresolved_ids(r) -> list:
+    """The stored match ids an --orphans run planned "unresolved" (a provider read failed), sorted."""
+    return sorted(p["id"] for p in r.get("plan") or [] if p["action"] == "unresolved")
+
+
+def unresolved_line(ids) -> str:
+    """"dedupe-matches: N unresolved (provider read failed): <ids>", printed only when N > 0."""
+    return f"dedupe-matches: {len(ids)} unresolved (provider read failed): {_ids_text(ids)}"
+
+
+def no_team_id_line(ids) -> str:
+    """Q8's classification, printed on every --orphans run, zero included: "dedupe-matches: N stale_orphan planned for a
+    team with no provider id (a classification, not a failure)", then ": <ids>" when N > 0."""
+    ids = list(ids)
+    return (f"dedupe-matches: {len(ids)} stale_orphan planned for a team with no provider id (a classification, "
+            f"not a failure)" + (f": {_ids_text(ids)}" if ids else ""))
+
+
+def every_live_line(n: int) -> str:
+    """Q1's routine state where every candidate is `live` (the code's own "nothing to do", addendum 365 item 3(b))."""
+    return f"dedupe-matches --orphans: nothing to do (every candidate live: {n})"
+
+
+def outcome(r, orphans: bool) -> tuple[list, int]:
+    """(lines, exit): the run's last lines and its exit. Pair path: the routine line when no pair was found AND nothing
+    was refused at detection (find_pairs' report is empty: no 3+ cluster, no same-or-missing-id pair, no swapped
+    near-pair, no placeholder pair and no pair whose scores contradict (the twin guard, #1108); a refused duplicate is
+    reported for review, not a routine state), exit 0 either way.
+    --orphans: the classification line always; the routine line when there was no candidate or every candidate is
+    live; the unresolved line LAST when any is unresolved (so a runner's last-line read names it), exit 1."""
+    if not orphans:
+        return ([NOTHING_TO_MERGE_LINE] if not r.get("pairs") and not r.get("report") else []), 0
+    plan = r.get("plan") or []
+    lines = [no_team_id_line(r.get("orphan_no_provider_team_id") or [])]
+    if not plan:
+        lines.append(NO_CANDIDATES_LINE)
+    elif all(p["action"] == "live" for p in plan):
+        lines.append(every_live_line(len(plan)))
+    bad = unresolved_ids(r)
+    if bad:
+        lines.append(unresolved_line(bad))
+    return lines, (EXIT_UNRESOLVED if bad else 0)

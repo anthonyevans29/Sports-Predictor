@@ -89,14 +89,18 @@ def _strings(v):
 
 # ---- the chain ----------------------------------------------------------------------------------------------------
 
-def test_the_host_tally_is_the_last_step_of_soccer_morning_after_and_of_no_other_chain():
+def test_the_host_tally_is_the_last_step_of_soccer_morning_after_and_pl_midweek_grade_and_of_no_other_chain():
     steps = chains.CHAINS["soccer-morning-after"]["steps"]
     assert chains.HOST_TALLY_STEP == ["results-tally", "--host-export"]
     assert steps[-1] == chains.HOST_TALLY_STEP and steps.count(chains.HOST_TALLY_STEP) == 1
     assert steps[-2] == chains.SHADOW_EXPORT_STEP                      # 185 D2: still after every sync
     assert all(s[0].startswith("sync-") for s in steps[:-4]) and steps[-4][0] == "evaluate"
     holders = sorted(n for n, ch in chains.CHAINS.items() if chains.HOST_TALLY_STEP in (ch.get("steps") or []))
-    assert holders == ["soccer-morning-after"]
+    assert holders == ["pl-midweek-grade", "soccer-morning-after"]     # addendum 669 item 3 (Form C)
+    mid = chains.CHAINS["pl-midweek-grade"]["steps"]
+    assert mid[-1] == chains.HOST_TALLY_STEP and mid.count(chains.HOST_TALLY_STEP) == 1
+    assert chains.SHADOW_EXPORT_STEP not in mid                         # no shadow export (669 item 3 Q1)
+    assert chains.CHAINS["pl-midweek-grade"]["backup"] == "daily"       # 669 item 3 Q2
     assert chains.CHAINS["soccer-morning-after"]["backup"] == "daily"
     assert "results-tally" in chains.UNMETERED                         # it reads the DB only
     # H0-9 unchanged: mlb-morning still ends on the bare tally (the repo's RESULTS.md, which sp_deploy restores)

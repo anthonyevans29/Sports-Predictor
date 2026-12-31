@@ -160,6 +160,8 @@ def test_no_nfl_play_through_the_kalshi_only_reference(both):
     assert d["market_only_hold"]["would_call"] == "PLAY"
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_no_nfl_parlay_leg():
     nfl = {"sport": "nfl", "predictions": [pred("A", 0.70, 0.60), pred("B", 0.72, 0.62), pred("C", 0.71, 0.61)]}
     mlb = {"sport": "mlb", "predictions": [pred("M1", 0.62, 0.57, "MLB"), pred("M2", 0.63, 0.58, "MLB")]}
@@ -207,6 +209,8 @@ def test_no_nfl_row_carries_a_staked_call_or_units_anywhere(both):
 
 # --------------------------------------------------------------------------------------------------- (4) --
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_nhl_mlb_and_soccer_rows_are_unchanged():
     def run():
         return {**desk("nhl", pred("Bruins", 0.75, 0.55, "NHL"), pred("NhlSmall", 0.61, 0.55, "NHL")),
@@ -348,8 +352,8 @@ def test_the_nfl_closing_page_has_no_play_line_and_keeps_the_shadow_lines(box):
     assert lines == [                      # rule off, the same run pages "PLAY Buffalo 1u · BUY YES ..." (test_c5)
         "NFL 13:00 ET · T-35m",
         "Tampa Visitors @ Tampa · value shadow Tampa Visitors 0.25u · edge +10.0pp · exec +7.5pp",
-        "  shadow, not staked",
-        "Newark Visitors @ Newark · quarantine shadow Newark 0.5u · edge +20.0pp · exec +18.2pp",
+        "  uncertified · shadow, not staked",                   # addendum 483 item 5(a): the registry's word
+        "Newark Visitors @ Newark · quarantine shadow Newark 0.5u · edge +20.0pp · exec +18.2pp · uncertified",
         "  shadow, not staked",
         "PASS: 4 games", MACHINE]
     assert pg["priority"] == "default"                                                 # no PLAY: never high
@@ -420,9 +424,11 @@ def test_the_cockpit_summary_counts_market_only_rows_once(tmp_path):
     """The Desk summary's PASS breakdown (review nit on this PR): N market-only NFL rows read 'N market-only (NFL,
     uncertified)', never also as 'other'; the other kinds as before."""
     html = _cockpit()
-    # addendum 309 item 5 (305's gaps): policy passes exec <= 0's own count too (test_cockpit_exec_non_positive_305.py)
-    assert "passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos})" \
-        in _fn(html, "policy")
+    # addendum 309 item 5 (305's gaps): policy passes exec <= 0's own count too (test_cockpit_exec_non_positive_305.py);
+    # addendum 650 item 1(f) the thin close's (test_cockpit_thin_close_650.py); addendum 744 item 2: the market-only count
+    # by the row's own sport rides beside it (MLB's or NFL's label)
+    assert ("passSummary({passes,passNoRef,passFloor,passStarted,passShadow,passKoSusp,passMktOnly,passExecNonPos,"
+            "passThinClose},mktOnlyBy)") in _fn(html, "policy")
     z = dict(passes=0, passNoRef=0, passFloor=0, passStarted=0, passShadow=0, passKoSusp=0, passMktOnly=0)
     cases = [z, {**z, "passes": 11, "passMktOnly": 11}, {**z, "passes": 5, "passNoRef": 1, "passMktOnly": 3},
              {**z, "passes": 5, "passNoRef": 3, "passFloor": 1}]

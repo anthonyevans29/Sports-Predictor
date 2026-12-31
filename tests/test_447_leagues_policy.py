@@ -135,27 +135,39 @@ def test_c2_pd_soccer_expansion_record_is_no_longer_refused_once_the_leagues_ver
 
 # ------------------------------------------------------------------------------ C1(b): record_confirmation --
 
-def _confirming_file(tmp_path, opening=OPENING):
+def _confirming_file(tmp_path, opening=OPENING, run_ids=None):
+    """`run_ids`: the window run's ids file under tmp_path/ids (ARCHITECT 2026-11-25, addendum 540 item 1 Q5(a): an
+    entry holding an opening refuses its record without one); None writes none (the refusals tested here come first)."""
     p = tmp_path / "x.json"
     e = {"id": "x-v1", "status": "confirming", "confirmation_plan": dict(PLAN),
          "verdict": {"verdict": "PASS", "at": "2026-12-07T12:00:00Z"},
-         "run": {"result": ({"confirmation_opens_after": opening} if opening else {}), "ids_file": None}}
+         "run": {"result": ({"confirmation_opens_after": opening} if opening else {}),
+                 "ids_file": "docs/registry/ids/x-v1.txt" if run_ids is not None else None}}
     p.write_text(json.dumps([e]))
+    if run_ids is not None:
+        (tmp_path / "ids").mkdir(exist_ok=True)
+        (tmp_path / "ids" / "x-v1.txt").write_text("\n".join(str(i) for i in run_ids) + "\n")
     return str(p)
 
 
-def _res(first):
-    return {"first_game_at": first, "log_loss": 0.98, "reference_log_loss": 0.99}
+def _res(first, first_game_id=None):
+    out = {"first_game_at": first, "log_loss": 0.98, "reference_log_loss": 0.99}
+    if first_game_id is not None:            # 467 item 1(a): the first game's id beside its kickoff (447's PR 3)
+        out["first_game_id"] = first_game_id
+    return out
 
 
 @pytest.mark.parametrize("first, ok", [("2026-12-06T14:59:59Z", False), ("2026-12-06T15:00:00Z", True),
                                        ("2026-12-06T15:00:00", False), ("2026-12-06T15:00:00+00:00", False),
                                        ("2026-12-06T15:00:00.000001Z", False), ("2026-12-06T16:00:00Z", True)])
 def test_c1b_the_first_game_is_checked_against_the_openings_kickoff_not_the_verdict(tmp_path, first, ok):
-    """A game played before the verdict's stamp may enter (447 C1(c)): the opening is the bound, not verdict.at."""
-    p = _confirming_file(tmp_path)
-    if ok:
-        e = reg.record_confirmation("x-v1", list(range(1, 61)), _res(first), "r", p, str(tmp_path / "ids"))
+    """A game played before the verdict's stamp may enter (447 C1(c)): the opening is the bound, not verdict.at. A
+    first game AT the opening's kickoff carries an id above the opening's match (4243 > 4242; addendum 467 item 1(a),
+    447's PR 3: the tie on each side of the id is tests/test_467_first_game_id.py's)."""
+    p = _confirming_file(tmp_path, run_ids=[9001])
+    if ok:                                   # 540 item 1 Q5: the run's ids file there, first_game_id among the 60
+        scored = [4243] + list(range(1, 60))
+        e = reg.record_confirmation("x-v1", scored, _res(first, 4243), "r", p, str(tmp_path / "ids"))
         assert e["confirmation"]["outcome"] == "CONFIRMED"
     else:
         with pytest.raises(reg.RegistryError, match="not start earlier than the opening"):
@@ -421,3 +433,35 @@ def test_464_2d_record_confirmation_refuses_an_opening_at_the_minimum_datetime(t
         reg.record_confirmation("x-v1", list(range(1, 61)), _res("2026-12-08T00:00:00Z"), "r", p,
                                 str(tmp_path / "ids"))                  # a first game after it: still refused
     assert open(p).read() == before
+
+
+# ------------------------------------------------------ 687 item 2(c): the close record's fenced label, per league --
+
+@pytest.mark.parametrize("entry, words", [
+    (lambda: None, "until the verdict is recorded"),                                     # no entry: today's words
+    (lambda: _entry(), "until the verdict is recorded"),                                 # declared: today's words
+    (lambda: _entry(status="confirming", verdict=PASS),                                  # confirming: the opening's
+     "games kicking off at or after the confirmation's opening, the 60th window game's kickoff, are read only by the "
+     "cohort reader until the confirmation is recorded"),
+    (lambda: _entry(status="confirming", verdict=PASS, opening=None),                    # law 4: no readable opening
+     "holds no readable opening, so games after its declared_at (the whole season when that cannot be read) are read "
+     "only by the cohort reader until the opening is read or the confirmation is recorded"),
+])
+def test_687_2c_the_close_records_fenced_label_names_the_fence_as_it_stands(ledger, entry, words):
+    """ARCHITECT 2026-12-09, addendum 687 item 2(c): the label reads "until the verdict is recorded" only while it is
+    not; a league whose verdict is recorded and whose confirmation is not reads the fence from the confirmation's
+    opening until the confirmation is recorded. Words alone: the count, the cut and the other reasons are unchanged."""
+    from src.walters import paper
+    e = entry()
+    ledger(*([e] if e else []))
+    r = paper._empty(50, paper.KIND_THREE)
+    r.update(n=0, fenced_window=7, no_result=1)
+    line = paper.close_record_line("SA", r)
+    assert "fenced 7 (" in line and words in line and "no decided 90-minute result 1" in line
+    confirming = e is not None and e.get("verdict") is not None
+    assert ("until the verdict is recorded" in line) is not confirming
+    assert ("addendum 687 item 2(c)" in line) is confirming
+    assert line.split("left out: ")[0] == paper.close_record_line("PL", r).split("left out: ")[0].replace("PL", "SA")
+    assert "until the verdict is recorded" in paper.close_record_line("PL", r)   # no fence of its own: today's words
+    r["fenced_window"] = 0                                                # nothing fenced: no label, whatever the state
+    assert "fenced" not in paper.close_record_line("SA", r)

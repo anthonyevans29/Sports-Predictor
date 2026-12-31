@@ -787,7 +787,11 @@ def test_347_b_the_unit_is_its_own_sandbox():
                  "graph's folder writable by ReadWritePaths"):
         assert part in u, part
     assert "ProtectSystem=strict leaves no write path" not in u
-    assert re.findall(r"^InaccessiblePaths=(.+)$", body, re.M) == ["/etc/sports-predictor"]
+    # host.env's folder, then the inferred layer's two private folders (ARCHITECT 2026-12-03, addendum 642 item 3 Q1:
+    # its own line, InaccessiblePaths with the dash; the data/ TemporaryFileSystem line above is unchanged)
+    assert re.findall(r"^InaccessiblePaths=(.+)$", body, re.M) == [
+        "/etc/sports-predictor", "-/var/lib/sports-predictor/private -/var/backups/sports-predictor-private"]
+    assert "/var/lib/sports-predictor/private" not in " ".join(_unit_values(body, "TemporaryFileSystem"))
     assert "PrivateTmp" not in body                                               # one writable directory
     for k in ("SQLITE_TMPDIR", "TMPDIR"):
         assert re.search(rf"^Environment={k}=/opt/sports-predictor/logs/availability/graph$", body, re.M), k

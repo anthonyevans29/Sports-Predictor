@@ -28,7 +28,11 @@ HONEST LIMITATIONS (stated, not hidden):
     same production config), each game named in pitcher_inputs twice: OFF (the
     call this walk makes today) and ON (predict_game fed the as-of PitcherStats
     reconstructed from the stored appearances, src/walters/mlb_pitcher_asof.py,
-    then the live path's missing-starter shrink). Raw p_home, pre any blend.
+    then the 2026 live path's missing-starter shrink). Raw p_home, pre any blend.
+    Since the pitcher layer's retirement (ARCHITECT 2026-11-30, addendum 601
+    item 4(b)) the live path's pre-blend call IS the OFF call (the book's total
+    line aside, which moves only the over/under); the ON arm stays pinned for
+    the 2027 candidate (601 item 4(h)).
     Park factor and the market blend are in NEITHER arm. With MLB and 2026 (or
     no season) the flag is FENCED while the registry entry mlb-pitchers-v1 is
     declared and unrun (or absent), mlb-pitchers-gate's own run excepted.

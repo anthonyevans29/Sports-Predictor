@@ -93,8 +93,15 @@ PLAN_METRICS = ("log_loss",)
 # refusal that sends a candidate to a retired season is wrong on its face. Change the tuple's text to the 2026 entry's
 # own words for 2027". (2), verbatim: "The exact `test_set` string STANDS as the key: a declaration is my ruling, so a
 # re-worded 2026 college set cannot be declared without passing me". No fuzzy key.
-NFL_INSTEAD = ("the NFL test season that the gate-class addendum of 465 item 4(a) rules (by Friday 2026-12-18; no "
-               "season is named here before it)")
+# ARCHITECT 2026-12-18 11:09 ET, addendum 732 item 4 Q2, verbatim: "YES, in this PR, for 2025 and for 2026: NFL_INSTEAD
+# takes 731 item 1(a)'s season, "the NFL 2027 season as it accrues: regular season and postseason, preseason out, every
+# game that kicks off after the declaration's stamp (addendum 731 item 1(a))"." Until then it read "the NFL test season
+# that the gate-class addendum of 465 item 4(a) rules (by Friday 2026-12-18; no season is named here before it)": 731
+# item 1 is that addendum (ARCHITECT 2026-12-18 09:09 ET, item 1(a), verbatim: "Q2. THE 2027 CANDIDATE's TEST SEASON IS
+# THE 2027 SEASON AS IT ACCRUES: regular season and postseason, preseason out, every game that kicks off after the
+# declaration's stamp. It is not 2026.").
+NFL_INSTEAD = ("the NFL 2027 season as it accrues: regular season and postseason, preseason out, every game that kicks "
+               "off after the declaration's stamp (addendum 731 item 1(a))")
 RETIRED_TEST_SETS = {
     "NHL 2025 (2025-26 regular season; nhl_backtest TEST_SEASON, train 2024)":
         ("nhl-v8", "NHL 2026-27 regular season as it accrues (>= 600 games)"),
@@ -107,13 +114,33 @@ RETIRED_TEST_SETS = {
     # ARCHITECT 2026-11-23 13:55 ET, addendum 465 item 4(b), verbatim: "NFL 2025 IS RETIRED AS A TEST SEASON: read by
     # v1's gate run and its re-runs, the four R-track variants and v2's run; 215 item 2 said it is read once. DEV 2: it
     # is keyed into registry.RETIRED_TEST_SETS under BOTH stored test_set strings, v1's and v2's, as #901 did for
-    # college 2026, with a test that a declaration naming either refuses." What to declare instead is not named here:
-    # 465 item 4(a) rules the candidate's test season (2026 or 2027 as it accrues) by its own gate-class addendum.
+    # college 2026, with a test that a declaration naming either refuses." What to declare instead: 465 item 4(a)
+    # left the candidate's test season (2026 or 2027 as it accrues) to its own gate-class addendum, which ruled 2027
+    # (731 item 1(a)); the text is NFL_INSTEAD's, by 732 item 4 Q2.
     "NFL 2025 regular season + postseason (nfl-backtest's scored window; warm-up 2024, preseason excluded)":
         ("nfl-elo-v1", NFL_INSTEAD),
     "NFL 2025 regular season + postseason (285 games on the corrected stream, #775; warm-up 2024 complete, 285; "
     "preseason excluded)":
         ("nfl-elo-v2", NFL_INSTEAD),
+    # ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(c), verbatim: "Q5. 2026 IS SPENT AS A TEST SEASON, for every
+    # candidate. It stays what v1's forward window reads once on 2027-02-09 (215 item 1), and it is data when the season
+    # is complete." Item 1(l), verbatim: "DEV 2: one small gate-class PR: NFL 2026 keyed into RETIRED_TEST_SETS as 465
+    # item 4(b) did for 2025, with a test that a declaration naming it refuses, and with v1's forward window and its one
+    # read untouched." No entry stores a test_set for NFL 2026, so the key is the string the architect ruled, ARCHITECT
+    # 2026-12-18 11:09 ET, addendum 732 item 4 Q1, verbatim: "YOUR STRING, EXACTLY AS YOU WROTE IT, is the key, and
+    # nfl-elo-v1 is its last candidate. No entry stores a string for 2026, so no stored string exists to key; v1's
+    # forward window and its one read of 2027-02-09 are untouched. A 2026 NFL test set in other words still cannot be
+    # declared: a declaration is my ruling (358 item 6(2))."
+    "NFL 2026 regular season + postseason (spent as a test season for every candidate, addendum 731 item 1(c))":
+        ("nfl-elo-v1", NFL_INSTEAD),
+    # ARCHITECT 2026-11-24 10:06 ET, addendum 499 Q4, verbatim: "MLB 2026 IS RETIRED AS A TEST SEASON, WHOLE: no 2026
+    # game is a test for any MLB candidate. DEV 2: key mlb-pitchers-v1's stored test_set string into
+    # registry.RETIRED_TEST_SETS, exactly, as #1095 did for the NFL, with a test that a declaration naming it refuses;
+    # what to declare instead is "the MLB 2027 regular season as it accrues"." Carried by the pitcher layer's
+    # retirement PR (ARCHITECT 2026-11-30, addendum 601 item 4(j): "499 Q4's key rides it or is its own").
+    "MLB 2026 regular season: the games with both sides reconstructed on a live path, 1553 on the 10-31 console, "
+    "frozen by id before the run (ids/mlb-pitchers-v1.cohort.txt); 2025 excluded (190 item 6)":
+        ("mlb-pitchers-v1", "the MLB 2027 regular season as it accrues"),
 }
 # The ruling that retired each set, named in the refusal (the NHL set's is the 2026-10-02 doctrine).
 RETIRED_BY = {
@@ -125,6 +152,11 @@ RETIRED_BY = {
     "NFL 2025 regular season + postseason (285 games on the corrected stream, #775; warm-up 2024 complete, 285; "
     "preseason excluded)":
         "ARCHITECT 2026-11-23, addendum 465 item 4(b)",
+    "NFL 2026 regular season + postseason (spent as a test season for every candidate, addendum 731 item 1(c))":
+        "ARCHITECT 2026-12-18, addendum 731 item 1(c)",
+    "MLB 2026 regular season: the games with both sides reconstructed on a live path, 1553 on the 10-31 console, "
+    "frozen by id before the run (ids/mlb-pitchers-v1.cohort.txt); 2025 excluded (190 item 6)":
+        "ARCHITECT 2026-11-24, addendum 499 Q4",
 }
 
 
@@ -277,7 +309,8 @@ def record_verdict(eid: str, verdict: str, ruling: str, path: str = LEDGER) -> d
 # state "UNCERTIFIED — shadow, confirmation window (addendum 214 item 3)", with the window's definition and bar written
 # in."). An entry naming the model a predict path writes (`model_version`, the code's own id for it) whose
 # `certification` starts with UNCERTIFIED withholds that model: it is no model of record, and no production. Addendum 217
-# item 5: "the tile reads the registry" (deploy/hosting/coverage_map.model_status reads uncertified_live).
+# item 5: "the tile reads the registry" (deploy/hosting/coverage_map.model_status reads uncertified_live, with the
+# closing family since addendum 746 item 2(b)).
 UNCERTIFIED = "UNCERTIFIED"
 
 
@@ -291,8 +324,11 @@ def uncertified_live(model_version: str, entries, family: str | None = None) -> 
     or None: the first entry whose `model_version` is that id and whose certification is UNCERTIFIED. `family` (a closing
     family: SOCCER, MLB, NFL) also requires the entry's `family` to be it, OR the entry to carry no `family` at all: an
     UNCERTIFIED entry naming the version whose family is not recorded still withholds (law 4: an unknown never reads
-    certified; registry.declare writes no `family`). None or empty keeps the bare match on the version alone
-    (coverage_map.model_status's read). Either way the conservative direction: only MORE withholding entries."""
+    certified; registry.declare writes no `family`). None or empty keeps the bare match on the version alone, which no
+    caller reads now: coverage_map.model_status passes the closing family (ARCHITECT 2026-12-21 14:44 ET, addendum 746
+    item 2(b), verbatim in part: "THE COVERAGE TILE's MATCH ON A BARE VERSION: pass the family [...] A version string is
+    not unique across families"), as certification_of does. Either way the conservative direction: an entry with no
+    family recorded withholds under every family."""
     return next((e for e in entries if isinstance(e, dict) and model_version
                  and e.get("model_version") == model_version
                  and (not family or e.get("family") in (family, None)) and uncertified(e)), None)
@@ -315,25 +351,103 @@ def certification_of(family: str, model_version: str, *, path: str | None = None
     certified, and a missing entry is not a certification, as production_allowed refuses an id the registry lacks).
     `path` (keyword only: a path passed by position can never land in a version) None reads LEDGER at call time.
     Read-only. First used by addendum 217 item 4 (#446's "would-be PLAY (uncertified, unstaked)" line)."""
+    state, ident, _entry = _certification_read(family, model_version, path=path)
+    return state, ident
+
+
+def _certification_read(family: str, model_version: str, *, path: str | None = None) -> tuple[str, str, dict | None]:
+    """certification_of's one read of the registry and its judgment, with the entry it judged by: (state, id or why,
+    entry). The entry is the withholding one for "uncertified", the named one for "certified", None for "unread". The
+    file is read ONCE, so a caller that also needs the entry's own text takes it from the same list the state came from
+    (addendum 610 item 2 Q8: a registry replaced between two reads must never pair one copy's state with another's
+    text). Read-only; `path` None reads LEDGER at call time."""
     if not (isinstance(family, str) and family):
-        return "unread", NO_FAMILY_WHY
+        return "unread", NO_FAMILY_WHY, None
     p = path or LEDGER
     try:
         if not os.path.exists(p):
-            return "unread", f"no registry file at {p}"
+            return "unread", f"no registry file at {p}", None
         entries = load(p)
     except (OSError, ValueError) as e:
-        return "unread", f"the registry cannot be read: {type(e).__name__}"
+        return "unread", f"the registry cannot be read: {type(e).__name__}", None
     if not isinstance(entries, list):
-        return "unread", "the registry is not a list of entries"
+        return "unread", "the registry is not a list of entries", None
     held = uncertified_live(model_version, entries, family=family)
     if held:
-        return "uncertified", str(held.get("id") or "?")
+        return "uncertified", str(held.get("id") or "?"), held
     named = next((e for e in entries if isinstance(e, dict) and model_version and e.get("family") == family
                   and e.get("model_version") == model_version), None)
     if named is None:
-        return "unread", f"no registry entry for {family} {model_version}"
-    return "certified", str(named.get("id") or "?")
+        return "unread", f"no registry entry for {family} {model_version}", None
+    return "certified", str(named.get("id") or "?"), named
+
+
+# THE GRADED RECORDS' HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a), verbatim in part: "as a header
+# line and not per game, the three graded records (the nfl-grade console, the export-nfl-results file with one
+# top-level field, the results-tally NFL section). The header says since when, from the entry's own certification text,
+# so a game called while v1 stood certified is not relabelled."). The certification field names its addendum and no
+# date; the entry's certification_note opens with the architect's stamp. The stamp is read only when its addendum is the
+# one the certification field cites, so a note about some other ruling is never taken for the date (law 4: a since that
+# was not read is said so, never guessed).
+# NO RECORD SAYS IT "STOOD CERTIFIED" (ARCHITECT 2026-12-21 09:52 ET, addendum 744 item 3(c), verbatim in part: "For an
+# uncertified entry with a date, certification_header ends "a game called before then was called while it stood
+# certified". That is true of nfl_elo_v1 and false of v2. The entry carries one more key, never_certified, value true,
+# and for such an entry the header ends "no certification of it is on record before then". A test pins both endings.").
+# The key is read strictly (`is True`): anything else, absent, false or a string, keeps the first ending as before, so
+# every header written today stays byte for byte (law 4's direction: a claim of "never certified" is made only by the
+# entry that says so in the form the ruling gave).
+_NOTE_STAMP = re.compile(r"^ARCHITECT (\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET), addendum (\d+)\b")
+_CITED = re.compile(r"\baddendum (\d+)\b")
+SINCE_NOT_READ = "since: not read"
+STOOD_CERTIFIED = "a game called before then was called while it stood certified"
+NEVER_CERTIFIED = "no certification of it is on record before then"
+
+
+def certification_since(entry: dict) -> str | None:
+    """The date the entry's certification took effect, from its own certification text: the opening stamp of
+    `certification_note` ("ARCHITECT 2026-11-02 10:15 ET, addendum 214 ...") when that addendum is the one the
+    `certification` field cites. None when either is absent, unparsed, or the two name different addenda (law 4)."""
+    if not isinstance(entry, dict):
+        return None
+    cert, note = entry.get("certification"), entry.get("certification_note")
+    if not (isinstance(cert, str) and isinstance(note, str)):
+        return None
+    stamp, cited = _NOTE_STAMP.match(note), _CITED.search(cert)
+    if not (stamp and cited and stamp.group(2) == cited.group(1)):
+        return None
+    return stamp.group(1)
+
+
+def certification_header(family: str, model_version: str, *, path: str | None = None) -> dict:
+    """The one header line of a graded record (addendum 483 item 5(a)), and its parts, as the registry reads them now:
+    {"state", "registry_id", "text", "since", "header"}. `state` is certification_of's (certified, uncertified,
+    unread). An uncertified header carries the entry's own certification text, its id and since when, so a game called
+    before that date reads as called while the model stood certified (STOOD_CERTIFIED); when the entry's
+    `never_certified` is True (strictly; addendum 744 item 3(c)) the ending is NEVER_CERTIFIED instead, "no
+    certification of it is on record before then", and the "since" part stays. The dict keeps its five keys either way.
+    A certified one says certified and its id; an unread one says "certification not read" and why (law 4: never
+    judged certified). Never raises: a failed read is unread. Read-only; `path` None reads LEDGER at call time."""
+    mv = model_version or "model version not stored"
+    try:
+        # ONE read (addendum 610 item 2 Q8): the state, the entry, its text and its date all come from the same list.
+        state, ident, entry = _certification_read(family, model_version, path=path)
+    except Exception as e:                                       # noqa: BLE001  (a header, never the record's failure)
+        state, ident, entry = "unread", type(e).__name__, None
+    out = {"state": state, "registry_id": None, "text": None, "since": None, "header": ""}
+    if state == "unread":
+        out["header"] = f"{mv} — certification not read ({ident})"
+        return out
+    out["registry_id"] = ident
+    if state == "certified":
+        out["header"] = f"{mv} — certified (registry {ident})"
+        return out
+    text = entry.get("certification") if isinstance(entry, dict) else None
+    out["text"] = text if isinstance(text, str) and text else None
+    out["since"] = certification_since(entry) if entry else None
+    head = f"{mv} — {out['text'] or 'UNCERTIFIED'} (registry {ident})"
+    ending = NEVER_CERTIFIED if isinstance(entry, dict) and entry.get("never_certified") is True else STOOD_CERTIFIED
+    out["header"] = f"{head}, since {out['since']}; {ending}" if out["since"] else f"{head}, {SINCE_NOT_READ}"
+    return out
 
 
 def production_allowed(eid: str, path: str = LEDGER) -> tuple[bool, str]:
@@ -498,19 +612,10 @@ def _instant_z(v) -> bool:
     return True
 
 
-def record_confirmation(eid: str, scored_ids: list[int], result: dict, ruling: str,
-                        path: str = LEDGER, ids_dir: str = IDS_DIR) -> dict:
-    """The confirmation READ, executed against the declared plan (never a
-    stated outcome). Refused unless the entry is `confirming` (a PASS), the
-    read scores >= plan.n_games games, every game started AFTER the verdict
-    (`result["first_game_at"]`, ISO UTC), none of them was in the scored test
-    set, and the result carries the plan's metric (and the reference's when
-    the plan requires beating it). The outcome is COMPUTED: CONFIRMED iff
-    metric <= bar and, when required, metric < reference (a tie fails). A plan
-    whose bar is null (addendum 449 item 6(b): admitted by check_plan only with
-    must_beat_reference true and a named reference) is CONFIRMED iff
-    metric < reference alone, strict; a null bar on any other plan refuses."""
-    entries = load(path)
+def _confirmation_checked(entries: list[dict], eid: str, scored_ids: list[int], first_game_at, first_game_id,
+                          ids_dir: str) -> tuple[dict, dict, list[int]]:
+    """record_confirmation's checks before the metric, on `entries` as loaded: (the entry, its checked plan, the ids
+    sorted), or RegistryError. No metric is read and nothing is written."""
     e = next((x for x in entries if x["id"] == eid), None)
     if e is None or e.get("status") != "confirming":
         raise RegistryError(f"{eid} is not in a confirmation window (needs a PASS verdict)")
@@ -526,7 +631,7 @@ def record_confirmation(eid: str, scored_ids: list[int], result: dict, ruling: s
                             f"unscored, {extra} outside it) — incomplete, never a replacement")
     if len(ids) < plan["n_games"]:
         raise RegistryError(f"{eid}: confirmation scored {len(ids)} games < the plan's {plan['n_games']} — incomplete")
-    first = result.get("first_game_at")
+    first = first_game_at
     verdict_at = e["verdict"].get("at") if isinstance(e.get("verdict"), dict) else None
     res = (e.get("run") or {}).get("result") if isinstance(e.get("run"), dict) else None
     held = isinstance(res, dict) and "confirmation_opens_after" in res     # present, even as null: never a fall-back
@@ -549,6 +654,38 @@ def record_confirmation(eid: str, scored_ids: list[int], result: dict, ruling: s
             raise RegistryError(f"{eid}: confirmation games must not start earlier than the opening (the 60th "
                                 f"member's kickoff {o_at!r}, match {mid!r}; each written to the second with the Z, "
                                 f"the match id an integer); first_game_at {first!r}")
+        # ARCHITECT 2026-11-23, addendum 467 item 1(a): at the opening's kickoff the order is by match id, so a first
+        # game AT that kickoff must carry an id above the opening's match (447 C1: "the same kickoff and a higher
+        # id"); missing, not an integer or a bool, or not above, refuses (law 4). A later kickoff compares no id.
+        if first == o_at:
+            fid = first_game_id
+            if isinstance(fid, bool) or not isinstance(fid, int) or fid <= mid:
+                raise RegistryError(f"{eid}: the first game kicks off AT the opening's kickoff {o_at} and its id "
+                                    f"{fid!r} is not above the opening's match {mid} (addendum 467 item 1(a)): it is "
+                                    "not later than the opening in the window's order; first_game_id must name it")
+        # ARCHITECT 2026-11-25, addendum 540 item 1 Q5, ruled IN (447's PR 3), each ONLY for an entry that holds a
+        # readable opening (this branch, past the checks above); every other entry keeps today's rule. Guards on the
+        # backstop, like 448 item 1(f) and 467 item 1(a), not policy. (a) "A missing ids file REFUSES the record. A
+        # file that is not there is not an empty set (law 4), and the scored-set check must not pass on nothing."
+        if _ids_of(e, ids_dir) is None:
+            raise RegistryError(f"{eid}: the window run's ids file ({(e.get('run') or {}).get('ids_file')!r}) is "
+                                "missing: a file that is not there is not an empty set, and the scored-set check "
+                                "does not pass on nothing (addendum 540 item 1 Q5(a); law 4)")
+        # (b) "n_games EQUALS the plan's 60. '60 more' is a number, not a floor." Counted on the list AS GIVEN, before
+        # any set (Codex on #1153): 61 entries naming 60 ids, one twice, are not 60 scored games (a metric computed over
+        # 61 rows would be recorded against 60 ids); each a plain integer, never a bool
+        if (len(scored_ids) != len(ids) or any(isinstance(i, bool) or not isinstance(i, int) for i in scored_ids)):
+            raise RegistryError(f"{eid}: the scored list holds {len(scored_ids)} entries for {len(ids)} distinct ids, "
+                                "or an entry that is not a plain integer: each game is scored once (addendum 540 item 1 "
+                                "Q5(b))")
+        if len(ids) != plan["n_games"]:
+            raise RegistryError(f"{eid}: confirmation scored {len(ids)} games, not the plan's {plan['n_games']}: "
+                                "the number is exact, not a floor (addendum 540 item 1 Q5(b))")
+        # (c) "first_game_id is one of the confirmation's ids."
+        fid = first_game_id
+        if isinstance(fid, bool) or not isinstance(fid, int) or fid not in set(ids):
+            raise RegistryError(f"{eid}: first_game_id {fid!r} is not one of the confirmation's ids (addendum 540 "
+                                "item 1 Q5(c))")
     elif not first or not verdict_at or str(first) <= str(verdict_at):
         raise RegistryError(f"{eid}: confirmation games must all start AFTER the verdict ({verdict_at}); "
                             f"first_game_at {first!r}")
@@ -556,6 +693,41 @@ def record_confirmation(eid: str, scored_ids: list[int], result: dict, ruling: s
     overlap = len(seen & set(ids))
     if overlap:
         raise RegistryError(f"{eid}: {overlap} confirmation game(s) were in the scored test set — not future games")
+    return e, plan, ids
+
+
+def confirmation_refusal(eid: str, scored_ids: list[int], first_game_at, first_game_id=None, path: str = LEDGER,
+                         ids_dir: str = IDS_DIR) -> str | None:
+    """THE BACKSTOP READ BEFORE A RESERVATION (447's PR 3): the text record_confirmation would refuse with before the
+    metric (the entry, the plan, the frozen cohort, the count, the opening and 467 item 1(a)'s tie, 540 item 1 Q5's
+    three guards for an entry holding the opening, the scored set), or None. Reads `path`, writes nothing, reads no
+    metric. A caller passes path and ids_dir explicitly (the defaults are bound at import)."""
+    try:
+        _confirmation_checked(load(path), eid, scored_ids, first_game_at, first_game_id, ids_dir)
+    except RegistryError as err:
+        return str(err)
+    return None
+
+
+def record_confirmation(eid: str, scored_ids: list[int], result: dict, ruling: str,
+                        path: str = LEDGER, ids_dir: str = IDS_DIR) -> dict:
+    """The confirmation READ, executed against the declared plan (never a
+    stated outcome). Refused unless the entry is `confirming` (a PASS), the
+    read scores >= plan.n_games games, every game started AFTER the verdict
+    (`result["first_game_at"]`, ISO UTC), none of them was in the scored test
+    set, and the result carries the plan's metric (and the reference's when
+    the plan requires beating it). The outcome is COMPUTED: CONFIRMED iff
+    metric <= bar and, when required, metric < reference (a tie fails). A plan
+    whose bar is null (addendum 449 item 6(b): admitted by check_plan only with
+    must_beat_reference true and a named reference) is CONFIRMED iff
+    metric < reference alone, strict; a null bar on any other plan refuses.
+    Every refusal before the metric is _confirmation_checked's, which confirmation_refusal reads before a reservation
+    (447's PR 3); for an entry holding the opening, a first game AT its kickoff needs `result["first_game_id"]` above
+    the opening's match id (addendum 467 item 1(a)), and (addendum 540 item 1 Q5, that entry only) the window run's ids
+    file must be there, the count must EQUAL plan.n_games, and first_game_id must be one of the scored ids."""
+    entries = load(path)
+    e, plan, ids = _confirmation_checked(entries, eid, scored_ids, result.get("first_game_at"),
+                                         result.get("first_game_id"), ids_dir)
     metric = result.get(plan["metric"])
     if not isinstance(metric, (int, float)):
         raise RegistryError(f"{eid}: result lacks the plan's metric {plan['metric']!r}")
@@ -597,7 +769,12 @@ REG_REL = "docs/registry"
 GUARD_REMOTE = "origin"
 GUARD_FETCH_REFSPEC = "+refs/heads/laptop/*:refs/remotes/origin/laptop/*"
 NOT_CHECKED = "other clones not checked"
-GUARD_KINDS = ("cohort", "run record", "reservation")
+# ARCHITECT 2026-11-22, addendum 448 item 1(f): "PR 3 extends _guard_paths to the confirmation's ids file and its
+# reservation. Named now, as you did; it is a guard, not a policy, and rides in PR 3." The confirmation record is the
+# ledger's `confirmation` with ids/<eid>.confirm.txt (record_confirmation's file), as the run record pairs `run` with
+# its file; the confirmation reservation is the file alone, as the one-run reservation is.
+GUARD_KINDS = ("cohort", "run record", "reservation", "confirmation record", "confirmation reservation")
+CONFIRM_RESERVATION_SUFFIX = ".confirm.started.json"     # leagues_confirm's reservation (447's PR 3): one name
 
 
 class CrossRefRefused(RegistryError):
@@ -611,7 +788,9 @@ def _git(repo: str, *args: str, inp: bytes | None = None):
 
 def _guard_paths(eid: str) -> dict:
     return {"ledger": f"{REG_REL}/experiments.json", "cohort": f"{REG_REL}/ids/{eid}.cohort.txt",
-            "run": f"{REG_REL}/ids/{eid}.txt", "reservation": f"{REG_REL}/{eid}.started.json"}
+            "run": f"{REG_REL}/ids/{eid}.txt", "reservation": f"{REG_REL}/{eid}.started.json",
+            "confirmation": f"{REG_REL}/ids/{eid}.confirm.txt",                       # 448 item 1(f)
+            "confirmation reservation": f"{REG_REL}/{eid}{CONFIRM_RESERVATION_SUFFIX}"}
 
 
 def _guard_state(eid: str, read) -> dict:
@@ -640,7 +819,9 @@ def _guard_state(eid: str, read) -> dict:
     # Codex on #748 (P2): mlb-pitchers-v1 freezes its test cohort under test_cohort (its {eid}.cohort.txt is that
     # cohort, never a confirmation one), so a ref holding either field holds the cohort kind.
     return {"cohort": val(("confirmation_cohort", "test_cohort"), "cohort"), "run record": val("run", "run"),
-            "reservation": val(None, "reservation")}
+            "reservation": val(None, "reservation"),
+            "confirmation record": val("confirmation", "confirmation"),                  # 448 item 1(f)
+            "confirmation reservation": val(None, "confirmation reservation")}
 
 
 def _worktree_reader(repo: str):
@@ -678,7 +859,8 @@ def cross_ref_guard(eid: str, no_fetch: bool = False, repo: str | None = None) -
     """THE shared guard (#329 RULED 2026-10-08): every cohort freeze and every one-run reservation calls it BEFORE
     it writes. Fetches origin's laptop/* branches (unless no_fetch; a failed fetch refuses), then scans every ref
     the clone knows (refs/heads, refs/remotes; symbolic refs skipped) for a cohort, a run record or a reservation
-    of `eid` that this working tree does not hold identically, and refuses (CrossRefRefused, a RegistryError: the
+    of `eid` (and, from 447's PR 3, a confirmation record or a confirmation reservation: GUARD_KINDS, 448 item 1(f))
+    that this working tree does not hold identically, and refuses (CrossRefRefused, a RegistryError: the
     CLI exits 2) naming every such ref and its commit. Returns the receipt line; with no_fetch it says that other
     clones were not checked. A clone git cannot read refuses (fails closed)."""
     repo = repo or ROOT
@@ -714,7 +896,8 @@ def cross_ref_guard(eid: str, no_fetch: bool = False, repo: str | None = None) -
                 hits.append(f"a {kind} on ref {name.removeprefix('refs/')} at commit {sha}{detail}")
     if hits:
         raise CrossRefRefused(f"{eid}: the cross-ref guard (#329) found " + "; ".join(hits)
-                              + " — not held identically by this tree. A cohort is frozen once and the one run is "
-                              "reserved once, never overwritten: splice that ref or get a ruling first")
-    return (f"cross-ref guard: {scope} · {len(refs)} ref(s) scanned · none holds a cohort, run record or reservation "
-            f"for {eid} that this tree does not hold identically")
+                              + " — not held identically by this tree. A cohort is frozen once, the one run is "
+                              "reserved once and the confirmation is read and recorded once, never overwritten: "
+                              "splice that ref or get a ruling first")
+    return (f"cross-ref guard: {scope} · {len(refs)} ref(s) scanned · none holds a cohort, run record, reservation, "
+            f"confirmation record or confirmation reservation for {eid} that this tree does not hold identically")

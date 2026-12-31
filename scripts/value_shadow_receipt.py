@@ -40,14 +40,18 @@ auditCall) is recomputed by the P&L on every read: excluded = out of the P&L, fl
 policy card's (every value shadow with a result) and the P&L block's (its settled rows: the audit-excluded ones left
 out); the receipt prints both. Neither copy of the Cockpit has a "staked" field or a note path for a shadow; a real
 Kalshi fill on a shadow's side is booked off-book as "matches a quarantine SHADOW (off-policy play)", with no link.
+THE LEDGER RULE (ARCHITECT 2026-11-27, addendum 583 item 2(e), ruled by 2026-11-28 addendum 590 item 5; plan #1182):
+a value shadow is not a call, so no fill counts as a shadow's. The rows and the totals report the shadow's paper
+record alone; one line apart gives the number of value-shadow games on which the ledger holds a fill outside the Desk:
+a count of games, with no side. The staked mark stays as built (590 item 5(b): it reads the call, never a fill).
 
 WHAT THE RECEIPT READS (the keys are printed with the output):
 - a value shadow: call_type "value_shadow";
 - staked: a truthy "staked" field on the call, or the text "value shadow, staked" in any string of it (any call_type).
   A call of another type marked so is listed in its own block, with its own units, and kept out of the totals;
-- a Kalshi fill on its side: the ledger's fills, classified by the Cockpit's own matcher (src/walters/ledger_fills.py,
-  its port), whose category is "matches a quarantine SHADOW (off-policy play)" and whose game and side fit the value
-  shadow. Counted only: a fill's prices and sizes are dollars and are never printed;
+- a value-shadow game with a fill outside the Desk: the ledger's fills, classified by the Cockpit's own matcher
+  (src/walters/ledger_fills.py, its port), whose fill_class is outside the Desk and whose game fits the value shadow
+  (any side). Counted by game only: a fill's prices and sizes are dollars and are never printed;
 - date: the kickoff (UTC); side: pick; edge at the call: (claim_model_p - claim_market_p) x 100, else value_edge_pp
   (no claim recorded: the last log's edge, labelled); the close: close_ref.q_close; the result: the call's graded
   result (won / lost / push / void), status open = ungraded; units: shadow_units notional, net = returned - staked over
@@ -74,7 +78,6 @@ import argparse
 import json
 import math
 import sys
-from collections import Counter
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -86,11 +89,11 @@ REVIEW_N = 30                       # tools/cockpit.html VALUE.reviewN (#86: pro
 VALUE_SHADOW = "value_shadow"
 SHADOWS = ("quarantine_shadow", "value_shadow")        # tools/cockpit.html isShadow
 STAKED_TEXT = "value shadow, staked"
-SHADOW_FILL = "matches a quarantine SHADOW (off-policy play)"   # the Cockpit's matchFill category for any shadow
 OUTCOME = {"win": "won", "loss": "lost", "push": "push", "void": "void"}
 KEYS = ('value shadow = call_type "value_shadow" · staked = a truthy "staked" field, or the text '
-        f'"{STAKED_TEXT}" in any string of the call · fill on its side = a ledger fill the Cockpit books "{SHADOW_FILL}" '
-        "whose game and side fit (counted, never priced) · date = kickoff (UTC) · side = pick · edge at the call = "
+        f'"{STAKED_TEXT}" in any string of the call · a game with a fill outside the Desk = a ledger fill outside the '
+        "Desk (590 item 5) whose game fits the shadow, any side (games counted, never priced; no fill counts as a "
+        "shadow's) · date = kickoff (UTC) · side = pick · edge at the call = "
         "(claim_model_p - claim_market_p) x 100, else value_edge_pp (last log) · close = close_ref.q_close · result = "
         "the call's graded result (the game's score is not in the ledger; status open: ungraded) · units = "
         "shadow_units; net = returned - staked over the settled rows (the kickoff audit recomputed as the Cockpit's "
@@ -205,7 +208,7 @@ def _num(v) -> float:
     return float(v) if isinstance(v, (int, float)) else 0.0
 
 
-def row(c: dict, fills: int = 0) -> dict:
+def row(c: dict) -> dict:
     """One call as the receipt prints it. A shadow settles on shadow_units / shadow_returned, any other call on
     units / units_returned (the Cockpit's settledBets)."""
     graded = c.get("status") == "graded" and c.get("result") in OUTCOME
@@ -225,36 +228,45 @@ def row(c: dict, fills: int = 0) -> dict:
             "edge_pp": edge, "edge_basis": basis, "close": q if isinstance(q, (int, float)) else None,
             "outcome": OUTCOME[c["result"]] if graded else "ungraded", "units": u, "net": net,
             "audit": "excluded" if excluded else ("flagged" if au["flagged"] else None), "staked": staked_by(c),
-            "fills": fills, "call_type": c.get("call_type"), "legacy_join": bool(c.get("legacy_join"))}
+            "call_type": c.get("call_type"), "legacy_join": bool(c.get("legacy_join"))}
 
 
-def shadow_fills(L: dict) -> dict:
-    """{value-shadow call id: the fills on its side}: the ledger's fills the Cockpit's own matcher (the Python port)
-    books as matching a shadow, re-fitted to the value shadow whose game and side they fit (the nearest start). The
-    fills' prices and sizes are never read past the matcher."""
+def outside_fill_games(L: dict) -> set:
+    """590 item 5 (583 item 2(e)): the value-shadow games (not void; game_key) holding at least one ledger fill
+    outside the Desk, any side, each fill given to its nearest game. A set of games: no fill counts as a shadow's, and
+    no side is read. The fills' prices
+    and sizes are never read past the matcher."""
     from src.walters import ledger_fills as lf
-    shadows = [c for c in L["calls"] if c.get("call_type") == VALUE_SHADOW]
-    out: Counter = Counter()
+    shadows = [c for c in L["calls"] if c.get("call_type") == VALUE_SHADOW and not c.get("void_redated")]
     if not shadows or not L.get("fills"):
-        return {}
+        return set()
+    out: set = set()
     for fx in lf.classify_fills(L):
-        if fx.get("category") != SHADOW_FILL or fx.get("composite"):
+        if fx.get("kind") != "sport" or fx.get("fill_class") == lf.DESK:
             continue
 
         def near(c, fx=fx):
             d = (c.get("kickoff") or c.get("log_date") or "")[:10]
             return c.get("sport") in fx["sports"] and lf.day_diff(d, fx["date"]) <= 1
 
-        def agrees(c, fx=fx):
-            if fx.get("backed_role"):
-                return fx["backed_role"] == c.get("pick")
-            name = {"HOME": c.get("home"), "AWAY": c.get("away")}.get(c.get("pick"), "Draw")
-            b = fx.get("backed")
-            return bool(b and name) and (b == name if "Draw" in (b, name) else lf._tok_subset(b, name))
-        fit = [c for c in lf._start_nearest(fx, [c for c in shadows if near(c) and lf.game_fits(fx, c)]) if agrees(c)]
-        if fit:
-            out[fit[0].get("id")] += 1
-    return dict(out)
+        # the fill's game is ONE game: the nearest start among the shadows that fit it (the matcher's own rule); a
+        # ticker with no start time (or a tie) takes the nearest date, then the earliest kickoff, then the id, so one
+        # fill never spreads over a series' or a doubleheader's other games (Codex P1 on #1188)
+        cands = lf._start_nearest(fx, [c for c in shadows if near(c) and lf.game_fits(fx, c)])
+        if cands:
+            c = min(cands, key=lambda c: (lf.day_diff((c.get("kickoff") or c.get("log_date") or "")[:10], fx["date"]),
+                                          c.get("kickoff") or "", str(c.get("id"))))
+            out.add(game_key(c))
+    return out
+
+
+def game_key(c: dict) -> tuple:
+    """One game, whatever number of value-shadow calls it holds (a value side that flips between log days is a
+    second call on the same game): sport, teams (ledger_fills.norm_team) and the kickoff to the minute, so a
+    doubleheader's two games stay two (Codex P2 on #1188); a call with no kickoff, its log date."""
+    from src.walters import ledger_fills as lf
+    return (c.get("sport"), lf.norm_team(c.get("home")), lf.norm_team(c.get("away")),
+            (c.get("kickoff") or "")[:16] or (c.get("log_date") or "")[:10])
 
 
 def totals(rs: list[dict]) -> dict:
@@ -270,9 +282,9 @@ def totals(rs: list[dict]) -> dict:
 
 
 def read(L: dict) -> dict:
-    fills = shadow_fills(L)
+    games = outside_fill_games(L)
     order = lambda r: (r["kickoff"] is None, r["kickoff"] or "", r["game"] or "")     # noqa: E731
-    vs = sorted((row(c, fills.get(c.get("id"), 0)) for c in L["calls"]
+    vs = sorted((row(c) for c in L["calls"]
                  if c.get("call_type") == VALUE_SHADOW and not c.get("void_redated")), key=order)
     other = [row(c) for c in L["calls"]
              if c.get("call_type") != VALUE_SHADOW and staked_by(c) and not c.get("void_redated")]
@@ -283,7 +295,7 @@ def read(L: dict) -> dict:
             "with_close": totals([r for r in vs if r["close"] is not None]),
             "staked": {"field": sum(1 for r in vs if r["staked"] == "field"),
                        "text": sum(1 for r in vs if r["staked"] == "text")},
-            "with_fill": sum(1 for r in vs if r["fills"]),
+            "games_with_outside_fill": len(games),          # 590 item 5: a count of games, no side
             "legacy_join": sum(1 for r in vs if r["legacy_join"])}        # addendum 109 item 2
 
 
@@ -301,7 +313,6 @@ def _line(r: dict) -> str:
     return (f"  {when} · {r['sport'] or '-'} · {game} · {_side(r)} · edge {edge} · {close} · {r['outcome']} · {units}"
             + (f" · kickoff audit: {r['audit']}" if r["audit"] else "")
             + (f" · STAKED ({'a staked field' if r['staked'] == 'field' else 'the label'})" if r["staked"] else "")
-            + (f" · Kalshi fills on its side: {r['fills']} (off-book; never priced here)" if r["fills"] else "")
             + (" · legacy join" if r["legacy_join"] else ""))
 
 
@@ -340,8 +351,10 @@ def report(L: dict, name: str, echo=print) -> dict:
         echo(_tot("all value shadows", a))
         echo(_tot("the rows with a close only", wc))
         echo(f"  staked: {out['staked']['field'] + out['staked']['text']} (a staked field {out['staked']['field']} · "
-             f"the label {out['staked']['text']}) · marked but not a value_shadow call: {len(out['other_staked'])} · "
-             f"with a Kalshi fill on their side: {out['with_fill']}")
+             f"the label {out['staked']['text']}) · marked but not a value_shadow call: {len(out['other_staked'])}")
+        echo("  value-shadow games on which the ledger holds a fill outside the Desk: "
+             f"{out['games_with_outside_fill']} (a count of games, no side; no fill counts as a shadow's: 583 item "
+             "2(e), 590 item 5)")
         echo(f"void: {void_counts(r['outcome'] for r in out['void_redated'])} (out of every total and the n/30; the "
              "fresh call on the new date is the graded row)")
         for r in out["void_redated"]:
@@ -354,7 +367,7 @@ def report(L: dict, name: str, echo=print) -> dict:
                                                 "staked": out["staked"], "other_staked": len(out["other_staked"]),
                                                 "void_redated": len(out["void_redated"]),
                                                 "legacy_join": out["legacy_join"],
-                                                "with_fill": out["with_fill"],
+                                                "games_with_outside_fill": out["games_with_outside_fill"],
                                                 "n_of_30": f"{a['graded']} of {REVIEW_N}",
                                                 "n_of_30_pnl": f"{min(a['settled'], REVIEW_N)} of {REVIEW_N}"},
                                                sort_keys=True))

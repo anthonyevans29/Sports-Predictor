@@ -280,8 +280,28 @@ def test_an_mlb_row_carries_the_books_why_line(repo):
     assert b.run(closing_file=str(src)) == 0
     md = displayed(md_of(repo, "MLB", 9101))
     assert "- books: provider listed the game, no odds" in md
-    assert "- starter: H. Arm (confirmed, ERA 3.1)" in md
+    lines = md.splitlines()
+    assert "- starter: H. Arm (confirmed, ERA 3.1)" in lines                 # a 2026 row: the line as it was, whole
+    assert "- starter: A. Arm (probable, ERA 4.2)" in lines
+    assert "not read by the model" not in md
     assert "- matchweek: not stored" in md
+
+
+def test_601_a15_a_retired_rows_starter_line_says_the_model_did_not_read_it(repo):
+    """ARCHITECT 2026-11-30, addendum 601 item 4(f) A15, verbatim: "the bulletin's starter line stays and gains "listed,
+    not read by the model"", on a row carrying prediction.factor_breakdown pitcher_layer "retired" (601 item 4(e)). The
+    suffix is the renderer's own constant; the key's value is compared, never printed. A side with no starter listed
+    still prints "not stored": there is no listed starter to label."""
+    doc = mlb_doc()
+    r = doc["predictions"][0]
+    r["prediction"]["factor_breakdown"] = {"pitcher_layer": "retired"}
+    r["pitchers"]["away"] = None
+    assert b.run(closing_file=str(closing_file(repo, doc, "MLB"))) == 0
+    lines = displayed(md_of(repo, "MLB", 9101)).splitlines()
+    assert b.STARTER_NOT_READ == " · listed, not read by the model"
+    assert "- starter: H. Arm (confirmed, ERA 3.1) · listed, not read by the model" in lines
+    assert "- starter: not stored" in lines
+    assert not any("retired" in x for x in lines)
 
 
 # ------------------------------------------------------------------------ item 2: the fields never printed --

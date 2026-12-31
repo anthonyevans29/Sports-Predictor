@@ -13,7 +13,9 @@ desk_parlays file and loaded into a non-UTC browser. Checks, per scenario:
     (one amendment by ruling, #181, addendum 112 item 9 + addendum 117
     item 2: the golden's eight pre-gate NHL PASS rows read units 0 / cls
     "pass" where the JS wrote 0.5 / "caution", without the big-edge caution
-    reason and tag; nothing else moved, the capture metadata untouched);
+    reason and tag; nothing else moved, the capture metadata untouched; and
+    a second, #1177, addendum 590 item 6(a): the 36 three-way HOME rows at
+    the ladder edge read the ruled reason and tag, nothing else moved);
   - the policy functions no longer exist in the page;
 then: a tampered desk.call is shown as the file says; a legacy (desk-less)
 file is REFUSED with "export with --desk" and nothing of it renders; no

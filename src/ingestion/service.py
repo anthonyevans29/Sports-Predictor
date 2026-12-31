@@ -93,6 +93,11 @@ SETTLEMENT_KEY = "kalshi_settlement"
 # The external_ids key a tennis row keeps its kickoff's source under (ARCHITECT 2026-11-08, addendum 288 item 1;
 # NormalizedMatch.kickoff_source, kalshi_tennis only): one of kalshi_tennis.KICKOFF_SOURCES, rewritten on every sync.
 KICKOFF_KEY = "kalshi_kickoff"
+# The external_ids key an NBA Cup row (api_basketball, provider league 422) keeps its served week label under, as served,
+# null included (ARCHITECT 2026-12-04, addendum 649 item 2(e): "A CUP GAME IS TOLD FROM A LEAGUE GAME ON ITS ROW: the
+# served week label is kept as served"; NormalizedMatch.extra_ids, api_basketball's Cup branch only; the adapter's own
+# api_basketball.WEEK_KEY is the same string). The key's presence marks a Cup row; nothing keys on its value yet.
+WEEK_KEY = "api_basketball_week"
 # THE RETRACTION FIX (ARCHITECT 2026-11-07, addendum 287 item 2(1); 2026-11-08, addendum 288 item 5(b), verbatim: "an
 # incoming unsettled or changed result clears full_time_result and returns the row to its served state", law 4). For
 # these sources ONLY, the update path writes the row as served: full_time_result takes the incoming value (None
@@ -118,6 +123,8 @@ def _db_lock():
                                                              "closing run holds it)", p))
 REKEY_WINDOW_H = 12
 PLACEHOLDER_REKEY_COMPETITIONS = frozenset({"NCAA"})
+# sync_teams' own lookup not made for a listing (addendum 542 item 1(a)): _upsert_team looks the team up itself.
+_NOT_LOOKED_UP = object()
 
 
 @dataclass
@@ -186,6 +193,46 @@ class SyncResult:
     # whose own-season row was updated while a stored row of no season year carries its id too: counted, not skipped
     # (that row never matched, never touched). Printed by sync-matches only when N > 0.
     provider_id_season_unknown: list = field(default_factory=list)
+    # THE PLACEHOLDER FILL (ARCHITECT 2026-11-24, addendum 500 Q1, verbatim: "The fill is never silent: its own receipt
+    # line with the match ids."): the stored match id of every row whose placeholder side(s) the upsert filled with the
+    # listed team(s), in listing order. Not printed by __str__: sync-matches prints placeholder_filled_line on its own
+    # line when N > 0.
+    placeholder_filled: list = field(default_factory=list)
+    # THE NFL-TEAM REFUSAL (ARCHITECT 2026-11-24, addendum 500 Q9), verbatim: "in the college competition, a listing
+    # either of whose teams holds a membership of the NFL competition is refused at create and at update, counted with
+    # its id, never stored." The listing's provider id of every such listing, in listing order: nothing of the listing
+    # is written (no score, status, kickoff, team, cache entry or re-key claim), also counted in `skipped` once. Not
+    # printed by __str__: the sync-matches command prints nfl_team_refused_line on its own line when N > 0. Addendum 527
+    # item 1 (1 and 10), verbatim: "WRITE THE KEY, FOR mismatch ONLY": a stored row of the listing's season carrying its
+    # id whose pair the listing names neither way takes 297 C(ii)'s mismatch key and is listed on
+    # teams_mismatch_refused (_nfl_refused_row); the same pair or its reverse leaves the key as it is.
+    nfl_team_refused: list = field(default_factory=list)
+    # Addendum 527 item 1 (3), verbatim: "YES, add it: the listing's id, and the stored match id beside it where a row
+    # carries it." Beside each entry of nfl_team_refused (same index, same length): the stored match id of the row of
+    # the listing's season carrying its id (_same_season_row), or None where no such row exists. Read by
+    # nfl_team_refused_line, which prints " (match <id>)" beside the listing id.
+    nfl_team_refused_match: list = field(default_factory=list)
+    # The stored match id of the row of the listing's season carrying a refused listing's id (the upsert's own lookup,
+    # _same_season_row), whatever its pair (#1123 review, Codex P2): read by sync-matches --match-ids STRICT only, so
+    # such a named row is reported as refused, never as absent from the provider's answer. A row the re-keys would have
+    # claimed (by its id history or its natural key) is not looked up and not named here. Not a count; not printed.
+    nfl_team_refused_rows: list = field(default_factory=list)
+    # THE NFL MEMBER AT THE TEAM LISTING (ARCHITECT 2026-11-25, addendum 542 item 1(a)), verbatim: "in the college
+    # competition, sync-teams does not link a team that holds a membership of the NFL competition. The listing is
+    # refused, counted on its own receipt line with the provider's team id, and no membership is stored. The team's own
+    # row is not touched: it is the NFL's club and stays so." The listing's provider team id of every such listing, in
+    # listing order: no membership added, no team created, nothing of the team's row written; also counted in
+    # `skipped` once. Item 1(b): a membership already stored is never taken away by sync-teams. Not printed by
+    # __str__: the sync-teams command prints nfl_member_team_refused_line on its own line when N > 0.
+    nfl_member_team_refused: list = field(default_factory=list)
+    # COUNT FIRST (ARCHITECT 2026-11-24, addendum 497 Q7; addendum 502 Q7, verbatim: "sync-odds' uncounted drops and
+    # sync-odds-football's skips get a printed count first, with 497's step (0); no exit changes with it."): reason ->
+    # [ids] for every game an odds sync did not read. sync_odds: stored match ids ("no provider id"; with match_ids,
+    # each named id that is no candidate: "not stored", "other competition", "other season", "not scheduled",
+    # "kickoff passed"). sync_odds_mlb: the client's whole-game drops, by provider game id ("no game id", "unreadable
+    # date", "no team name"), and "started", by stored match id. Not printed by __str__: the sync-odds command prints
+    # odds_not_read_line on its own line, before its summary.
+    odds_not_read: dict = field(default_factory=dict)
 
     def __str__(self) -> str:
         out = f"created={self.created} updated={self.updated} skipped={self.skipped}"
@@ -230,6 +277,31 @@ def odds_mismatch_line(ids) -> str:
     return f"orientation_mismatch_unpriced {len(ids)}" + (f": {', '.join(ids)}" if ids else "")
 
 
+def _reasons_line(name: str, reasons: dict) -> str:
+    """"<name> N" when nothing is in `reasons`, else "<name> N (reason n: ids · reason n: ids)"; an id of None is
+    counted, not listed."""
+    reasons = {k: list(v) for k, v in (reasons or {}).items() if v}
+    n = sum(len(v) for v in reasons.values())
+    if not n:
+        return f"{name} 0"
+    def part(why, ids):
+        shown = [str(i) for i in ids if i is not None]
+        return f"{why} {len(ids)}" + (f": {', '.join(shown)}" if shown else "")
+    return f"{name} {n} (" + " · ".join(part(k, v) for k, v in reasons.items()) + ")"
+
+
+def odds_not_read_line(d) -> str:
+    """Addendum 497 Q7 / 502 Q7: the games an odds sync did not read, by cause, on one plain line, always printed by
+    sync-odds (zero included) before its summary: "odds_not_read N" or "odds_not_read N (reason n: ids · ...)"."""
+    return _reasons_line("odds_not_read", d)
+
+
+def football_not_priced_line(d) -> str:
+    """Addendum 502 Q7: sync-odds-football's skips, by cause, on one plain line, always printed (zero included) before
+    its summary: "football_not_priced N" or "football_not_priced N (reason n: ids · ...)"."""
+    return _reasons_line("football_not_priced", d)
+
+
 def names_kept_line(n: int) -> str:
     """The ruled line (addendum 204 item 2), verbatim."""
     return f"names kept: {n} (a historical-season listing)"
@@ -259,6 +331,25 @@ def season_year(season) -> int | None:
 # (`provider_id_season_unknown`), never matched, never created. No canonical-spelling table, no `--season` dependence."
 # The prefetch cache keys a lookup (source id, season_year) for these sources; a SPORT_WIDE_SOURCES id keeps its plain
 # source-id key (#569).
+
+
+def _extra_ids_for_create(extra: dict | None, source: str) -> dict:
+    """The further external_ids keys a NEW row takes from NormalizedMatch.extra_ids (ARCHITECT 2026-12-04, addendum
+    649 item 2(e)), every value as served, null included (WEEK_KEY present with null still marks an NBA Cup row).
+    None (every adapter but api_basketball's Cup branch) gives {}: nothing is added and the row is written exactly as
+    before. The row's own provider key (`source`) is never taken from here."""
+    return {k: v for k, v in (extra or {}).items() if k != source}
+
+
+def _merge_extra_ids(ext: dict, extra: dict, source: str) -> None:
+    """Write NormalizedMatch.extra_ids into a stored row's external_ids on update (addendum 649 item 2(e)), in place.
+    THE NEVER-BLANK RULE (the update path's own, as status_raw, matchday and stage keep a stored value an absent one
+    would blank): an incoming null never replaces a stored non-null value; an incoming null for an absent key is
+    written (the key's presence is the mark). The row's own provider key (`source`) is never written from here."""
+    for k, v in extra.items():
+        if k == source or (v is None and ext.get(k) is not None):
+            continue
+        ext[k] = v
 
 
 def _cache_key(source: str, sid, season):
@@ -321,6 +412,13 @@ def provider_id_collision_line(entries) -> str:
                          for held, sid in entries) if entries else "")
 
 
+def placeholder_filled_line(ids) -> str:
+    """Addendum 500 Q1: "its own receipt line with the match ids". One plain line, printed by sync-matches only when
+    N > 0: "placeholder_filled N: <match ids>"."""
+    ids = [str(i) for i in ids]
+    return f"placeholder_filled {len(ids)}" + (f": {', '.join(ids)}" if ids else "")
+
+
 def season_unknown_line(ids) -> str:
     """The listings refused because their season, or the season of the stored row carrying their id, is unknown
     (addendum 310 item 3(a) and law 4: the lookup is scoped to a season, and an unknown one cannot be compared), and
@@ -329,6 +427,30 @@ def season_unknown_line(ids) -> str:
     plain line, printed by sync-matches only when N > 0: "provider_id_season_unknown N: <listing ids>"."""
     ids = [str(i) for i in ids]
     return f"provider_id_season_unknown {len(ids)}" + (f": {', '.join(ids)}" if ids else "")
+
+
+def nfl_team_refused_line(ids, matches=None) -> str:
+    """Addendum 500 item 3(a), verbatim: "THE NFL-TEAM REFUSAL of Q9, with its count line". The listings of the college
+    competition refused because either of their teams holds a membership of the NFL competition (Q9). One plain line,
+    printed by sync-matches only when N > 0: "nfl_team_refused N: <listing id> (match <stored id>), <listing id>, ...".
+    Addendum 527 item 1 (3), verbatim: "YES, add it: the listing's id, and the stored match id beside it where a row
+    carries it." `matches` is SyncResult.nfl_team_refused_match, beside `ids` (same index; None, or a shorter list, where
+    no stored row carries the listing's id). N counts the listings. sp_run.NFL_TEAM_REFUSED_LINE reads it back."""
+    ids = [str(i) for i in ids]
+    matches = list(matches or [])
+    parts = [sid + (f" (match {matches[i]})" if i < len(matches) and matches[i] is not None else "")
+             for i, sid in enumerate(ids)]
+    return f"nfl_team_refused {len(ids)}" + (f": {', '.join(parts)}" if parts else "")
+
+
+def nfl_member_team_refused_line(ids) -> str:
+    """Addendum 542 item 1(a), verbatim: "The listing is refused, counted on its own receipt line with the provider's
+    team id". The college competition's team listings refused because the stored team they name holds a membership of
+    the NFL competition (SyncResult.nfl_member_team_refused). One plain line, printed by sync-teams only when N > 0:
+    "nfl_member_team_refused N: <provider team id>, <provider team id>, ...", in listing order. N counts the listings.
+    sp_run.NFL_MEMBER_TEAM_REFUSED_LINE reads it back."""
+    ids = [str(i) for i in ids]
+    return f"nfl_member_team_refused {len(ids)}" + (f": {', '.join(ids)}" if ids else "")
 
 
 def newest_membership_years(s: Session, sport, team_ids=None) -> dict[int, int]:
@@ -497,22 +619,61 @@ class IngestionService:
             # #764: the newest stored membership year per team of this sport, read ONCE before any write of this
             # sync (so a listing's own membership never counts as its team's newest)
             newest = newest_membership_years(s, comp.sport) if season_year(season) is not None else {}
+            # addendum 542 item 1(a): the NFL competition's members, read ONCE per run (sync_teams adds memberships of
+            # this competition only, never of the NFL's, so the set is exact for the whole run); empty, with no query,
+            # outside the college competition (_nfl_members), and then no listing is looked up twice
+            nfl = self._nfl_members(s, comp)
             for nt in teams:
-                team = self._upsert_team(s, nt, result, season=season, newest_years=newest)
+                found = _NOT_LOOKED_UP
+                if nfl:
+                    found = self._find_team_by_source(s, nt.sport, nt.source, nt.source_id)
+                    if self._nfl_member_listed(nt, found, nfl, comp, result):
+                        continue
+                team = self._upsert_team(s, nt, result, season=season, newest_years=newest, found=found)
                 if season:
                     self._link_team_to_competition(s, team, comp, season)
-        log.info("sync_teams(%s): %s%s", competition_code, result,
-                 f" {names_kept_line(len(result.names_kept))}" if result.names_kept else "")
+        log.info("sync_teams(%s): %s%s%s", competition_code, result,
+                 f" {names_kept_line(len(result.names_kept))}" if result.names_kept else "",
+                 f" {nfl_member_team_refused_line(result.nfl_member_team_refused)}"
+                 if result.nfl_member_team_refused else "")
         return result
 
+    @staticmethod
+    def _nfl_member_listed(nt: NormalizedTeam, team: Team | None, nfl: frozenset, comp: Competition,
+                           result: SyncResult) -> bool:
+        """THE NFL MEMBER AT THE TEAM LISTING (ARCHITECT 2026-11-25, addendum 542 item 1(a)), verbatim: "in the college
+        competition, sync-teams does not link a team that holds a membership of the NFL competition. The listing is
+        refused, counted on its own receipt line with the provider's team id, and no membership is stored. The team's
+        own row is not touched: it is the NFL's club and stays so." `team` is the stored team the listing names
+        (_find_team_by_source), None when none is stored: a team not stored yet holds no membership and goes on as
+        today. `nfl` is _nfl_members' set, any season (500 Q9 names none). Addendum 545 item 1 Q6, verbatim: "YES: the
+        placeholder is exempt, by its primary id, in PR-A and in the command's set": the team's own provider id of the
+        listing's source (external_ids[source], never an id a merge recorded), through is_placeholder_team, as #1123's
+        refusal and #1119's fill read it. True when refused: the listing's provider team id is appended to
+        result.nfl_member_team_refused and counted in `skipped` once, and the caller writes nothing for it. Item 1(b):
+        nothing is removed, a stored membership of the college competition included."""
+        from src.ingestion.placeholder import is_placeholder_team
+
+        if team is None or team.id not in nfl or is_placeholder_team((team.external_ids or {}).get(nt.source)):
+            return False
+        log.warning("sync_teams(%s): %s team id %s REFUSED — team %s holds a membership of the NFL competition; "
+                    "not linked, its row not touched (addendum 542 item 1(a))", comp.code, nt.source, nt.source_id,
+                    team.id)
+        result.nfl_member_team_refused.append(str(nt.source_id))
+        result.skipped += 1
+        return True
+
     def _upsert_team(self, s: Session, nt: NormalizedTeam, result: SyncResult, season: str | None = None,
-                     newest_years: dict | None = None) -> Team:
+                     newest_years: dict | None = None, found=_NOT_LOOKED_UP) -> Team:
         """`season` (#764, ARCHITECT 2026-11-01, addendum 204 item 2): the listing's season. An EXISTING team on a
         listing whose season_year is OLDER than the team's newest stored membership year (any competition of the
         same sport) keeps its name and short_name; external_ids are written as always, and a withheld rename is
         recorded on result.names_kept. Equal, newer, an unknown year on either side, no membership yet, or no
-        season: renames as today. `newest_years` is sync_teams' one-query map; without it the team's own is read."""
-        team = self._find_team_by_source(s, nt.sport, nt.source, nt.source_id)
+        season: renames as today. `newest_years` is sync_teams' one-query map; without it the team's own is read.
+        `found` (addendum 542 item 1(a)): the stored team sync_teams' own lookup already resolved for this listing (a
+        Team, or None for none stored), so the college competition's listing is not looked up twice; left at
+        _NOT_LOOKED_UP (every other caller), the lookup runs here as before."""
+        team = self._find_team_by_source(s, nt.sport, nt.source, nt.source_id) if found is _NOT_LOOKED_UP else found
 
         if team:
             if self._historical_listing(s, team, season, newest_years):
@@ -662,6 +823,9 @@ class IngestionService:
                 # claims this season's re-key (a sync without --season lists several)
                 _cache["__listed__"] = {(str(nm.source_id), season_year(nm.season)) for nm in matches}
                 _cache["__placeholder_window__"] = comp.code in PLACEHOLDER_REKEY_COMPETITIONS
+            # addendum 500 Q9: the NFL competition's members, read ONCE per run (sync_matches creates no team and no
+            # membership, so the set is exact for the whole run); empty, with no query, outside the college competition
+            _cache["__nfl_members__"] = self._nfl_members(s, comp)
             total = len(matches)
             step = max(1, total // 10)  # report ~10 times through the loop
             series_rows = []            # (the row written, that listing entry's own series fields)
@@ -719,6 +883,29 @@ class IngestionService:
 
         if cache is None:
             cache = self._match_cache_for(s, comp, nm.source)
+        # THE NFL-TEAM REFUSAL (ARCHITECT 2026-11-24, addendum 500 Q9), verbatim: "in the college competition, a listing
+        # either of whose teams holds a membership of the NFL competition is refused at create and at update, counted
+        # with its id, never stored." Before every write path below (update by id, both re-keys, create): nothing of
+        # the listing is written, cached or claimed (_nfl_refused_row reads only the same-season row, and writes 297
+        # C(ii)'s mismatch key on it alone, addendum 527 item 1 (1 and 10)). Addendum 527 item 1 (7), verbatim: "THE
+        # PLACEHOLDER TEAM IS EXEMPT: the refusal never reads the placeholder team's own memberships. A listing is
+        # refused for a real team's NFL membership and for nothing else." The placeholder is identified as #1119's
+        # fill identifies it: the team's own provider id of the listing's source, through is_placeholder_team.
+        from src.ingestion.placeholder import is_placeholder_team
+
+        nfl = cache.get("__nfl_members__")
+        if nfl is None:
+            nfl = cache["__nfl_members__"] = self._nfl_members(s, comp)
+        members = [t for t in (home, away)
+                   if not is_placeholder_team((t.external_ids or {}).get(nm.source)) and t.id in nfl]
+        if members:
+            log.warning("sync_matches(%s): %s id %s REFUSED — team(s) %s hold a membership of the NFL competition; "
+                        "nothing of the listing written (addendum 500 Q9)", comp.code, nm.source, nm.source_id,
+                        ", ".join(str(t.id) for t in members))
+            result.nfl_team_refused.append(str(nm.source_id))
+            result.skipped += 1
+            self._nfl_refused_row(s, nm, home.id, away.id, comp, result, cache)
+            return None
         match, refusal = self._match_by_source(s, nm, comp, result, cache)
         if refusal:
             return None
@@ -760,6 +947,7 @@ class IngestionService:
                 return match
 
         if match:
+            self._fill_placeholder(s, match, home.id, away.id, nm, result, comp, cache)   # addendum 500 Q1-Q5
             nm = self._scores_by_team(match, home.id, away.id, nm, result, comp)
             if nm is None:                         # neither pair: refused, only the key written ("mismatch", 297 C(ii))
                 return None
@@ -772,6 +960,8 @@ class IngestionService:
                 ext.pop(SETTLEMENT_KEY, None)      # addendum 288 item 5(b): no settlement served, none kept
             if nm.kickoff_source is not None:      # kalshi_tennis only (addendum 288 item 1): re-read every sync
                 ext[KICKOFF_KEY] = nm.kickoff_source
+            if nm.extra_ids:                       # api_basketball's NBA Cup rows only (addendum 649 item 2(e))
+                _merge_extra_ids(ext, nm.extra_ids, nm.source)
             match.external_ids = ext
             result.updated += 1
             self._count_no_year_beside(nm, comp, result, cache, match)      # addendum 313 item 1(4), after the update
@@ -799,7 +989,9 @@ class IngestionService:
             referee=nm.referee,
             external_ids={nm.source: nm.source_id,
                           **({SETTLEMENT_KEY: nm.settlement} if nm.settlement is not None else {}),
-                          **({KICKOFF_KEY: nm.kickoff_source} if nm.kickoff_source is not None else {})},
+                          **({KICKOFF_KEY: nm.kickoff_source} if nm.kickoff_source is not None else {}),
+                          # api_basketball's NBA Cup rows only (addendum 649 item 2(e)); None elsewhere adds nothing
+                          **_extra_ids_for_create(nm.extra_ids, nm.source)},
         )
         held = self._collision_held(s, nm, cache)
         s.add(match)
@@ -850,6 +1042,120 @@ class IngestionService:
                     "neither the stored pair nor its reverse; provider_orientation reads mismatch, scores, kickoff and "
                     "status unwritten", comp.code, nm.source, nm.source_id, match.id)
         result.teams_mismatch_refused.append(match.id)
+
+    def _nfl_refused_row(self, s: Session, nm: NormalizedMatch, home_id: int, away_id: int, comp: Competition,
+                         result: SyncResult, cache: dict) -> None:
+        """A listing refused by addendum 500 Q9, read against the stored row of the listing's own season carrying its
+        provider id (the upsert's own lookup, _same_season_row, addendum 310 item 3(a)): a row of another season
+        carrying the id is another game and never read here, and no row the re-keys would claim (by its id history or
+        its natural key) is reached. With no such row: None beside the listing id on result.nfl_team_refused_match.
+        With one: its id beside the listing id (addendum 527 item 1 (3), verbatim: "YES, add it: the listing's id, and
+        the stored match id beside it where a row carries it.") and on result.nfl_team_refused_rows (--match-ids STRICT,
+        #1123 review, Codex P2). Addendum 527 item 1 (1 and 10), verbatim: "WRITE THE KEY, FOR mismatch ONLY. Q9's
+        "never stored" is about the listing. 297 C(ii)'s key is a fact about OUR row: its id no longer serves its
+        pair." A row whose pair the listing names neither way takes the mismatch key (score_orientation.
+        with_orientation_key, the one write main's MISMATCH path makes) and is listed on result.teams_mismatch_refused,
+        as main does; nothing of the listing is written and `skipped` is not counted again (the caller counted the
+        refusal once). "A refused listing naming the stored pair or its reverse leaves the key as it is", as built."""
+        from src.ingestion.score_orientation import MISMATCH, orientation, with_orientation_key
+
+        match = self._same_season_row(nm, cache)
+        if match is None:
+            result.nfl_team_refused_match.append(None)
+            return
+        if match.id is None:
+            s.flush()              # a row created earlier in this run (autoflush=False): the receipt names its id
+        result.nfl_team_refused_match.append(match.id)
+        result.nfl_team_refused_rows.append(match.id)
+        if orientation((match.home_team_id, match.away_team_id), (home_id, away_id)) != MISMATCH:
+            return                 # the stored pair or its reverse: the key as it is (527 item 1, 1 and 10)
+        ext = with_orientation_key(match.external_ids, MISMATCH)
+        if ext is not None:
+            match.external_ids = ext
+        log.warning("sync_matches(%s): %s id %s REFUSED for match %s — the listing's teams %s/%s are neither the stored "
+                    "pair %s/%s nor its reverse; provider_orientation mismatch written, nothing of the listing written "
+                    "(addendum 500 Q9, addendum 527 item 1)", comp.code, nm.source, nm.source_id, match.id, home_id,
+                    away_id, match.home_team_id, match.away_team_id)
+        result.teams_mismatch_refused.append(match.id)
+
+    @staticmethod
+    def _fill_placeholder(s: Session, match: Match, home_id: int, away_id: int, nm: NormalizedMatch,
+                          result: SyncResult, comp: Competition, cache: dict) -> None:
+        """THE PLACEHOLDER FILL (ARCHITECT 2026-11-24, addendum 500 Q1 to Q5), the upsert's update-by-id branch only
+        (Q4: "THE UPSERT ALONE. refresh-by-id is not touched and keeps refusing until the sync fills"). Q1, verbatim:
+        "position by position, every side that differs is the stored placeholder, the other side is equal, each filled
+        team is stored, is not the placeholder and is not the row's other team" (score_orientation.placeholder_fill).
+        The placeholder is the stored side whose provider id is placeholder.PLACEHOLDER_TEAM_ID (Q2: "never matched by
+        name"): the provider that id is of is api_american_football (item 1(a)), the one REKEY_SOURCES source, so the
+        fill runs where the run built its pair index (the re-key's own condition), and only in the college competition
+        (the college set the re-key already holds, PLACEHOLDER_REKEY_COMPETITIONS, {"NCAA"}; ARCHITECT 2026-11-25,
+        addendum 527 item 2 answer 2, verbatim: "THE COLLEGE COMPETITION ONLY, for now: the narrower one line."): a row
+        of another competition of the source is refused as today. Q5, verbatim:
+        "NO NEW CONSTANT: the kickoff window is the placeholder's own (PLACEHOLDER_RESOLVE_H ...); the
+        pair-collision window is the dry run's 48 (TWIN_H)": a served kickoff more than PLACEHOLDER_RESOLVE_H from the
+        stored one, or a live row of the season holding the filled pair OR ITS REVERSE within TWIN_H of the served
+        kickoff (527 item 2 answer 3, verbatim: "REFUSE ON THE SWAPPED PAIR TOO, as the re-key does."), writes
+        nothing here. Writes only the differing side(s) and re-indexes the run's pair index; the fill is listed on
+        result.placeholder_filled. Q3, verbatim: "THE SAME PASS: after the fill the pair reads SAME and the unchanged
+        SAME path writes what it writes today": the caller's _scores_by_team then reads SAME. Anything that does not
+        fill returns with the row untouched, and the caller's unchanged MISMATCH path refuses it."""
+        if nm.source not in REKEY_SOURCES or "__pairs__" not in cache:
+            return
+        if comp.code not in PLACEHOLDER_REKEY_COMPETITIONS:     # 527 item 2 answer 2: the college competition only
+            return
+        from datetime import timedelta
+
+        from sqlalchemy.orm import object_session
+
+        from src.ingestion.match_dedupe import TWIN_H
+        from src.ingestion.placeholder import PLACEHOLDER_RESOLVE_H, PLACEHOLDER_TEAM_ID, is_placeholder_team
+        from src.ingestion.score_orientation import placeholder_fill
+
+        old_h, old_a = match.home_team_id, match.away_team_id
+        placeholder = None
+        for tid in (old_h, old_a):
+            team = s.get(Team, tid) if tid is not None else None
+            if team is not None and is_placeholder_team((team.external_ids or {}).get(nm.source)):
+                placeholder = tid
+                break
+        if placeholder is None or not placeholder_fill((old_h, old_a), (home_id, away_id), placeholder):
+            return
+        if match.utc_date is None or nm.utc_date is None or \
+                abs(nm.utc_date - match.utc_date) > timedelta(hours=PLACEHOLDER_RESOLVE_H):
+            log.warning("sync_matches(%s): %s id %s NOT filled for match %s — the served kickoff %s is more than "
+                        "PLACEHOLDER_RESOLVE_H (%dh) from the stored %s (addendum 500 Q5); refused as a mismatch",
+                        comp.code, nm.source, nm.source_id, match.id, nm.utc_date, PLACEHOLDER_RESOLVE_H,
+                        match.utc_date)
+            return
+        pairs = cache["__pairs__"]
+        season = season_year(match.season)
+        # 527 item 2 answer 3: the filled pair and its swap, as the re-key reads both (`same` and `swapped`)
+        held = [m for m in pairs.get((season, home_id, away_id), []) + pairs.get((season, away_id, home_id), [])
+                if m is not match and m.status not in (MatchStatus.CANCELLED, MatchStatus.STALE_ORPHAN)
+                and m.utc_date is not None and abs(m.utc_date - nm.utc_date) <= timedelta(hours=TWIN_H)]
+        if held:
+            if any(m.id is None for m in held) or match.id is None:
+                object_session(match).flush()      # the #884 pattern: a row created in this run lists its id
+            log.warning("sync_matches(%s): %s id %s NOT filled for match %s — stored row(s) %s hold the filled pair "
+                        "%s/%s or its reverse within TWIN_H (%dh) (addendum 500 Q5; 527 item 2 answer 3); refused as a "
+                        "mismatch", comp.code, nm.source, nm.source_id, match.id, [m.id for m in held], home_id,
+                        away_id, TWIN_H)
+            return
+        if match.id is None:
+            object_session(match).flush()          # the #884 pattern: the receipt never lists None
+        old_key = (season, old_h, old_a)
+        if old_key in pairs:
+            pairs[old_key][:] = [m for m in pairs[old_key] if m is not match]
+        if old_h != home_id:
+            match.home_team_id = home_id
+        if old_a != away_id:
+            match.away_team_id = away_id
+        pairs.setdefault((season, home_id, away_id), []).append(match)
+        result.placeholder_filled.append(match.id)
+        log.warning("sync_matches(%s): %s id %s FILLED match %s — the stored placeholder team %s (provider id %s) "
+                    "takes the listed %s/%s (the stored pair %s/%s), the other side equal; written as the same pair "
+                    "(addendum 500 Q1)", comp.code, nm.source, nm.source_id, match.id, placeholder,
+                    PLACEHOLDER_TEAM_ID, home_id, away_id, old_h, old_a)
 
     @staticmethod
     def _scores_by_team(match: Match, home_id: int, away_id: int, nm: NormalizedMatch, result: SyncResult,
@@ -1017,7 +1323,28 @@ class IngestionService:
             return [m for m in rows if m.status not in retired and m.utc_date is not None
                     and nm.utc_date is not None and holds(m)]
 
+        # #1132 (ARCHITECT 2026-11-30, addendum 601 item 5; 2026-12-03, addendum 638 item 4(b)). Q2, verbatim: "(P,P)
+        # ONLY. A named side ties a listing to one game; the (X,P) re-key stays as ruled." Q3, verbatim: "BOTH PASSES.
+        # A listing that names the placeholder on both sides names no team, so it is no natural key in either window.
+        # This adds one refusal to the 12-hour rule and to the placeholder window; the order of the two passes (33 item
+        # 1) stands." Q4: an id in a stored row's own history is read before the natural key, as today (above). Q5:
+        # "The refused listing is counted and named on each run's console" (rekey_refused; the caller's warning names
+        # its id); the stored row is untouched. P is the provider's TBD team by its own id (addendum 500 Q2), through
+        # the shared definition. The college competition only (the placeholder window's set, as the placeholder fill's,
+        # 527 item 2 answer 2): #1132 is the college finding and no ruling names the NFL, whose 12-hour pass reads
+        # as on main (named on the PR for the architect). A row created earlier in this run has no id yet (no
+        # autoflush): it is named as such, never sorted against a stored id.
+        from src.ingestion.placeholder import is_placeholder_team
+
+        pp = placeholder_window and is_placeholder_team(nm.home_team_source_id) \
+            and is_placeholder_team(nm.away_team_source_id)
+
         def decide(same, swapped, what):
+            if pp:
+                rows = list({id(m): m for m in same + swapped}.values())
+                named = ", ".join(str(m.id) if m.id is not None else "a row created in this run" for m in rows)
+                return None, (f"it names the placeholder team on both sides, so it is no natural key{what}: row(s) "
+                              f"{named} not claimed (#1132, addendum 601 item 5 Q2/Q3)")
             if len(same) > 1:
                 return None, f"{len(same)} stored rows match its natural key{what} (ambiguous: {[m.id for m in same]})"
             if same:
@@ -1046,6 +1373,19 @@ class IngestionService:
             if same or swapped:
                 return decide(same, swapped, " (placeholder window)")
         return None, None
+
+    @staticmethod
+    def _nfl_members(s: Session, comp: Competition) -> frozenset:
+        """Addendum 500 Q9: "in the college competition, a listing either of whose teams holds a membership of the NFL
+        competition is refused". The team ids holding a competition_teams row of the NFL competition (code "NFL", the
+        college competition's sport), in ANY season: Q9 names no season. For any competition but the college one
+        ("NCAA") the set is empty and no query runs. One query; sync_matches reads it once per run."""
+        if comp.code != "NCAA":
+            return frozenset()
+        return frozenset(s.execute(
+            select(CompetitionTeam.team_id)
+            .join(Competition, Competition.id == CompetitionTeam.competition_id)
+            .where(Competition.sport == comp.sport, Competition.code == "NFL")).scalars())
 
     @staticmethod
     def _match_cache_for(s: Session, comp: Competition, source: str) -> dict:
@@ -1322,6 +1662,9 @@ class IngestionService:
             comp = self._get_competition(s, competition_code)
             if not comp:
                 log.warning("Competition %s not in DB.", competition_code)
+                if match_ids:
+                    # addendum 502 Q7: a named game is never silent, the competition missing included
+                    result.odds_not_read["competition not in the DB"] = sorted(match_ids)
                 return result
 
             stmt = select(Match).where(Match.competition_id == comp.id)
@@ -1339,14 +1682,36 @@ class IngestionService:
             # 20) cut a named list, silently.
             stmt = stmt.order_by(Match.utc_date, Match.id)
             candidates: list[Match] = []
+            seen: set[int] = set()
             for match in s.execute(stmt).scalars():
+                seen.add(match.id)
                 source_id = (match.external_ids or {}).get(self.source)
                 if not source_id:
+                    # addendum 502 Q7: counted (league mode: every such match, dropped before the limit; with
+                    # match_ids: the named ones only)
+                    if match_ids is None or match.id in match_ids:
+                        result.odds_not_read.setdefault("no provider id", []).append(match.id)
                     continue
                 candidates.append(match)
 
             if match_ids is not None:
                 candidates = [m for m in candidates if m.id in match_ids]
+                # addendum 502 Q7: a named id the filter above left out, classified by one read of its stored row
+                for mid in sorted(set(match_ids) - seen):
+                    row = s.get(Match, mid)
+                    if row is None:
+                        why = "not stored"
+                    elif row.competition_id != comp.id:
+                        why = "other competition"
+                    elif season and row.season != season:
+                        why = "other season"
+                    elif upcoming_only and row.status != MatchStatus.SCHEDULED:
+                        why = "not scheduled"
+                    elif upcoming_only and (row.utc_date is None or row.utc_date < utc_now_naive()):
+                        why = "kickoff passed"
+                    else:
+                        why = "not a candidate"          # unreachable by the filter above; never silent if it is
+                    result.odds_not_read.setdefault(why, []).append(mid)
             elif limit:
                 candidates = candidates[:limit]
 
@@ -1422,7 +1787,7 @@ class IngestionService:
         from datetime import datetime
         from src.db.schema import CompetitionTeam, Injury
 
-        result = SyncResult()
+        result, reads = SyncResult(), []
         with session_scope() as s:
             comp = self._get_competition(s, competition_code)
             if not comp:
@@ -1443,8 +1808,9 @@ class IngestionService:
 
             now = utc_now_naive()
             for team in teams:
-                self._sync_injuries_for_team(s, team, season, now, result)
+                self._sync_injuries_for_team(s, team, season, now, result, reads)
 
+        self._record_injuries(reads)             # after the commit, never fatal (addendum 762 item 3(g))
         log.info("sync_injuries(%s): %s", competition_code, result)
         return result
 
@@ -1459,7 +1825,7 @@ class IngestionService:
         playing, hitting the API for all 20 PL teams is wasteful.
         """
         from datetime import datetime
-        result = SyncResult()
+        result, reads = SyncResult(), []
         if not team_ids:
             return result
         with session_scope() as s:
@@ -1470,12 +1836,45 @@ class IngestionService:
                 result.failed_reads.append(f"team {tid}: not in DB, no read made")
             now = utc_now_naive()
             for team in teams:
-                self._sync_injuries_for_team(s, team, season, now, result)
+                self._sync_injuries_for_team(s, team, season, now, result, reads)
+        self._record_injuries(reads)             # after the commit, never fatal (addendum 762 item 3(g))
         log.info("sync_injuries_for_teams(%s): %s", team_ids, result)
         return result
 
+    def _note_injuries_read(self, reads, team, source_id, status: str, entries=(), error=None) -> None:
+        """One team's read for the availability record (addendum 762 item 3): only the soccer adapter keeps its raw
+        answer (api_football.RawAnswer), so no other sport's read is noted. It never raises."""
+        answer = getattr(self.adapter, "last_injuries_answer", None)
+        if reads is None or self.source != "api_football" or answer is None:
+            return
+        try:
+            from src.availability.soccer_injuries import TeamRead
+            reads.append(TeamRead(team_id=team.id, source_team=str(source_id), answer=answer, status=status,
+                                  entries=[dict(e) for e in entries], at=utc_now_naive(),
+                                  error=f"{type(error).__name__}: {error}" if error is not None else None))
+        except Exception as e:  # noqa: BLE001 - the sync's rows and exit never depend on the record
+            log.warning("availability record: team %s not noted: %s", getattr(team, "id", None), type(e).__name__)
+
+    def _record_injuries(self, reads) -> None:
+        """THE HOOK (ARCHITECT 2026-12-23, addendum 762 item 3(g)), verbatim: "after the sync's commit, non-fatal, no
+        provider call added, the sync's exit and --strict as they are." One plain line, printed before the command's
+        own summary; whatever goes wrong here is that line's and the log's to say, never the sync's."""
+        if not reads:
+            return
+        try:
+            from src.availability import soccer_injuries
+            line = soccer_injuries.record_reads(reads).line()
+        except Exception as e:  # noqa: BLE001 - non-fatal, by the ruling
+            log.warning("availability record: the injuries hook failed: %s", type(e).__name__)
+            line = (f"  availability record (api_football_injuries): NOT RECORDED, the hook failed "
+                    f"({type(e).__name__}); the injuries sync stands")
+        try:
+            print(line, flush=True)
+        except Exception as e:  # noqa: BLE001 - a stream that cannot be written is not the sync's failure
+            log.warning("availability record: its line could not be printed: %s", type(e).__name__)
+
     def _sync_injuries_for_team(
-        self, s, team, season: str, now, result: SyncResult,
+        self, s, team, season: str, now, result: SyncResult, reads: list | None = None,
     ) -> None:
         """Fetch and write injuries for a single team. Mutates `result`.
 
@@ -1502,6 +1901,7 @@ class IngestionService:
             log.warning("Injury fetch failed for team %d: %s", team.id, e)
             result.skipped += 1
             result.failed_reads.append(f"team {team.id} ({team.name}): fetch failed: {type(e).__name__}")
+            self._note_injuries_read(reads, team, source_id, "failed", error=e)
             return
         if not injuries:              # addendum 40 item 4: the provider answered, with no entry (named, not failed)
             result.empty_answers.append(team.name)
@@ -1534,6 +1934,7 @@ class IngestionService:
         s.query(Injury).filter(Injury.team_id == team.id).delete()
         kept = 0
         player_ids: list = []         # #458: (row, provider player id), written after the flush
+        stored: list = []             # the entries the table is given, as the adapter returned them (762 item 3(a))
         for inj in injuries:
             pname = inj.get("player_name")
             if not pname or not str(pname).strip():
@@ -1570,8 +1971,10 @@ class IngestionService:
             s.add(row)
             if inj.get("player_source_id") is not None:
                 player_ids.append((row, inj["player_source_id"]))
+            stored.append(inj)
             result.created += 1
             kept += 1
+        self._note_injuries_read(reads, team, source_id, "complete" if injuries else "empty", stored)
         # THE PROVIDER PLAYER ID (ARCHITECT 2026-10-17, addendum 112 item 10, #458): "key by provider player id,
         # name as display only". The column is unmapped (the ORDER LINE note): stored by guarded Core SQL after the
         # flush, a no-op until migrate_injury_player_source_id.py has run.
@@ -2169,6 +2572,33 @@ class IngestionService:
         result = SyncResult()
         unmatched_events: list[str] = []
 
+        # addendum 502 Q7: the whole games the client's odds reads dropped, by provider game id, once per game over
+        # the run (the rollover's per-game read is a retry of the same game, never a second count), and a game some
+        # read did return rows for is taken off at the end (it was read)
+        client_reasons: set[str] = set()
+        listed_gids: set = set()
+        read_gids: set = set()
+
+        def _not_read(read=()):
+            read_gids.update(read)          # the provider game ids this read returned rows for
+            for why, gids in (getattr(client, "last_dropped", None) or {}).items():
+                client_reasons.add(why)
+                bucket = result.odds_not_read.setdefault(why, [])
+                for gid in gids:
+                    if gid is not None:
+                        if gid in listed_gids:
+                            continue
+                        listed_gids.add(gid)
+                    bucket.append(gid)      # a None id cannot be matched across reads: counted per read
+
+        def _not_read_final():
+            for why in client_reasons:
+                kept = [g for g in result.odds_not_read.get(why, []) if g is None or g not in read_gids]
+                if kept:
+                    result.odds_not_read[why] = kept
+                else:
+                    result.odds_not_read.pop(why, None)
+
         def _none(m, answer, game_id=None):
             result.no_book_odds.append({"match_id": m.id, "game": f"{m.away_team.name} @ {m.home_team.name}",
                                         "game_id": game_id, "answer": answer})
@@ -2178,6 +2608,7 @@ class IngestionService:
         except APIBaseballError as e:
             _log(f"✗ odds fetch: {e}")
             return SyncResult(skipped=1, no_book_odds_run="window_failed")
+        _not_read(ow.api_baseball_game_id for ow in odds_rows or ())
 
         if not odds_rows:
             _log(f"  · no odds returned for season {season} (window may be empty right now)")
@@ -2213,6 +2644,7 @@ class IngestionService:
                 stored = _mlb_store_odds(s, match, rows)
                 if stored is None:
                     post_first_pitch += 1
+                    result.odds_not_read.setdefault("started", []).append(match.id)     # addendum 502 Q7
                     continue
                 if not stored[1]:            # stored, but no complete book: the fallback never asks it again
                     _none(match, "incomplete", game_id)
@@ -2332,6 +2764,7 @@ class IngestionService:
                         _log(f"    ✗ per-game odds {gid}: {e}")
                         _none(m, "failed", gid)
                         continue
+                    _not_read([gid] if rows else ())
                     if not rows:
                         _log(f"    · provider has no odds yet for "
                              f"{m.away_team.name} @ {m.home_team.name} "
@@ -2341,6 +2774,9 @@ class IngestionService:
                     stored = _mlb_store_odds(s, m, rows)
                     if stored is None:
                         _none(m, "started", gid)
+                        # addendum 502 Q7: a game that started while its own read was in flight stored no odds;
+                        # counted as the bulk branch counts it (#1128 review, Codex P2)
+                        result.odds_not_read.setdefault("started", []).append(m.id)
                         continue
                     if not stored[1]:
                         _none(m, "incomplete", gid)
@@ -2349,6 +2785,7 @@ class IngestionService:
                     result.updated += 1
                 _log(f"  rollover fallback: filled {filled}/{len(missing)}")
 
+        _not_read_final()
         _log(f"sync_odds_mlb: created={result.created} "
              f"games={result.updated} skipped={result.skipped}")
         return result
@@ -2718,6 +3155,8 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     ad = APIAmericanFootballAdapter()
     swapped: list[int] = []         # addendum 295 item 5(b): the ids priced into the stored orientation
     mismatch_unpriced: list[int] = []   # addendum 297 C(ii): the ids refused (key "mismatch"), never fetched
+    # addendum 502 Q7: reason -> [stored match ids] of every game the run left unpriced, counted (no exit change)
+    not_priced: dict[str, list] = {}
     created = games = snapshots = 0
     deferred_total = recovered = 0
     games_by_comp: dict[str, int] = {}
@@ -2730,7 +3169,11 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
             Match.utc_date <= now + timedelta(days=8),
         ).order_by(Match.utc_date)).scalars())
         if match_ids is not None:      # closing runs (addendum 21 item 3, C3): the covered games only
+            window_ids = {m.id for m in upcoming}
             upcoming = [m for m in upcoming if m.id in match_ids]
+            outside = sorted(set(match_ids) - window_ids)
+            if outside:                # addendum 502 Q7: a named id the 8-day SCHEDULED window does not hold
+                not_priced["named, not in the window"] = outside
         # DELINEATION (ARCHITECT 2026-10-07): the window is NFL + NCAA (college
         # rides Sport.NFL); the line names each competition it covers, from the data
         def comp_of(m):
@@ -2756,6 +3199,7 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
                 gid = (m.external_ids or {}).get("api_american_football")
                 if not gid:
                     report(f"    · {comp_of(m)}: no provider id for {m.away_team.name} @ {m.home_team.name}")
+                    not_priced.setdefault("no provider id", []).append(m.id)
                     continue
                 try:
                     fetched.append((m, paced(gid), rnd, utc_now_naive()))   # stamped at FETCH time
@@ -2764,6 +3208,7 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
                     wait = max(wait, e.retry_after)
                 except Exception as e:  # provider hiccup: skip, don't wipe
                     report(f"    ✗ {comp_of(m)} odds fetch {gid}: {e}")
+                    not_priced.setdefault("fetch error", []).append(m.id)
             if not deferred:
                 break
             deferred_total += len(deferred) if rnd == 0 else 0
@@ -2772,6 +3217,7 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
             if rnd >= ODDS_RETRY_ROUNDS:
                 report(f"    ✗ still rate limited after {rnd} retry round(s): {len(deferred)} game(s) unpriced "
                        f"({by_comp(deferred)})")
+                not_priced.setdefault("still rate limited", []).extend(m.id for m in deferred)
                 break
             rnd += 1
             report(f"    ↻ {len(deferred)} game(s) rate limited ({by_comp(deferred)}) — retrying after {wait:.0f}s "
@@ -2785,6 +3231,7 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
         for m, rows, _, fetched_at in fetched:
             if not rows:
                 report(f"    · {comp_of(m)}: no odds yet for {m.away_team.name} @ {m.home_team.name}")
+                not_priced.setdefault("no rows", []).append(m.id)
                 continue
             s.query(Odds).filter(Odds.match_id == m.id,
                                  Odds.source == ad.source_name).delete()
@@ -2848,4 +3295,6 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
             # addendum 295 item 5(b): every row priced with HOME and AWAY swapped into the stored orientation
             "orientation_swapped": swapped,
             # addendum 297 C(ii): every row refused because its key reads "mismatch" (not fetched, not priced)
-            "orientation_mismatch_unpriced": mismatch_unpriced}
+            "orientation_mismatch_unpriced": mismatch_unpriced,
+            # addendum 502 Q7: every game left unpriced, by cause (football_not_priced_line)
+            "not_priced": not_priced}

@@ -1,6 +1,6 @@
 {
  "series": "KXNCAAMBGAME",
- "ruled": "ARCHITECT 2026-11-15, addendum 392 item 2 (the 253 proposed lines); addenda 393 item 2 and 394 item 1 (the 60 hand-ruled lines)",
+ "ruled": "ARCHITECT 2026-11-15, addendum 392 item 2 (the 253 proposed lines); addenda 393 item 2 and 394 item 1 (the 60 hand-ruled lines); ARCHITECT 2026-12-14, addendum 711 item 6 (the 44 lines)",
  "lines": [
   {
    "name": "Abilene Christian",
@@ -1566,6 +1566,226 @@
    "name": "William & Mary",
    "key": "api_basketball",
    "id": "2209"
+  },
+  {
+   "name": "Allen",
+   "key": "api_basketball",
+   "id": "3219"
+  },
+  {
+   "name": "Austin Peay",
+   "key": "api_basketball",
+   "id": "1823"
+  },
+  {
+   "name": "Belmont",
+   "key": "api_basketball",
+   "id": "1826"
+  },
+  {
+   "name": "Delaware St.",
+   "key": "api_basketball",
+   "id": "1885"
+  },
+  {
+   "name": "Denver",
+   "key": "api_basketball",
+   "id": "1886"
+  },
+  {
+   "name": "Drexel",
+   "key": "api_basketball",
+   "id": "1889"
+  },
+  {
+   "name": "Ecclesia",
+   "key": "api_basketball",
+   "id": "1898"
+  },
+  {
+   "name": "Fisher",
+   "key": "api_basketball",
+   "id": "3248"
+  },
+  {
+   "name": "Houston Christian",
+   "key": "api_basketball",
+   "id": "1939"
+  },
+  {
+   "name": "Indiana St.",
+   "key": "api_basketball",
+   "id": "1948"
+  },
+  {
+   "name": "Judson",
+   "key": "api_basketball",
+   "id": "1958"
+  },
+  {
+   "name": "NC St.",
+   "key": "api_basketball",
+   "id": "194"
+  },
+  {
+   "name": "New Mexico",
+   "key": "api_basketball",
+   "id": "2034"
+  },
+  {
+   "name": "North Carolina",
+   "key": "api_basketball",
+   "id": "2039"
+  },
+  {
+   "name": "North Florida",
+   "key": "api_basketball",
+   "id": "2043"
+  },
+  {
+   "name": "North Texas",
+   "key": "api_basketball",
+   "id": "1496"
+  },
+  {
+   "name": "Northern Arizona",
+   "key": "api_basketball",
+   "id": "2046"
+  },
+  {
+   "name": "Northern Kentucky",
+   "key": "api_basketball",
+   "id": "2050"
+  },
+  {
+   "name": "Northwestern St.",
+   "key": "api_basketball",
+   "id": "2054"
+  },
+  {
+   "name": "Reinhardt",
+   "key": "api_basketball",
+   "id": "2090"
+  },
+  {
+   "name": "Santa Clara",
+   "key": "api_basketball",
+   "id": "2111"
+  },
+  {
+   "name": "Seton Hall",
+   "key": "api_basketball",
+   "id": "2112"
+  },
+  {
+   "name": "South Alabama",
+   "key": "api_basketball",
+   "id": "2115"
+  },
+  {
+   "name": "Stetson",
+   "key": "api_basketball",
+   "id": "2135"
+  },
+  {
+   "name": "Stony Brook",
+   "key": "api_basketball",
+   "id": "220"
+  },
+  {
+   "name": "Texas College",
+   "key": "api_basketball",
+   "id": "6681"
+  },
+  {
+   "name": "Toledo",
+   "key": "api_basketball",
+   "id": "204"
+  },
+  {
+   "name": "Utah Tech",
+   "key": "api_basketball",
+   "id": "2379"
+  },
+  {
+   "name": "West Georgia",
+   "key": "api_basketball",
+   "id": "6686"
+  },
+  {
+   "name": "Wright St.",
+   "key": "api_basketball",
+   "id": "206"
+  },
+  {
+   "name": "Bryan College",
+   "key": "api_basketball",
+   "id": "1842"
+  },
+  {
+   "name": "College of Biblical Studies",
+   "key": "api_basketball",
+   "id": "6201"
+  },
+  {
+   "name": "Justice University",
+   "key": "api_basketball",
+   "id": "6648"
+  },
+  {
+   "name": "LeTourneau",
+   "key": "api_basketball",
+   "id": "5777"
+  },
+  {
+   "name": "McNeese",
+   "key": "api_basketball",
+   "id": "1990"
+  },
+  {
+   "name": "Miami (OH)",
+   "key": "api_basketball",
+   "id": "1495"
+  },
+  {
+   "name": "Mississippi Valley St.",
+   "key": "api_basketball",
+   "id": "2004"
+  },
+  {
+   "name": "Mount Aloysius",
+   "key": "api_basketball",
+   "id": "2513"
+  },
+  {
+   "name": "Queens University",
+   "key": "api_basketball",
+   "id": "2430"
+  },
+  {
+   "name": "St. Bonaventure",
+   "key": "api_basketball",
+   "id": "2125"
+  },
+  {
+   "name": "Tennessee-Martin",
+   "key": "api_basketball",
+   "id": "2176"
+  },
+  {
+   "name": "UT Rio Grande Valley",
+   "key": "api_basketball",
+   "id": "248"
+  },
+  {
+   "name": "Utah Valley",
+   "key": "api_basketball",
+   "id": "222"
+  },
+  {
+   "name": "VCU",
+   "key": "api_basketball",
+   "id": "2182"
   }
  ]
 }

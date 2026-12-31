@@ -46,6 +46,14 @@ MODEL_VERSION = "nfl_elo_v1"
 # renamed or removed; every row still reaches the Desk, which calls each one PASS: desk_policy.NFL_MARKET_ONLY_RULE),
 # and the note's lead sentence says the same. Item 3: its predictions keep being exported as a SHADOW, labelled
 # uncertified, until the forward confirmation is read.
+# TYPED, NOT READ (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(c), verbatim): "THE TWO THAT TYPE THEIR LABEL
+# (#780's rows 3 and 4) STAY TYPED. The Desk's market-only rule and the export's own field change only with the ruling
+# that lifts them; neither follows a registry read by itself. Say so in a comment at each, in that PR." This is row 3:
+# CERTIFICATION below and the note's lead sentence in export_nfl_predictions ("UNCERTIFIED (addendum 214): ...") STAY
+# TYPED here, never read from registry.certification_of. A registry entry that reads nfl_elo_v1 certified changes
+# neither; only the architect's ruling that lifts addendum 214 (on the confirmation read, item 3) does. The graded
+# results file's "model_certification" (export_nfl_results, addendum 483 item 5(a)) is the one that IS read from the
+# registry; this slate field is not. (The Cockpit reads any value of this field as uncertified: cardUncertified.)
 CERTIFICATION = ("uncertified (addendum 214): nfl_elo_v1 failed its frozen gate on the complete warm-up; a shadow, "
                  "market-only until the confirmation read")
 
@@ -234,7 +242,7 @@ def refuse_out_path(out_path: str) -> None:
 def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
                            receipts: dict | None = None,
                            hours_ahead: float | None = None, desk: bool | None = None,
-                           out_path: str | None = None) -> str:
+                           out_path: str | None = None, run_started_at: str | None = None) -> str:
     # Export windowing (architect 2026-09-28): the FILE's rows are scoped to
     # kickoffs in [now, now + window]; predictions are generated and stored
     # exactly as before (early-week claims stay for CLV). hours_ahead wins
@@ -265,13 +273,14 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
             odds_rows = list(s.execute(select(Odds).where(
                 Odds.match_id == m.id, Odds.market == "1X2")).scalars())
             market = None
-            from src.walters.close import close_1x2, outcomes_for, priced
+            from src.walters.close import book_capture_fields, close_1x2, outcomes_for, priced
             _cl = close_1x2(odds_rows, m.utc_date, outcomes_for(m.sport)) if odds_rows else None   # #167 + #207
             if priced(_cl):
                 market = {
                     "bookmaker_count": _cl["books"],
                     "fair_prob": {k: round(v, 4) for k, v in _cl["fair"].items()},
                     "fair_source": "1X2",
+                    **book_capture_fields(_cl, s),      # F2, F4 (#1102 PR1): the priced block only, never the fallback
                 }
             elif _fb_live():
                 # Spread->win-prob fallback (2026-09-26): no 1X2 consensus but
@@ -310,7 +319,7 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
             # DISPLAY/WARNING ONLY — quarantine below still keys on the book
             # divergence exactly as ratified.
             from src.walters.venue import (KALSHI_EXEC_NULL, kalshi_exec, kalshi_home_prob, kalshi_legs,
-                                           latest_kalshi_by_selection, venue_gap)
+                                           kalshi_legs_captured_at, latest_kalshi_by_selection, venue_gap)
             _ksnaps = list(s.execute(select(OddsSnapshot).where(
                 OddsSnapshot.match_id == m.id,
                 OddsSnapshot.source == "kalshi")).scalars())
@@ -318,6 +327,7 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
             from src.walters.kalshi_legs import guard_snaps, status_block
             _ksnaps, _kmm = guard_snaps(_ksnaps, s)
             kal = kalshi_home_prob(_ksnaps, m.utc_date)
+            _klatest = latest_kalshi_by_selection(_ksnaps, m.utc_date)   # one map for kalshi_legs and F3
             gap_pp, venue_flag = venue_gap(_fair.get("HOME"),
                                            kal["home"] if kal else None)
             from src.walters.line_move import line_move_for_match
@@ -367,7 +377,8 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
                                two_way=True) if kal else
                    dict(KALSHI_EXEC_NULL)),
                 # ORDER LINE (ARCHITECT 2026-10-04, additive): each leg's ticker + quotes
-                "kalshi_legs": kalshi_legs(latest_kalshi_by_selection(_ksnaps, m.utc_date)),
+                "kalshi_legs": kalshi_legs(_klatest),
+                "kalshi_legs_captured_at": kalshi_legs_captured_at(_klatest),   # F3 (#1102 PR1): null with kalshi_legs
                 "input_quality": {
                     "book_odds": (market or {}).get("bookmaker_count", 0),
                     "injuries": inj,
@@ -399,12 +410,14 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
                             f"nfl_predictions_{utc_now_naive().strftime('%Y-%m-%d')}.json")
     payload = {
         "exported_at": utc_now_naive().isoformat() + "Z",
+        **({"run_started_at": run_started_at} if run_started_at is not None else {}),   # F1 (#1102 PR1)
         "git_sha": _git_sha(),
         "sport": "nfl",
         "model_version": MODEL_VERSION,
         "contains_predictions": True,
         "rehearsal": False,
         "live_since": f"{NFL_LIVE_SINCE:%Y-%m-%d} (Week 3; ratified after two graded weeks)",
+        # "certification" and the note's lead: typed, never a registry read (addendum 483 item 5(c), at CERTIFICATION)
         "certification": CERTIFICATION,                                    # addendum 214 item 4(a): additive
         "note": ("UNCERTIFIED (addendum 214): v1 Elo, a shadow; the Desk calls every row PASS, market-only "
                  "until the confirmation read. CONTRACT RULE: rows whose "  # addendum 208: the clause, verbatim
@@ -426,7 +439,10 @@ def export_nfl_predictions(days_ahead: int = 8, out_dir: str = "exports",
     return path
 
 
-VALUE_FLOOR_PP = 4.0   # the Desk's NFL floor; the value-shadow cohort uses the same
+# The Desk's NFL floor (desk_policy.POLICY["NFL"]["eMin"]), kept here as a second constant; no test ties the two.
+# The grader's value-shadow cohort uses the same number, at the ANCHOR; it is not the Desk's desk.value_shadow,
+# decided at the page (ARCHITECT 2026-12-14, addendum 711 item 5(b); #1268).
+VALUE_FLOOR_PP = 4.0
 
 
 def _book_anchor(s, m):
@@ -488,9 +504,11 @@ def value_side_grade(p_home: float, anchor_home: float | None, close_home: float
     """value_side_clv = model p − close p on the VALUE side: the side where
     model − market was positive at the anchor. Beside pick-vs-close (the
     model's top pick vs the close), never replacing it. shadow = the value
-    side is not the top pick and cleared the floor at the anchor (the
-    Cockpit's v1.2-candidate value_shadow cohort). None without an anchor
-    and a close, or when the anchor edge is exactly zero."""
+    side is not the top pick and cleared the floor at the anchor: THE
+    GRADER'S value-shadow cohort, not the Desk's desk.value_shadow, which
+    is decided at the page (ARCHITECT 2026-12-14, addendum 711 item 5(b);
+    #1268). None without an anchor, without a priced close, or when the
+    anchor edge is exactly zero."""
     if anchor_home is None or close_home is None:
         return None
     edge_home = p_home - anchor_home
@@ -821,7 +839,8 @@ def export_nfl_results(days_back: int | None = None, out_dir: str = "exports") -
                            # minus entry is the Cockpit P&L's, on fills). Its alias `clv` (ruled to go in the release
                            # after v1.5.0; shipped through v1.6.2) is removed (#621)
                            "model_close_divergence": round(clv, 4) if clv is not None else None,
-                           # value side (additive, rulings 2026-09-29): null when unanchored
+                           # value side (additive, rulings 2026-09-29): null with no anchor, no priced close, or an
+                           # anchor edge of exactly zero (value_side_grade; addendum 711 item 5(d)(ii))
                            "value_side": vg["side"] if vg else None,
                            "value_side_clv": round(vg["value_side_clv"], 4) if vg else None,
                            "value_shadow": vg["shadow"] if vg else None,
@@ -859,10 +878,17 @@ def export_nfl_results(days_back: int | None = None, out_dir: str = "exports") -
         record[reh.RECORD_KEY] = _both
     pre_live = {"note": "preseason + pre-live rows (before Week 3); never pooled into the season record",
                 "count": len(pre), "record": _rec(pre), "results": pre}
+    # THE GRADED RECORD'S LABEL (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): ONE top-level field, a header
+    # and not per game, read from the registry now (certification_header: family NFL, keyed on the constant
+    # MODEL_VERSION as closing.nfl_certification keys it), with since when from the entry's own certification text, so
+    # a game called while v1 stood certified is not relabelled. Never raises: a failed read is "unread" (law 4).
+    from src.walters import registry as _registry
+    certification = _registry.certification_header("NFL", MODEL_VERSION)
     with open(path, "w") as f:
         _json.dump({"exported_at": utc_now_naive().isoformat() + "Z",
                     "git_sha": _git_sha(),
                     "sport": "nfl",
+                    "model_certification": certification,      # addendum 483 item 5(a): the one top-level field
                     "note": "record is variance, not signal — for the consumer to grade against",
                     "window": window, "record": record,
                     "count": len(live), "results": live, "pre_live": pre_live,

@@ -6,6 +6,16 @@ Issue (addendum 276 item 2). This file describes; the rules are in
 
 ## What it is
 
+**Purpose (the operator, 2026-11-24)**
+
+"my goal is never to commercialize this. The reason why I keep this [in] a
+public repo is so that others can learn but then also potentially
+contribute. This is always going to be open source and I won't be selling
+predictions. This is part of a mission around unlocking capabilities for
+individual people so that anybody with some resources can build their own
+sports prediction service that they can do what they please with, but this
+is the original"
+
 - A multi-sport prediction and calibration system (Python, SQLite and
   SQLAlchemy, CLI-driven) that feeds a browser Cockpit (CLAUDE.md, opening).
 - The mission, quoted from CLAUDE.md "Mission" (architect, 2026-09-26):
@@ -91,6 +101,20 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # key names: .env.example
 python cli.py init-db           # the schema (docs/CLI.md "Setup & discovery")
+# init-db makes the mapped schema alone. These eleven make what it lacks (a marker an ingest
+# needs, or a column the ORM does not map), in an order that runs (addendum 768 item 5; #1356).
+# Each refuses where no database exists (addendum 112 item 1).
+python migrate_ncaa_cfbd_labels.py          # ncaa_cfbd_labels' marker: ncaa-cfbd-labels writes after it
+python migrate_ncaa_cfbd_v2.py              # its marker (season_type and the ingest records on an older store)
+python migrate_ncaa_cfbd_week.py            # its marker (the week column on an older store); needs the two above
+python migrate_ncaa_cfbd_pregame.py         # ncaa_cfbd_pregame's marker: CFBD's pregame neutral flag
+python migrate_kalshi_settled_markets.py    # kalshi_settled_markets' marker: kalshi-history writes after it
+python migrate_cup_lineup_observations.py   # its marker: observe-cup-lineups writes after it
+python migrate_availability_record.py       # the availability record's marker (its tables on an older store)
+python migrate_kalshi_ticker.py             # odds_snapshots.market_ticker (the order line's ticker)
+python migrate_odds_source_updated_at.py    # source_updated_at on odds and odds_snapshots
+python migrate_injury_player_source_id.py   # injuries.player_source_id
+python migrate_match_series_fields.py       # the four statsapi series columns on matches
 python cli.py sync-competitions --sport soccer
 python cli.py sync-teams --competition PL --season "2026/27"
 python cli.py sync-matches --competition PL --season "2026/27"
@@ -103,10 +127,12 @@ python -m pytest -q tests       # throwaway SQLite (tests/conftest.py), never da
 `OnCalendar=`, UTC unless a zone is named); the host runs the latest tag
 (docs/RELEASES.md "Release record"). A chain timer starts the templated
 `sp-chain` service, which runs `deploy/hosting/sp_run.py` over the chain's steps
-in `deploy/hosting/chains.py` `CHAINS`. Of the 24 timers, hosting-h1 T11 lists 21
-to enable and holds back 3 (`MLB_LAPTOP_ONLY`). `sp-availability-daily`,
+in `deploy/hosting/chains.py` `CHAINS`. Of the 28 timers, hosting-h1 T11 lists 21
+to enable, holds back 3 (`MLB_LAPTOP_ONLY`) and leaves 4 (`TIMERS_BY_BLOCK`),
+sp-pl-midweek-grade among them (addendum 669 item 3), each to the architect's own
+enabling block. `sp-availability-daily`,
 `sp-nba-daily` and `sp-tennis-daily` reached `main` after v1.6.4; their enablement
-is the architect's block (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
+is the architect's block, sp-tennis-daily's on 2026-12-31 (addendum 838) (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
 addendum 271 item 3(h); addendum 284 item 1(b)).
 
 | Timer | Runs | When |
@@ -114,10 +140,11 @@ addendum 271 item 3(h); addendum 284 item 1(b)).
 | sp-backup · sp-backup-prune | `.backup` · retention | daily 09:30 · 05:30 |
 | sp-soccer-friday · sp-soccer-saturday | chain soccer-prematch | Fri 14:00 UTC · Sat 10:30 Europe/London |
 | sp-soccer-morning-after | chain soccer-morning-after | Sun-Tue 09:50 |
+| sp-pl-midweek-grade | chain pl-midweek-grade (addendum 669 item 3; enabled on the host 2026-12-28 by the architect's block, addendum 824 item 2) | Wed-Fri 09:50 |
 | sp-nfl-lines · sp-nfl-grade · sp-nfl-prematch | chains of those names | daily 15:00 · Mon, Tue, Fri 10:00 · Thu 18:00, Sun 14:00 |
 | sp-nhl-daily · sp-intl-daily · sp-availability-daily | chains of those names | 16:00 · 07:20 · 08:45 |
 | sp-nba-daily | chain nba-daily | 06:47 |
-| sp-tennis-daily | chain tennis-daily | 06:53 |
+| sp-tennis-daily | chain tennis-daily (enabled on the host 2026-12-31 by the architect's block, addendum 838) | 06:53 |
 | sp-ncaa-market · sp-ncaa-schedule · sp-mlb-history | chains of those names | Tue-Fri 16:00, Sat 13:00 · 10:35, 22:35 · 10:30 |
 | sp-weekly-fullseason · sp-exports-squash | chain weekly-fullseason · mirror squash | Sun 06:00 · Sun 06:10 |
 | sp-window · sp-cup-observe · sp-closing-watch | chain window · `observe-cup-lineups` · closing watch | :05 · every 5 min (both in hours 00-03, 06-23) · every minute |
@@ -154,12 +181,28 @@ marked routine and every receipt is written; 1 when a step failed, timed
 out, could not start, or went unreceipted (a step whose output could not be
 read whole included: "unreceipted in 461 item 3(d)'s sense; the run exits 1
 and the receipt says why", addendum 469 item 5(2)); 2 for the refusal. It counts
-exits, not outcomes (addendum 479 item 1; finding #1102): ten of the twelve
+exits, not outcomes (addendum 479 item 1; finding #1102): seven of the twelve
 commands can end a real failure with exit 0 (`sync-kalshi`,
-`sync-kalshi-atp`, `sync-kalshi-wta`, `export-results`, `sync-matches`,
-`sync-teams`, `improve`, `dedupe-matches`, `nhl-goalie-sync`,
-`results-tally`; the module's docstring names the kind of failure each lets
-through), so its last line, after the counts, reads "exits counted, not outcomes: a step that exits 0 may still
+`sync-kalshi-atp`, `sync-kalshi-wta`, `sync-matches`,
+`sync-teams`, `nhl-goalie-sync`, `results-tally`; the module's
+docstring names the kind of failure each lets through). `dedupe-matches` is
+no longer one of them since #1145 (addendum 497 item 2 step (1)): a provider
+read that failed prints `dedupe-matches: N unresolved (provider read
+failed): <ids>` as its last line and exits 1, so step 10 and the routine may
+read exit 1; a team with no provider id is a classification, counted on its
+own line, exit 0 (497 Q8). `improve` is no longer one of them since #1210
+(addendum 497 item 2 step (2)): a model it cannot score on the holdout
+prints `improve: could not score one of the models on the holdout (N
+games): <which>` as its last line and exits 1, so step 3 and the routine may
+read exit 1; a holdout under 30 games is a routine state, `improve: nothing
+to compare (holdout too small: N < 30 games)`, exit 0 (497 Q1, Q5); a
+REJECTED verdict stays exit 0. `export-results` (step 4, the mlb MLB call) is
+no longer one of them since #1212 (addendum 497 item 2 step (3)): a slate day
+whose results export raised prints `export-results: N slate day(s) failed
+(results export raised) for mlb MLB: <dates>` as its last line and exits 1,
+so step 4 and the routine may read exit 1; a day with no graded game is a
+routine state, `No graded games for <day> (not evaluated yet, or none that
+day).`, exit 0 (497 Q1); the soccer results export is unchanged (497 Q2). The routine's last line, after the counts, reads "exits counted, not outcomes: a step that exits 0 may still
 have failed (see #1102)". The architect's block
 keeps the rest (451 item 3(c)): the backup, first (the command is not
 called if it failed), then `coverage`, then the command; the MLB orphan

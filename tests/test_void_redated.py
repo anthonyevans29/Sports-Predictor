@@ -351,7 +351,11 @@ def test_nfl_file_grade_and_results_md_leave_the_redated_game_out(iso_db, tmp_pa
     out = tmp_path / "RESULTS.md"
     results_tally(days=36500, out_path=str(out), exports_dir=ex)
     txt = out.read_text()
-    assert "## NFL (live since Week 3, 2026-09-22)\n\n- Sides: **0/1** (0.0%) · pushes 0" in txt
+    # addendum 483 item 5(a): the NFL section's first line after its title is the registry's header
+    from src.walters.nfl_predict import MODEL_VERSION
+    from src.walters.registry import certification_header
+    hdr = certification_header("NFL", MODEL_VERSION)["header"]
+    assert f"## NFL (live since Week 3, 2026-09-22)\n\n{hdr}\n\n- Sides: **0/1** (0.0%) · pushes 0" in txt
     assert (f"- Void: re-dated 1 · placeholder kickoff 0 (out of every line above): match 70001 Buffalo Bills @ "
             f"Kansas City Chiefs: {FLEX}\n") in txt
 
@@ -425,7 +429,11 @@ def test_nfl_grade_names_the_void_rows_when_every_game_in_the_window_is_redated(
     assert "70001" in res.output
     out = tmp_path / "RESULTS.md"
     results_tally(days=36500, out_path=str(out))
-    assert (f"## NFL (live since Week 3, 2026-09-22)\n\nNo graded games in window.\n\n"
+    # addendum 483 item 5(a): the NFL section's first line after its title is the registry's header
+    from src.walters.nfl_predict import MODEL_VERSION
+    from src.walters.registry import certification_header
+    hdr = certification_header("NFL", MODEL_VERSION)["header"]
+    assert (f"## NFL (live since Week 3, 2026-09-22)\n\n{hdr}\n\nNo graded games in window.\n\n"
             f"- Void: re-dated 1 · placeholder kickoff 0 (out of every line above): {named}\n") in out.read_text()
 
 

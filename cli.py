@@ -257,6 +257,12 @@ def sync_teams_cmd(competition_code: str, season: str | None):
     service = IngestionService(_adapter_for_competition(competition_code))
     result = service.sync_teams(competition_code, season)
     console.print(f"[green]✓ Teams ({competition_code}): {result}[/green]")
+    if result.nfl_member_team_refused:
+        # addendum 542 item 1(a), verbatim: "The listing is refused, counted on its own receipt line with the
+        # provider's team id": printed plainly on its own line (never rich-wrapped) only when N > 0, right after the
+        # summary line (sp_run.NFL_MEMBER_TEAM_REFUSED_LINE reads it back)
+        from src.ingestion.service import nfl_member_team_refused_line
+        print(nfl_member_team_refused_line(result.nfl_member_team_refused), flush=True)
     if result.names_kept:
         # #764 (ARCHITECT 2026-11-01, addendum 204 item 2): a historical-season listing never renames; never silent
         from src.ingestion.service import names_kept_line
@@ -530,6 +536,28 @@ def _print_provider_id_collision(result) -> None:
         print(season_unknown_line(result.provider_id_season_unknown), flush=True)
 
 
+def _print_placeholder_filled(result) -> None:
+    """THE PLACEHOLDER FILL (ARCHITECT 2026-11-24, addendum 500 Q1, verbatim): "The fill is never silent: its own
+    receipt line with the match ids." Printed plainly on its own line (never rich-wrapped) only when N > 0, right after
+    the provider-id collision lines (the scores-by-team line stays the tail's last line); nothing when the result
+    carries no SyncResult lists (a test's stand-in service)."""
+    if getattr(result, "placeholder_filled", None):
+        from src.ingestion.service import placeholder_filled_line
+        print(placeholder_filled_line(result.placeholder_filled), flush=True)
+
+
+def _print_nfl_team_refused(result) -> None:
+    """THE NFL-TEAM REFUSAL (ARCHITECT 2026-11-24, addendum 500 Q9 and item 3(a): "THE NFL-TEAM REFUSAL of Q9, with
+    its count line"): "nfl_team_refused N: <listing id> (match <stored id>), <listing id>, ...", the stored match id
+    beside a listing id where a row of its season carries it (addendum 527 item 1 (3)), printed plainly on its own line
+    (never rich-wrapped) only when N > 0 (sp_run.NFL_TEAM_REFUSED_LINE reads it back). Nothing when the result carries
+    no such list (a test's stand-in service)."""
+    if getattr(result, "nfl_team_refused", None):
+        from src.ingestion.service import nfl_team_refused_line
+        print(nfl_team_refused_line(result.nfl_team_refused, getattr(result, "nfl_team_refused_match", None)),
+              flush=True)
+
+
 def _print_scores_by_team(result) -> None:
     """SCORES BY TEAM (ARCHITECT 2026-11-08, addendum 292 item 3(c), #876): "two new counts on the sync result and its
     printed receipt, each with the match ids LISTED: `orientation_reversed` and `teams_mismatch_refused`". Printed
@@ -546,6 +574,15 @@ def _strict_split(result, named, missing) -> tuple[list, list]:
     label (_print_strict_refused), never as absent. (refused, still missing), both sorted."""
     refused_ids = set(getattr(result, "teams_mismatch_refused", None) or [])
     return sorted(m for m in missing if m in refused_ids), sorted(m for m in missing if m not in refused_ids)
+
+
+def _strict_nfl_split(result, missing) -> tuple[list, list]:
+    """--match-ids (#1123 review, Codex P2): a named row whose listing addendum 500 Q9 refused (either listed team
+    holds a membership of the NFL competition) WAS in the provider's answer; split out of `missing` and printed with
+    its own label, never as absent. Only the row of the listing's season carrying its id is named (a re-key target is
+    not). (refused by Q9, still missing), both sorted."""
+    rows = set(getattr(result, "nfl_team_refused_rows", None) or [])
+    return sorted(m for m in missing if m in rows), sorted(m for m in missing if m not in rows)
 
 
 def _print_strict_refused(refused, named) -> None:
@@ -615,6 +652,8 @@ def sync_matches_cmd(
             result = service.sync_matches(competition_code, season=season_str)
             console.print(f"  {result}")
             _print_provider_id_collision(result)
+            _print_placeholder_filled(result)
+            _print_nfl_team_refused(result)
             _print_skipped_listings(result)
             _print_scores_by_team(result)
         return
@@ -629,6 +668,8 @@ def sync_matches_cmd(
     )
     console.print(f"[green]✓ Matches ({competition_code}): {result}[/green]")
     _print_provider_id_collision(result)
+    _print_placeholder_filled(result)
+    _print_nfl_team_refused(result)
     _print_skipped_listings(result)
     _print_scores_by_team(result)
     if named is not None:
@@ -639,12 +680,17 @@ def sync_matches_cmd(
         range_note = getattr(service.adapter, "range_note", None)
         note = range_note(season, date_from, date_to) if range_note else None
         refused, missing = _strict_split(result, named, missing)
+        nfl_refused, missing = _strict_nfl_split(result, missing)
         if missing:
             print(f"✗ STRICT: {len(missing)} of {len(named)} named game(s) not in the provider's answer "
                   f"({competition_code} {date_from or ''}..{date_to or ''}{f': {note}' if note else ''}): "
                   + ", ".join(f"match {m}" for m in missing), flush=True)
         _print_strict_refused(refused, named)
-        if missing or refused:
+        if nfl_refused:
+            print(f"✗ STRICT: {len(nfl_refused)} of {len(named)} named game(s) REFUSED (a listed team holds a "
+                  f"membership of the NFL competition, addendum 500 Q9; nothing written): "
+                  + ", ".join(f"match {m}" for m in nfl_refused), flush=True)
+        if missing or refused or nfl_refused:
             raise SystemExit(1)
         print(f"✓ the provider's answer held all {len(named)} named game(s)" + (f" ({note})" if note else ""),
               flush=True)
@@ -725,12 +771,51 @@ def odds_audit_cmd():
                                          else "no source holds more than one capture session per match"))
 
 
+def _live_db_files() -> list:
+    """The live database's file(s) an --apply writes: the file the app's sessions are bound to, and the configured
+    database_url's (merge-teams opens that one directly). SQLite files that exist only; a non-file URL gives none.
+    The path is SQLAlchemy's own parse (url.database: the file the engine opens, escapes decoded by 2.1 and kept by
+    2.0), never the URL's string form, which 2.1 percent-encodes
+    '#', '@', ':' and non-ASCII; '~' is not expanded, as SQLite does not expand it (#1219's review)."""
+    from pathlib import Path
+
+    from sqlalchemy.engine import make_url
+
+    from src.db import database as _db
+
+    out = []
+    for url in (_db.SessionLocal.kw["bind"].url, settings.database_url):
+        try:
+            u = make_url(url) if isinstance(url, str) else url
+        except Exception:  # noqa: BLE001 - an unparseable URL names no file
+            continue
+        if u.get_backend_name() != "sqlite":
+            continue
+        raw = u.database or ""
+        raw = raw[len("file:"):] if raw.startswith("file:") else raw   # a mode=ro URI bind names its file so
+        if not raw or raw == ":memory:":
+            continue
+        p = Path(raw).resolve()
+        if p.is_file() and p not in out:
+            out.append(p)
+    # merge-teams opens settings.database_url.replace("sqlite:///", "") with sqlite3 itself, literally (percent escapes
+    # kept): that file is live too, named as the command names it (Codex P2 on #1220).
+    if settings.database_url.startswith("sqlite:///"):
+        lit = settings.database_url.replace("sqlite:///", "")
+        if lit and lit != ":memory:":
+            p = Path(lit).resolve()
+            if p.is_file() and p not in out:
+                out.append(p)
+    return out
+
+
 def _verify_backup(backup_path: str | None, table: str, model) -> str:
     """Law 5 gate for every --apply that writes: a .backup taken just before.
     Returns the verified path; otherwise raises click.UsageError naming WHICH
     check failed and the path it tried (ARCHITECT 2026-10-03: the operator's
     first dedupe --apply was refused without saying why). Checks, in order:
     given · found (after ~ expansion) · a file · not inside this project's data/ ·
+    not the live DB (the same file by path or hard link; addendum 613 item 5, #1219) ·
     opens read-only · integrity_check ok · <table> count equals the live DB's."""
     import sqlite3
     from pathlib import Path
@@ -751,6 +836,11 @@ def _verify_backup(backup_path: str | None, table: str, model) -> str:
     data_dir = (Path(__file__).resolve().parent / "data").resolve()
     if bp == data_dir or data_dir in bp.parents:
         raise click.UsageError(f"REFUSED [check: not under the project's data/]: {bp} is inside {data_dir} (law 5).")
+    for live in _live_db_files():                   # addendum 613 item 5 (#1219): the file, not only the place
+        if bp.samefile(live):
+            raise click.UsageError(f"REFUSED [check: not the live DB]: {bp} is the live database {live} (the same "
+                                   "file, by path or a hard link); --backup takes an independent .backup copy "
+                                   "(law 5); nothing written.")
     # Two open forms, tried in order; the receipt names which one read the backup (ARCHITECT 2026-10-03):
     #   1. read-only URI — Path.as_uri() + "?mode=ro" (Windows / space / # / ? safe);
     #   2. if the URI form raises: a plain sqlite3.connect(path) with PRAGMA query_only=ON (no writes).
@@ -821,7 +911,8 @@ def _schema_refusal(e):
 @click.option("--orphans", is_flag=True,
               help="ARCHITECT 2026-10-03: resolve stale/twinned SCHEDULED rows' ids at the provider — NOT FOUND + a "
                    "live twin within 48h -> merge; NOT FOUND + no twin -> relink to the provider's live id for the "
-                   "pair (±2d) or mark STALE_ORPHAN (never deleted). Dry-run unless --apply.")
+                   "pair (±2d) or mark STALE_ORPHAN (never deleted). A row with the provider's placeholder team on a "
+                   "side is refused before any search and stays SCHEDULED (#1108). Dry-run unless --apply.")
 def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orphans):
     """ARCHITECT 2026-10-03 (priority): duplicate fixtures from a resync that
     missed re-keyed provider ids. Pairs = same competition, same home AND away
@@ -830,9 +921,13 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
     odds and snapshots reference): fresh status/scores/kickoff, new id (old
     kept as <source>_prev), every referencing row re-pointed, then the empty
     newer row deleted. Clusters of 3+, swapped pairs and unique-table
-    conflicts are reported, never merged. Every run (the pair path and
-    --orphans) ends with one record line (addendum 254 item 2(4)): "record
-    rows on retired match ids: N", or n/a with its reason; a SELECT only."""
+    conflicts are reported, never merged; so are a pair with the provider's
+    placeholder team on a side and a pair whose two scores differ (the twin
+    guard, #1108, addendum 533 item 1). Every run (the pair path and
+    --orphans) prints one record line (addendum 254 item 2(4)): "record
+    rows on retired match ids: N", or n/a with its reason; a SELECT only.
+    Then its outcome lines, last (addendum 497 step (1), _dedupe_outcome):
+    exit 1 when a provider read failed ("unresolved", --orphans only), else 0."""
     import json as _json
 
     from src.db.schema import Match as _M
@@ -846,13 +941,14 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
 
     if orphans:
         try:
-            out = _dedupe_orphans(competition_code, source, apply, sample)
+            r = _dedupe_orphans(competition_code, source, apply, sample)
         except _OpErr as e:
             _schema_refusal(e)
         if md.SKIPPED_ABSENT:
             click.echo(f"  reference tables absent from the live DB, skipped (they hold no references; "
                        f"`init-db` creates them): {sorted(md.SKIPPED_ABSENT)}")
-        return out
+        _dedupe_outcome(r, orphans=True)
+        return
     try:
         r = md.run(competition_code, source=source, apply=apply, sample=8 if sample is None else sample)
     except ValueError as e:
@@ -874,10 +970,30 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
             click.echo(f"  REFUSED keeper {x['keeper']} / newer {x['newer']}: {x['why']}")
     _dedupe_state_lines(r, source)
     _dedupe_record_line(r)
+    _dedupe_outcome(r, orphans=False)
+
+
+def _dedupe_outcome(r, orphans):
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (1), Q1 and Q8 (match_dedupe.outcome): the run's last
+    lines, after everything it printed before, then its exit. A provider read that failed (planned "unresolved",
+    --orphans only, dry run or apply) prints "dedupe-matches: N unresolved (provider read failed): <ids>" last and
+    exits 1; nothing else of the run changes (no plan entry, no write). A team with no provider id planned "orphan" is
+    a classification, counted on its own line, exit 0 (Q8). A routine state (no duplicate pairs and nothing refused at
+    detection; no candidates; every candidate live) prints the one line that names it, exit 0 (Q1)."""
+    from src.ingestion import match_dedupe as md
+
+    lines, code = md.outcome(r, orphans)
+    for ln in lines:
+        click.echo(ln)
+    if code:
+        raise SystemExit(code)
 
 
 
 @cli.command("merge-teams")
+@click.option("--db", "db_path", default=None, metavar="COPY",
+              help="Dry run a .backup copy instead of the live DB (mode=ro + immutable=1; never under data/, never the "
+                   "live DB, no sidecar beside it). Never with --apply.")
 @click.option("--apply", is_flag=True, help="MERGE the named pairs (default: dry run, writes nothing).")
 @click.option("--pair", "pairs", multiple=True, metavar="KEPT:MERGED",
               help="With --apply: a pair to merge, by its two ids as the dry run printed them (repeatable). "
@@ -885,25 +1001,48 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
 @click.option("--backup", "backup_path", default=None,
               help="Required with --apply: a .backup file taken just before (integrity checked; its teams count "
                    "must equal the live DB's), as dedupe-matches has it.")
-def merge_teams_cmd(apply, pairs, backup_path):
+def merge_teams_cmd(db_path, apply, pairs, backup_path):
     """ONE PROGRAM IS ONE TEAM ROW (ARCHITECT 2026-10-12, addendum 44 item 3; #426, #358). Two team rows are a
     candidate pair only when their names are equal once unescaped and reduced to letters and digits without case,
     their sport is the same, no stored game has the two playing each other, and no day holds a game of each.
     --apply: the lower id keeps its row, every reference to the other is re-pointed, the other row's provider id is
     recorded on it, and the emptied row is deleted. Anything else is listed and left; a unique-table conflict or a
     reference the command does not know refuses the pair, naming the table. Nothing is applied before the
-    architect has read the dry run."""
+    architect has read the dry run.
+    The file (ARCHITECT 2026-12-25, addendum 808 item 2(a); #1379): the dry run opens the live DB read-only (mode=ro),
+    or with --db COPY a .backup copy (mode=ro + immutable=1); --apply writes the live DB only. A database file that is
+    absent is refused before anything is opened, the backup included, and never created. The dry run refuses a file it
+    cannot read in one line. Each of these exits 2. (Beside a live file in WAL mode that nothing else holds open, SQLite
+    itself leaves its -wal and -shm on a read-only open, as every mode=ro read of the live DB does.)"""
     import json as _json
+    import os as _os
     import sqlite3
+    from pathlib import Path
 
+    from src.db import database as _db
     from src.db.schema import Team as _T
     from src.ingestion import team_merge as tm
     from src.timeutil import utc_now_naive
 
     if not settings.database_url.startswith("sqlite:///"):
         raise click.ClickException("merge-teams reads a SQLite database only")
+    if db_path is not None and apply:
+        raise click.UsageError("REFUSED: --db reads a copy and a copy is never written; --apply runs on the live DB "
+                               "only, after the dry run.")
     if pairs and not apply:
         raise click.UsageError("--pair names a pair to merge and is read only with --apply")
+
+    def refused(why):
+        click.echo(f"MERGE-TEAMS REFUSED: {why}")
+        raise SystemExit(2)
+
+    # the live file as this command has always named it: the URL's own text, percent escapes kept (_live_db_files)
+    live = Path(settings.database_url.replace("sqlite:///", ""))
+    needed = [live]
+    if apply:                                    # and the file the app's sessions open, where the backup check counts
+        url = _db.SessionLocal.kw["bind"].url
+        if url.get_backend_name() == "sqlite" and url.database and url.database != ":memory:":
+            needed.append(Path(_os.path.abspath(url.database.removeprefix("file:"))))     # as SQLAlchemy opens it
     if apply:
         # addendum 50 item 5(a): "--apply without a pair is refused"; the pairs are read before anything is opened
         if not pairs:
@@ -913,10 +1052,42 @@ def merge_teams_cmd(apply, pairs, backup_path):
             named = [tm.parse_pair(x) for x in pairs]
         except ValueError as e:
             raise click.UsageError(f"REFUSED: {e}")
-        _verify_backup(backup_path, "teams", _T)
-    con = sqlite3.connect(settings.database_url.replace("sqlite:///", ""), isolation_level=None)
+    if db_path is None:
+        for f in needed:                         # 808 item 2(a)(i) and (iii): before the backup's open too
+            try:
+                f = f.resolve()
+                found = f.is_file()
+            except (OSError, RuntimeError) as e:                    # an unreadable folder, a symlink loop
+                refused(f"{f} cannot be read ({type(e).__name__}: {e}); nothing read")
+            if not found:
+                refused(f"no database at {f}; merge-teams never creates one (law 5); nothing read")
+        if apply:
+            _verify_backup(backup_path, "teams", _T)
+        path, mode = live.resolve(), "rw" if apply else "ro"        # neither mode creates a database
+        try:
+            con = sqlite3.connect(path.as_uri() + f"?mode={mode}", uri=True, isolation_level=None)
+        except sqlite3.Error as e:
+            refused(f"{path} cannot be read ({type(e).__name__}: {e}); nothing written")
+    else:
+        from src.walters import db_copy
+        try:
+            path = db_copy.check_copy(db_path)
+            if any(path.samefile(f) for f in _live_db_files()):
+                raise db_copy.CopyRefused(f"REFUSED: --db {db_path} is the live DB: --db reads a .backup copy only; "
+                                          "nothing read")
+            con = db_copy.connect_copy(path)
+        except db_copy.CopyRefused as e:
+            refused(str(e).removeprefix("REFUSED: "))
+        except (OSError, RuntimeError) as e:     # the live path cannot be compared with: never read as "another file"
+            refused(f"--db {db_path}: the live DB's path cannot be checked against it ({type(e).__name__}: {e}); "
+                    "nothing read")
     try:
-        p = tm.plan(con)
+        try:
+            p = tm.plan(con)
+        except sqlite3.DatabaseError as e:       # not a database, empty, behind the code, or locked: SQLite says which
+            refused(f"{path} cannot be read ({type(e).__name__}: {e}); nothing written")
+        if db_path is not None:
+            click.echo(f"MERGE-TEAMS · reads the copy {path} (mode=ro + immutable=1)")
         click.echo(f"MERGE-TEAMS · {'APPLY' if apply else 'DRY RUN (nothing written)'} · candidate pairs "
                    f"{len(p['candidates'])} · listed and left {len(p['left'])}")
         ent = p["entity_names"]
@@ -925,7 +1096,7 @@ def merge_teams_cmd(apply, pairs, backup_path):
         for sp, v in sorted(ent.items()):
             for tid, name in v:
                 click.echo(f"    {sp} team {tid} {name!r}")
-        click.echo(f"  references read from the live DB: {', '.join(p['refs'])}")
+        click.echo(f"  references read from the {'live DB' if db_path is None else 'copy'}: {', '.join(p['refs'])}")
         if p["unknown_refs"]:
             click.echo(f"  columns the command does not know (a pair with rows there is refused): "
                        f"{', '.join(p['unknown_refs'])}")
@@ -955,6 +1126,131 @@ def merge_teams_cmd(apply, pairs, backup_path):
         click.echo(f"  merged {len(res['merged'])} · refused {len(res['refused'])} · teams {before} -> {after}")
     finally:
         con.close()
+
+
+@cli.command("retire-college-nfl-rows")
+@click.option("--db", "db_path", default=None, metavar="COPY",
+              help="Read a .backup copy instead of the live DB (mode=ro + immutable=1; never under data/, never the "
+                   "configured DB, no sidecar beside it): the preflight. A dry run only; never with --apply.")
+@click.option("--apply", is_flag=True,
+              help="DELETE the rows the plan retires (default: dry run, writes nothing). Only in the architect's "
+                   "OPERATOR ONLY block, after its backup.")
+@click.option("--backup", "backup_path", default=None,
+              help="Required with --apply, read only with it: a .backup file taken just before (integrity checked; "
+                   "its matches count must equal the live DB's), as dedupe-matches has it.")
+@click.option("--fingerprint", "fingerprint", default=None, metavar="HEX",
+              help="Required with --apply, read only with it: the fingerprint the dry run printed. The apply plans "
+                   "again inside its transaction and is refused, nothing written, on any other.")
+def retire_college_nfl_rows_cmd(db_path, apply, backup_path, fingerprint):
+    """RETIRE COLLEGE NFL ROWS (ARCHITECT 2026-11-25 16:44 ET, addendum 545 items 1 and 2; addendum 542 item 2;
+    #1127). DEV 3's plan as ruled: the college competition's (NCAA) memberships and matches of the teams holding an NFL
+    membership in any season (less the placeholder, by its primary id), every season, found by the shape, never by
+    an id. A match goes only with ONE NFL twin (the same home and away, the equal kickoff, not STALE_ORPHAN or
+    CANCELLED) and nothing on it; anything else is refused and named (545 Q3). A membership stays while its team holds
+    a college match the run does not remove (Q4). An NFL set of more than 32, or a set team with no NFL row, refuses
+    the whole run (Q4). DELETE, never a mark (Q1). No option takes ids (Q5). Dry run by default (the live DB mode=ro,
+    or --db COPY mode=ro + immutable=1); --apply --backup PATH --fingerprint HEX deletes in one transaction under the
+    DB lock, post-checked, rolled back on any failure. Exits: 0 nothing to retire or nothing refused; 2 any refusal
+    (a refused row stays, named; the rest of an apply is written), a whole-run refusal, a fence, a fingerprint other
+    than the plan's; 1 an apply rolled back. The readings: src/ingestion/college_nfl_retire.py."""
+    import hashlib
+    import re
+    import sqlite3
+    from pathlib import Path
+
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.exc import OperationalError as _OpErr
+
+    from src.db import database as _db
+    from src.db.schema import Match as _M
+    from src.ingestion import college_nfl_retire as cnr
+
+    head = "RETIRE-COLLEGE-NFL-ROWS"
+    if db_path is not None and apply:
+        raise click.UsageError("REFUSED: --db reads a copy and a copy is never written; --apply runs on the live DB "
+                               "only, after the dry run.")
+    if not apply and (backup_path is not None or fingerprint is not None):
+        raise click.UsageError("REFUSED: --backup and --fingerprint are read only with --apply. The dry run takes "
+                               "neither.")
+    if apply:
+        if not fingerprint:
+            raise click.UsageError("REFUSED: --apply without --fingerprint. Give the fingerprint the dry run printed; "
+                                   "the apply plans again and writes only that plan.")
+        if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+            raise click.UsageError(f"REFUSED: --fingerprint {fingerprint!r} is not the 64 lower-case hex characters "
+                                   "the dry run prints.")
+        if not backup_path:
+            _verify_backup(backup_path, "matches", _M)          # raises: "--apply needs --backup PATH"
+    url = _db.SessionLocal.kw["bind"].url
+    if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
+        click.echo(f"{head} REFUSED: the live DB is not a SQLite file ({url.get_backend_name()}); nothing read")
+        raise SystemExit(2)
+    live = Path(url.database[len("file:"):] if url.database.startswith("file:") else url.database).resolve()
+    if db_path is None and not live.is_file():
+        click.echo(f"no database at {live}; retire-college-nfl-rows never creates one — law 5")
+        raise SystemExit(2)
+
+    def finish(plan, mode):
+        for ln in cnr.lines(plan):
+            click.echo(ln)
+        click.echo(cnr.last_line(plan, mode))
+        rc = cnr.exit_code(plan)
+        if rc:
+            raise SystemExit(rc)
+
+    if db_path is not None:
+        from src.walters import mlb_pitchers_gate as mp
+        from src.walters.nfl_v2_gate import SIDECARS
+        try:
+            path = mp.check_db(db_path)
+            if path == live:
+                raise mp.GateRefused(f"--db {db_path} is the live DB ({live}): --db reads a .backup copy only")
+            for sfx in SIDECARS:
+                if path.with_name(path.name + sfx).exists():
+                    raise mp.GateRefused(f"--db {db_path} has a {sfx} sidecar ({path.name + sfx}): not a fresh "
+                                         ".backup copy; immutable=1 would ignore it and read stale pages; take a "
+                                         "fresh .backup copy; nothing read")
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            with mp.readonly_session(path) as s:
+                plan = cnr.find(s)
+        except mp.GateRefused as e:
+            click.echo(f"{head} REFUSED: {e}")
+            raise SystemExit(2)
+        except (DBAPIError, sqlite3.DatabaseError) as e:   # not a database, behind the code, corrupt: never a trace
+            cause = getattr(e, "orig", None) or e
+            click.echo(f"{head} REFUSED: --db {db_path} cannot be read as this code's SQLite "
+                       f"({type(cause).__name__}: {cause}); nothing read")
+            raise SystemExit(2)
+        click.echo(f"{head} · DRY-RUN (nothing written) · copy {path} (sha256 {h.hexdigest()}, "
+                   "mode=ro + immutable=1)")
+        finish(plan, "DRY-RUN (nothing written)")
+        return
+    if not apply:
+        try:
+            with _db.readonly_scope() as s:
+                plan = cnr.find(s)
+        except _db.ReadOnlyRefused as e:
+            click.echo(f"{head} {e}")
+            raise SystemExit(2)
+        except _OpErr as e:
+            _schema_refusal(e)
+        click.echo(f"{head} · DRY-RUN (nothing written) · live {live} (mode=ro)")
+        finish(plan, "DRY-RUN (nothing written)")
+        return
+    from src.ingestion.service import _db_lock
+    with _db_lock():
+        bk = _verify_backup(backup_path, "matches", _M)
+        if Path(bk).samefile(live):              # the live file, or a hard link to it, is no backup (Codex P1)
+            raise click.UsageError(f"REFUSED [check: not the live DB]: {bk} is the live database {live} (the same "
+                                   "file); --backup takes an independent .backup copy (law 5); nothing written")
+        click.echo(f"{head} · APPLY · live {live} (one transaction, BEGIN IMMEDIATE, under the DB lock)")
+        rc = cnr.apply(live, fingerprint, click.echo)
+    if rc:
+        raise SystemExit(rc)
+
 
 def _dedupe_state_lines(r, source):
     """ARCHITECT 2026-10-03: an apply that found nothing to merge printed "merged 0" on a table whose rows
@@ -1033,6 +1329,7 @@ def _dedupe_orphans(competition_code, source, apply, sample):
             click.echo(f"  REFUSED id {x['id']}: {x['why']}")
     _dedupe_state_lines(r, source)
     _dedupe_record_line(r)
+    return r
 
 
 @cli.command("retire-orphans")
@@ -1305,6 +1602,11 @@ def sync_odds_cmd(competition_code: str, season: str | None, limit: int, days_ah
         service = IngestionService(adapter)
         result = service.sync_odds_mlb(season=season_int, days_ahead=days_ahead)
         _print_no_book_odds(result)          # before the summary, which stays the step receipt's key line
+        if hasattr(result, "odds_not_read") and not _odds_read_not_made(result):
+            # addendum 502 Q7: the games the run did not read, by cause, plainly, zero included; still before the
+            # summary (the step receipt's key line). No line when no odds read was made (law 4: no 0 it did not count)
+            from src.ingestion.service import odds_not_read_line
+            print(odds_not_read_line(result.odds_not_read), flush=True)
         console.print(f"[green]✓ MLB odds: {result}[/green]")
         return
 
@@ -1322,6 +1624,11 @@ def sync_odds_cmd(competition_code: str, season: str | None, limit: int, days_ah
         # zero included; still before the summary (the step receipt's key line)
         from src.ingestion.service import odds_mismatch_line
         print(odds_mismatch_line(result.orientation_mismatch_unpriced), flush=True)
+    if hasattr(result, "odds_not_read"):
+        # addendum 502 Q7: the games the run did not read, by cause, plainly, zero included; after the mismatch line,
+        # still before the summary (the step receipt's key line)
+        from src.ingestion.service import odds_not_read_line
+        print(odds_not_read_line(result.odds_not_read), flush=True)
     console.print(f"[green]✓ Odds ({competition_code}): {result}[/green]")
 
 
@@ -1429,6 +1736,13 @@ def _print_no_book_odds(result) -> None:
             + (f" (game {g['game_id']})" if g.get("game_id") is not None else "") for g in games), flush=True)
     elif run:
         print(f"{NO_BOOK_ODDS_MARK} (MLB): run [{NO_BOOK_ODDS_RUN_WHY.get(run, run)}]", flush=True)
+
+
+def _odds_read_not_made(result) -> bool:
+    # addendum 502 Q7 with law 4: the MLB odds sync made no odds read (no key, or the window read raised), so its
+    # odds_not_read line is not printed: a 0 there would be a count nobody made. An empty window ("window_empty") was
+    # read, and its line counts what that read dropped.
+    return getattr(result, "no_book_odds_run", None) in ("no_key", "window_failed")
 
 
 def _print_empty_answers(competition_code: str, result, positions: bool = True) -> None:
@@ -1699,8 +2013,11 @@ def predict_cmd(sport: str, competition_code: str, season: str, version: str | N
     from src.walters.training import generate_predictions
     from src.db.schema import Competition, Match, MatchStatus, Sport
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
-    n = generate_predictions(competition_code, season, model_version=version, sport=sport_enum)
+    from src.walters.training import orientation_echoed
+    with orientation_echoed():                              # #1074: its lines printed once, plain, below
+        n = generate_predictions(competition_code, season, model_version=version, sport=sport_enum)
     _v23_shadow_receipts()                                  # soccer-v23's shadow: one line on a PL pass (436 item 7)
+    held = _orientation_held_count(_orientation_receipts())  # #1074: the marked games held, zero included
     if n == 0:
         # Diagnose: is the season missing? all matches finished? no strengths?
         with session_scope() as s:
@@ -1735,9 +2052,16 @@ def predict_cmd(sport: str, competition_code: str, season: str, version: str | N
                 f"[dim]Tip: today is {utc_now_naive().strftime('%Y-%m-%d')}. "
                 f"Try a more recent season.[/dim]"
             )
+        elif held >= scheduled:
+            console.print(
+                f"[yellow]Every one of the {scheduled} scheduled matches was held by the orientation guard "
+                f"(#1074; predict_orientation_held above): none priced.[/yellow]"
+            )
         else:
             console.print(
-                f"[yellow]Found {scheduled} scheduled matches but predicted 0. "
+                f"[yellow]Found {scheduled} scheduled matches"
+                + (f" ({held} held by the orientation guard, #1074, above)" if held else "")
+                + " but predicted 0. "
                 f"Likely cause: no historical scoring data to estimate team strengths. "
                 f"Sync more finished matches.[/yellow]"
             )
@@ -2866,7 +3190,10 @@ def evaluate_cmd(sport: str):
     from src.walters.training import evaluate_finished
     from src.db.schema import Sport
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
-    n = evaluate_finished(sport=sport_enum)
+    from src.walters.training import orientation_echoed
+    with orientation_echoed():                              # #1074: its line printed once, plain, below
+        n = evaluate_finished(sport=sport_enum)
+    _orientation_receipts()                                 # #1074: the marked games passed over, a soccer grade
     console.print(f"[green]✓ Evaluated {n} predictions.[/green]")
 
 
@@ -2893,6 +3220,9 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
     evaluation — testing production+input variants through the same promotion
     gate — is folded in but self-throttles to a weekly cadence (inputs move
     slowly; daily testing manufactures false positives).
+
+    Then its outcome line, last (addendum 497 item 2 step (2), _improve_outcome): exit 1 when a model could not be
+    scored on the holdout; a holdout under 30 games is a routine state, one named line, exit 0.
     """
     from src.walters.training import LegacySoccerImproveRefused, improve
     from src.db.schema import Sport
@@ -2958,6 +3288,23 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
             console.print("\n[dim]Input-candidate evaluation: not due "
                           f"(runs every {input_cadence_days}d; use --force-input-eval to run "
                           "now).[/dim]")
+    _improve_outcome(result)
+
+
+def _improve_outcome(result):
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (2), Q1 and Q5 (training.improve_outcome): the run's
+    last line, after everything it printed before, then its exit. A model it could not score on the holdout prints
+    "improve: could not score one of the models on the holdout (N games): <which>" last and exits 1; a holdout under
+    30 games is a routine state, "improve: nothing to compare (holdout too small: N < 30 games)", exit 0. The verdict,
+    the reason line, the table and the input-candidate block are printed as before; a REJECTED verdict stays exit 0
+    (479 item 4(b))."""
+    from src.walters.training import improve_outcome
+
+    lines, code = improve_outcome(result)
+    for ln in lines:
+        click.echo(ln)
+    if code:
+        raise SystemExit(code)
 
 
 @cli.command("ratify-candidate")
@@ -4393,6 +4740,11 @@ def capture_odds_cmd(sport: str, competition: str, season: str):
     svc = IngestionService(_adapter_for_competition(competition))
     try:
         res = svc.sync_odds_mlb(season=int(season))
+        if hasattr(res, "odds_not_read") and not _odds_read_not_made(res):
+            # addendum 502 Q7: the games the sync did not read, by cause, plainly, zero included, before its line (the
+            # command's last line stays its "✓ Captured" summary). No line when no odds read was made (law 4)
+            from src.ingestion.service import odds_not_read_line
+            print(odds_not_read_line(res.odds_not_read), flush=True)
         console.print(f"[dim]odds synced: {res}[/dim]")
     except Exception as e:
         console.print(f"[yellow]odds sync warning: {e} — snapshotting whatever is in DB[/yellow]")
@@ -5785,7 +6137,8 @@ def results_tally_cmd(days, host_export):
     --host-export (ARCHITECT 2026-11-08, addendum 289 item 3: "results-tally's RESULTS.md and its JSON written on the
     HOST by the morning-after chain and mirrored, so the compare morning reads one tally per machine (the laptop's is
     regenerated; the host's is the record of production) — read-only on the DB, a file under exports/, the mirror's
-    top-level rule carries it"): the last step of soccer-morning-after (deploy/hosting/chains.py). The same tally,
+    top-level rule carries it"): the last step of soccer-morning-after and of pl-midweek-grade (deploy/hosting/chains.py;
+    the second by addendum 669 item 3, Form C). The same tally,
     written to exports/RESULTS.md with the host's header line and exports/results_tally.json (kind results_tally_v1:
     each section's title, its lines verbatim and the figures its computation returned), both by a temporary name and
     a rename; the database read mode=ro by every section (database.readonly_binding), a missing file refused (exit 2),
@@ -5819,8 +6172,15 @@ def results_tally_cmd(days, host_export):
 def nfl_grade_cmd(days_back):
     """Grade NFL predictions vs finished games and banked closers (read-only).
     The default is the season to date: the same record RESULTS.md and the results
-    file state (live_since onward, ties as pushes, pre-live under its own line)."""
-    from src.walters.nfl_predict import grade_nfl
+    file state (live_since onward, ties as pushes, pre-live under its own line). The first line is the record's
+    certification header, read from the registry (addendum 483 item 5(a))."""
+    from src.walters import registry
+    from src.walters.nfl_predict import MODEL_VERSION, grade_nfl
+    # THE GRADED RECORD'S HEADER (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): one line, first, on every
+    # path (ok=False included), certified included; read from the registry (family NFL, the constant MODEL_VERSION),
+    # since when from the entry's own certification text. click.echo, not the Rich console: one unwrapped line. Printed
+    # here, never inside grade_nfl, so its other callers' output stays as it was. certification_header never raises.
+    click.echo(registry.certification_header("NFL", MODEL_VERSION)["header"])
     r = grade_nfl(days_back=days_back, progress=lambda msg: console.print(msg))
     if not r.get("ok"):
         console.print(f"[yellow]{r.get('reason')}[/yellow]")
@@ -6015,7 +6375,7 @@ def desk_rescore_cmd(files, out_path):
         console.print(f"[red]REFUSED: {tgt} exists — a receipt is never overwritten.[/red]")
         raise SystemExit(2)
     lines = [f"DESK RESCORE (#87 v1.1 addendum, rule 3) · run {stamp}"]
-    n = halved = quarantined = suspended = fenced = non_positive = 0
+    n = halved = quarantined = suspended = fenced = non_positive = both_empty = stale = thin = thin_ladders = 0
     for f in files:
         doc = _json.load(open(f))
         meta = doc.get("desk_meta") or {}
@@ -6023,18 +6383,36 @@ def desk_rescore_cmd(files, out_path):
             lines.append(f"{os.path.basename(f)}: no desk_meta (not a desk-annotated export) — skipped")
             continue
         rows = dp.rescore(doc)
+        # addendum 650 item 1(g): a published LADDER is in rows only where the thin-close rule now turns it
+        ladders = sum(x.get("published_call") == "LADDER" for x in rows)
         lines.append(f"{os.path.basename(f)} · desk {meta.get('policy_version')} as of {meta.get('as_of')} · "
-                     f"{len(rows)} PLAY(s)" + (f" · unit basis {rows[0]['unit_basis']}" if rows else ""))
+                     f"{len(rows) - ladders} PLAY(s)"
+                     + (f" · {ladders} LADDER(s) the thin close now turns" if ladders else "")
+                     + (f" · unit basis {rows[0]['unit_basis']}" if rows else ""))
         for x in rows:
+            if x.get("published_call") == "LADDER":
+                thin_ladders += 1
+                lines.append(f"  {x['game']} · {x['pick']} · model {x['model_p']:.3f} · LADDER published "
+                             f"{x['published_units']}u → PASS · {x['verdict'].upper()}")
+                continue
             n += 1
             halved += x["verdict"] == "halved"
-            quarantined += x["verdict"] == "quarantined"     # its own transition, never "halved" (Codex on #328)
-            suspended += x["verdict"] == "kalshi-only suspended"     # Q3 K1 (ARCHITECT 2026-10-08): its own too
+            quarantined += x["verdict"] == "quarantined" or (  # its own transition, never "halved" (Codex on #328)
+                # addendum 744: an MLB row market-only now holds is counted where its chain put it, as K1's is below
+                x["verdict"] == "mlb market-only" and bool(x.get("chain_quarantined")))
+            # addendum 744 item 2(e), K1 not changed: an MLB row market-only now holds counts where its chain put it,
+            # so a Kalshi-only MLB row K1 suspended is still counted suspended (its verdict reads "mlb market-only")
+            ko = x["verdict"] == "kalshi-only suspended" or (
+                x["verdict"] == "mlb market-only" and x.get("chain_pass_kind") == dp.KALSHI_ONLY_SUSPENDED_KIND)
+            suspended += ko                                           # Q3 K1 (ARCHITECT 2026-10-08): its own too
             fenced += x["verdict"] == "host fence"                   # addendum 109 item 3 (#410): its own too
             non_positive += x["verdict"] == "exec non-positive"      # addendum 305: its own too
+            both_empty += x["verdict"] == "injuries both empty"      # addendum 503 item 1 Q3: its own too
+            stale += x["verdict"] == "stale price"                   # #1102 PR2 (addendum 555 item 1 Q6): its own too
+            thin += x["verdict"] == "thin close"                     # addendum 650 item 1(f): its own too
             xe = "—" if x["exec_edge_pp"] is None else f"{x['exec_edge_pp']:+.1f}pp"
             xc = "no executable quote" if x["exec_cost"] is None else f"cost {x['exec_cost']:.3f}"
-            if x["verdict"] == "kalshi-only suspended":     # addendum 15 item 2: a suspended row is not priced
+            if ko:                                          # addendum 15 item 2: a suspended row is not priced
                 xe, xc = "—", "not priced: no order under the suspension"
             if x["verdict"] == "host fence":                # nor a fenced one: the fence's reason names the role
                 xe, xc = "—", f"not priced: {x['pass_reason']}"
@@ -6065,6 +6443,19 @@ def desk_rescore_cmd(files, out_path):
     if non_positive:
         lines.append(f"{non_positive} PLAY(s) now PASS at an exec edge <= 0 (addendum 305: the Desk never buys above "
                      f"its own price) — not counted as halved")
+    if both_empty:
+        lines.append(f"{both_empty} soccer PLAY(s) now PASS with both injury lists empty (addendum 502 item 2 Q3, 503 "
+                     f"item 1 Q3-Q4) — not counted as halved")
+    if stale:
+        lines.append(f"{stale} PLAY(s) now PASS on a stale price (captured before the run's start, never captured or "
+                     f"its capture time unreadable, or the run's start unreadable; #1102, 513 Q2) — not counted as "
+                     f"halved")
+    if thin:
+        lines.append(f"{thin} soccer PLAY(s) now PASS on a thin close (fewer than four complete bookmakers at the close; "
+                     f"addendum 650 item 1) — not counted as halved")
+    if thin_ladders:
+        lines.append(f"{thin_ladders} soccer LADDER(s) now PASS on a thin close (addendum 650 item 1(a)); a published "
+                     f"LADDER is re-scored only for this rule, and is not among the PLAY(s) re-scored")
     print("\n".join(lines))
     tgt.parent.mkdir(parents=True, exist_ok=True)
     try:                                    # EXCLUSIVE create: two runs racing on one name never overwrite (Codex)
@@ -6560,6 +6951,29 @@ def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db
     click.echo(f"  RECORDED: {e['confirmation']['outcome']} · status {e['status']} — commit docs/registry/ in a PR")
 
 
+RUN_START_FORMAT = "YYYY-MM-DDTHH:MM:SS.ffffffZ"
+
+
+def _run_start_option(ctx, param, value):
+    """#1102 PR1, F1: `--run-start`, the slate run's held start: the closing watch's slate stage passes it (526 Q1),
+    and the architect's by-hand slate block passes it itself (519 2(c)); no closing, freshen or MLB closing run does.
+    Exactly ISO Z with microseconds, written verbatim; anything else exits 2 at parse time, before any read. The form
+    is src/timeutil.py parse_run_start's, the one definition the Desk's stale-price rule reads F1 by (addendum 555
+    item 1 Q2): a regex, never datetime.fromisoformat, which refuses the "Z" on the laptop's Python 3.10."""
+    if value is None:
+        return None
+    from src.timeutil import parse_run_start     # the one definition the Desk reads F1 by too (addendum 555 item 1 Q2)
+    if parse_run_start(value) is not None:
+        return value
+    raise click.BadParameter(f"{value!r} is not an instant written {RUN_START_FORMAT}")
+
+
+_RUN_START_HELP = ("#1102 PR1, F1: the slate run's held start (" + RUN_START_FORMAT + "), written as the file's "
+                   "top-level run_started_at. The slate passes it (the closing watch's slate stage, or the "
+                   "architect's by-hand slate block); no closing, freshen or MLB closing run does. With no "
+                   "--run-start there is no key. A value in any other form exits 2.")
+
+
 @cli.command("export-nfl-predictions")
 @click.option("--week", is_flag=True,
               help="Full look-ahead (8 days: the whole NFL week) instead of the 36h current slate.")
@@ -6571,7 +6985,8 @@ def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db
 @click.option("--out", "out_path", default=None,
               help="File path to write to. Defaults to exports/nfl_predictions_<UTC date>.json. A closing run "
                    "writes its export outside exports/ (addendum 40 item 2).")
-def export_nfl_predictions_cmd(week, days, desk, out_path):
+@click.option("--run-start", "run_start", default=None, callback=_run_start_option, help=_RUN_START_HELP)
+def export_nfl_predictions_cmd(week, days, desk, out_path, run_start):
     """NFL predictions export (LIVE: rehearsal=false; quarantine, venue and Elo fields).
 
     Rows default to the CURRENT SLATE: kickoffs in the next 36 hours, so a
@@ -6589,13 +7004,16 @@ def export_nfl_predictions_cmd(week, days, desk, out_path):
             raise SystemExit(2)
     rc: dict = {}
     if week:
-        path, how = (export_nfl_predictions(days_ahead=8, receipts=rc, desk=desk or None, out_path=out_path),
+        path, how = (export_nfl_predictions(days_ahead=8, receipts=rc, desk=desk or None, out_path=out_path,
+                                            run_started_at=run_start),
                      "--week: full look-ahead")
     elif days:
-        path, how = (export_nfl_predictions(days_ahead=days, receipts=rc, desk=desk or None, out_path=out_path),
+        path, how = (export_nfl_predictions(days_ahead=days, receipts=rc, desk=desk or None, out_path=out_path,
+                                            run_started_at=run_start),
                      f"--days {days}")
     else:
-        path = export_nfl_predictions(hours_ahead=SLATE_WINDOW_H, receipts=rc, desk=desk or None, out_path=out_path)
+        path = export_nfl_predictions(hours_ahead=SLATE_WINDOW_H, receipts=rc, desk=desk or None, out_path=out_path,
+                                      run_started_at=run_start)
         how = "default: current slate; --week / --days N for more"
     if rc.get("elo_drift_games"):
         print(f"⚠ ELO DRIFT: {len(rc['elo_drift_games'])} NFL game(s) finished after the "
@@ -6756,10 +7174,10 @@ def nfl_v2_fit_warmup_cmd(db):
 def soccer_v23_gate_cmd(preflight, word, fingerprint, db, no_fetch):
     """soccer-v23 GATE (ARCHITECT 2026-11-04, addendum 248 item 2(b); addendum 230 item 1(d); addendum 216 items
     1-3; addendum 251 item 2; addendum 443 item 1(c); GATE-CLASS; lane soccer-v23, #656). DECLARED BY ADDENDUM 449
-    (2026-11-23T13:05:00Z), NOT RUN: the
-    run refuses (exit 2, nothing reserved, nothing recorded) without a declared, unrun soccer-v23 entry (the registry
-    holds it since addendum 449: the slots, the constants, the gate); the one run is the operator's block on the architect's
-    word (11-27). THE BAR (src/walters/soccer_v23.py BAR_TEXT, docs/specs/soccer-v23.md): soccer-v23's mean three-way
+    (2026-11-23T13:05:00Z); RUN ONCE ON 2026-11-27 AND REJECTED (addendum 573; #656 comment 7220079040): the run
+    refuses (exit 2, nothing reserved, nothing recorded) without a declared, unrun soccer-v23 entry, so it now refuses at
+    its first check (the registry's entry is closed with its run and its verdict, and its reservation stands); v22 stays
+    live. THE BAR (src/walters/soccer_v23.py BAR_TEXT, docs/specs/soccer-v23.md): soccer-v23's mean three-way
     log-loss at least 0.0050 BELOW v22 re-walked on this harness on the frozen pot (as-of context, same scored set,
     skip zero) AND, for EACH of v22's recorded figures (the declaration slot v22_recorded, a list, never recomputed),
     at least 0.0050 below it OVER THE SAME MATCHES (the rows run_soccer_backtest itself scores for that competition
@@ -6865,6 +7283,75 @@ def leagues_window_read_cmd(code, db, exports, pages_digest, preflight, word, fi
                "(commit docs/registry/ on the laptop/<eid>-run-record branch)")
 
 
+@cli.command("leagues-confirmation-read")
+@click.option("--code", "code", default=None, help="PD, SA, FL1, ELC or BL1: the confirming leagues entry to read.")
+@click.option("--db", "db", default=None,
+              help="The host's pulled .backup copy, OUTSIDE data/ (law 5), opened mode=ro + immutable=1 (addendum 346's "
+                   "fence, as leagues-window-read). REQUIRED.")
+@click.option("--exports", "exports", default=None,
+              help="The host's pages, pulled into a folder OUTSIDE the checkout and outside data/ (refused inside the "
+                   "checkout; never written). REQUIRED.")
+@click.option("--pages-digest", "pages_digest", default=None,
+              help="The digest the host printed for its pages (scripts/leagues_window.py --pages-digest). REQUIRED.")
+@click.option("--preflight", is_flag=True,
+              help="Counts only, the opening, the games named against it, the first date the read is allowed, "
+                   "then the CONFIRMATION FINGERPRINT; scores nothing, reserves nothing, writes nothing.")
+@click.option("--architect-word", "word", default=None,
+              help="The architect's word to start the ONE read, verbatim; a word naming CONFIRMED or NOT_CONFIRMED "
+                   "refuses (addendum 540 item 1 Q1(i)).")
+@click.option("--confirmation-fingerprint", "fingerprint", default=None,
+              help="The fingerprint --preflight printed; the read refuses a confirmation that differs.")
+@click.option("--ruling", "ruling", default=None,
+              help="The addendum that orders the read, by number and date (never an outcome), recorded beside the "
+                   "computed outcome (one invocation; addendum 540 item 1 Q1(i): naming CONFIRMED or NOT_CONFIRMED "
+                   "refuses).")
+@click.option("--no-fetch", "no_fetch", is_flag=True, help="Cross-ref guard (#329): skip fetching origin laptop/*.")
+def leagues_confirmation_read_cmd(code, db, exports, pages_digest, preflight, word, fingerprint, ruling, no_fetch):
+    """THE LEAGUES' CONFIRMATION READ (ARCHITECT 2026-11-22, addendum 447 item 3 C1 and item 4 PR 3; addendum 448 item
+    1(e)-(f); addendum 467 item 1(a); lane leagues, #322; src/walters/leagues_confirm.py). Two invocations:
+    --preflight (computes no figure, reserves nothing: the refusals in order, the counts, the pages digest, the
+    opening, the findings (447 C1(d)), the first allowed date, the CONFIRMATION FINGERPRINT; 540 item 1 Q1(ii));
+    the ONE read with its record (--architect-word, --confirmation-fingerprint, --ruling: the addendum that orders the
+    read, by number and date, never an outcome; 540 item 1 Q1(i)). The cohort is the first 60
+    games later than the run record's opening in the window's order, by the window's own rules. Every refusal prints
+    REFUSED and exits 2 with nothing reserved; a failure after the reservation says the read is spent (the reservation
+    stands; released only by the architect's ruling) and records nothing. Records registry.record_confirmation, the
+    outcome COMPUTED there (CONFIRMED iff the candidate's mean log-loss is strictly below the close's; a tie fails):
+    commit docs/registry/ on the laptop/<eid>-confirmation-record branch. A CONFIRMED record prints one console-only
+    line, stored nowhere: production on a leagues entry turns on no call (540 item 1 Q2). Changes no prediction
+    output."""
+    from src.walters import leagues_confirm as lc
+    from src.walters import leagues_read as lr
+    from src.walters import registry as reg
+
+    try:
+        if preflight:
+            if word or fingerprint or ruling:
+                raise lr.ReadRefused("--preflight takes no word, no fingerprint and no ruling; nothing read")
+            for line in lc.preflight_lines(code, db, exports, pages_digest):
+                click.echo(line)
+            return
+        click.echo(f"LEAGUES CONFIRMATION READ · THE ONE READ · {code} · word: {word!r} · confirmation fingerprint "
+                   f"{fingerprint!r}")
+        res = lc.run(code, db, exports, pages_digest, word, fingerprint, ruling, no_fetch=no_fetch,
+                     echo=lambda line: click.echo(f"  {line}"))
+    except lr.ReadRefused as err:
+        click.echo(f"REFUSED: {err}")
+        raise SystemExit(2)
+    for line in lc.run_lines(res):
+        click.echo(line)
+    try:
+        e = lc.record(res["code"], res, ruling)
+    except (reg.RegistryError, OSError, ValueError) as err:     # never a traceback after the reservation
+        click.echo(f"NOT RECORDED: {type(err).__name__}: {err} (the reservation stands: the read is spent; inspect "
+                   "docs/registry/ before anything else)")
+        raise SystemExit(2)
+    click.echo(lc.recorded_line(e))
+    note = lc.confirmed_note(e)          # 540 item 1 Q2: console only, stored nowhere
+    if note:
+        click.echo(note)
+
+
 @cli.command("capture-weather-nfl")
 def capture_weather_nfl_cmd():
     """Tracking-only weather capture for upcoming NFL games (N1 phase 1).
@@ -6942,6 +7429,11 @@ def sync_odds_football_cmd(match_ids=None):
         # zero included; still before the summary (the step receipt's key line)
         from src.ingestion.service import odds_mismatch_line
         print(odds_mismatch_line(r["orientation_mismatch_unpriced"]), flush=True)
+    if "not_priced" in r:
+        # addendum 502 Q7: the games the run left unpriced, by cause, plainly, zero included; after the mismatch line,
+        # still before the summary (the step receipt's key line)
+        from src.ingestion.service import football_not_priced_line
+        print(football_not_priced_line(r["not_priced"]), flush=True)
     console.print(f"[green]✓ Football odds: created={r['created']} "
                   f"across {r['games']} games"
                   + (" (" + " · ".join(f"{c} {by_comp.get(c, 0)}" + (f"/{window[c]}" if c in window else "")
@@ -7812,7 +8304,8 @@ def export_soccer_expansion_shadow_cmd(hours):
     (desk_policy.not_host_reason, on the fence's own reading: host.env, the environment, the checkout's .env) is
     host: laptop, unset, a value that is neither, and an unreadable host.env each refuse with their own reason. The
     role, never SP_WRITER_OF_RECORD and never host_fenced (whose switch is off). Per league it prints the binding's
-    state, the rows and the missing fixtures by reason.
+    state, the rows and the missing fixtures by reason, and names by id each game the orientation guard left unpriced
+    (#1074: "not priced: match <id> · kickoff <utc> · orientation_reversed | orientation_mismatch").
     D7, ARCHITECT 2026-10-30 12:45 ET, addendum 185, verbatim: "AN UNPLACED STAGE LABEL ON A DAILY CHAIN: exit 2
     stands (184 item 1); the export is the chain's LAST step so the syncs before it complete; the other leagues' rows
     are written before the refusal exits; the chain's failure page is the signal and the label is placed by a receipt
@@ -7852,6 +8345,10 @@ def export_soccer_expansion_shadow_cmd(hours):
                                              + f" · rows {n.get('priced', 0)} · missing "
                                              + (", ".join(f"{k} {v}" for k, v in sorted(miss.items())) or "none")
                                              if b["state"] == sx.SHADOW_EXPORTING else ""))
+        for x in doc["missing"]:                            # #1074 (636 item 2): each marked game by id
+            if x["competition"] == code and x["reason"] in sx.ORIENTATION_REASONS:
+                print(f"    not priced: match {x['match_id']} · kickoff {x['utc_date']} · {x['reason']} (#1074: "
+                      "the provider's mark; the row untouched)")
         if b["state"].startswith(sx.SHADOW_REFUSED):
             refused.append(code)
         elif b["state"] == sx.SHADOW_EXPORTING:
@@ -10326,15 +10823,20 @@ def card_cmd(sport: str, date: str):
 @click.option("--season", default="2026")
 def data_freshness_cmd(sport: str, season: str):
     """
-    Diagnose whether the model's INPUTS are current.
+    Diagnose whether MLB's stored results and pitching tables are current.
 
     A monotonic rise in holdout log-loss on an unchanged model can mean
-    inputs are quietly going stale. This checks the three things MLB
-    predictions depend on:
+    inputs are quietly going stale. This checks three things, all three of
+    which MLB predictions read in 2026:
       1. Finished matches — team run profiles are computed live from these,
          so if results aren't being ingested, profiles freeze.
       2. Bullpen stats refreshed_at / recent_refreshed_at.
       3. Pitcher stats refreshed_at.
+    Since the pitcher layer's retirement (ARCHITECT 2026-11-30, addendum 601
+    item 4(b)) the price reads only (1). (3) feeds the listed starter's
+    season line the export shows as information (601 item 4(f) A3), not the
+    price; (2) is read by no price and no export, only by its sync and by
+    this check. The check's output is kept as it is (601 item 4(f) A23).
 
     Reports the most-recent timestamp and how many rows are stale (older
     than 2 days) for each. Read-only.
@@ -10582,6 +11084,12 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
     earlier day's file is written (its own name, <sport>_<comp>_results_<day>.json,
     rewritten in place) when that day has at least one graded game; yesterday's is
     always written, as today. The days are written oldest first, yesterday last.
+
+    Exit, the mlb MLB call alone (addendum 497 item 2 step (3), Q1; #1212; _results_failed_exit): after everything it
+    printed and wrote before, a slate day whose results export raised ends the run with one last line,
+    "export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>", and exit 1; a day with no
+    graded game is a routine state, "No graded games for <day> (not evaluated yet, or none that day).", exit 0.
+    Every other sport and competition, soccer's PL calls included, keeps its output and exit 0 (497 Q2; #1102).
     """
     from datetime import datetime, timedelta
     from src.db.schema import Sport
@@ -10600,7 +11108,9 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
         day = datetime.combine(_results_yesterday(), datetime.min.time())
 
     if days == 1:
-        _export_results_day(sport_enum, competition_code, day, out_path)
+        got = _export_results_day(sport_enum, competition_code, day, out_path)
+        if got == "failed":
+            _results_failed_exit(sport_enum, competition_code, [day.strftime("%Y-%m-%d")])
         return
 
     # 294 D(i): the earlier days, oldest first (so yesterday's file is the newest written, the mirror's latest copy of
@@ -10625,6 +11135,25 @@ def export_results_cmd(sport, competition_code, date_str, out_path, days):
     print(f"results window: --days {days}, slate days {earlier[0].strftime('%Y-%m-%d')} .. {stamp} (08:00 UTC each) · "
           f"written {_days(outcome['written'])}, yesterday's always · no graded game, not written "
           f"{_days(outcome['none'])} · failed {_days(outcome['failed'])}")
+    _results_failed_exit(sport_enum, competition_code, outcome["failed"])
+
+
+def _results_failed_exit(sport_enum, competition_code, failed) -> None:
+    """ARCHITECT 2026-11-24 10:03 ET, addendum 497 item 2 step (3), "export-results, the mlb MLB call" (#1212): for that
+    call alone (--sport mlb or baseball, --competition MLB, the bare command's defaults; any --days), a run with a
+    failed slate day prints one named line last, after every line it printed and every file it wrote, and exits 1.
+    Every other sport and competition returns here with nothing printed: the soccer results export's swallow is
+    #1102's own item and is not touched (497 Q2)."""
+    from src.db.schema import Sport
+
+    if sport_enum is Sport.MLB and competition_code == "MLB" and failed:
+        click.echo(results_failed_line(failed))
+        raise SystemExit(1)
+
+
+def results_failed_line(failed) -> str:
+    """The mlb MLB call's last line on a failed slate day (497 item 2 step (3)); its words are pinned by a test."""
+    return f"export-results: {len(failed)} slate day(s) failed (results export raised) for mlb MLB: {', '.join(failed)}"
 
 
 def _export_results_day(sport_enum, competition_code, day, out_path, *, only_if_graded=False) -> str:
@@ -10857,8 +11386,9 @@ def spread_fallback_check_cmd(competition_code, start, end):
 @click.option("--desk", is_flag=True, default=False,
               help="F1 (#151): add the Desk's call per row (desk + desk_meta). Off by default "
                    "until the parity receipt is ruled; SP_DESK_CALLS=1 also enables it.")
+@click.option("--run-start", "run_start", default=None, callback=_run_start_option, help=_RUN_START_HELP)
 def export_predictions_cmd(sport, date_str, days, start_str, end_str, competition_code,
-                           status_filter, output_format, out_path, desk):
+                           status_filter, output_format, out_path, desk, run_start):
     """
     Export a day's (or date range's) predictions, with prediction probabilities,
     factor breakdown, market data with edge math, and recent form. Use to bulk
@@ -10876,6 +11406,10 @@ def export_predictions_cmd(sport, date_str, days, start_str, end_str, competitio
       python cli.py export-predictions --sport mlb --status finished  (for post-mortem)
     """
     _refuse_shadow_league(competition_code, "export-predictions")
+    if run_start is not None and output_format != "json":      # F1 is a top-level key: the CSV has none
+        console.print("[red]✗ --run-start writes the JSON file's top-level run_started_at; a CSV has no top "
+                      "level[/red]")
+        raise SystemExit(2)
     from datetime import datetime, timedelta
     from pathlib import Path
     from src.db.schema import MatchStatus, Sport
@@ -10977,6 +11511,7 @@ def export_predictions_cmd(sport, date_str, days, start_str, end_str, competitio
             statuses=statuses,
             output_format=output_format,
             desk=desk or None,
+            run_started_at=run_start,
         )
     except ValueError as e:
         console.print(f"[red]✗ Export failed: {e}[/red]")
@@ -11028,6 +11563,27 @@ def _v23_shadow_receipts(read_if_none: bool = False) -> None:
             lines = [v23s.read_gate(s).receipt()]
     for line in lines:
         click.echo(line)
+
+
+def _orientation_receipts() -> list[str]:
+    """THE ORIENTATION GUARD's receipt (#1074; ARCHITECT 2026-12-03, addendum 636 item 2 and addendum 642 item 1): the
+    lines the soccer predict pass and the soccer grade noted (src/walters/training.take_orientation_receipts), printed
+    plain (a match id list is never read as markup): "predict_orientation_held N (...)" and, when a held game still
+    holds a Prediction row, "predict_orientation_held_rows M: match <id> prediction <row id> (<version>), ...";
+    "evaluate_orientation_held N (...)". An MLB pass notes nothing."""
+    from src.walters.training import take_orientation_receipts
+    lines = take_orientation_receipts()
+    for line in lines:
+        click.echo(line)
+    return lines
+
+
+def _orientation_held_count(lines) -> int:
+    """N of the predict's "predict_orientation_held N ..." line (0 when none was printed: an MLB pass)."""
+    for line in lines:
+        if line.startswith("predict_orientation_held "):
+            return int(line.split(" ")[1])
+    return 0
 
 
 def _closing():
@@ -11088,7 +11644,11 @@ def closing_watch_cmd(families, dry_run):
     <block>", addendum 133 item 4); a slate deferred by the one-run rule with none left, the same way ("SLATE
     <FAMILY> <date> HELD for the <FAMILY2> slate (one slate run per tick) — RUN BY HAND: <block>", addendum 137 item
     2(5)); the pages go out after the slate stage, cut at 57 s. Exit: 0 success, 2 a refusal, 3 a failure, a miss or
-    a HELD page already receipted and notified, 1 what it could not report. (= python deploy/hosting/closing.py
+    a HELD page already receipted and notified, 1 what it could not report, or a failure, miss or HELD page whose
+    notice no channel took (addendum 502 item 2 Q5, addendum 503 item 1 Q5: its receipt line carries
+    notice_not_taken; a refusal keeps 2 and carries it too, Q7). A notice no channel took, a miss's or a refusal's, is
+    sent again on a later tick, at the tick's end after its closings, under the pages' 57 s bound; a send cut at that
+    bound exits 3 with no key and is sent again (addendum 504 item 4(b)). (= python deploy/hosting/closing.py
     watch)"""
     argv = ["watch"] + [x for f in families for x in ("--family", f.upper())] + (["--dry-run"] if dry_run else [])
     raise SystemExit(_closing().main(argv))
@@ -11304,6 +11864,9 @@ def availability_cmd(sport, as_of_s, clock, match_id, team, kind, show_history, 
         click.echo(f"  ({unread} assertion(s) of the sport carry no source stamp: not read under the source clock)")
     for line in rec.attributions(srcs):
         click.echo(line)
+    if "api_football_injuries" in srcs:
+        click.echo("  (api_football_injuries: these are open intervals, not a team's list: an entry that dropped off "
+                   "the provider's list stays open; the list at an instant is soccer_injuries.list_at)")
 
 
 @cli.command("availability-graph-rebuild")
@@ -11420,6 +11983,107 @@ def availability_nhl_observe_cmd(dry_run):
         click.echo(line)
     if t.exit_code:
         raise SystemExit(t.exit_code)
+
+
+@cli.command("private-init")
+@click.option("--source", "source", required=True, metavar="NAME",
+              help="The source's name: ^[a-z0-9][a-z0-9_-]{0,63}$, never 'sports'; 'inferred_calls' is the calls "
+                   "ledger's one name.")
+@click.option("--type", "store_type_", required=True, type=click.Choice(("api", "inferred", "ledger")),
+              help="The store's type: inferred (a reader's domain) or ledger (inferred_calls only). api is refused "
+                   "in the pilot (addendum 634 item 2(l)).")
+def private_init_cmd(source, store_type_):
+    """THE INFERRED LAYER'S PRIVATE STORE: MAKE ONE SOURCE (ARCHITECT 2026-12-03, addendum 634 items 2(a), 2(l) and 5;
+    docs/specs/inferred-layer.md sections 1 and 1.4; #1114 items 5 and 12). HOST ONLY. Makes <SP_PRIVATE_DIR>/<source>/
+    (0700) with payloads/ and receipts/ (0700) and store.db (0600) at the current schema of its type ONLY, its
+    private_store row, and a private_migrations row (how='init') for every root migrate_private_*.py present: a store's
+    first file is made here, never by a migration (368 item 5(iv)). Built whole in a staging folder and renamed into
+    place under the source's lock (src/private/store.py init_store). Never makes SP_PRIVATE_DIR (the architect's
+    enabling block does) and never re-initialises a source. --type is this command's reading of spec section 1's
+    signature (--source alone there): a store's type is stated, never guessed. Prints the tables, triggers and
+    migrate files and the store's sha256, and appends one receipt (kind private-init). Exit 0 made; 2 refused (not
+    the host, SP_PRIVATE_DIR unset, invalid, absent or not 0700, a bad name or type, type api, the source exists, its
+    lock held), nothing made; 1 a failed init or an unwritten receipt."""
+    import json as _json
+    import os as _os
+    import stat as _stat
+    import sys as _sys
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: private-init runs on the host only (spec section 1: the private store lives on the host, "
+                   f"never on the laptop; 375 item 1(ii)): {why}. Nothing was read or written.")
+        raise SystemExit(2)
+    from src.private import store as _pst
+    try:
+        r = _pst.init_store(source, store_type_)
+    except _pst.Refused as e:                     # NotConfigured (SP_PRIVATE_DIR unset or empty) is a Refused too
+        click.echo(f"REFUSED: private-init {source!r} type {store_type_}: {e}. Nothing was made.")
+        raise SystemExit(2)
+    except Exception as e:  # noqa: BLE001 - the staging folder is removed by init_store; the operator sees the cause
+        click.echo(f"PRIVATE-INIT FAILED: {source!r} type {store_type_}: {type(e).__name__}: {e}")
+        raise SystemExit(1)
+
+    # Receipts over claims: the modes printed are read back from the files, not restated from the code.
+    def _mode(p):
+        return f"{_stat.S_IMODE(_os.stat(p).st_mode):04o}"
+    folder = _P(r["path"])
+    click.echo(f"PRIVATE-INIT · {r['source']} · type {r['type']} · {folder} (mode {_mode(folder)})")
+    for sub in _pst.SOURCE_SUBDIRS:
+        click.echo(f"  {sub}/ mode {_mode(folder / sub)}")
+    click.echo(f"  {_pst.STORE_FILE} mode {_mode(folder / _pst.STORE_FILE)} · sha256 {r['store_sha256']}")
+    click.echo(f"  tables ({len(r['tables'])}): {', '.join(r['tables'])}")
+    click.echo(f"  triggers ({len(r['triggers'])}): {', '.join(r['triggers'])}")
+    click.echo("  migrate files recorded as applied (how=init): "
+               + (", ".join(r["migrations"]) if r["migrations"] else "none present"))
+    if r["removed_stale"]:
+        click.echo(f"  removed a crashed init's staging: {', '.join(r['removed_stale'])}")
+    rec = {"kind": "private-init", "source": r["source"], "type": r["type"], "store_sha256": r["store_sha256"]}
+    # The receipt helper as refresh-by-id calls it: deploy/hosting on the path, then sp_common.append_receipt.
+    _sys.path.insert(0, str(_P(__file__).resolve().parent / "deploy" / "hosting"))
+    import sp_common as _spc
+    try:
+        _spc.append_receipt(rec)
+    except OSError as e:                          # the store IS made: say so, and fail so the block's run stops
+        click.echo(f"  ! the receipt line was not written ({type(e).__name__}: {e}); the store above was made")
+        raise SystemExit(1)
+    click.echo("PRIVATE-INIT-RECEIPT " + _json.dumps(rec, sort_keys=True))
+
+
+@cli.command("private-destroy")
+@click.option("--source", "source", required=True, metavar="NAME", help="The source to destroy.")
+@click.option("--ruling", "ruling", required=True, metavar='"addendum N item M"',
+              help="The architect's ruling this destroy runs on; written into the receipt. Empty is refused.")
+def private_destroy_cmd(source, ruling):
+    """THE INFERRED LAYER'S PRIVATE STORE: DESTROY ONE SOURCE (ARCHITECT 2026-12-03, addendum 634 items 2(i), 2(l)
+    and 5; docs/specs/inferred-layer.md section 4; 368 item 3(d) and item 5(iii); #1114 items 2 and 13). HOST ONLY;
+    the architect's block alone runs it. Refuses (exit 2, nothing removed) on an empty ruling, a bad name, the private
+    folders refused, no such source or store, an unreadable type, the source's sp-inferred@ timer enabled or its units
+    active (a ledger: any sp-inferred@ timer enabled or unit active; systemctl read by the word it prints), or the
+    source's lock held. Under the lock it PRINTS the rows by table and the store's sha256, the claims per lineage, the
+    payloads, bench files, receipts, every other entry and the private backups (lstat bytes), then removes
+    <SP_PRIVATE_DIR>/<source>/ and its private backups folder, CHECKS that nothing of them is left, and appends one
+    receipt (kind private-destroy). No graph step and no --also in the pilot (634 items 2(i) and 2(l)). Exit 0
+    destroyed; 2 refused, or the check failed (no receipt); 1 destroyed but the receipt line not written.
+    src/private/destroy.py."""
+    import sys as _sys
+    from pathlib import Path as _P
+
+    from src.walters import desk_policy as _dp
+    why = _dp.not_host_reason()
+    if why is not None:
+        click.echo(f"REFUSED: private-destroy runs on the host only (spec section 4: the architect's block runs it on "
+                   f"the host): {why}. Nothing was read or removed.")
+        raise SystemExit(2)
+    from src.private import destroy as _pd
+    # The receipt helper as private-init calls it: deploy/hosting on the path, then sp_common.append_receipt.
+    _sys.path.insert(0, str(_P(__file__).resolve().parent / "deploy" / "hosting"))
+    import sp_common as _spc
+    rc = _pd.run(source, ruling, write_receipt=_spc.append_receipt, echo=click.echo)
+    if rc:
+        raise SystemExit(rc)
 
 
 if __name__ == "__main__":

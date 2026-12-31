@@ -232,7 +232,8 @@ def test_the_replay_prints_the_counts_as_before_then_the_events_refused_for_a_re
 
 def test_the_fence_console_lines_place_and_the_table_are_as_they_were():
     """kalshi_match.console_lines is the counts by reason and the matcher's lines, as before (no sync's console
-    changes); the shipped table's bytes are 4abfb1db…4468103 (396 item 3; 408 item 5(d))."""
+    changes); the shipped table's bytes are the ruled table's: 4abfb1db…4468103 when 408 shipped (396 item 3; 408 item
+    5(d)), e476eb8c…6d61a1 since the 44 lines of 711 item 6(e) (pinned with them in test_392)."""
     res = km.Result()
     res.refused[km.NO_FIT] = 2
     res.lines.append("  ✗ a line")
@@ -240,7 +241,7 @@ def test_the_fence_console_lines_place_and_the_table_are_as_they_were():
     assert "refused_events_lines" not in inspect.getsource(km)
     table = ROOT / "src" / "ingestion" / "kalshi_tables" / "KXNCAAMBGAME.json"
     assert hashlib.sha256(table.read_bytes()).hexdigest() == \
-        "4abfb1db6f7d3590e2aec2cd90ac857a39526a2605e9c7fa37e3aeefe4468103"
+        "e476eb8cbf245d4eae21233cbe39594cbd39db61cd1f3ef17417ee36f76d61a1"
 
 
 def test_an_event_with_legs_placed_and_a_leg_refused_is_marked_in_part():

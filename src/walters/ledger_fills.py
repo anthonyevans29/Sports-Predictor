@@ -16,6 +16,7 @@ on them.
 """
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 
@@ -26,6 +27,18 @@ MONTHS = {m: i + 1 for i, m in enumerate(("JAN", "FEB", "MAR", "APR", "MAY", "JU
                                           "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"))}
 FUN_SPORTS = {"NHL", "UNL"}
 THREE_WAY_FAMILIES = {"EPL", "UCL", "FACUP", "UEFANL"}     # soccer 1X2: HOME / TIE / AWAY
+# THE TEAM BLOCK's ORDER, BY FAMILY (ARCHITECT 2026-11-30, addendum 602 item 4(b)(i); finding #1202): the side whose code
+# comes FIRST in a game ticker's team block. "The three-way families home first, the others away first": the venue's
+# soccer series put the HOME side first, the US series the AWAY side first (602 item 2(b), the mirror's receipt; 604 item
+# 1(a) the counts per family). A family with no entry takes no role and no codes from the ticker: null, never guessed.
+# FACUP has NO ENTRY (604 item 1(a): "the mirror holds no event of it, so it takes NO ENTRY and no role from the ticker
+# (null), until a receipt reads its order"). The legacy "A vs B Winner?" title reads in the same order (604 item 1(d)).
+# Page twin: tools/cockpit.html TICKER_FIRST_SIDE (tests/test_1202_ticker_order_by_family.py holds the two equal).
+TICKER_FIRST_SIDE = {"MLB": "AWAY", "NFL": "AWAY", "NCAAF": "AWAY", "NHL": "AWAY",
+                     "EPL": "HOME", "UCL": "HOME", "UEFANL": "HOME"}
+# #1197 OPTION A (ARCHITECT 2026-11-30, addendum 602 item 3): a straight contract on a LADDER call's own side is never
+# the ladder's execution (a ladder is executed only as the NO on the other side, the composite path): kept, outside.
+LADDER_SIDE_STRAIGHT = "on a ladder call's side as a straight contract — not its execution"
 FEE_M_BY_FAMILY = {"NFL": (1, 1), "NHL": (1, 1), "NCAAF": (1, 1), "EPL": (1, 1), "UCL": (1, 1),
                    "MLB": (0.5, 0.5)}
 _STOP = {"fc", "afc", "cf", "sc", "the", "club"}
@@ -51,6 +64,107 @@ def day_diff(a: str | None, b: str | None) -> float:
 
 def is_shadow(c: dict) -> bool:
     return c.get("call_type") in ("quarantine_shadow", "value_shadow")
+
+
+# THE DESK CLASS (ARCHITECT 2026-11-27, addendum 583 item 2(a), as ruled by 2026-11-28 addendum 590 item 5(a); plan
+# #1182): "A fill counts only as the execution of a logged PLAY or LADDER. Every other fill is OUTSIDE THE DESK" and
+# "a logged VENUE call with units is a Desk call. The class is a fill matched to a logged straight or ladder with
+# units, of either engine." One derived field, worked out at every read the way the book is (the export stores
+# neither); its page twin is tools/cockpit.html deskCall/fillClass (tests/test_1182_desk_class.py holds the two equal).
+# The bare word "outside" is never the class's text: the K-receipt uses it for its window.
+DESK = "desk"
+OUTSIDE_THE_DESK = "outside_the_desk"
+FILL_CLASSES = (DESK, OUTSIDE_THE_DESK)
+
+
+def desk_call(c) -> bool:
+    """A Desk call (590 item 5(a)): a logged straight or ladder (never a parlay leg), units > 0, not a shadow, of
+    either engine. The K-receipt's real call is this one (k_receipt._real_call)."""
+    return (isinstance(c, dict) and c.get("call_type") in ("straight", "ladder") and (c.get("units") or 0) > 0
+            and not is_shadow(c))
+
+
+def fill_class(cls: dict, by_id: dict) -> str:
+    """DESK where the matcher booked the fill system_matched under the id of a Desk call; OUTSIDE_THE_DESK else."""
+    return DESK if (cls.get("book") == "system_matched" and cls.get("call_id") is not None
+                    and desk_call(by_id.get(cls["call_id"]))) else OUTSIDE_THE_DESK
+
+
+# HOW A LOT CLOSED (ARCHITECT 2026-11-30, addendum 597 item 5(a); finding #1192, from 594 item 4): "THE THREE READINGS
+# STAND AS YOU WRITE THEM: sold, by a close fee above zero or an exit strictly inside 0 and 1; settled, by an exit of 0
+# or 1 with a close fee of zero, said as a reading and not as proof; not established, by a null. The close time is no
+# evidence and is not printed." Derived at every read like the class (the export stores none); its page twin is
+# tools/cockpit.html lotReading (tests/test_1192_sold_lot_line.py holds the two equal). A value of no other shape (an
+# exit outside 0 to 1, a negative close fee, a non-number) is not established too, never guessed: "VALUES OF NO SHAPE:
+# KEEP THEM NOT ESTABLISHED (law 4)" (ARCHITECT 2026-12-07, addendum 670 item 1 R1). A null exit with a close fee above
+# zero reads sold, as built (670 item 1 R2). Of the sold count, the lots the exit alone decides (an exit inside 0 and 1,
+# the close fee not above zero) are counted beside it, worded as a reading (670 item 1 R3): LOT_SOLD_BY_EXIT_ALONE.
+LOT_SOLD = "sold"
+LOT_SETTLED = "settled"
+LOT_NOT_ESTABLISHED = "not_established"
+LOT_READINGS = (LOT_SOLD, LOT_SETTLED, LOT_NOT_ESTABLISHED)
+LOT_SOLD_BY_EXIT_ALONE = "sold_by_exit_alone"   # a sub-count of LOT_SOLD, never a fourth reading (670 item 1 R3)
+
+
+def _lot_num(v):
+    """A stored number, or None: a missing key, a null, a bool, a string or a non-finite value reads as no value. An
+    integer too large for a float (a long JSON literal, which the page's JSON.parse reads as Infinity) is no value too."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    try:
+        return v if math.isfinite(v) else None
+    except OverflowError:
+        return None
+
+
+def lot_reading(fx: dict) -> str:
+    """SOLD (a close fee above zero, or an exit strictly between 0 and 1), SETTLED (an exit of exactly 0 or 1 with a close
+    fee of zero: a reading, not proof) or NOT_ESTABLISHED (a null or unreadable exit or close fee decides). `closed` is
+    never read.
+
+    One row is one close leg: each fill row is read as one lot closed once, by its own exit and close fee. That stands as
+    an assumption (addendum 670 item 1 R6), not a check: a row that carried more than one close leg would be read as one.
+
+    The other reader of a sale is early_arm._sale, which answers the arm's narrower question, whether the arm paid to
+    leave, and keeps its own unread state; the two differ where an exit inside 0 and 1 carries no close fee above zero
+    (SOLD here, not read there), where a row has no readable exit, no close fee above zero and no close time
+    (NOT_ESTABLISHED here, no sale there), and where a close fee is infinite (no value here, a sale there), and neither
+    feeds the other (670 item 1 R4)."""
+    x, cf = _lot_num(fx.get("exit")), _lot_num(fx.get("close_fee"))
+    if cf is not None and cf > 0:
+        return LOT_SOLD
+    if x is not None and 0 < x < 1:
+        return LOT_SOLD
+    if x is not None and x in (0, 1):
+        return LOT_SETTLED if cf == 0 else LOT_NOT_ESTABLISHED
+    return LOT_NOT_ESTABLISHED
+
+
+def lot_sold_by_exit_alone(fx: dict) -> bool:
+    """True where the lot reads SOLD by its exit alone: an exit strictly inside 0 and 1 and a close fee not above zero
+    (zero, null or unreadable). Such an exit also fits a settlement at a part value (addendum 670 item 1 R3)."""
+    cf = _lot_num(fx.get("close_fee"))
+    return lot_reading(fx) == LOT_SOLD and not (cf is not None and cf > 0)
+
+
+def lot_counts(fills) -> dict:
+    """The three counts over `fills` (the page's lotCounts), every reading present, zero included, and beside them the
+    sold count's sub-count by the exit alone (LOT_SOLD_BY_EXIT_ALONE, 670 item 1 R3). Counts only."""
+    c = dict.fromkeys(LOT_READINGS, 0)
+    c[LOT_SOLD_BY_EXIT_ALONE] = 0
+    for f in fills or []:
+        c[lot_reading(f)] += 1
+        c[LOT_SOLD_BY_EXIT_ALONE] += lot_sold_by_exit_alone(f)
+    return c
+
+
+def calls_by_id(calls) -> dict:
+    """{call id: call}, the first call of an id winning (as early_arm.attribute and the page's Map do)."""
+    by: dict = {}
+    for c in calls or []:
+        if isinstance(c, dict) and c.get("id") is not None:
+            by.setdefault(c["id"], c)
+    return by
 
 
 def parse_ticker(t) -> dict:
@@ -120,17 +234,28 @@ def code_fits(code: str, name) -> int:
     return 0
 
 
+def block_sides(family) -> tuple[str, str] | None:
+    """(first, second): the sides of the team block's first and second code in this family (TICKER_FIRST_SIDE), or
+    None for a family with no entry (602 item 4(b)(i): no role and no codes from the ticker, never guessed)."""
+    first = TICKER_FIRST_SIDE.get(family)
+    return None if first is None else (first, "HOME" if first == "AWAY" else "AWAY")
+
+
 def ticker_role(p: dict) -> dict:
+    """The contract's role and the block's two codes, read in the FAMILY's order (TICKER_FIRST_SIDE): the side code is
+    the block's prefix (the first side) or its suffix (the second). TIE names the draw in every family (no order)."""
     T, S = p.get("teams") or "", p.get("sideCode") or ""
     if S == "TIE":
         return {"role": "DRAW", "codes": None}
-    if not S or len(T) <= len(S):
+    sides = block_sides(p.get("family"))
+    if not S or len(T) <= len(S) or sides is None:
         return {"role": None, "codes": None}
+    first, second = sides
     e, b = T.endswith(S), T.startswith(S)
     if e and not b:
-        return {"role": "HOME", "codes": {"away": T[:-len(S)], "home": S}}
+        return {"role": second, "codes": {first.lower(): T[:-len(S)], second.lower(): S}}
     if b and not e:
-        return {"role": "AWAY", "codes": {"away": S, "home": T[len(S):]}}
+        return {"role": first, "codes": {first.lower(): S, second.lower(): T[len(S):]}}
     return {"role": None, "codes": None}
 
 
@@ -175,11 +300,14 @@ def resolve_side(p: dict, title, side) -> dict:
                         "why": "NO on the draw in a three-way market (composite: two outcomes)"}
             return {**r, "role": None, "backed": None, "why": "NO on the tie leg (not a single outcome)"}
         # THREE-WAY NO = COMPOSITE (ARCHITECT 2026-10-06): two outcomes, never a single-side straight;
-        # the held contract stays known for its closing fair
-        if p.get("family") in THREE_WAY_FAMILIES and r["role"] in ("HOME", "AWAY"):
+        # the held contract stays known for its closing fair. A role the ticker does not give (a family with no entry
+        # in TICKER_FIRST_SIDE, #1202) is still a three-way NO: composite with no role, never flipped onto the other
+        # team as a straight
+        if p.get("family") in THREE_WAY_FAMILIES and r["role"] in ("HOME", "AWAY", None):
+            why = (f"NO on {r['backed'] or r['role']} in a three-way market (composite: two outcomes)" if r["role"] else
+                   f"NO on {r['backed']} in a three-way market, role not read from the ticker (composite: two outcomes)")
             return {**r, "role": None, "backed": None, "noOn": r["backed"] or r["role"], "noRole": r["role"],
-                    "composite": True,
-                    "why": f"NO on {r['backed'] or r['role']} in a three-way market (composite: two outcomes)"}
+                    "composite": True, "why": why}
         flip = {"HOME": "AWAY", "AWAY": "HOME"}.get(r["role"])
         other = None
         if r["backed"] and r["teams"]:
@@ -205,7 +333,10 @@ def _tok_prefix_subset(a, b) -> bool:
 
 def _title_by_side(fx: dict):
     """The title's teams BOUND TO SIDES (Codex on #299): "X wins — Y" puts X on the contract's (ticker) side and Y
-    on the other; the legacy "A vs B Winner?" grammar is AWAY vs HOME (BUFKC = "Buffalo vs Kansas City")."""
+    on the other; the legacy "A vs B Winner?" grammar reads in the FAMILY's order (block_sides; ARCHITECT 2026-11-30,
+    addendum 604 item 1(d)): AWAY vs HOME in the US families (BUFKC = "Buffalo vs Kansas City"), HOME vs AWAY in a
+    three-way family (the title's order is the ticker's, 604 item 1(c): AVLARS = "Aston Villa vs Arsenal"); a family
+    with no entry binds nothing (None, never guessed)."""
     tp = title_parse(fx.get("title"))
     if not tp or not tp.get("teams") or len(tp["teams"]) != 2:
         return None
@@ -216,12 +347,14 @@ def _title_by_side(fx: dict):
         other = tp["teams"][1] if tp["teams"][0] == tp["backed"] else tp["teams"][0]
         return {"home": tp["backed"], "away": other} if role == "HOME" else {"away": tp["backed"], "home": other}
     if not tp.get("backed"):
-        return {"away": tp["teams"][0], "home": tp["teams"][1]}
+        sides = block_sides(fx.get("family"))
+        return None if sides is None else {sides[0].lower(): tp["teams"][0], sides[1].lower(): tp["teams"][1]}
     return None
 
 
-def _codes_fit(T: str, c: dict, tt=None, by_side=None) -> bool:
-    """Both codes fit. A WEAK fit (two-letter initials only) is a same-city collision unless a title team
+def _codes_fit(T: str, c: dict, tt=None, by_side=None, family=None) -> bool:
+    """Both codes fit, the block read in the FAMILY's order (block_sides; a family with no entry fits nothing, never
+    guessed: 602 item 4(b)(i)). A WEAK fit (two-letter initials only) is a same-city collision unless a title team
     confirms that side word by word: NYG ~ "New York Jets" is rejected by "New York G", while KC ~ "Kansas City"
     and MCI ~ "Man City" are confirmed (Codex post-merge on #297 and on #299)."""
     def ini(n):
@@ -233,9 +366,13 @@ def _codes_fit(T: str, c: dict, tt=None, by_side=None) -> bool:
         return sc >= 2 or (sc == 1 and (ini(name).startswith(code.lower())
                                         or (bool(by_side) and bool(by_side.get(side))
                                             and _tok_prefix_subset(by_side[side], name))))
+    sides = block_sides(family)
+    if sides is None:
+        return False
+    first, second = (x.lower() for x in sides)
     for i in range(2, min(4, len(T) - 2) + 1):
-        a, h = code_fits(T[:i], c.get("away")), code_fits(T[i:], c.get("home"))
-        if ok(a, T[:i], c.get("away"), "away") and ok(h, T[i:], c.get("home"), "home"):
+        a, h = code_fits(T[:i], c.get(first)), code_fits(T[i:], c.get(second))
+        if ok(a, T[:i], c.get(first), first) and ok(h, T[i:], c.get(second), second):
             return True
     return False
 
@@ -269,7 +406,8 @@ def _contract_oriented(fx: dict, g: dict) -> bool:
         fx.get("no_on") if fx.get("no_on_role") else fx.get("backed"))
     if name and name not in ("HOME", "AWAY") and _tok_subset(name, g.get("home") if role == "HOME" else g.get("away")):
         return True
-    # a legacy "A vs B" title is AWAY vs HOME: both teams on their own sides orients it (two non-prefix codes too)
+    # a legacy "A vs B" title, in the family's order (_title_by_side): both teams on their own sides orients it (two
+    # non-prefix codes too)
     bs = _title_by_side(fx)
     if (bs and not (tp or {}).get("backed") and _tok_subset(bs["away"], g.get("away"))
             and _tok_subset(bs["home"], g.get("home"))):
@@ -287,7 +425,7 @@ def game_fits(fx: dict, g: dict) -> bool:
     never fits the strict two-team rule: with that title a code that fits no name matches by the row's event
     ticker only. Tickers without codes keep the original title rule."""
     if fx.get("teams"):
-        return _codes_fit(fx["teams"], g, fx.get("teams_title"), _title_by_side(fx)) or (_title_fits_strict(fx.get("teams_title"), g)
+        return _codes_fit(fx["teams"], g, fx.get("teams_title"), _title_by_side(fx), fx.get("family")) or (_title_fits_strict(fx.get("teams_title"), g)
                                               and _contract_oriented(fx, g))
     tt = fx.get("teams_title")
     if tt and len(tt) == 2:          # one-to-one: two DIFFERENT sides (Codex post-merge on #297)
@@ -379,7 +517,8 @@ def match_fill(fx: dict, calls: list, picks: list) -> dict:
         return {"book": "off_book_sports", "category": "stored prediction exists but the side disagrees",
                 "plausible": True}
     agree = [c for c in _start_nearest(fx, cands) if side_agrees(c)]
-    real = [c for c in agree if c.get("call_type") != "quarantine_shadow" and (c.get("units") or 0) > 0]
+    # #1197 OPTION A (602 item 3): the straight path skips LADDER calls; the fill falls to the next agreeing straight
+    real = [c for c in agree if c.get("call_type") not in ("quarantine_shadow", "ladder") and (c.get("units") or 0) > 0]
     if real:
         c = real[0]
         out = {"book": "system_matched", "category": f"{c.get('engine')} · {c.get('tier')}",
@@ -390,6 +529,10 @@ def match_fill(fx: dict, calls: list, picks: list) -> dict:
         if len(real) > 1:
             out["ambiguous_calls"] = [x.get("id") for x in real]
         return out
+    # ...or, with none, it is kept outside the Desk under its own category (602 item 3; checked before the shadow line,
+    # which reads any other agreeing call)
+    if any(c.get("call_type") == "ladder" and (c.get("units") or 0) > 0 for c in agree):
+        return {"book": "off_book_sports", "category": LADDER_SIDE_STRAIGHT, "plausible": True}
     if agree:
         return {"book": "off_book_sports", "category": "matches a quarantine SHADOW (off-policy play)",
                 "plausible": True}
@@ -425,8 +568,11 @@ def fee_leg_class(fee, price, qty, fam, combo):
 
 
 def classify_fills(L: dict) -> list[dict]:
-    """classifyFills: every fill re-derived (ticker + side) and booked; parlays are 'fun'."""
+    """classifyFills: every fill re-derived (ticker + side) and booked; parlays are 'fun'. Each row carries its
+    fill_class (DESK or OUTSIDE_THE_DESK, 590 item 5(a)), derived after the book, over any stored key, and its
+    lot_reading (sold / settled / not_established, 597 item 5(a)), from its own exit and close fee."""
     calls, picks = L.get("calls") or [], L.get("system_picks") or []
+    by_id = calls_by_id(calls)
     out = []
     for f in L.get("fills") or []:
         fx = {**f, **parse_ticker(f.get("ticker"))}
@@ -438,7 +584,8 @@ def classify_fills(L: dict) -> list[dict]:
             match_fill(fx, calls, picks)
         combo = fx["kind"] == "parlay"
         fam = None if combo else fx.get("family")
-        out.append({**fx, **cls,
+        out.append({**fx, **cls, "fill_class": fill_class(cls, by_id),     # 590 item 5(a): derived, never stored
+                    "lot_reading": lot_reading(fx),                         # 597 item 5(a): derived, never stored
                     "fee_class_open": fee_leg_class(fx.get("open_fee"), fx.get("entry"), fx.get("qty"), fam, combo),
                     "fee_class_close": (fee_leg_class(fx.get("close_fee"), fx.get("exit"), fx.get("qty"), fam, combo)
                                         if (fx.get("close_fee") or 0) > 0 else None)})
@@ -463,16 +610,19 @@ def held_contract_fair(f: dict, c: dict, fair: dict):
 
 def executed_positions(L: dict, fills: list[dict] | None = None) -> dict:
     """executedPositions: per graded, non-shadow, non-parlay call with a close, qty-weighted over its
-    system_matched fills: clv = close fair of the held contract − entry; fee_adj = clv − open fee/contract.
+    Desk fills (fill_class DESK, 590 item 5: system_matched to a Desk call): clv = close fair of the held contract
+    − entry; fee_adj = clv − open fee/contract.
     A call the Cockpit voided as re-dated (void_redated, ARCHITECT 2026-10-17, addendum 106 item 4) is never one."""
     graded = {c.get("id"): c for c in (L.get("calls") or [])
               if c.get("status") == "graded" and c.get("close_ref") and not is_shadow(c)
               and c.get("call_type") != "parlay_leg" and not c.get("void_redated")}
     by: dict = {}
     unpriced = set()
+    by_id = calls_by_id(L.get("calls"))
     for f in (fills if fills is not None else classify_fills(L)):
-        if f.get("book") != "system_matched" or not f.get("call_id") or not (f.get("qty") or 0) > 0 \
-                or f.get("entry") is None:
+        # 590 item 5: the Desk's fills alone; a row a caller built without the class has it derived here, the same way
+        cls = f.get("fill_class") if f.get("fill_class") in FILL_CLASSES else fill_class(f, by_id)
+        if cls != DESK or not f.get("call_id") or not (f.get("qty") or 0) > 0 or f.get("entry") is None:
             continue
         c = graded.get(f["call_id"])
         if c is None:

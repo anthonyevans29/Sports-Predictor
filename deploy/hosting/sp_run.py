@@ -213,6 +213,7 @@ def window_plan(now) -> dict:
                     steps.append(list(st))
         # CAPTURE ONLY (ARCHITECT 2026-10-24, addendum 164 item 2(a)): the expansion leagues' series, tiered as the
         # Kalshi syncs above (near / imminent only), one series per step; capture for the record: no venue line, no export, no call.
+        # The second wave's six series ride the same table (chains.WAVE_CODES; addendum 731 item 4(a) Q3).
         for code, *_ in priced:
             for st in WINDOW_KALSHI_CAPTURE_ONLY.get(code, []):
                 if tuple(st) not in seen:
@@ -308,8 +309,25 @@ ODDS_BY_TEAM_KEYS = ("orientation_swapped", "orientation_mismatch_unpriced")
 # one, intl-sync one per held code of its plan):
 #   "HELD <CODE> (SP_SYNC_HOLD)"
 HELD_LINE = re.compile(r"^HELD (?P<code>\S+) \(SP_SYNC_HOLD\)$")
+# THE PLACEHOLDER FILL (ARCHITECT 2026-11-24, addendum 500 Q1, verbatim): "The fill is never silent: its own receipt
+# line with the match ids." The line sync-matches prints only when N > 0 (cli._print_placeholder_filled):
+#   sync-matches         "placeholder_filled N: <ids>"                              (service.placeholder_filled_line)
+PLACEHOLDER_FILLED_LINE = re.compile(r"^placeholder_filled (?P<n>\d+)(?:: (?P<ids>.*))?$")
+# THE NFL-TEAM REFUSAL (ARCHITECT 2026-11-24, addendum 500 item 3(a)), verbatim: "THE NFL-TEAM REFUSAL of Q9, with its
+# count line". The line sync-matches prints only when N > 0, after the summary line; addendum 527 item 1 (3), verbatim:
+# "YES, add it: the listing's id, and the stored match id beside it where a row carries it.":
+#   sync-matches         "nfl_team_refused N: <listing id> (match <stored id>), <listing id>, ..."
+#                                                                                     (service.nfl_team_refused_line)
+NFL_TEAM_REFUSED_LINE = re.compile(r"^nfl_team_refused (?P<n>\d+)(?:: (?P<ids>.*))?$")
+_NFL_REFUSED_ITEM = re.compile(r"^(?P<sid>.*?)(?: \(match (?P<mid>[^)]*)\))?$")
+# THE NFL MEMBER AT THE TEAM LISTING (ARCHITECT 2026-11-25, addendum 542 item 1(a)), verbatim: "The listing is refused,
+# counted on its own receipt line with the provider's team id". The line sync-teams prints only when N > 0, right after
+# its summary line:
+#   sync-teams           "nfl_member_team_refused N: <provider team id>, ..."   (service.nfl_member_team_refused_line)
+NFL_MEMBER_TEAM_REFUSED_LINE = re.compile(r"^nfl_member_team_refused (?P<n>\d+)(?:: (?P<ids>.*))?$")
 _SYNC_LINES = (TEAMS_LINE, FALLBACK_TEAMS_LINE, MATCHES_LINE, SKIPPED_LISTINGS_LINE, SCORES_BY_TEAM_LINE,
-               ODDS_SWAPPED_LINE, ODDS_MISMATCH_LINE, HELD_LINE)
+               ODDS_SWAPPED_LINE, ODDS_MISMATCH_LINE, HELD_LINE, PLACEHOLDER_FILLED_LINE, NFL_TEAM_REFUSED_LINE,
+               NFL_MEMBER_TEAM_REFUSED_LINE)
 
 
 def _ids(text) -> list:
@@ -325,7 +343,15 @@ def sync_counts(lines: list[str]) -> dict:
     re-read's too), so no reversed or refused row printed by the step is dropped from the receipt (addendum 295 item
     4). `odds_by_team` (addendum 297 C(iii)): {orientation_swapped: {n, ids}, orientation_mismatch_unpriced: {n, ids}},
     each key present only when the step printed its line, and every such line of the step ADDS, as the scores-by-team
-    line does. `held` (addendum 332 item 3, #921): the codes the step printed a HELD line for, in order, each once."""
+    line does. `held` (addendum 332 item 3, #921): the codes the step printed a HELD line for, in order, each once.
+    `placeholder_filled` (addendum 500 Q1): {n, ids}, present only when the step printed the line; every such line of
+    the step ADDS (a --seasons run prints one per season).
+    `nfl_team_refused` (addendum 500 item 3(a)): {n, ids, matches}, present only when the step printed the line; every
+    such line of the step ADDS, as the scores-by-team line does (a --seasons run prints one per season). `ids` are the
+    listing ids; `matches` (addendum 527 item 1 (3)) is beside them, same index: the stored match id printed beside a
+    listing id, None where the line printed none.
+    `nfl_member_team_refused` (addendum 542 item 1(a)): {n, ids}, the provider team ids sync-teams refused, present only
+    when the step printed the line; every such line of the step ADDS, as the NFL-team refusal's does."""
     out: dict = {}
     for s in lines:
         s = s.rstrip()
@@ -334,6 +360,12 @@ def sync_counts(lines: list[str]) -> dict:
             held = out.setdefault("held", [])
             if m.group("code") not in held:
                 held.append(m.group("code"))
+            continue
+        m = PLACEHOLDER_FILLED_LINE.match(s)
+        if m:
+            pf = out.setdefault("placeholder_filled", {"n": 0, "ids": []})
+            pf["n"] += int(m.group("n"))
+            pf["ids"] += _ids(m.group("ids"))
             continue
         m = TEAMS_LINE.match(s)
         if m:
@@ -361,6 +393,21 @@ def sync_counts(lines: list[str]) -> dict:
             for key, n, ids in (("orientation_reversed", "rn", "rids"), ("teams_mismatch_refused", "mn", "mids")):
                 sbt[key]["n"] += int(m.group(n))
                 sbt[key]["ids"] += _ids(m.group(ids))
+            continue
+        m = NFL_TEAM_REFUSED_LINE.match(s)
+        if m:
+            ntr = out.setdefault("nfl_team_refused", {"n": 0, "ids": [], "matches": []})
+            ntr["n"] += int(m.group("n"))
+            for item in _ids(m.group("ids")):
+                one = _NFL_REFUSED_ITEM.match(item)
+                ntr["ids"].append(one.group("sid"))
+                ntr["matches"].append(one.group("mid"))
+            continue
+        m = NFL_MEMBER_TEAM_REFUSED_LINE.match(s)
+        if m:
+            nmr = out.setdefault("nfl_member_team_refused", {"n": 0, "ids": []})
+            nmr["n"] += int(m.group("n"))
+            nmr["ids"] += _ids(m.group("ids"))
             continue
         for key, rx in zip(ODDS_BY_TEAM_KEYS, (ODDS_SWAPPED_LINE, ODDS_MISMATCH_LINE)):
             m = rx.match(s)

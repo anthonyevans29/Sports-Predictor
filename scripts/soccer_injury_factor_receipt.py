@@ -55,8 +55,13 @@ the cases where only the guard changed the call. Measurement only; no rule, thre
   trace, so there the receipt reads the priced snapshot before it where the export had none. The changed cases are
   split by where their reference was read, so a change that rests on a snapshot read shows. This reference is NOT the grading close above (that close is read at kickoff): the edge and cohort lines
   keep the grading close, the Desk reads what it had. The Desk is desk_policy.evaluate, every switch as it stands; the
-  second run differs by the guard's own switch alone (desk_policy.injuries_one_sided_rule_off), so a call that
-  differs is a call the guard alone changed. A prediction with no computed_at is not evaluated, counted.
+  second run differs by the guard's own switch alone (desk_policy.injuries_one_sided_rule_off). Since addendum 503
+  item 1 Q3 that switch also lifts the both-empty rule (its own kind, injuries_both_empty), so a both-empty case
+  differs too: it is counted apart (both_empty_held) and never as the guard's change; every other call that differs
+  is a call the guard alone changed. The thin-close rule is on in both runs (addendum 777 item 2(a), (b)), so a game
+  the guard held on fewer than four complete books, a staked call before that rule, reads PASS thin_close with the
+  guard off: it is counted under that label and is no changed call. A prediction with no computed_at is not evaluated,
+  counted.
 - The block also counts the one-sided cases (exactly one list empty, the other with names: the guard's own condition)
   an earlier rule reached first (shadow league, kickoff clock, started, default rating: the Desk checks those before
   the guard, so both runs read the same), by kind; one-sided = held + reached earlier. A changed call is graded by its
@@ -69,11 +74,24 @@ the cases where only the guard changed the call. Measurement only; no rule, thre
   The edge and cohort lines keep the unrounded pick; the --list row names the Desk's pick where the two differ.
 - No Kalshi quote and no Kalshi legs are given. Kalshi snapshots exist, but on a soccer row (three-way) the Desk takes
   no Kalshi-only reference (desk_policy.kalshi_only_ref), so a quote could change a call's units (the executable-cost
-  gate) and never the call; and the EPL tickers (KXEPLGAME-26SEP27CHEARS-ARS) carry no clock, so the kickoff-clock
+  gate) and never the call; and the EPL tickers (KXEPLGAME-26SEP27ARSCHE-ARS) carry no clock, so the kickoff-clock
   rule would read nothing from them. Both runs read alike, which is what isolates the guard.
 
-Opens the database mode=ro (URI); where a copy refuses that, the plain path with PRAGMA query_only = ON, and says
-which form it used (#421's rule). Writes nothing.
+THE POT'S CUT (ARCHITECT 2026-12-23, addendum 762 item 4(c)): "scripts/soccer_injury_factor_receipt.py leaves out every
+game that kicks off at or after the pot's cut, as soccer_v23.py holds it, counted under its own reason and never priced,
+in both of its blocks, the guard's isolation block too. No argument lifts it. pl-availability-v1's fence in the same
+file, lifted by the verdict, stays as built."
+- The cut is read from soccer_v23.RECOMMENDED["cut"] (pot_cut), never copied here; a value that is no UTC instant
+  refuses the run. Every competition, every season: a game kicking off AT the cut is left out too.
+- The skip stands before anything is read of the row or priced: its 1X2, its close, its odds and its two Desk calls
+  are never built, and the count alone is printed. A game the fence also covers is counted by the fence, which is
+  asked first, as before; once the verdict is recorded the cut holds it.
+
+Opens the live file (the app's configured database) mode=ro (URI), else the plain path with PRAGMA query_only = ON
+(#421, the live file's fallback alone), and says which; any other --db is a copy, opened mode=ro&immutable=1 with no
+fallback, refused before any open (exit 2, nothing read) under data/, with a -wal/-shm/-journal sidecar beside it, or
+absent, and refused (exit 2) where immutable=1 cannot read it; a machine whose configuration is not loaded reads its own
+live file as a copy under data/ and refuses (addendum 582 item 4). Writes nothing.
 
     python3 scripts/soccer_injury_factor_receipt.py [--competition PL] [--db PATH] [--list]
 """
@@ -118,7 +136,7 @@ def db_path(arg: str | None) -> Path:
 
 
 def open_session(p: Path):
-    """(session, form): mode=ro first; a copy that refuses it: the plain path with query_only set (#421)."""
+    """The live file's (session, form): mode=ro first, else its own fallback, the plain path with query_only (#421)."""
     from sqlalchemy import create_engine, text
     from sqlalchemy.orm import Session
     if not p.exists():
@@ -128,7 +146,7 @@ def open_session(p: Path):
         with eng.connect() as c:
             c.execute(text("SELECT 1 FROM predictions LIMIT 1"))
         return Session(eng), "mode=ro URI"
-    except Exception:  # noqa: BLE001 - a copy that refuses mode=ro
+    except Exception:  # noqa: BLE001 - the live file refusing mode=ro (a copy never comes here: open_db)
         eng = query_only_engine(p)
         with eng.connect() as c:
             c.execute(text("SELECT 1 FROM predictions LIMIT 1"))
@@ -136,7 +154,8 @@ def open_session(p: Path):
 
 
 def query_only_engine(p: Path):
-    """The fallback (#421): the plain path, every connection set PRAGMA query_only = ON (a write fails)."""
+    """The live file's fallback alone (#421; 582 item 4(a)): the plain path, PRAGMA query_only = ON on every connection;
+    a copy never reaches it (db_copy, immutable=1, no fallback)."""
     from sqlalchemy import create_engine, event
     eng = create_engine(f"sqlite:///{p}")
 
@@ -238,6 +257,18 @@ def left_out(x: dict) -> list[str]:
 
 
 FENCED = "fenced (the pl-availability-v1 window, until its verdict)"
+PAST_CUT = "kicking off at or after the pot's cut (addendum 762 item 4(c))"
+
+
+def pot_cut():
+    """The pot's cut as soccer_v23.py holds it, naive UTC (the matches table's clock): games kicking off at or after it
+    are never priced here (addendum 762 item 4(c))."""
+    from src.walters import soccer_v23 as v23
+    held = v23.RECOMMENDED["cut"]
+    cut = v23.parse_instant(held)
+    if cut is None:
+        raise SystemExit(f"REFUSED: soccer_v23.RECOMMENDED['cut'] is {held!r}, not a UTC instant: nothing is priced")
+    return cut
 
 
 def rows(s, competition: str) -> tuple[list[dict], dict]:
@@ -257,7 +288,8 @@ def rows(s, competition: str) -> tuple[list[dict], dict]:
     params: dict = {}
     closes: dict = {}
     odds: dict = {}
-    out, skipped = [], {"no injury counts": 0, "no expected goals": 0}
+    past = pot_cut()
+    out, skipped = [], {"no injury counts": 0, "no expected goals": 0, PAST_CUT: 0}
     # pl-availability-v1's fence (ARCHITECT 2026-11-01 10:05 ET, addendum 198 item 3: "no other read of either arm on
     # the window until the verdict"): this receipt re-prices v22 by its injury lists, the candidate's own question, so
     # a fenced PL game is left out and counted, never read (src/walters/pl_availability.fenced)
@@ -272,6 +304,9 @@ def rows(s, competition: str) -> tuple[list[dict], dict]:
         seen.add(pred.id)
         if pla.fenced(cut, m):
             skipped[FENCED] += 1
+            continue
+        if m.utc_date >= past:                   # 762 item 4(c): before anything of the row is read or priced
+            skipped[PAST_CUT] += 1
             continue
         fb = pred.factor_breakdown or {}
         hc, ac = fb.get("home_injuries_count"), fb.get("away_injuries_count")
@@ -416,7 +451,11 @@ def guard_summary(xs: list[dict]) -> dict:
                      dp.DEFAULT_RATING_KIND)  # _desk_call's order (the host fence first: addendum 109 item 3)
     seen = [x for x in xs if x.get("desk_on")]
     held = [x for x in seen if x["desk_on"]["pass_kind"] == dp.INJURIES_ONE_SIDED_KIND]
-    changed = [x for x in seen if x["desk_on"]["call"] != x["desk_off"]["call"]]
+    # addendum 503 item 1 Q3: the both-empty rule rides the same switch, so the off run lifts it too; its rows are
+    # counted apart ("a receipt that counts causes must be able to tell them apart"), never as the guard's changes
+    both = [x for x in seen if x["desk_on"]["pass_kind"] == dp.INJURIES_BOTH_EMPTY_KIND]
+    changed = [x for x in seen if x["desk_on"]["call"] != x["desk_off"]["call"]
+               and x["desk_on"]["pass_kind"] != dp.INJURIES_BOTH_EMPTY_KIND]
     sided = [x for x in seen if one_sided(x["counts"])]
     earlier = [x for x in seen if x["desk_on"] == x["desk_off"] and x["desk_on"]["pass_kind"] in earlier_kinds]
 
@@ -432,6 +471,8 @@ def guard_summary(xs: list[dict]) -> dict:
             "one_sided": len(sided), "held": len(held),
             "one_sided_earlier": kinds([x for x in earlier if one_sided(x["counts"])]), "earlier": kinds(earlier),
             "held_off": dict(sorted(Counter(label(x["desk_off"]) for x in held).items())),
+            "both_empty_held": len(both),
+            "both_empty_held_off": dict(sorted(Counter(label(x["desk_off"]) for x in both).items())),
             "changed_call": len(changed),
             "changed_by_reference": dict(sorted(Counter((x.get("desk_ref") or {}).get("from") or "none"
                                                         for x in changed).items())),
@@ -464,6 +505,8 @@ def report(rs: list[dict], skipped: dict, competition: str, listing: bool, echo=
     sm = summary(rs)
     echo(f"{competition}: graded predictions with injury counts {len(rs)} · distinct games "
          f"{len({x['match_id'] for x in rs})} · left out: " + ", ".join(f"{k} {v}" for k, v in skipped.items()))
+    echo(f"  the pot's cut, as src/walters/soccer_v23.py holds it: {pot_cut():%Y-%m-%dT%H:%M:%SZ} · a game kicking off at "
+         "or after it is counted above and never priced, in either block; no argument lifts it")
     echo(f"  stored 1X2 rebuilt from the stored expected goals to 3 decimals: {sm['reproduce_3dp']}/{len(rs)}"
          f" · factor notes disagreeing with the default 3% weight: {sm['note_mismatch']}"
          f" · model version parameters not found (PoissonConfig defaults): {sm['model_params_missing']}"
@@ -506,6 +549,9 @@ def report(rs: list[dict], skipped: dict, competition: str, listing: bool, echo=
     echo(f"  one-sided lists (the guard's condition) {g['one_sided']}: held by the guard {g['held']} · reached by an "
          f"earlier rule first {sum(g['one_sided_earlier'].values())} ({kv(g['one_sided_earlier'])})")
     echo(f"  the guard held (PASS injuries_one_sided) {g['held']} · with it off those read: {kv(g['held_off'])}")
+    echo(f"  both lists empty (PASS injuries_both_empty, addendum 503 item 1 Q3: the same switch, its own kind, never "
+         f"counted as the guard's) {g['both_empty_held']} · with the switch off those read: "
+         f"{kv(g['both_empty_held_off'])}")
     echo(f"  cases where only the guard changed the call: {g['changed_call']}/{g['n']} · their reference read from: "
          f"{kv(g['changed_by_reference'])} · graded by the instrument: {kv(g['changed_graded'])}"
          + (f" · predictions {', '.join(str(i) for i in g['changed_ids'])}" if g["changed_ids"] else ""))
@@ -531,13 +577,67 @@ def report(rs: list[dict], skipped: dict, competition: str, listing: bool, echo=
     return sm
 
 
+COPY_FORM = "copy: mode=ro&immutable=1 URI (no fallback; addendum 582 item 4)"
+COPY_PROBE_TABLES = ("predictions", "prediction_outcomes", "matches", "competitions", "teams", "model_versions", "odds",
+                     "odds_snapshots")                       # what rows() reads; predictions first, as the live probe
+
+
+def probe_copy(path: Path) -> None:
+    """A copy that passes the fence but cannot be read through immutable=1 (not a SQLite file, or a table rows() needs
+    missing) is refused: db_copy.CopyRefused, one line, the path and the error class, never a row; the probe's
+    connection closed; no fallback (kalshi_leg_audit.open_copy's model)."""
+    import sqlite3
+    from src.walters import db_copy
+    con = db_copy.connect_copy(path)
+    try:
+        for t in COPY_PROBE_TABLES:
+            con.execute(f"SELECT 1 FROM {t} LIMIT 1")
+    except sqlite3.Error as e:
+        raise db_copy.CopyRefused(f"REFUSED: --db {path}: cannot be read through a mode=ro&immutable=1 URI "
+                                  f"({type(e).__name__}: {e}); no fallback; nothing read") from None
+    finally:
+        con.close()
+
+
+def open_db(arg: str | None):
+    """(session, form) by addendum 582 item 4 (#1089): no --db, or the app's configured database by resolved path or by
+    identity, is the live file and keeps its open (open_session, #421's fallback included); any other --db is a copy,
+    opened through db_copy.copy_engine (mode=ro&immutable=1, no fallback) once probe_copy reads it, the session taking
+    its connection here. Else db_copy.CopyRefused: refused by the fence before any open, by the probe with its
+    connection closed, or by the engine's own open (connect_copy's refusal, which SQLAlchemy passes through unwrapped)."""
+    from sqlalchemy.orm import Session
+    from src.walters import db_copy
+    if arg is not None:                                  # an empty --db is refused (db_copy), never the default open
+        kind, path = db_copy.classify(arg)
+        if kind == "copy":
+            probe_copy(path)
+            s = Session(db_copy.copy_engine(path))
+            try:                                         # the engine's first open is taken here, inside main's
+                s.connection()                           # CopyRefused catch; the session holds it for rows()
+            except BaseException:
+                s.close()
+                raise
+            return s, COPY_FORM
+    return open_session(db_path(arg))
+
+
 def main(argv=None) -> int:
+    from src.walters import db_copy
     ap = argparse.ArgumentParser(description="addendum 40 item 6: the soccer injury factor, measured")
     ap.add_argument("--competition", default="PL")
-    ap.add_argument("--db")
+    ap.add_argument("--db", help="the app's configured database (the default) keeps its open: mode=ro URI, else the "
+                    "plain path with PRAGMA query_only = ON (#421, the live file's alone). Any other file is a copy, "
+                    "opened mode=ro&immutable=1 with no fallback, and refused before any open (exit 2, nothing read) "
+                    "under data/, with a -wal, -shm or -journal sidecar beside it, or absent; a copy immutable=1 "
+                    "cannot read is refused (exit 2); a machine whose configuration is not loaded reads its own live "
+                    "file as a copy under data/ and refuses (addendum 582 item 4)")
     ap.add_argument("--list", action="store_true", help="also print one line per prediction")
     a = ap.parse_args(argv)
-    s, form = open_session(db_path(a.db))
+    try:
+        s, form = open_db(a.db)
+    except db_copy.CopyRefused as e:                     # 582 item 4(b): the path printed, never a row
+        print(e, file=sys.stderr)
+        return db_copy.EXIT_REFUSED
     try:
         print(f"read-only open: {form}")
         rs, skipped = rows(s, a.competition)

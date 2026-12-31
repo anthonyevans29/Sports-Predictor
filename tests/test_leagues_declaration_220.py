@@ -83,7 +83,17 @@ def test_220_each_entry_carries_items_1_to_3_verbatim_and_the_run_records_consta
     assert all(e.get(k) for k in reg.DECLARE_FIELDS), [k for k in reg.DECLARE_FIELDS if not e.get(k)]
     assert e["sport"] == "soccer" and e["competition"] == code
     assert e["declared_at"] == STAMP_TEXT and lw.parse_instant(e["declared_at"]) == STAMP
-    assert e["status"] == "declared" and e["run"] is None and e["verdict"] is None
+    if eid == "leagues-elc-v1":    # read ONCE 2026-12-09 and PASSED (ARCHITECT 2026-12-09, addendum 685): confirming
+        assert (e["status"], e["run"]["run_at"], e["verdict"]["verdict"]) == ("confirming", "2026-12-09T12:25:22Z",
+                                                                              "PASS")
+    elif eid == "leagues-pd-v1":   # read ONCE 2026-12-22, PASSED (ARCHITECT 2026-12-22, addenda 751, 752): confirming
+        assert (e["status"], e["run"]["run_at"], e["verdict"]["verdict"], e["verdict"]["at"]) == (
+            "confirming", "2026-12-22T13:14:12Z", "PASS", "2026-12-22T13:23:35Z")
+    elif eid == "leagues-sa-v1":   # read ONCE 2026-12-22 and REJECTED (ARCHITECT 2026-12-22, addenda 751, 752): closed
+        assert (e["status"], e["run"]["run_at"], e["verdict"]["verdict"], e["verdict"]["at"]) == (
+            "closed", "2026-12-22T13:14:22Z", "REJECT", "2026-12-22T13:23:36Z")
+    else:
+        assert e["status"] == "declared" and e["run"] is None and e["verdict"] is None
     assert e["candidate"] == ITEM1                                  # item 1, verbatim
     assert ITEM2 in e["test_set"] and e["test_set"].startswith(f"{code} (")   # item 2, verbatim, per league
     assert e["gate"] == ITEM3                                       # THE BAR: not a character differs
@@ -166,19 +176,27 @@ def test_220_the_leagues_lane_the_11_06_step_done_bl1_moved_and_step_c_recounted
     bl1 = next(st for st in ln["steps"] if st["what"].startswith("BL1's declaration"))
     assert (bl1["owner"], bl1["due"], bl1["done"]) == ("architect", "2026-11-09", {
         "date": "2026-11-09", "receipt": "#322 comment 6742654029"})
-    assert ln["moved"] == [{"moved_on": "2026-11-02", "which": bl1["what"], "was": "2026-11-06", "now": "2026-11-09",
-                            "why": MOVED, "ruling": "ARCHITECT 2026-11-02 13:10 ET, addendum 220 item 4 (MOVED "
-                                                    "LINE, verbatim in why)"}]
-    c = ln["steps"][-2]                       # step (c); BL1's window step (addendum 303 item 3) follows it
-    assert (c["owner"], c["due"], c["done"]) == ("calendar", "2026-12-06", None)
-    # addendum 226 item 2: step (c) STANDS at 2026-12-06, no moved line; its text carries the two consoles of 11-03
+    assert ln["moved"][:1] == [{"moved_on": "2026-11-02", "which": bl1["what"], "was": "2026-11-06", "now": "2026-11-09",
+                                "why": MOVED, "ruling": "ARCHITECT 2026-11-02 13:10 ET, addendum 220 item 4 (MOVED "
+                                                        "LINE, verbatim in why)"}]
+    # step (c), found by its words: ELC's confirmation step (addendum 685 item 4(c)) and BL1's window step (addendum 303
+    # item 3) follow it
+    c = next(st for st in ln["steps"] if st["what"].startswith("step (c) (addendum 156 item 1)"))
+    assert (c["owner"], c["due"], c["done"]["date"]) == ("calendar", "2026-12-20", "2026-12-20")   # 752 item 4(f)
+    # addendum 226 item 2: step (c) STOOD at 2026-12-06, no moved line, until addendum 685 item 4(c) moved it to
+    # 2026-12-20 with its line; its text carries the two consoles of 11-03
     # (tests/test_records_226.py pins the text verbatim)
     assert c["what"].startswith("step (c) (addendum 156 item 1): the 60th 2026/27 fixture per declared league kicking "
                                 "off after the declarations' stamp 2026-11-02T18:10:00Z is played, ELC first; "
                                 "RECOUNTED 11-03")
     assert "A PROJECTION pending its receipt" not in c["what"]
-    assert len(ln["moved"]) == 1               # BL1's line only: the recount moved no date, a new step moves none
-    assert rm.next_step(ln)[1] is c            # BL1's declaration done (addendum 303): step (c) is next
+    # BL1's line, 685's for step (c), and 832 item 3(b)'s and 839 item 2(f)'s for ELC's confirmation: the recount moved
+    # no date
+    assert len(ln["moved"]) == 4
+    assert ln["moved"][1]["which"] == c["what"] and (ln["moved"][1]["was"], ln["moved"][1]["now"]) == (
+        "2026-12-06", "2026-12-20")
+    # step (c) done (addendum 752 item 4(f)): ELC's confirmation, the step after it, is next
+    assert rm.next_step(ln)[1] is ln["steps"][ln["steps"].index(c) + 1]
     assert ln["earliest_live"] is None
 
 
@@ -226,8 +244,30 @@ def test_220_the_fence_lifts_to_the_stamp_for_sa_fl1_elc_and_stays_at_the_pre_de
     """Item 5: "The cohort reader's fail-closed fence for SA/FL1/ELC lifts with the entries; BL1's stays closed until
     11-09." Lifts: a read cut at a time between the pre-declaration cut and the stamp is refused before the entries
     and allowed with them; the window (after the stamp) stays fenced until the verdict. BL1: refused as before. PD
-    (ARCHITECT 2026-11-02 16:35 ET, addendum 222 item 4(b)): the same fence at the same stamp."""
-    for code in ("PD", "SA", "FL1", "ELC"):
+    (ARCHITECT 2026-11-02 16:35 ET, addendum 222 item 4(b)): the same fence at the same stamp. ELC's verdict is
+    recorded (PASS, ARCHITECT 2026-12-09, addendum 685): the window's games before the opening are lifted, and the
+    fence stands from the 60th member's kickoff, inclusive (685 item 3(c); 447 C2, 448 item 1(a)); an uncut walk is
+    still refused. PD's verdict is recorded (PASS, ARCHITECT 2026-12-22, addenda 751 and 752): the same, its fence from
+    match 16299's kickoff, inclusive (751 item 4(a)). SA's verdict is recorded (REJECT, addenda 751 and 752): the fence
+    is lifted (448 item 1(b)), every walk allowed."""
+    elc_cut = datetime(2026, 12, 6, 12, 0) - lw.OPENING_INCLUSIVE                  # match 9834's kickoff
+    assert lw.fence_cutoff("ELC", SEASON) == elc_cut
+    for through in (BETWEEN, STAMP, AFTER, elc_cut):
+        assert sx.guards_backtest("ELC", SEASON, through=through) is None
+    why = sx.guards_backtest("ELC", SEASON)
+    assert why and "its confirmation is not recorded (leagues-elc-v1)" in why
+    pd_opening = datetime(2026, 12, 20, 17, 30)                                    # match 16299's kickoff (751)
+    assert lw.fence_cutoff("PD", SEASON) == pd_opening - lw.OPENING_INCLUSIVE
+    for through in (BETWEEN, STAMP, AFTER, pd_opening - lw.OPENING_INCLUSIVE):
+        assert sx.guards_backtest("PD", SEASON, through=through) is None
+    for through in (pd_opening, None):                                             # the opening itself: fenced
+        why = sx.guards_backtest("PD", SEASON, through=through)
+        assert why and "its confirmation is not recorded (leagues-pd-v1)" in why
+        assert "the 60th member's kickoff 2026-12-20T17:30:00Z (match 16299)" in why
+    assert lw.fence_cutoff("SA", SEASON) is None                        # REJECT: lifted (751 item 3; 448 item 1(b))
+    for through in (BETWEEN, STAMP, AFTER, None):
+        assert sx.guards_backtest("SA", SEASON, through=through) is None
+    for code in ("FL1",):
         assert lw.fence_cutoff(code, SEASON) == STAMP
         assert sx.guards_backtest(code, SEASON, through=BETWEEN) is None          # lifted: 11-01 is readable
         assert sx.guards_backtest(code, SEASON, through=STAMP) is None
@@ -244,7 +284,10 @@ def test_220_the_fence_lifts_to_the_stamp_for_sa_fl1_elc_and_stays_at_the_pre_de
 def test_220_the_close_record_reads_the_games_before_the_stamp_and_fences_the_window_and_bl1(real_ledger):
     """paper.leagues_season on synthetic data: an SA / FL1 / ELC game between the two cuts is now scored (a close
     record's figure on a game that is never a window member); the game after the stamp is fenced; BL1's game between
-    the cuts stays fenced (the cohort reader's alone)."""
+    the cuts stays fenced (the cohort reader's alone). ELC's verdict is recorded (PASS, addendum 685): its window game
+    is no longer fenced, so both its games are scored (its fence sits at the confirmation's opening, 12-06). SA's
+    verdict is recorded (REJECT, ARCHITECT 2026-12-22, addenda 751 and 752): its fence is lifted (448 item 1(b)), so
+    both its games are scored."""
     _comps()
     mid = 100
     for code in ("SA", "FL1", "ELC", "BL1"):
@@ -254,9 +297,11 @@ def test_220_the_close_record_reads_the_games_before_the_stamp_and_fences_the_wi
                 _kal(mid, sel, bid, ask, ko - timedelta(minutes=30), market="1X2")
             mid += 1
     res = paper.leagues_season(("SA", "FL1", "ELC", "BL1"), SEASON, date(2026, 11, 9), now=datetime(2026, 11, 4))
-    for code in ("SA", "FL1", "ELC"):
+    rec = res["FL1"]["record"]
+    assert (rec["n"], rec["fenced_window"]) == (1, 1), rec
+    for code in ("ELC", "SA"):                     # ELC confirming from 12-06 (685); SA lifted, a REJECT (751, 752)
         rec = res[code]["record"]
-        assert (rec["n"], rec["fenced_window"]) == (1, 1), (code, rec)
+        assert (rec["n"], rec["fenced_window"]) == (2, 0), (code, rec)
     assert (res["BL1"]["record"]["n"], res["BL1"]["record"]["fenced_window"]) == (0, 2)
 
 
@@ -811,7 +856,10 @@ def test_222_4a_score_with_no_export_dir_re_derives_the_cohort_on_the_reads_own_
 def test_222_4b_pd_is_read_checked_and_fenced_on_the_fours_path_at_the_stamp(real_ledger):
     """Item 4(b): PD in DECLARATION_IDS; checked() reads leagues-pd-v1 as written though PD is the surviving set (any
     other surviving league is still refused); guards_backtest's fence covers PD's 2026/27 games after the stamp, a
-    walk cut at or before it allowed; the receipts that can be cut count PD's window as fenced."""
+    walk cut at or before it allowed; the receipts that can be cut count PD's window as fenced. PD's verdict is
+    recorded (PASS, ARCHITECT 2026-12-22, addenda 751 and 752): the same path, its cut now the confirmation's opening,
+    one microsecond before match 16299's kickoff (751 item 4(a); 447 C2, 448 item 1(a)): the window's games before it
+    are scored, a game AT it is fenced."""
     assert lw.DECLARATION_IDS["PD"] == "leagues-pd-v1" and lw.READ_CODES[0] == "PD"
     assert lw.checked("PD", REAL["leagues-pd-v1"]) == (STAMP, FROZEN)
     other = {**REAL["leagues-sa-v1"]}
@@ -819,17 +867,22 @@ def test_222_4b_pd_is_read_checked_and_fenced_on_the_fours_path_at_the_stamp(rea
     with mock.patch.object(lw, "surviving", lambda: ["PD", "SA"]):
         with pytest.raises(lw.WindowRefused, match=r"surviving set.*\(R8\)"):
             lw.checked("SA", other)                                    # not ruled: still refused
-    assert lw.fence_cutoff("PD", SEASON) == STAMP and lw.fence_cutoff("PD", "2025/26") is None
+    pd_opening = datetime(2026, 12, 20, 17, 30)                                    # match 16299's kickoff (751)
+    assert lw.fence_cutoff("PD", SEASON) == pd_opening - lw.OPENING_INCLUSIVE
+    assert lw.fence_cutoff("PD", "2025/26") is None
     assert sx.guards_backtest("PD", SEASON, through=STAMP) is None
+    assert sx.guards_backtest("PD", SEASON, through=pd_opening - lw.OPENING_INCLUSIVE) is None
     why = sx.guards_backtest("PD", SEASON)
-    assert why and "PD 2026/27 is declared (leagues-pd-v1, declared_at 2026-11-02T18:10:00Z)" in why
+    assert why and ("PD 2026/27's verdict is a PASS and its confirmation is not recorded (leagues-pd-v1): every game "
+                    "kicking off AT OR AFTER the opening, the 60th member's kickoff 2026-12-20T17:30:00Z (match "
+                    "16299)") in why
     _comps()
-    for i, ko in enumerate((BETWEEN, AFTER)):
+    for i, ko in enumerate((BETWEEN, AFTER, pd_opening)):
         _game(700 + i, "PD", ko)
         for sel, (bid, ask) in A.items():
             _kal(700 + i, sel, bid, ask, ko - timedelta(minutes=30), market="1X2")
-    rec = paper.close_record(30, now=datetime(2026, 11, 4))["PD"]
-    assert (rec["n"], rec["fenced_window"]) == (1, 1)
+    rec = paper.close_record(60, now=datetime(2026, 12, 22))["PD"]
+    assert (rec["n"], rec["fenced_window"]) == (2, 1)         # 11-01 and 11-03 scored; the opening's game fenced
 
 
 def _pd_confirming(path, verdict_at, *extra):
@@ -846,7 +899,11 @@ def test_222_4b_the_soccer_expansion_confirmation_walks_pd_through_the_cut_and_l
     """The collision, built as the fence and left for the architect: soccer-expansion-v1's confirmation reads no PD
     figure after leagues-pd-v1's stamp. Its walk is cut at the stamp (the rows before it equal the uncut walk's), its
     cohort fixtures after the stamp stay pending as `fenced` and are listed, the read is not complete (--record
-    refuses), the cohort itself is unchanged; with leagues-pd-v1's verdict recorded the fence lifts and they score."""
+    refuses), the cohort itself is unchanged; with leagues-pd-v1's verdict recorded the fence lifts and they score.
+    leagues-pd-v1's verdict is now recorded (PASS, ARCHITECT 2026-12-22, addenda 751 and 752): the collision is built on
+    its entry AS DECLARED (status declared, run and verdict null, the rest as written); the entry AS RECORDED fences
+    from match 16299's kickoff, after this cohort, so the same 30 score and nothing is fenced (here on a synthetic
+    cohort; of the real cohort 752 item 1(b) says "no fixture fenced")."""
     from src.walters.soccer_backtest import run_soccer_backtest
     monkeypatch.setattr(reg, "IDS_DIR", str(tmp_path / "ids"))
     _comps()
@@ -873,7 +930,9 @@ def test_222_4b_the_soccer_expansion_confirmation_walks_pd_through_the_cut_and_l
     after = [m for m, ko in cohort if ko > STAMP]
     before = [m for m, ko in cohort if ko <= STAMP]
     assert (len(before), len(after)) == (17, 13)
-    _pd_confirming(real_ledger, verdict.strftime("%Y-%m-%dT%H:%M:%SZ"), REAL["leagues-pd-v1"])
+    pd_declared = {**REAL["leagues-pd-v1"], "status": "declared", "run": None, "verdict": None}   # before 751
+    _pd_confirming(real_ledger, verdict.strftime("%Y-%m-%dT%H:%M:%SZ"), pd_declared)
+    assert lw.fence_cutoff("PD", SEASON) == STAMP
     r = sx.confirmation_read()
     assert [x["id"] for x in r["fenced_window"]] == after and "addendum 222 item 4(b)" in r["fence_note"]
     assert r["scored_ids"] == before and r["n"] == 17 and not r["complete"] and r["cohort_size"] == 30
@@ -889,7 +948,7 @@ def test_222_4b_the_soccer_expansion_confirmation_walks_pd_through_the_cut_and_l
     assert res.exit_code == 2 and "REFUSED: the read is incomplete" in res.output     # never recorded over a fence
     # with leagues-pd-v1's verdict recorded the fence lifts (R8): the same cohort, all 30 scored
     _pd_confirming(real_ledger, verdict.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                   {**REAL["leagues-pd-v1"], "verdict": {"verdict": "REJECT"}})
+                   {**pd_declared, "verdict": {"verdict": "REJECT"}})
     assert lw.fence_cutoff("PD", SEASON) is None
     full = sx.confirmation_read()
     assert full["fenced_window"] == [] and full["n"] == 30 and full["fence_note"] is None
@@ -900,6 +959,13 @@ def test_222_4b_the_soccer_expansion_confirmation_walks_pd_through_the_cut_and_l
     key = {"H": "p_home", "D": "p_draw", "A": "p_away"}
     pre = [sx.ll3(rows[m][key[rows[m]["actual"]]]) for m in before]
     assert r["log_loss"] == sum(pre) / len(pre)                     # the cut walk's figures are the uncut walk's
+    # leagues-pd-v1 AS RECORDED (PASS, addenda 751 and 752): its fence from match 16299's kickoff, inclusive (751 item
+    # 4(a)), after the whole cohort: the same 30 score, nothing fenced
+    _pd_confirming(real_ledger, verdict.strftime("%Y-%m-%dT%H:%M:%SZ"), REAL["leagues-pd-v1"])
+    assert lw.fence_cutoff("PD", SEASON) == datetime(2026, 12, 20, 17, 30) - lw.OPENING_INCLUSIVE
+    recorded = sx.confirmation_read()
+    assert recorded["fenced_window"] == [] and recorded["n"] == 30 and recorded["fence_note"] is None
+    assert recorded["scored_ids"] == [m for m, _ in cohort]
     # ARCHITECT 2026-11-22, addendum 447 item 3 C2 (PD): with leagues-pd-v1 CONFIRMING (a PASS), its fence holds from
     # its opening, which lies after soccer-expansion-v1's cohort: the same 30 score, nothing fenced, --record not
     # refused by the fence; a cohort game at or after the opening would stay fenced

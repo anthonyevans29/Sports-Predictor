@@ -33,27 +33,42 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
   written, when any). After the counts, one more line, always, the run's last (479 item 1(b)): EXITS_NOTE, "exits
   counted, not outcomes: a step that exits 0 may still have failed (see #1102)". One line, no logic.
 - THE ROUTINE COUNTS EXITS, NOT OUTCOMES (ARCHITECT 2026-11-23, addendum 479 item 1(a); finding #1102). A step that
-  exits 0 may still have failed: ten of the twelve commands of the list can end a real failure with exit 0, each read
-  in cli.py and src/ (#1102 holds the lines):
+  exits 0 may still have failed: seven of the twelve commands of the list can end a real failure with exit 0, each
+  read in cli.py and src/ (#1102 holds the lines):
     sync-kalshi: an exception, an ok:false result, and a market fetch that failed (it reads as "no open markets");
     sync-kalshi-atp and sync-kalshi-wta: a status read that failed, a listing refusal, no competition row;
-    export-results: an export error prints "✗ Results export failed", no file is written;
     sync-matches: a missing competition row; rows an adapter drops before counting (no team id, a date it cannot
       read); listings whose clubs are not in the DB and SP_SYNC_HOLD are ruled exit 0 (204 item 3(c), 332 item 3);
     sync-teams: a missing competition row, after the provider call is spent;
-    improve: a holdout under 30 games, or a model it cannot score, reads as REJECTED;
-    dedupe-matches (the dry run): a provider lookup that failed is planned "unresolved", and a team with no
-      provider id is planned "orphan";
     nhl-goalie-sync: a 200 with an empty body, or with no games in it, reads as no games (refused boxscores are
       ruled exit 0, 389 item 3(e); a non-200 answer, or a body that is not JSON, does exit non-zero);
     results-tally: five sections write "Grade unavailable." and go on; an unreadable closing file is dropped.
-  evaluate and export-fixtures exit non-zero on every real failure. The architect reads each step's own lines in the
-  console (479 item 1(c)); no exit is changed (479 item 2).
+  evaluate and export-fixtures exit non-zero on every real failure.
+  dedupe-matches (the dry run): no longer one of those above since #1145 (ARCHITECT 2026-11-24, addendum 497
+    item 2 step (1)), which changed that command's exit and none of this module: a provider read that failed (a by-id
+    lookup, or a day of the date search, planned "unresolved") prints "dedupe-matches: N unresolved (provider read
+    failed): <ids>" as its last line and exits 1, on the dry run and on --apply, so step 10 and the routine may read
+    exit 1; a team with no provider id, planned "orphan", is a classification, counted on its own line, exit 0 (497
+    Q8). From 497 step (2) on, each step's own PR corrects its own line here (ARCHITECT 2026-11-25, addendum 551 item
+    1(e)).
+  improve (step 3): no longer one of those above since #1210 (ARCHITECT 2026-11-24, addendum 497 item 2 step (2)),
+    which changed that command's exit and none of this module: a model it cannot score on the holdout prints
+    "improve: could not score one of the models on the holdout (N games): <which>" as its last line and exits 1, so
+    step 3 and the routine may read exit 1; a holdout under 30 games is a routine state, "improve: nothing to compare
+    (holdout too small: N < 30 games)", exit 0 (497 Q1, Q5); a REJECTED verdict stays exit 0 (479 item 4(b)).
+  export-results (step 4, the mlb MLB call): no longer one of those above since #1212 (ARCHITECT 2026-11-24, addendum
+    497 item 2 step (3)), which changed that command's exit and none of this module: a slate day whose results export
+    raised prints "export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>" as its last
+    line and exits 1, so step 4 and the routine may read exit 1; a day with no graded game is a routine state, "No
+    graded games for <day> (not evaluated yet, or none that day).", exit 0 (497 Q1). The soccer results export is
+    unchanged (497 Q2; #1102).
+  The architect reads each step's own lines in the console (479 item 1(c)); no exit is changed (479 item 2).
 - A step whose non-zero exit is routine carries those exits in the list (Step.routine) and is counted apart. READ FROM
   cli.py (law 1): `improve --sport mlb --hold-on-pass` gives a rejection NO non-zero exit. improve_cmd prints
-  "✓ Candidate <v>: REJECTED" (or HELD, or PROMOTED) and returns, exit 0; its one SystemExit is 2 for
-  LegacySoccerImproveRefused (cli.py improve_cmd), which src/walters/training.py improve() raises for soccer only. So
-  no step of the list has a routine non-zero exit today, and every non-zero exit counts as one.
+  "✓ Candidate <v>: REJECTED" (or HELD, or PROMOTED), exit 0; its SystemExits are 2 for LegacySoccerImproveRefused
+  (cli.py improve_cmd), which src/walters/training.py improve() raises for soccer only, and 1 for a model it cannot
+  score on the holdout (cli.py _improve_outcome, since #1210), a failure and never routine. So no step of the list has a
+  routine non-zero exit today, and every non-zero exit counts as one.
 - One receipt line per step (kind "step", unit "laptop-routine", as bootstrap.py writes its own steps) and one for the
   run (kind "laptop_routine", never "chain", so no reader of the host's chain receipts counts it), by
   sp_common.append_receipt as it is (SP_RECEIPTS, else the checkout's logs/receipts.jsonl). A step that could not start
@@ -134,8 +149,9 @@ if str(ROOT) not in sys.path:
     sys.path.append(str(ROOT))            # src.walters.desk_policy and, for --weekly, src.db (after the hosting pack)
 
 import sp_common as c  # noqa: E402
-from sp_run import (FALLBACK_TEAMS_LINE, HELD_LINE, MATCHES_LINE, SCORES_BY_TEAM_LINE,  # noqa: E402
-                    SKIPPED_LISTINGS_LINE, TEAMS_LINE, date_vars, sync_counts)
+from sp_run import (FALLBACK_TEAMS_LINE, HELD_LINE, MATCHES_LINE, NFL_MEMBER_TEAM_REFUSED_LINE,  # noqa: E402
+                    NFL_TEAM_REFUSED_LINE, PLACEHOLDER_FILLED_LINE,
+                    SCORES_BY_TEAM_LINE, SKIPPED_LISTINGS_LINE, TEAMS_LINE, date_vars, sync_counts)
 
 UNIT = "laptop-routine"                   # the receipts' unit: never a host chain's name (chains.CHAINS has no such key)
 RUN_KIND = "laptop_routine"               # the run's receipt kind: never "chain"
@@ -186,8 +202,9 @@ DAILY = (
     Step("1", ("sync-matches", "--competition", "MLB", "--season", SEASON, "--date-from", "2026-10-15",
                "--date-to", "{tomorrow}")),
     Step("2", ("evaluate", "--sport", "mlb")),
-    # Routine exits: NONE. cli.py improve_cmd: a rejection prints "✓ Candidate <v>: REJECTED" and exits 0; its only
-    # SystemExit(2) is LegacySoccerImproveRefused, raised for soccer only (training.improve).
+    # Routine exits: NONE. cli.py improve_cmd: a rejection prints "✓ Candidate <v>: REJECTED" and exits 0; its
+    # SystemExit(2) is LegacySoccerImproveRefused, raised for soccer only (training.improve), and its SystemExit(1) a
+    # model it cannot score on the holdout (_improve_outcome, 497 step (2)): a failure, counted as one.
     Step("3", ("improve", "--sport", "mlb", "--hold-on-pass"), routine=frozenset()),
     Step("4", ("export-results", "--sport", "mlb", "--competition", "MLB")),
     Step("5", ("sync-kalshi",)),
@@ -216,9 +233,13 @@ WEEKLY_BEFORE = "8"                       # 451 item 3(e): the pass runs BEFORE 
 #   "skipped N listing(s) of clubs not in the DB: <ids>"   service.skipped_listings_line
 #   "provider_id_collision N: ..." / "provider_id_season_unknown N: ..."   service.provider_id_collision_line /
 #                                                                          season_unknown_line
+#   "placeholder_filled N: <ids>"                           service.placeholder_filled_line (addendum 500 Q1)
 #   "orientation_reversed N: <ids> · teams_mismatch_refused M: <ids>"     service.scores_by_team_line (and the
 #                                                                          tennis re-read's "CODE re-read: ..." line)
 #   "... id N NOT created — ..."                            service.sync_matches' re-key refusal (a log warning)
+#   "nfl_team_refused N: <listing id> (match <id>), ..."    service.nfl_team_refused_line (addendum 500 3(a), 527 1)
+#   "nfl_member_team_refused N: <provider team id>, ..."   service.nfl_member_team_refused_line (sync-teams, addendum
+#                                                           542 item 1(a))
 #   "HELD CODE (SP_SYNC_HOLD)"                              sync_hold.held_line
 #   "names kept: N (a historical-season listing)"           service.names_kept_line
 #   "✗ ..."                                                 the tennis refusal and the STRICT lines (cli.py)
@@ -227,12 +248,15 @@ WEEKLY_BEFORE = "8"                       # 451 item 3(e): the pass runs BEFORE 
 #   "  counts: k v · ...", "  REFUSED game <id>: goalie lists ...", "  not in our DB (sample): ..." and
 #   "✗ NHL-GOALIE-SYNC: ..."                                cli.py nhl_goalie_sync_cmd (step 13, a sync whose name
 #                                                           does not start "sync-"; SYNC_STEPS below)
-# sp_run's own count regexes (TEAMS_LINE ... HELD_LINE) are read first; sync_counts puts the counts on the receipt.
+# sp_run's own count regexes (TEAMS_LINE ... HELD_LINE, NFL_TEAM_REFUSED_LINE, PLACEHOLDER_FILLED_LINE,
+# NFL_MEMBER_TEAM_REFUSED_LINE: every regex in _COUNT_LINES) are read first; sync_counts puts the counts on
+# the receipt.
 SYNC_ECHO = re.compile(r"^\s*[✓✗]|orientation_|teams_mismatch_refused|provider_id_collision|provider_id_season_unknown"
                        r"|skipped \d+ listing|NOT created|names kept:|(?i:refus)|^\s*\S+ listing:|^\s*series .*matched"
                        r"|^\s*counts: |^\s*not in our DB")
 SYNC_STEPS = ("nhl-goalie-sync",)          # item 3(b)'s "a sync": every "sync-" command, and these
-_COUNT_LINES = (TEAMS_LINE, FALLBACK_TEAMS_LINE, MATCHES_LINE, SKIPPED_LISTINGS_LINE, SCORES_BY_TEAM_LINE, HELD_LINE)
+_COUNT_LINES = (TEAMS_LINE, FALLBACK_TEAMS_LINE, MATCHES_LINE, SKIPPED_LISTINGS_LINE, SCORES_BY_TEAM_LINE, HELD_LINE,
+                NFL_TEAM_REFUSED_LINE, PLACEHOLDER_FILLED_LINE, NFL_MEMBER_TEAM_REFUSED_LINE)
 
 _popen = subprocess.Popen                 # tests replace these two; nothing else in the module runs a process
 _sleep = time.sleep

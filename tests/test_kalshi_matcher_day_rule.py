@@ -1017,6 +1017,13 @@ def _alarmed(lines):
     return any("MATCHED ZERO" in ln for ln in lines)
 
 
+def _a54_block(path, away, home):
+    """The event's team block as the venue writes it (#1202; ARCHITECT 2026-11-30, addendum 602 items 2(b) and
+    4(b)(iii)): the soccer series HOME code first, the US series AWAY code first. The ingestion matcher places these
+    markets by name and never reads the order; the order is written right so each synthetic ticker is the venue's."""
+    return home + away if path == "soccer" else away + home
+
+
 @pytest.mark.parametrize("path,sport", [("shared", "NFL"), ("soccer", "SOCCER")])
 def test_the_tuesday_shape_is_quiet(monkeypatch, path, sport):
     """Addendum 54 item 3's receipt: a date-only series on a Tuesday at 15:00Z, its two games more than two days out
@@ -1027,8 +1034,10 @@ def test_the_tuesday_shape_is_quiet(monkeypatch, path, sport):
     _a54_row(code, sport, f"Bram Bats {code}", f"Aard Ants {code}", far)
     _a54_row(code, sport, f"Dune Dogs {code}", f"Cove Cats {code}", far + timedelta(hours=3))
     day = f"{far:%y%b%d}".upper()
-    mks = (event(f"{day}AABB", [("AA", f"Aard Ants {code}"), ("BB", f"Bram Bats {code}")], series=f"KX{code}GAME")
-           + event(f"{day}CCDD", [("CC", f"Cove Cats {code}"), ("DD", f"Dune Dogs {code}")], series=f"KX{code}GAME"))
+    mks = (event(f"{day}{_a54_block(path, 'AA', 'BB')}", [("AA", f"Aard Ants {code}"), ("BB", f"Bram Bats {code}")],
+                 series=f"KX{code}GAME")
+           + event(f"{day}{_a54_block(path, 'CC', 'DD')}", [("CC", f"Cove Cats {code}"), ("DD", f"Dune Dogs {code}")],
+                   series=f"KX{code}GAME"))
     r, lines = _a54_sync(monkeypatch, path, code, mks)
     assert r["ok"] and r["refused"] == {km.OUTSIDE_WINDOW: 4} and r["stored"] == 0, r
     assert not r["alarm"] and not _alarmed(lines), lines
@@ -1039,8 +1048,8 @@ def test_a_game_inside_the_window_with_its_event_refused_alarms(monkeypatch, pat
     code = f"A54A{path[:2].upper()}"
     _a54_comp(code, sport)
     _a54_row(code, sport, f"Fox Fens {code}", f"Eel Elks {code}", Z("2026-10-14T23:00"))   # tomorrow, in the window
-    own = event("26OCT14EEFF", [("EE", f"Eel Elks {code}"), ("FF", f"Fox Fens {code}")], series=f"KX{code}GAME",
-                bid=None, ask=None)                                                         # its own event, unpriced
+    own = event(f"26OCT14{_a54_block(path, 'EE', 'FF')}", [("EE", f"Eel Elks {code}"), ("FF", f"Fox Fens {code}")],
+                series=f"KX{code}GAME", bid=None, ask=None)                                 # its own event, unpriced
     unread = event("26OCT14XYZ", [("X", "Xeno"), ("Y", "Yuma")], series=f"KX{code}GAME")   # names read as no fit
     for mks, refused in ((own, {km.NO_PRICE: 2}), (unread, {km.NO_FIT: 2})):
         r, lines = _a54_sync(monkeypatch, path, code, mks)
@@ -1057,7 +1066,8 @@ def test_a_window_that_holds_only_a_started_game_is_quiet(monkeypatch, path, spo
     _a54_comp(code, sport)
     _a54_row(code, sport, f"Gull Gnus {code}", f"Hare Hogs {code}", Z("2026-10-13T13:00"))       # started 2h ago
     _a54_row(code, sport, f"Ibis Imps {code}", f"Jay Jays {code}", Z("2026-10-14T23:00"), MatchStatus.CANCELLED)
-    mks = event("26OCT13HHGG", [("HH", f"Hare Hogs {code}"), ("GG", f"Gull Gnus {code}")], series=f"KX{code}GAME")
+    mks = event(f"26OCT13{_a54_block(path, 'HH', 'GG')}", [("HH", f"Hare Hogs {code}"), ("GG", f"Gull Gnus {code}")],
+                series=f"KX{code}GAME")
     r, lines = _a54_sync(monkeypatch, path, code, mks)
     assert r["ok"] and r["stored"] == 0 and r["refused"] == {km.IN_PLAY: 2} and r["in_play"] == 2, r
     assert not r["alarm"] and not _alarmed(lines), lines

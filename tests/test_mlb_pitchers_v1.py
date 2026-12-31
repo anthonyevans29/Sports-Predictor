@@ -4,8 +4,12 @@ real ledger (a tmp copy of docs/registry/experiments.json; the ids and the reser
 
   - OFF unchanged: run_backtest()'s default output equals a verbatim copy of the pre-change walk (`_ref_walk`), and
     the pitcher layer's p_home_off equals that walk's home probability per match id.
-  - ON equals live: the ON arm's PitcherStats and p_home equal the live _generate_predictions_mlb's on a DB whose
-    pitcher_season_stats / bullpen_season_stats rows equal the as-of sums.
+  - ON equals the 2026 live construction: the ON arm's PitcherStats and shrunk p_home equal a FROZEN COPY of the 2026
+    live path's resolver and shrink (training.py at 1944e5f1, verbatim) on a DB whose pitcher_season_stats /
+    bullpen_season_stats rows equal the as-of sums. The live path itself no longer reads a pitcher (ARCHITECT
+    2026-11-30, addendum 601 item 4): "ON equals the live path" is RETIRED (601 item 4(h)) and THE PARITY TEST takes
+    its place (the live path's pre-blend home probability IS the OFF arm's call, to the float; the total line does not
+    move it).
   - The classification equals the receipt's; the cohort is the both-sides-on-a-path games.
   - The fence; the freeze and the run's refusals; INVALID; the verdict arithmetic; the entry (its one run and the
     REJECT, addendum 266, read from the real registry; the fixtures put a tmp copy back to declared and unrun); the lane.
@@ -28,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from src.db.database import init_db, session_scope
 from src.db.schema import (Base, BullpenSeasonStats, Competition, Match, MatchParticipant, MatchStatus, ModelVersion,
-                           PitcherAppearance, PitcherSeasonStats, Prediction, Sport, Team)
+                           Odds, PitcherAppearance, PitcherSeasonStats, Prediction, Sport, Team)
 from src.models.baseball import BaseballConfig, PitcherStats, estimate_run_profiles, predict_game
 from src.walters import backtest as bt
 from src.walters import mlb_pitcher_asof as asof
@@ -260,9 +264,17 @@ def _side(team, psid):
             "bullpen": bp[0] if bp else None, "recent": bp[1] if bp else None}
 
 
+# 601 item 4(d): the parity test's fixture carries what the 2026 path read beside the profiles: a hitter's park, a
+# pitcher's park and book TOTALS lines (a median of three, one, none), so a park factor or a total line that reached
+# the home probability would show. (venue, [TOTALS lines]) per LV game.
+LV_EXTRAS = [("Coors Field", [8.5, 11.5, 9.5]), ("Petco Park", [7.5]), (None, []), ("Coors Field", [10.5]),
+             (None, [6.5, 12.5, 9.0])]
+
+
 def _live_db():
     """The live path's DB: the stored rows equal the as-of sums (era = 27 er / outs, IP = outs / 3; the bullpen's
-    recent_era only from 10 IP, as sync_bullpen_stats stores it). No odds, no venue (park factor 1), no blend."""
+    recent_era only from 10 IP, as sync_bullpen_stats stores it). No 1X2 odds, no blend; the venues and the TOTALS
+    lines of LV_EXTRAS (601 item 4(d): the park factor and the line, which the pitcher-less price does not read)."""
     init_db()
     with session_scope() as s:
         comp = s.execute(select(Competition).where(Competition.code == LV_COMP)).scalar_one_or_none()
@@ -288,10 +300,14 @@ def _live_db():
         for i, (h, hp, a, ap) in enumerate(LV_GAMES):
             m = Match(sport=Sport.MLB, competition_id=comp.id, season=LV_SEASON,
                       utc_date=t0 + timedelta(days=40, hours=i), status=MatchStatus.SCHEDULED,
-                      home_team_id=teams[h].id, away_team_id=teams[a].id)
+                      home_team_id=teams[h].id, away_team_id=teams[a].id, venue=LV_EXTRAS[i][0])
             s.add(m)
             s.flush()
             out.append(m.id)
+            for k, line in enumerate(LV_EXTRAS[i][1]):
+                for sel in ("OVER", "UNDER"):
+                    s.add(Odds(match_id=m.id, bookmaker=f"bk{k}", market="TOTALS", selection=sel, price_decimal=1.91,
+                               line=line, captured_at=m.utc_date - timedelta(hours=3), source="lv"))
             for team, psid in ((teams[h], hp), (teams[a], ap)):
                 s.add(MatchParticipant(match_id=m.id, team_id=team.id, role="starting_pitcher", kind="confirmed",
                                        player_source_id=psid, player_name=psid or "unknown"))
@@ -309,8 +325,254 @@ def _live_db():
     return out
 
 
+def _ref_resolver_2026(s, cfg, season):
+    """THE 2026 LIVE RESOLVER, FROZEN (src/walters/training.py at 1944e5f1, _generate_predictions_mlb, the block
+    between the run profiles and the upcoming games, VERBATIM, re-indented; ARCHITECT 2026-11-30, addendum 601 item
+    4(h): "the ON arm's own computation and the as-of module stay pinned, for the 2027 candidate"). It left the live
+    path with the layer; this copy keeps the ON arm's construction pinned to what 2026 priced. Returns the resolver."""
+    from src.db.schema import MatchParticipant
+    from src.models.baseball import PitcherStats
+
+    # Pitcher stats by player_source_id → blended starter+bullpen ERA.
+    # Starters come from sync_pitchers (probable starters per game),
+    # season ERA from sync_pitcher_stats, bullpen ERA from
+    # sync_bullpen_stats. The blend + shrinkage happens in
+    # _resolve_pitcher below.
+    # Lookups by match_id/team_id → starting pitcher (name + source_id)
+    pitcher_by_match_team: dict[tuple[int, int], tuple[str, str | None]] = {}
+    for p in s.execute(
+        select(MatchParticipant).where(MatchParticipant.role == "starting_pitcher")
+    ).scalars():
+        pitcher_by_match_team[(p.match_id, p.team_id)] = (
+            p.player_name, p.player_source_id,
+        )
+
+    # Phase 11: pitcher ERA lookup. Pull season ERA for any pitcher in
+    # pitcher_by_match_team. Wraps a defensive sample-shrinkage so a
+    # pitcher with very few innings doesn't dominate the prediction.
+    from src.db.schema import PitcherSeasonStats, BullpenSeasonStats
+    # THE GAME'S SEASON (ARCHITECT 2026-10-23, addendum 162 item 1(b)): a pitcher's row is keyed by
+    # (source_id, season) and read for the game's own season (Match.season as stored), never another
+    # season's; no row for it is "no stats" (the missing-starter shrink below).
+    # (source_id, season) -> (era, ip, games_started)
+    pitcher_era_by_source_season: dict[tuple[str, str], tuple[float, float, int]] = {}
+    source_ids_needed = {
+        sid for (_, sid) in pitcher_by_match_team.values()
+        if sid is not None
+    }
+    if source_ids_needed:
+        for ps in s.execute(
+            select(PitcherSeasonStats).where(
+                PitcherSeasonStats.player_source_id.in_(source_ids_needed)
+            )
+        ).scalars():
+            if ps.era is not None and ps.innings_pitched > 0:
+                pitcher_era_by_source_season[(ps.player_source_id, ps.season)] = (
+                    ps.era, ps.innings_pitched, ps.games_started or 0,
+                )
+
+    # Phase 12.2: load bullpen ERA per team for the season.
+    # team_id -> (era, ip)
+    bullpen_era_by_team_id: dict[int, tuple[float, float]] = {}
+    # Phase 12.4: also track the season/recent split for visibility
+    bullpen_detail_by_team_id: dict[int, dict] = {}
+    # Recent bullpen form blend weight — same 70/30 shape as offense
+    # recent-form. Deliberately moderate: bullpen performance is noisy,
+    # three bad outings can be collapse or just variance.
+    BULLPEN_RECENT_WEIGHT = 0.30
+    for bp in s.execute(
+        select(BullpenSeasonStats).where(BullpenSeasonStats.season == season)
+    ).scalars():
+        if bp.era is None or bp.innings_pitched <= 0:
+            continue
+        season_era = bp.era
+        # Blend in recent form if available
+        effective_era = season_era
+        if bp.recent_era is not None:
+            effective_era = ((1 - BULLPEN_RECENT_WEIGHT) * season_era
+                             + BULLPEN_RECENT_WEIGHT * bp.recent_era)
+        bullpen_era_by_team_id[bp.team_id] = (effective_era, bp.innings_pitched)
+        bullpen_detail_by_team_id[bp.team_id] = {
+            "season_era": round(season_era, 2),
+            "recent_era": round(bp.recent_era, 2) if bp.recent_era is not None else None,
+            "effective_era": round(effective_era, 2),
+            "recent_ip": bp.recent_innings_pitched,
+        }
+
+    # Starter typically pitches ~5.5 IP, bullpen ~3.5 IP in modern MLB.
+    # Blend at those weights for an "effective whole-game ERA" the
+    # opponent will face.
+    STARTER_WEIGHT = 5.5 / 9.0  # 0.611
+    BULLPEN_WEIGHT = 3.5 / 9.0  # 0.389
+    # Bullpen halflife is larger than starter halflife: bullpens
+    # aggregate over many pitchers and innings, so their ERA is more
+    # stable. Most teams hit 50+ IP within the first month of the
+    # season; this mainly handles April / season-start cases.
+    BULLPEN_HALFLIFE_IP = 50.0
+
+    from src.models.baseball import starter_shrink_weight
+    # (match_id, team_id) -> raw→shrunk starter trail for factor_breakdown,
+    # so the export shows WHAT the model actually used, not just raw stats.
+    starter_detail_by_key: dict[tuple[int, int], dict] = {}
+
+    def _resolve_pitcher(match_id: int, team_id: int, match_season: str) -> PitcherStats | None:
+        """
+        Return PitcherStats with a blended starter+bullpen ERA.
+
+        The starter ERA contributes 61% (5.5 IP / 9), the bullpen ERA
+        contributes 39% (3.5 IP / 9). Both are shrunk toward league
+        average by IP before blending. The result represents the
+        expected ERA the opponent's hitters will face over the whole
+        game, not just the starter.
+
+        Behavior table:
+          - Starter has stats, team has bullpen stats → full blend
+          - Starter is a reliever (games_started==0) → use only
+            bullpen ERA (the team will likely use bullpen-game pattern)
+          - Starter has no stats but team has bullpen → use bullpen
+            weighted at 50% (with 50% neutral) — neutral on the
+            unknown half, bullpen on the known half
+          - No data at all → era=None (neutral, handled by
+            _pitcher_multiplier)
+        """
+        key = (match_id, team_id)
+        if key not in pitcher_by_match_team:
+            return None
+        name, source_id = pitcher_by_match_team[key]
+
+        # 1) Resolve starter component (shrunk toward league avg)
+        starter_era = None
+        if source_id and (source_id, match_season) in pitcher_era_by_source_season:
+            era, ip, gs = pitcher_era_by_source_season[(source_id, match_season)]
+            if gs == 0:
+                # Reliever being used as opener / bullpen game.
+                # Skip starter component entirely.
+                starter_era = None
+            else:
+                # Sample shrinkage toward league avg, 30 IP halflife.
+                # Effective IP may be capped at per_start × GS (Phase
+                # 12.9, config-gated) so relief-heavy innings don't
+                # masquerade as starter evidence.
+                eff_ip, w = starter_shrink_weight(ip, gs, cfg)
+                starter_era = w * era + (1 - w) * cfg.league_era
+                starter_detail_by_key[key] = {
+                    "raw_era": round(era, 2),
+                    "ip": round(ip, 1),
+                    "gs": gs,
+                    "effective_ip": round(eff_ip, 1),
+                    "shrink_w": round(w, 3),
+                    "shrunk_era": round(starter_era, 2),
+                }
+
+        # 2) Resolve bullpen component (shrunk toward league avg)
+        bullpen_era = None
+        if team_id in bullpen_era_by_team_id:
+            bp_era, bp_ip = bullpen_era_by_team_id[team_id]
+            w = bp_ip / (bp_ip + BULLPEN_HALFLIFE_IP)
+            bullpen_era = w * bp_era + (1 - w) * cfg.league_era
+
+        # 3) Blend
+        if starter_era is not None and bullpen_era is not None:
+            blended = (STARTER_WEIGHT * starter_era +
+                       BULLPEN_WEIGHT * bullpen_era)
+            return PitcherStats(name=name, era=blended, starter_known=True)
+        elif starter_era is not None:
+            # No bullpen data — blend starter with league avg for bullpen
+            blended = (STARTER_WEIGHT * starter_era +
+                       BULLPEN_WEIGHT * cfg.league_era)
+            return PitcherStats(name=name, era=blended, starter_known=True)
+        elif bullpen_era is not None:
+            # Bullpen-game or unknown starter — use bullpen ERA but pull
+            # halfway to league avg to reflect that we don't know what
+            # the starter portion looks like. Starter is NOT known here.
+            blended = 0.5 * bullpen_era + 0.5 * cfg.league_era
+            return PitcherStats(name=name, era=blended, starter_known=False)
+        else:
+            # No data at all — starter unknown
+            return PitcherStats(name=name, era=None, starter_known=False)
+
+    return _resolve_pitcher
+
+
+def _ref_shrink_2026(pred, home_pitcher, away_pitcher):
+    """The 2026 live path's Phase 12.3 shrink, FROZEN (training.py at 1944e5f1, after predict_game), verbatim."""
+    # Phase 12.3: missing-starter uncertainty.
+    # When a starter is unknown, the model has been treating the
+    # missing data as league-average, which produces falsely
+    # confident predictions (calibration diagnostic showed the
+    # 60-70% bins were overconfident, and several of those games
+    # had null starters). Less information should mean less
+    # confidence, so we shrink the win probabilities toward 50/50
+    # proportional to how much starter info is missing.
+    #
+    # One side unknown → shrink factor 0.88 (mild pull)
+    # Both sides unknown → shrink factor 0.76 (stronger pull)
+    # This only touches games with missing starters; games with
+    # both starters confirmed are unaffected.
+    missing = 0
+    if home_pitcher is None or not home_pitcher.starter_known:
+        missing += 1
+    if away_pitcher is None or not away_pitcher.starter_known:
+        missing += 1
+    if missing > 0:
+        shrink = 0.88 if missing == 1 else 0.76
+        p_home_adj = 0.5 + (pred.p_home - 0.5) * shrink
+        p_away_adj = 0.5 + (pred.p_away - 0.5) * shrink
+        # Renormalize (no draws in baseball, so they should sum to 1
+        # already, but guard against drift)
+        tot = p_home_adj + p_away_adj
+        pred.p_home = p_home_adj / tot
+        pred.p_away = p_away_adj / tot
+    return pred.p_home, pred.p_away
+
+
 @pytest.mark.parametrize("version", sorted(CONFIGS))
-def test_the_on_arm_equals_the_live_path_on_rows_equal_to_the_as_of_sums(version, monkeypatch):
+def test_the_on_arm_equals_a_frozen_copy_of_the_2026_live_resolver_on_rows_equal_to_the_as_of_sums(version):
+    """Replaces "ON equals the live path" (retired, 601 item 4(h)): the ON arm's PitcherStats and its shrunk p_home
+    equal, exactly, what the 2026 live resolver and shrink computed from stored rows equal to the as-of sums, on the
+    same profiles and config. Every branch of the construction is walked (5 blends, 5 half-weighted or neutral)."""
+    from dataclasses import replace
+
+    ids = _live_db()
+    cfg = BaseballConfig(**CONFIGS[version])
+    paths = Counter()
+    with session_scope() as s:
+        resolve = _ref_resolver_2026(s, cfg, LV_SEASON)
+        comp = s.execute(select(Competition).where(Competition.code == LV_COMP)).scalar_one()
+        finished = list(s.execute(select(Match).where(Match.competition_id == comp.id,
+                                                      Match.status == MatchStatus.FINISHED)).scalars())
+        profiles = estimate_run_profiles([{"home_team_id": m.home_team_id, "away_team_id": m.away_team_id,
+                                           "home_score": m.home_score, "away_score": m.away_score,
+                                           "utc_date": m.utc_date} for m in finished])
+        for mid, (h, hp, a, ap) in zip(ids, LV_GAMES):
+            m = s.get(Match, mid)
+            live = (resolve(m.id, m.home_team_id, m.season), resolve(m.id, m.away_team_id, m.season))
+            on = (asof.pitcher_stats_asof(_side(h, hp), cfg), asof.pitcher_stats_asof(_side(a, ap), cfg))
+            for lv, o in zip(live, on):
+                assert (lv.era, lv.starter_known) == (o.era, o.starter_known)
+                paths[("blend" if o.starter_known and o.era is not None else "half/neutral" if not o.starter_known
+                       else "?")] += 1
+            pred = predict_game(profiles[m.home_team_id], profiles[m.away_team_id], *on, cfg)
+            ref = _ref_shrink_2026(replace(pred), *live)
+            assert asof.missing_starter_shrink(pred.p_home, pred.p_away, *on) == ref           # exact
+    assert paths["blend"] == 5 and paths["half/neutral"] == 5
+
+
+def row_park(s, mid):
+    fb = s.execute(select(Prediction).where(Prediction.match_id == mid)).scalar_one().factor_breakdown
+    assert "park_notes" not in fb
+    return fb["park_factor"] if "park_factor" in fb else "ABSENT"
+
+
+@pytest.mark.parametrize("version", sorted(CONFIGS))
+def test_746_parity_the_live_pre_blend_home_probability_is_the_off_arms_call(version, monkeypatch):
+    """THE PARITY TEST (ARCHITECT 2026-11-30, addendum 601 item 4(d), verbatim: "P3, THE PARITY TEST compares the figure
+    BEFORE the blend, on the same fixture rows, profiles and config, and shows that the total line does not move the
+    home probability. It is one call with the same arguments, so I expect equality to the float"). On rows that list
+    a starter with stats and a bullpen on every game, at a hitter's and a pitcher's park, with TOTALS lines: the live
+    path's one call carries no pitcher and no factor adjustment; its home probability equals, to the float, the OFF
+    arm's call (backtest.run_backtest's form) and improve's replay form on the same profiles and config, with the line
+    and without it; the stored probability (no blend in these configs) is that figure, no shrink after it."""
     import src.models.baseball as bb
     from src.walters.training import _generate_predictions_mlb
 
@@ -319,28 +581,52 @@ def test_the_on_arm_equals_the_live_path_on_rows_equal_to_the_as_of_sums(version
     real = bb.predict_game
 
     def spy(**kw):
-        calls.append(kw)
-        return real(**kw)
+        out = real(**kw)
+        calls.append((kw, out.p_home, out.p_away))
+        return out
     monkeypatch.setattr(bb, "predict_game", spy)
     _generate_predictions_mlb(LV_COMP, LV_SEASON, model_version=version)
     monkeypatch.setattr(bb, "predict_game", real)
     assert len(calls) == len(LV_GAMES)
     cfg = BaseballConfig(**CONFIGS[version])
-    paths = Counter()
+    assert cfg.market_blend_enabled is False                                    # the stored value is the pre-blend one
     with session_scope() as s:
-        for mid, (h, hp, a, ap), kw in zip(ids, LV_GAMES, calls):
-            assert kw["config"] == cfg and kw["market_total_line"] is None
-            assert kw["factor_adjustment"].home_xg_multiplier == 1.0 == kw["factor_adjustment"].away_xg_multiplier
-            home_on, away_on = asof.pitcher_stats_asof(_side(h, hp), cfg), asof.pitcher_stats_asof(_side(a, ap), cfg)
-            for live, on in ((kw["home_pitcher"], home_on), (kw["away_pitcher"], away_on)):
-                assert (live.era, live.starter_known) == (on.era, on.starter_known)
-                paths[("blend" if on.starter_known and on.era is not None else "half/neutral" if not on.starter_known
-                       else "?")] += 1
-            pred = real(kw["home_profile"], kw["away_profile"], home_on, away_on, cfg)
-            p_on, _ = asof.missing_starter_shrink(pred.p_home, pred.p_away, home_on, away_on)
+        comp = s.execute(select(Competition).where(Competition.code == LV_COMP)).scalar_one()
+        finished = list(s.execute(select(Match).where(Match.competition_id == comp.id,
+                                                      Match.status == MatchStatus.FINISHED)).scalars())
+        profiles = estimate_run_profiles([{"home_team_id": m.home_team_id, "away_team_id": m.away_team_id,
+                                           "home_score": m.home_score, "away_score": m.away_score,
+                                           "utc_date": m.utc_date} for m in finished])
+        lines_seen = []
+        for mid, (venue, lines), (kw, p_home, p_away) in zip(ids, LV_EXTRAS, calls):
+            m = s.get(Match, mid)
+            assert set(kw) == {"home_profile", "away_profile", "config", "market_total_line"}   # no pitcher, no factor
+            hp, ap = profiles[m.home_team_id], profiles[m.away_team_id]
+            assert (kw["home_profile"], kw["away_profile"], kw["config"]) == (hp, ap, cfg)    # same profiles, config
+            assert kw["market_total_line"] == (sorted(lines)[len(lines) // 2] if lines else None)   # still passed
+            lines_seen.append(kw["market_total_line"])
+            off = real(hp, ap, home_pitcher=None, away_pitcher=None, config=cfg)          # backtest.py's OFF call
+            replay = real(home_profile=hp, away_profile=ap, config=cfg)                  # improve's replay call
+            assert p_home == off.p_home == replay.p_home and p_away == off.p_away         # to the float
+            for line in (None, 6.5, 9.5, 13.5):                                           # the line moves no side
+                assert real(hp, ap, config=cfg, market_total_line=line).p_home == off.p_home
+            if venue:                                     # the park the 2026 path applied would have moved it
+                from src.models.factors import park_factor_adjustment
+                park = park_factor_adjustment(venue, sport_is_baseball=True)
+                assert real(hp, ap, config=cfg, factor_adjustment=park).p_home != off.p_home
+                # ARCHITECT 2026-11-30, addendum 610 item 3(1): park_factor / park_notes are NOT WRITTEN on a row
+                # that carries the key ("the price read no park"); main wrote round(park.home_xg_multiplier, 3)
+                assert row_park(s, mid) == "ABSENT"
             row = s.execute(select(Prediction).where(Prediction.match_id == mid)).scalar_one()
-            assert row.home_win_prob == p_on                                       # exact: the ON arm IS the live path
-    assert paths["blend"] == 5 and paths["half/neutral"] == 5
+            assert row.home_win_prob == p_home and row.away_win_prob == p_away           # no shrink after the call
+            assert row.factor_breakdown["pitcher_layer"] == "retired"
+            assert row.factor_breakdown["market_blend"]["applied"] is False
+        assert any(x is not None for x in lines_seen) and None in lines_seen
+    # the listing is there and the price did not read it: a pitcher fed to the same call would have moved it
+    kw0 = calls[0][0]
+    with_pitchers = real(kw0["home_profile"], kw0["away_profile"], PitcherStats("x", 2.0, True),
+                         PitcherStats("y", 6.0, True), cfg)
+    assert with_pitchers.p_home != calls[0][1]
 
 
 def test_the_constructed_sides_cover_every_branch_of_the_live_construction():

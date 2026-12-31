@@ -6,6 +6,10 @@ model / edge_pp / tier / quarantine / venue_flag / engine) through the tab's
 file input. Checks:
 - rows render in card order with the model, book fair, Kalshi and edge text;
 - flags (QUARANTINE, STALE-BOOK?);
+- the Model cell's certification label (ARCHITECT 2026-11-23 18:36 ET, addendum 483
+  item 5(a)), the card's own model.certification word: uncertified NFL prints
+  " (uncertified)", certified PL prints nothing (unchanged), and a model block
+  with no certification word prints " (certification not read)";
 - the venue column renders the card's desk_venue (F1c #191: stamped by the
   Python Desk, desk_policy.window_venue, exactly as window.py does): an
   eligible market-only pair shows "VENUE 0.25u (shadow)", a thin pair stays
@@ -58,14 +62,16 @@ CARD = {
     "fixtures": [
         row(1, "nfl", "NFL", "Kansas City Chiefs", "Buffalo Bills", 2, {"HOME": 0.62, "AWAY": 0.38}, 6,
             kal={"status": "two_sided", "prob": {"HOME": 0.45, "AWAY": 0.55}}, kal_norm=0.45,
-            model={"top_pick": "HOME", "top_pick_prob": 0.77, "tier": "strong"}, edge=15.0,
+            model={"top_pick": "HOME", "top_pick_prob": 0.77, "tier": "strong",
+                   "certification": "uncertified"}, edge=15.0,
             tier="strong", quar=True, flag="STALE-BOOK?"),
         row(2, "nhl", "NHL", "Boston Bruins", "Toronto Maple Leafs", 5, {"HOME": 0.58, "AWAY": 0.42}, 5,
             kal={"status": "two_sided", "prob": {"HOME": 0.50, "AWAY": 0.50}}, kal_norm=0.50),
         row(3, "nfl", "NCAA", "Alabama", "Auburn", 7, {"HOME": 0.70, "AWAY": 0.30}, 2,
             kal={"status": "two_sided", "prob": {"HOME": 0.60, "AWAY": 0.40}}, kal_norm=0.60),
         row(4, "soccer", "PL", "Arsenal", "Chelsea", 9, {"HOME": 0.48, "DRAW": 0.27, "AWAY": 0.25}, 8,
-            model={"top_pick": "HOME", "top_pick_prob": 0.55, "tier": "lean"}, edge=7.0, tier="lean"),
+            model={"top_pick": "HOME", "top_pick_prob": 0.55, "tier": "lean",
+                   "certification": "certified"}, edge=7.0, tier="lean"),
     ],
 }
 
@@ -111,8 +117,8 @@ def main():
             "Buffalo Bills @ Kansas City Chiefs", "Toronto Maple Leafs @ Boston Bruins",
             "Auburn @ Alabama", "Chelsea @ Arsenal"], str([r[2] for r in rows]))
         nfl, nhl, ncaa, pl = rows
-        check("NFL model row: model 77.0%, book fair 62.0%, Kalshi H 45.0%, edge +15.0pp",
-              nfl[3] == "HOME 77.0%" and nfl[4] == "62.0%" and nfl[5] == "H 45.0%" and nfl[6] == "+15.0pp",
+        check("NFL model row: model 77.0% (uncertified), book fair 62.0%, Kalshi H 45.0%, edge +15.0pp",
+              nfl[3] == "HOME 77.0% (uncertified)" and nfl[4] == "62.0%" and nfl[5] == "H 45.0%" and nfl[6] == "+15.0pp",
               str(nfl))
         check("NFL flags: QUARANTINE · STALE-BOOK?", nfl[8] == "QUARANTINE · STALE-BOOK?", nfl[8])
         check("NFL engine stays model_edge (charter: model sports never venue)", nfl[9] == "model_edge")
@@ -121,6 +127,12 @@ def main():
         check("NCAA thin pair (2 books) stays market-only", ncaa[9] == "market-only", ncaa[9])
         check("PL model row: tier lean, edge +7.0pp, no flags",
               pl[7] == "lean" and pl[6] == "+7.0pp" and pl[8] == "—", str(pl))
+        check("483 item 5(a): certified PL model cell unchanged (no label)", pl[3] == "HOME 55.0%", pl[3])
+        unread = page.evaluate("[windowRows({fixtures:[{model:{top_pick:'HOME',top_pick_prob:0.5}}]})[0].model,"
+                               "windowRows({fixtures:[{model:{top_pick:'HOME',top_pick_prob:0.5,"
+                               "certification:'unread'}}]})[0].model]")
+        check("483 item 5(a): no certification word, or 'unread', reads (certification not read)",
+              unread == ["HOME 50.0% (certification not read)"] * 2, str(unread))
         summ = page.inner_text("#nextSummary")
         check("summary carries counts", "4 games" in summ and "quarantined 1" in summ
               and "STALE-BOOK? 1" in summ, summ)

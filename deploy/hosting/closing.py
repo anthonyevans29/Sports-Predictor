@@ -13,7 +13,8 @@ Addendum 45 (ARCHITECT 2026-10-12, #405 and #408, P1-P8; C7 stands, everything s
 push's role is SP_EXPORTS_MIRROR_ROLE (host | laptop, no default; unset or neither refuses the run before any step);
 P2 the host's watch runs for NFL and SOCCER by name and preflight takes the same families; P3 the host's own units
 (deploy/hosting/systemd/sp-closing-watch.service + .timer, not enabled) and the watch's exit: 0 success, 2 a refusal,
-3 (NOTIFIED) a failure or miss already receipted and notified, 1 what the process could not report itself; P5 the
+3 (NOTIFIED) a failure or miss already receipted and notified, 1 what the process could not report itself (and,
+since addendum 502 item 2 Q5 and 503 item 1 Q5, a failure, miss or HELD page whose notice no channel took); P5 the
 laptop's setup script takes the families. Every closing page, failure notification and the test page end with a line
 naming the machine by role.
 
@@ -27,7 +28,9 @@ own games only.
 C3 (chains): MLB = chains.CHAINS["mlb-closing"] (#370's); NFL / SOCCER = nfl-closing / soccer-closing, derived from
 freshen:NFL / freshen:SOCCER, opening with the schedule read and pricing the covered games only.
 C4 (checks): every ruling of addendum 16 item 2 for every family (R1 started test, R2 prices, R3 lock, the refusals,
-R6 moved export, M1 mirror push, the failed-run notification), plus 380.1 (MLB starters) and strict mode (injuries).
+R6 moved export, M1 mirror push, the failed-run notification), plus 380.1 (starters: OFF for MLB by the family's own
+flag since the pitcher layer's retirement, ARCHITECT 2026-11-30, addendum 601 item 4(f) A12; no family runs it now)
+and strict mode (injuries).
 C5/C6 (the page): one page per run, on the phone through sp_notify's ntfy card topic (NTFY_CARD_TOPIC) and on the
 laptop's screen (macOS). NTFY_CARD_TOPIC unset refuses the run. The topic's value is never printed.
 Addendum 23 (ARCHITECT 2026-10-09, item 3): A1 the schedule read names the covered games (sync-matches --match-ids;
@@ -75,7 +78,8 @@ THE SLATE RUN (ARCHITECT 2026-10-18, addendum 126 item 2(a), #590; the section "
 tick runs a SLATE stage per family for the tick's ET day: due at the day's first kickoff minus 150 minutes, or at the
 first tick after 06:00 ET when that is later; one run per family per day (a success, or three attempts), decided from
 its own receipts (kind "slate"; misses kind "slate_miss"), which no closing reader reads. It runs the closing chain's
-steps as resolve_steps resolves them for the day's games, its export kept under logs/ as a closing's is and linked into
+steps as resolve_steps resolves them for the day's games (its export step gaining only `--run-start`, 526 Q1, and
+SOCCER's window), its export kept under logs/ as a closing's is and linked into
 the family's slate file in exports/ once its checks pass (addendum 133 item 3(a): a failure at a step, a check or
 the link leaves nothing in exports/; a push or a page that fails comes after the link, and the file stands), then
 the mirror push, then one page: "SLATE <FAMILY> <YYYY-MM-DD>: <N> row(s) · PLAY <p> · PASS <q> · exports/<file>". A
@@ -95,6 +99,18 @@ as a closing-file failure is; rec["exit"] never changed; the push proceeds with 
 closing takes the same hook under laptop/bulletins/". `python cli.py bulletin --closing-file|--slate-file <the kept
 file> --out-dir exports/bulletins`, bounded at BULLETIN_TIMEOUT_S; the receipt's `bulletin` {command, exit, seconds,
 tail[, error]}. No timer and no chain step of its own: the hooks ride the closing and slate runs that exist.
+THE STALE PREDICTION AT A CLOSING (503's PR 2; ARCHITECT 2026-11-24, addendum 502 item 2 Q2 and addendum 503 item 1
+Q1-Q2; ARCHITECT 2026-11-26, addendum 563): on MLB and SOCCER (FAMILIES "computed"; NFL untouched), after the price
+check and before the starters, every summary row's prediction.computed_at in the export is checked against the run's
+start (stale_predictions). It ships OFF behind its own switch, STALE_PREDICTION_RULE: off, it fails nothing and changes
+no page, file, exit or notice, and prints one line and writes one receipt key (STALE_PREDICTIONS_OFF_KEY), the rows it
+would have failed with their causes, [] for none. On (by an architect's addendum only), a stale row fails the run as
+its own failure, "stale predictions" (one of OWN_CHECK_FAILURES), its rows in the receipt's `stale_predictions`.
+THE NFL ROWS' CERTIFICATION (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a); the comment above CERT_PAGE_TEXT):
+an NFL closing run reads the registry once (nfl_certification) and labels its own rows with the registry's word: the
+phone page's value and quarantine shadow lines say "uncertified" or "certification not read" before "shadow, not
+staked" (nothing when certified), and every NFL desk row of the run receipt carries `certification` ("certified",
+"uncertified" or "unread"). MLB and SOCCER pages and receipts are unchanged.
 """
 from __future__ import annotations
 
@@ -123,18 +139,36 @@ from chains import CHAINS, CLOSING_FAMILIES  # noqa: E402
 NY = ZoneInfo("America/New_York")
 # C1: the families with a closing run. comps = the competition codes whose games it covers; export_glob = the files
 # its export step writes (the "last file" a call is compared with, C5); noun = what the start time is called.
+# computed (503's PR 2; ARCHITECT 2026-11-24, addendum 503 item 1 Q1: "A MISSING STAMP IS STALE ONLY WHERE THE EXPORT
+# CARRIES ONE BY CONTRACT (the Premier League's rows and MLB's) [...] NFL rows carry none [...]; they are untouched"):
+# the family's export rows carry prediction.computed_at by contract, so its closing checks it (stale_predictions).
+# starters (380.1, stale_starters): OFF FOR MLB (ARCHITECT 2026-11-30, addendum 601 item 4(f) A12, verbatim: "THE
+# STALE-STARTERS CHECK IS OFF FOR MLB, by the family's own starters flag, never by a vacuous pass. 380.1 held a closing
+# for a stale input; a starter is no longer one."). The check's code stays; no family runs it.
 FAMILIES = {
     "MLB": {"chain": CLOSING_FAMILIES["MLB"], "comps": ("MLB",), "export_glob": "mlb_MLB_*.json",
-            "noun": "first pitch", "feed": True, "starters": True},
+            "noun": "first pitch", "feed": True, "starters": False, "computed": True},
     "NFL": {"chain": CLOSING_FAMILIES["NFL"], "comps": ("NFL",), "export_glob": "nfl_predictions_*.json",
-            "noun": "kickoff", "feed": False, "starters": False},
+            "noun": "kickoff", "feed": False, "starters": False, "computed": False},
     "SOCCER": {"chain": CLOSING_FAMILIES["SOCCER"], "comps": ("PL",), "export_glob": "soccer_PL_*.json",
-               "noun": "kickoff", "feed": False, "starters": False},
+               "noun": "kickoff", "feed": False, "starters": False, "computed": True},
 }
 # Addendum 179 item 4, verbatim: the text of an unread day (desk_policy.UNIT_UNREAD_TEXT; this module never imports the
 # Desk, C8: a test pins the two). UNIT_MARK: the line `cli.py desk-unit` ends on (cli.DESK_UNIT_MARK; pinned too).
 UNIT_UNREAD_TEXT = "unit unread — no order"
 UNIT_MARK = "DESK-UNIT"
+# The pitcher layer's retirement (ARCHITECT 2026-11-30, addendum 601 item 4(e)): the one key an MLB row the
+# pitcher-less path priced carries in prediction.factor_breakdown, and its value. This module never imports the model
+# (C8): src.models.baseball.PITCHER_LAYER_KEY / PITCHER_LAYER_RETIRED, which a test pins these to.
+PITCHER_LAYER_KEY = "pitcher_layer"
+PITCHER_LAYER_RETIRED = "retired"
+
+
+def pitcher_layer_retired(r: dict) -> bool:
+    """True only on an export row whose prediction.factor_breakdown carries pitcher_layer "retired" (601 item 4(e)): a
+    reader that must tell such a row from a 2026 row reads the key, never an absence."""
+    fb = ((r or {}).get("prediction") or {}).get("factor_breakdown")
+    return isinstance(fb, dict) and fb.get(PITCHER_LAYER_KEY) == PITCHER_LAYER_RETIRED
 RUN_LEAD_MIN = 35            # C2: a run starts when the earliest unstarted start time is 35 minutes away
 COVER_MIN = 10               # C2: it covers every game starting within the 10 minutes after that time
 PAGE_BY_MIN = 30             # C2: the page is out by T-30 on a clean run
@@ -151,6 +185,15 @@ BULLETIN_TIMEOUT_S = 90
 BULLETIN_OUT_DIR = "exports/bulletins"
 BULLETIN_TAIL_LINES = 4                  # the receipt keeps the console's last lines, redacted, each cut at 300
 CODE_ROOT = Path(__file__).resolve().parents[2]
+# THE BACKUP SOURCE's CAPTURE (ARCHITECT 2026-12-03, addendum 645 items 2-3; the plan #1244 as ruled by addendum 654
+# item 2): deploy/hosting/odds_capture.py, run by capture_hook as ONE child-process argv (Q16: never an import, never an
+# open of its file or its tables), on the host alone, for these families alone, cut at CAPTURE_TIMEOUT_S (645 item 3(b):
+# its own short timeout; the closing is never cost).
+CAPTURE_FAMILIES = ("NFL", "SOCCER")
+CAPTURE_TIMEOUT_S = 20
+CAPTURE_SCRIPT = "odds_capture.py"
+CAPTURE_KIND = "odds_capture"
+CAPTURE_LOCK_WAIT_S = 30        # a queued capture (Q14) waits at most this long for the chain lock after the closings
 # A6 (MLB only): "the MLB feed" is the statsapi base the MLB adapter uses (a test pins the two together).
 FEED_BASE = "https://statsapi.mlb.com/api/v1"
 FEED_PROBE = FEED_BASE + "/sports/1"
@@ -183,6 +226,17 @@ CLOSING_HOLDS = (
 # item 3: "the per-game line comes OFF THE PHONE PAGE's text; it lives in the summary block and the receipt only"), so
 # #778's pin stands: no PLAY on the NFL closing or slate page. Never the PASS count's business (the row stays a PASS),
 # never high priority.
+# THE NFL ROWS' CERTIFICATION (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a), in part: "LABELLED [...] each
+# label read from the registry (certification_of, as #1104 and closing read it): the closing phone page's shadow lines;
+# the closing receipt's desk_rows; [...]"). As built: desk_rows reads nfl_certification() once per run on the first
+# NFL row it keeps, whether or not the row carries a market-only hold (the label never depends on the Desk's typed
+# rule, 483 item 5(c)), and puts the registry's word on every NFL row, `certification`: "certified", "uncertified" or
+# "unread" (a failed read is "unread", law 4, and never blocks the page). The page's value and quarantine shadow lines
+# print CERT_PAGE_TEXT's piece before "shadow, not staked" (cert_page_text: nothing when certified, so a certified
+# page is byte for byte the page before); the run receipt's desk row carries the word always. Only WOULD_BE_FAMILIES'
+# rows carry it: MLB and SOCCER pages and receipts are byte for byte unchanged. The summary block, would_be_for and
+# the closing file do not read it. Version key: nfl_predict.MODEL_VERSION, as nfl_certification reads it.
+CERT_PAGE_TEXT = {"uncertified": "uncertified", "unread": "certification not read"}
 WOULD_BE = "would-be PLAY (uncertified, unstaked)"     # the ruled label, verbatim (exec_cohorts.WOULD_BE)
 # THE REHEARSAL ARM LINE (ARCHITECT 2026-11-04 09:55 ET, addendum 247 item 3, verbatim: "the arm labels every row with
 # the entry id, the term and "rehearsal — not a call"; the phone page carries no arm line (the summary block and receipt
@@ -205,12 +259,43 @@ ROLES = ("host", "laptop")
 CARD_TOPIC = "NTFY_CARD_TOPIC"                         # C6
 REQUIRED_SETTINGS = (MIRROR_SETTING, ROLE_SETTING, CARD_TOPIC)   # 380.2: read where the launched job finds them
 NOTIFIED = 3                 # addendum 45 P3: the watch's exit for what it already receipted and notified
+# A NOTICE THAT NO CHANNEL TOOK IS NOT A NOTICE (ARCHITECT 2026-11-24, addendum 502 item 2 Q5, in part; addendum 503
+# item 1 Q5-Q7, RULED). 502 Q5: "a run whose failure notice was refused by every channel does not exit as notified; it
+# exits as a failure and its receipt says so." 503 Q5: "EVERY ONE OF THEM: a failed run, a closing miss, a slate miss
+# and the held page. Wherever a notice was sent and no channel took it, the tick does not count as notified." Q6: "A
+# tick that had nothing to send stays as today, ON ONE CONDITION [...]: a miss is marked as already notified only when
+# a channel took that notice." Q7: "A REFUSAL STAYS EXIT 2, with the same receipt key set when no channel took its
+# notice." So: a notice whose `channel` is None (notify_failure's: no card, screen or operator topic took it) sets
+# NOTICE_NOT_TAKEN on its receipt line; a watch-started failure,
+# miss or HELD page so receipted exits 1 (the unit's failure path, OnFailure -> sp_notify), never NOTIFIED; a refusal
+# keeps exit 2 and carries the key. A miss (closing or slate) and a HELD page count as already sent only where a channel
+# took them (notice_taken), so a later tick sends again. A RESEND never costs a closing its T-35 (#613 P1-2): it is
+# queued for the end of the tick (tick["resends"]), after the tick's closings and its slate stage, and sent there by
+# send_resend under the slate pages' bound (_bounded_notify, NOTIFY_MAX_S) and only where that bound ends before the
+# first tick that could start the next closing; otherwise it waits, and the tick exits 1 (not notified). A send cut at
+# its bound (no channel known to have taken it): ARCHITECT 2026-11-24, addendum 504 item 4(b), "The slate page cut at
+# its bound staying exit 3 and being sent again stands": its tick exits NOTIFIED, no key, and, not taken, a later tick
+# sends it again (a cut resend the same). 504 item 4(b): "THE REFUSALS' ONCE-PER-REASON MARK FOLLOWS THE SAME RULE: it
+# is set when a channel took the notice, not when one was sent" (a refusal that pages nothing by design, the slate's
+# family refusal, stays marked when receipted); a refusal's resend is queued as a miss's is, and stays exit 2. The
+# notices after a closing's page (the closing file, the push, the bulletin) are 502 item 3's and unchanged. 509 item 3:
+# a try is not always a line (write_if_changed): a resend whose outcome is the last line's writes nothing.
+QUEUED = "queued"            # record_miss / record_slate_miss: a resend queued for the end of the tick
+NOTICE_NOT_TAKEN = "notice_not_taken"
 STAKED_CALLS = ("PLAY", "LADDER")                      # a call that stakes units (LADDER: soccer's double chance)
 # R6 (+ 380.1): the failures of the run's own checks. Their export never sits in exports/: since addendum 40 item 2
 # the export step writes it under logs/, named with the run id, so no call is left behind (a receipt older than that
 # names an export R6 moved there).
 # C (addendum 23): a run left with no game by the schedule read is "start moved".
-OWN_CHECK_FAILURES = ("stale prices", "stale starters", "missing from export", "target started", "start moved")
+OWN_CHECK_FAILURES = ("stale prices", "stale predictions", "stale starters", "missing from export", "target started",
+                      "start moved")
+# THE STALE PREDICTION AT A CLOSING (503's PR 2; ARCHITECT 2026-11-26, addendum 563 item 2 Q1): "OFF AT MERGE, [...]
+# behind its own closing-side switch." This module's own switch (C8: the Desk's STALE_PRICE_RULE is never imported or
+# read here); 563 item 2(b): "IT IS TURNED ON BY AN ADDENDUM OF MINE [...] The code ties the two switches to nothing:
+# each is read by itself." Off, the check still runs and counts (563 item 2(a)): one console line and one receipt key,
+# STALE_PREDICTIONS_OFF_KEY, and nothing else changes. Nobody sets it on outside a test until that addendum.
+STALE_PREDICTION_RULE = {"on": False}
+STALE_PREDICTIONS_OFF_KEY = "stale_predictions_would_fail"
 # B2 (ARCHITECT 2026-10-09, addendum 23): "The phone page is the page. It is tried three times, ten seconds apart,
 # before the run fails as 'page'. A screen notification that is not posted is recorded and changes nothing."
 PAGE_TRIES = 3
@@ -242,6 +327,12 @@ def parse_utc(s: str) -> datetime:
 
 def iso_z(dt: datetime) -> str:
     return utc(dt).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def iso_z_us(dt: datetime) -> str:
+    """#1102 PR1, F1: an instant as ISO Z WITH microseconds, always six digits (isoformat drops a zero fraction), the
+    form export-predictions' and export-nfl-predictions' `--run-start` accepts and writes verbatim."""
+    return utc(dt).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def ny_date(dt: datetime) -> date:
@@ -374,7 +465,8 @@ def _attempts(fam: str, start: str | None = None) -> list[dict]:
 def closing_state(fam: str, start: str) -> dict:
     """For one start time of a family: a successful closing? how many attempts? how many misses?"""
     runs = _attempts(fam, start)
-    misses = [r for r in receipts(("closing_miss",)) if r.get("family") == fam and r.get("start") == start]
+    misses = {r.get("reason") for r in receipts(("closing_miss",)) if r.get("family") == fam and r.get("start") == start}
+    # one per reason (503 item 1 Q6, 509 item 3: a miss no channel took may have several lines, still one miss)
     return {"success": any(r.get("exit") == 0 for r in runs), "attempts": len(runs), "misses": len(misses)}
 
 
@@ -713,6 +805,165 @@ def bulletin_hook(stage: str, path: str, fam: str, rec: dict, head: str, title: 
         rec["bulletin"].setdefault("error", c.redact(f"{type(e).__name__}: {e}")[:300])
 
 
+# ------------------------------------------------------------------------------------------- the capture's hook --
+def run_capture(argv: list[str]) -> int:
+    """The capture's subprocess boundary (tests replace it): `python deploy/hosting/odds_capture.py <argv>` of this
+    code's checkout, in the closing's checkout, in a session of its own, its console DISCARDED (#1244 (b): the child
+    prints nothing of the service's answer and the parent keeps none of it), cut at CAPTURE_TIMEOUT_S: still running
+    then, its whole process group is killed and subprocess.TimeoutExpired raised. Any other exception (an interrupt
+    included) kills the group first. Its exit."""
+    p = subprocess.Popen([sys.executable, str(Path(__file__).resolve().parent / CAPTURE_SCRIPT), *argv], cwd=c.REPO,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    try:
+        return p.wait(timeout=CAPTURE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        _kill_group(p)
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
+    except BaseException:
+        _kill_group(p)
+        raise
+
+
+def _capture_line(run_id: str) -> dict | None:
+    """The child's own receipt line for this closing run (kind odds_capture, its run id), from the receipts log's
+    tail (the child appends it last); None when there is none."""
+    try:
+        with open(c.receipts_path(), "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - (1 << 18)))
+            tail = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    for raw in reversed(tail):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and d.get("kind") == CAPTURE_KIND and d.get("run_id") == run_id:
+            return d
+    return None
+
+
+def capture_hook(fam: str, rec: dict, run_id: str, tick: dict | None) -> None:
+    """THE CAPTURE (645 item 3; #1244 as ruled by 654 item 2). Called by _under_lock after a closing's own receipt line
+    is written (_finish) and before it returns 0, under the chain lock. Nothing here touches rec, the closing's exit,
+    its page, its receipt line or its seconds; nothing raises.
+      * Only the families of CAPTURE_FAMILIES, on the host (mirror_role() == "host"): elsewhere nothing, no line.
+      * Q1: a closing that failed after its page (exit 0 with failed), or whose closing file or push failed, is not
+        captured: one odds_capture line names the reason (CLOSING_FAILED, CLOSING_FILE_FAILED, PUSH_FAILED).
+      * Q14 (CHANGED by 654: "a capture never delays another closing of the same tick"), AS BUILT, the first of the
+        two forms: a watch-started run (it has the tick) does not ask here; it queues its capture in tick["captures"],
+        and watch() runs the tick's queued captures AFTER the tick's last due closing and before its slate stage
+        (run_tick_captures), each under the chain lock again. So no closing of the tick waits on a capture, and a
+        capture is never lost to a later closing of the tick that is refused, superseded or fails. A run by hand has
+        no tick: it asks here, under the lock it holds."""
+    try:
+        if fam not in CAPTURE_FAMILIES or mirror_role() != "host":
+            return
+        job = {"family": fam, "run_id": run_id, "closing_file": (rec.get("closing_file") or {}).get("file")}
+        why = ("CLOSING_FAILED" if rec.get("failed") else "CLOSING_FILE_FAILED" if rec.get("closing_file_failed")
+               else "PUSH_FAILED" if rec.get("push_failed") else None)
+        if why is not None:
+            c.append_receipt({"kind": CAPTURE_KIND, **job, "code": why, "asked": False, "exit": 0})
+            print(f"· odds capture {fam}: {why} — not asked")
+            return
+        if tick is not None:
+            tick.setdefault("captures", []).append(job)
+            print(f"· odds capture {fam}: queued for after the tick's closings")
+            return
+        _capture(job)
+    except BaseException as e:  # noqa: BLE001 - the hook never fails the closing it rides
+        _capture_said(fam, f"not run ({type(e).__name__})")
+
+
+def _capture_said(fam: str, what: str) -> None:
+    try:
+        print(f"· odds capture {fam}: {what}")
+    except BaseException:  # noqa: BLE001
+        pass
+
+
+def _capture(job: dict) -> None:
+    """One capture child (run_capture), bounded, under the chain lock its caller holds. Its own receipt line is the
+    record. A child that timed out, raised or wrote no line gets one line from here (TIMEOUT, CHILD_ERROR), holding
+    the bound or its exit only, and `asked` null: the parent cannot tell whether the request went (it never opens the
+    capture's file, Q16)."""
+    fam, run_id = job["family"], job["run_id"]
+    t0 = time.time()
+    argv = ["--family", fam, "--run-id", run_id, "--closing-file", job["closing_file"]]
+    try:
+        rc = run_capture(argv)
+        err = None
+    except subprocess.TimeoutExpired:
+        rc, err = None, "TIMEOUT"
+    except BaseException as e:  # noqa: BLE001 - the closing is never cost
+        rc, err = None, f"CHILD_ERROR {type(e).__name__}"
+    secs = round(time.time() - t0, 1)
+    got = _capture_line(run_id)
+    if got is None:
+        got = {"kind": CAPTURE_KIND, **job, "code": "TIMEOUT" if err == "TIMEOUT" else "CHILD_ERROR",
+               "asked": None, "exit": 0, "child_exit": rc, "seconds": secs}
+        if err == "TIMEOUT":
+            got.update(bound_s=CAPTURE_TIMEOUT_S, killed=True)
+        elif err:
+            got["detail"] = err.split(" ", 1)[1]
+        c.append_receipt(got)
+    _capture_said(fam, f"{got.get('code')}"
+                  + (f" · {got['paired']} of {got.get('games')} paired" if got.get("paired") is not None else "")
+                  + f" · {secs}s")
+
+
+def _capture_line_for(job: dict, code: str, detail: str) -> None:
+    """One coded odds_capture line for a queued capture that is not asked (never raises)."""
+    try:
+        c.append_receipt({"kind": CAPTURE_KIND, **job, "code": code, "asked": False, "exit": 0, "detail": detail})
+    except BaseException:  # noqa: BLE001
+        pass
+    _capture_said(job.get("family"), f"{code} — not asked")
+
+
+def capture_guard_s() -> int:
+    """How far ahead a queued capture looks for another closing (Q14's second clause): its worst case (the lock wait,
+    the bound and the drain) and one watch tick, so a capture never holds the watch past the tick in which another
+    closing's attempt would start."""
+    return CAPTURE_LOCK_WAIT_S + CAPTURE_TIMEOUT_S + 5 + WATCH_CADENCE_S
+
+
+def run_tick_captures(tick: dict, fams: tuple[str, ...] = (), now=None) -> None:
+    """Q14 as built, BOTH clauses (654: "either it runs after the tick's last due closing, or it is skipped, counted and
+    coded when another family is due in that tick"): the tick's queued captures run after its last due closing, in the
+    order their closings ran, and each is SKIPPED, coded CLOSING_DUE, when another closing of `fams` is still open
+    with its T-35 inside capture_guard_s() of the clock read again (`now`: the watch's clock): a closing that failed
+    in this tick and will be retried, or one about to come due. So a capture never holds the watch into the tick in
+    which another closing's attempt would start (the slate stage's guard, closing_ahead, is the precedent). Each
+    capture that runs takes the chain lock again, waiting at most CAPTURE_LOCK_WAIT_S (else one NO_LOCK line, nothing
+    asked). Never raises; the tick's exit is never changed."""
+    for job in tick.pop("captures", None) or []:
+        try:
+            at = now() if now is not None else clock()
+            ahead = closing_ahead(fams, at) if fams else None
+            if ahead is not None and ahead["run_at"] <= at + timedelta(seconds=capture_guard_s()):
+                _capture_line_for(job, "CLOSING_DUE", f"{ahead['family']} {iso_z(ahead['start'])} is open")
+                continue
+            with acquire_lock(CAPTURE_LOCK_WAIT_S):
+                _capture(job)
+        except TimeoutError:
+            _capture_line_for(job, "NO_LOCK", f"the chain lock was held past {CAPTURE_LOCK_WAIT_S}s")
+        except BaseException as e:  # noqa: BLE001 - nothing of the tick is cost
+            _capture_said(job.get("family"), f"not run ({type(e).__name__})")
+
+
+def drop_tick_captures(tick: dict, why: str) -> None:
+    """A tick that ends in a raise asks nothing more: each queued capture is one coded line (TICK_ERROR)."""
+    for job in tick.pop("captures", None) or []:
+        _capture_line_for(job, "TICK_ERROR", why)
+
+
 def run_step(argv: list[str], run_id: str) -> tuple[int, list[str], float]:
     """(exit, the last console lines, seconds): sp_run's own step runner (`python cli.py <argv>` in the checkout)."""
     return sp_run.run_step(argv, run_id)
@@ -1012,9 +1263,9 @@ def desk_rows(doc: dict, cover_ids: set, done: datetime, started_ids=frozenset()
         if r.get("match_id") in started_ids or st <= utc(done):
             continue
         vs = d.get("value_shadow") or None
-        if cert is None and fam in WOULD_BE_FAMILIES and isinstance(d.get("market_only_hold"), dict):
-            cert = nfl_certification()                  # addendum 217 item 4: read once, only when a hold is there
-        wb = would_be_for(r, d, fam, cert)
+        if cert is None and fam in WOULD_BE_FAMILIES:
+            cert = nfl_certification()                  # addendum 217 item 4 and 483 item 5(a): read once per run
+        wb = would_be_for(r, d, fam, cert)              # it still asks for the hold itself
         out.append({"match_id": r.get("match_id"), "start": iso_z(st), "start_et": et(st),
                     "away": r.get("away_team"), "home": r.get("home_team"),
                     "call": d.get("call"), "call_text": call_text(r, d), "pick": side_team(r, d.get("pick")),
@@ -1036,6 +1287,10 @@ def desk_rows(doc: dict, cover_ids: set, done: datetime, started_ids=frozenset()
                                      if vs else None),
                     "starters_listed": ({k: (r.get("pitchers") or {}).get(k) is not None for k in ("home", "away")}
                                         if "pitchers" in r else None),
+                    # (ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): the registry's word, NFL rows only
+                    **({"certification": cert[0]} if fam in WOULD_BE_FAMILIES and cert else {}),
+                    # 601 item 4(f) A13: the page's starter note reads this; only on a row that carries the key
+                    **({"pitcher_layer_retired": True} if pitcher_layer_retired(r) else {}),
                     **({"would_be": wb} if wb else {})})      # addendum 217 item 4: only on a row that has one
     return sorted(out, key=lambda x: (x["start"], x["match_id"] or 0))
 
@@ -1278,6 +1533,75 @@ def stale_prices(doc: dict, rows: list[dict], run_start: datetime, unread: list 
     return out
 
 
+PREDICTION_CAUSES = {"before": "computed before the run's start", "missing": "no computed time",
+                     "unreadable": "computed time unreadable"}
+
+
+def stale_predictions(doc: dict, rows: list[dict], run_start: datetime) -> list[dict]:
+    """503's PR 2 (ARCHITECT 2026-11-24, addendum 502 item 2 Q2): "R2 reaches the prediction: a closing row whose
+    prediction was computed before the run's start is stale exactly as a stale price is." Addendum 503 item 1 Q1: "A
+    STAMP THAT IS PRESENT AND BEFORE THE RUN'S START IS STALE. A MISSING STAMP IS STALE ONLY WHERE THE EXPORT CARRIES
+    ONE BY CONTRACT" (FAMILIES[fam]["computed"]: MLB and SOCCER; NFL is never checked). As ruled (addendum 563 item
+    1): every row R2 checks (the summary rows, PASS included), the export's own prediction.computed_at (no DB read),
+    the run's start R2 takes (380.4: the moment the run held the lock), "the comparison R2 makes, a stamp in the
+    start's own second stale". The stamp is read with parse_utc, as R2 reads a stored capture (a naive stamp is UTC,
+    cut to its second), and is stale when it is before the start (R2's `< s0`) or in the start's own second (563 item
+    1's words; the two differ only where the start is a whole second or the stamp carries its own offset and
+    fraction). A missing or null stamp is stale (law 4), and so is one that does not parse. Each entry: match_id,
+    game, start_et, cause (PREDICTION_CAUSES), computed_at (whole seconds, as R2 prints a capture; None when there is
+    no readable stamp) and run_start. It reads the export only: no Desk code, no export field, no DB."""
+    by_id = {r.get("match_id"): r for r in doc.get("predictions") or []}
+    s0 = utc(run_start).astimezone(timezone.utc)
+    out = []
+    for x in rows:
+        r = by_id.get(x["match_id"]) or {}
+        pred = r.get("prediction")
+        raw = pred.get("computed_at") if isinstance(pred, dict) else None
+        at = None
+        if raw is None:
+            cause = "missing"
+        else:
+            try:
+                if not isinstance(raw, str):
+                    raise TypeError(type(raw).__name__)
+                at = parse_utc(raw)
+            except (TypeError, ValueError, OverflowError):     # OverflowError: '0001-01-01T00:00:00+05:00'
+                cause = "unreadable"
+            else:
+                if not (at < s0 or at.replace(microsecond=0) == s0.replace(microsecond=0)):
+                    continue
+                cause = "before"
+        out.append({"match_id": x["match_id"], "game": f"{x['away']} @ {x['home']}", "start_et": x["start_et"],
+                    "cause": PREDICTION_CAUSES[cause], "computed_at": iso_z(at) if at else None,
+                    "run_start": iso_z(s0)})
+    return out
+
+
+def prediction_text(x: dict) -> str:
+    """Addendum 563 item 4 (Q3), the words: "With a stamp: "prediction computed", the stamp, "before the run's start",
+    the start. With no stamp: "prediction carries no computed time". With a stamp that does not parse: "prediction
+    computed time unreadable". Never "computed never"." """
+    if x["cause"] == PREDICTION_CAUSES["missing"]:
+        return "prediction carries no computed time"
+    if x["cause"] == PREDICTION_CAUSES["unreadable"]:
+        return "prediction computed time unreadable"
+    return f"prediction computed {x['computed_at']}, before the run's start {x['run_start']}"
+
+
+def _game_text(x: dict) -> str:
+    return f"match {x['match_id']} ({x['start_et']} {x['game']})"
+
+
+def stale_predictions_off_line(found: list[dict]) -> str:
+    """563 item 2(a): with the switch off, the ONE console line: the rows the check would have failed, each with its
+    cause, or that there are none."""
+    head = "· stale predictions (rule off, counted only: fails nothing): "
+    if not found:
+        return head + "none would fail"
+    return head + f"{len(found)} row(s) would fail: " + "; ".join(
+        f"{_game_text(x)}: {prediction_text(x)}" for x in found)
+
+
 def stale_starters(doc: dict, rows: list[dict], games: list[dict], run_start: datetime) -> list[dict]:
     """380.1 (ARCHITECT): "The run checks its starters, not a step's console. For every game in the summary: where the
     export row lists a starter, the stored starter row for that side was refreshed at or after the run's start. A
@@ -1295,7 +1619,7 @@ def stale_starters(doc: dict, rows: list[dict], games: list[dict], run_start: da
             r, g = by_id.get(x["match_id"]) or {}, teams.get(x["match_id"]) or {}
             for side in ("home", "away"):
                 if (r.get("pitchers") or {}).get(side) is None:
-                    continue                                   # not listed: the model already shrinks for it
+                    continue                                   # not listed: nothing to be stale (380.1)
                 row = con.execute(
                     "SELECT refreshed_at FROM match_participants WHERE match_id = ? AND team_id = ? "
                     "AND role = 'starting_pitcher' ORDER BY refreshed_at DESC LIMIT 1",
@@ -1378,6 +1702,16 @@ def game_of(x: dict) -> str:
     return f"{x['away']} @ {x['home']}"
 
 
+def cert_page_text(x: dict) -> list[str]:
+    """(ARCHITECT 2026-11-23 18:36 ET, addendum 483 item 5(a)): the piece a shadow line prints before "shadow, not
+    staked" from the row's `certification` (desk_rows; NFL rows only). [] for a row with no such key (MLB, SOCCER) and
+    for "certified" (the line as before); "uncertified"; any other value, "unread" among them, is "certification not
+    read" (law 4: a word that is not "certified" is never read as certified)."""
+    if "certification" not in x or x["certification"] == "certified":
+        return []
+    return [CERT_PAGE_TEXT.get(x["certification"], CERT_PAGE_TEXT["unread"])]
+
+
 def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: dict,
               off: list[dict] | None = None) -> tuple[str, str, bool]:
     """C5 (ARCHITECT): "In this order: the family, the start time in ET and the minutes to it; one line for each
@@ -1385,7 +1719,9 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
     one line for each value shadow and each quarantine shadow, ending 'shadow, not staked'; the number of PASS games.
     Where the call differs from the last file's call for the same game, the line ends 'was' and the earlier call.
     High priority when it carries a PLAY. No line over 100 characters." 380.1: a game with a side with no starter
-    listed says so on a line of its own under its call.
+    listed says so on a line of its own under its call; on a row the pitcher-less path priced (pitcher_layer
+    "retired") the line keeps its fact and loses its claim (ARCHITECT 2026-11-30, addendum 601 item 4(f) A13: "no
+    starter listed for X"), and a 2026 row's line still ends "the model shrinks for it", as that price did.
     Addendum 23: B3 "A game whose last call was a PLAY or a LADDER and is now PASS has a line of its own: the game,
     PASS, 'was' and the earlier call. It makes the page high priority: an order may be working on the earlier call."
     B4 "Every line except the head and the PASS count names its game." B7 "An NFL PLAY on a game with injured players
@@ -1393,7 +1729,9 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
     reading 7 as amended by addendum 25 2(iii): "C5's was and B3 read this."). Addendum 25 item 3 (#390 item 4), `off`
     (called_off): "A covered game the schedule read finds cancelled or postponed has a line of its own: the game and
     its status, and was with the earlier call when that call was a PLAY or a LADDER. With such a call the page is high
-    priority. It is not counted as a PASS." Returns (title, body, high)."""
+    priority. It is not counted as a PASS." Addendum 483 item 5(a) (ARCHITECT 2026-11-23 18:36 ET): an NFL shadow
+    line says the model's certification before "shadow, not staked" when the registry does not read it certified
+    (cert_page_text). Returns (title, body, high)."""
     head = f"{fam} {utc(start).astimezone(NY):%H:%M} ET · T-{max(0, round(minutes_to(start, at)))}m"
     lines = [head]
     starter_note = {}
@@ -1401,8 +1739,10 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
         sl = x.get("starters_listed")
         if sl and not all(sl.values()):
             miss = [x["home"] if s == "home" else x["away"] for s in ("home", "away") if not sl[s]]
-            starter_note[x["match_id"]] = [f"{x['away']} @ {x['home']} ({x['call_text']})",
-                                           f"no starter listed for {' and '.join(miss)}", "the model shrinks for it"]
+            starter_note[x["match_id"]] = ([f"{x['away']} @ {x['home']} ({x['call_text']})",
+                                            f"no starter listed for {' and '.join(miss)}"]
+                                           + ([] if x.get("pitcher_layer_retired")         # 601 item 4(f) A13
+                                              else ["the model shrinks for it"]))
     plays = [x for x in rows if x["call"] in STAKED_CALLS]
     for x in plays:
         parts = [game_of(x), x["call_text"], order_text(x), f"exec {_pp(x['exec_edge_pp'])}"]
@@ -1424,13 +1764,13 @@ def page_text(fam: str, start: datetime, at: datetime, rows: list[dict], prev: d
         v = x.get("value_shadow")
         if v:
             lines += wrap([game_of(x), f"value shadow {v['side']} {_units(v['units'])}", f"edge {_pp(v['edge_pp'])}",
-                           f"exec {_pp(v['exec_edge_pp'])}", "shadow, not staked"])
+                           f"exec {_pp(v['exec_edge_pp'])}", *cert_page_text(x), "shadow, not staked"])   # 483 5(a)
     for x in rows:
         q = x.get("quarantine_shadow")
         if q:
             lines += wrap([game_of(x), f"quarantine shadow {q['pick']} {_units(q['units'])}",
                            f"edge {_pp(q['edge_pp'])}",
-                           f"exec {_pp(q['exec_edge_pp'])}", "shadow, not staked"])
+                           f"exec {_pp(q['exec_edge_pp'])}", *cert_page_text(x), "shadow, not staked"])   # 483 5(a)
     dropped = [x for x in rows if x["call"] == "PASS"
                and str(prev.get(x["match_id"]) or "").split(" ")[0] in STAKED_CALLS]
     for x in dropped:                                # B3: was PLAY / LADDER, now PASS
@@ -1890,20 +2230,102 @@ def notify_failure(text: str, fam: str = "", title: str | None = None) -> dict:
             **({"operator": op} if op is not None else {}), "channel": "+".join(took) or None}
 
 
-def _refuse(why: str, fam: str, start: str | None, base: dict, trigger: str, dry_run: bool) -> int:
+def notice_taken(n) -> bool:
+    """addendum 503 item 1 Q5-Q6: a notice counts as notified only where a channel took it (notify_failure's
+    `channel`); a send cut at its bound (_bounded_notify's `cut_at_bound_s`, no channel: a HELD page, a resend) or no
+    notice at all is not taken, so it is sent again (its tick stays NOTIFIED: 504 item 4(b))."""
+    return isinstance(n, dict) and bool(n.get("channel"))
+
+
+def mark_notice(rec: dict, n) -> dict:
+    """Set NOTICE_NOT_TAKEN on a receipt line whose notice (sent, `n`) no channel took (502 item 2 Q5: "its receipt
+    says so"; 503 item 1 Q7: "the same receipt key"). A send cut at its bound (`cut_at_bound_s`) is not marked: its
+    tick stays NOTIFIED (addendum 504 item 4(b)), and, not taken (notice_taken), a later tick sends it again. Returns
+    the line."""
+    if not notice_taken(n) and not (isinstance(n, dict) and "cut_at_bound_s" in n):
+        rec[NOTICE_NOT_TAKEN] = True
+    return rec
+
+
+def notice_exit(rec) -> int:
+    """The exit of a watch-started failure, miss or HELD page once receipted (503 item 1 Q5): NOTIFIED where its
+    notice was taken, 1 where no channel took it. None (a miss already sent and taken: nothing sent on this tick, Q6)
+    stays NOTIFIED. QUEUED (a resend queued for the end of the tick) is 0 here: its exit is send_resend's."""
+    if rec == QUEUED:
+        return 0
+    return 1 if rec is not None and rec.get(NOTICE_NOT_TAKEN) else NOTIFIED
+
+
+def outcome(n) -> str:
+    """A notice's outcome (addendum 509 item 3): "taken" (a channel took it), "cut" (cut at its bound) or "untaken"."""
+    if notice_taken(n):
+        return "taken"
+    return "cut" if isinstance(n, dict) and "cut_at_bound_s" in n else "untaken"
+
+
+def write_if_changed(line: dict, n, earlier: list, field) -> dict:
+    """ARCHITECT 2026-11-24, addendum 509 item 3(a): "THE TRY IS NOT ALWAYS A LINE: a resend whose outcome is the same
+    as the last line of that miss, refusal or page writes nothing. A line is written when the outcome changes: taken,
+    always; or cut at the bound where the last line was not a cut." `earlier`: that notice's earlier lines, in order;
+    `field(r)`: a line's notice. The line is marked (mark_notice) and returned, written or not, so the tick's exit
+    reads it as before (item 3(c): "The tick's exit does not change")."""
+    mark_notice(line, n)
+    now = outcome(n)
+    # the ruled words exactly: the first send, a take, or a first cut after a line that was not a cut; nothing else
+    # (an untaken try after a cut writes nothing either: item 3(a) names only the two changes)
+    if not earlier or now == "taken" or (now == "cut" and outcome(field(earlier[-1])) != "cut"):
+        return c.append_receipt(line)
+    return line
+
+
+def _untaken_before(kind: str, match) -> bool:
+    """A line of `kind` for this miss is already receipted, and none of them was taken by a channel: the next send is
+    a RESEND (503 item 1 Q6)."""
+    mine = [r for r in receipts((kind,)) if match(r)]
+    return bool(mine) and not any(notice_taken(r.get("notified")) for r in mine)
+
+
+def _refuse(why: str, fam: str, start: str | None, base: dict, trigger: str, dry_run: bool,
+            tick: dict | None = None, bounded: bool = False, config: bool = False) -> int:
     """A receipted refusal (exit 2). Reading 7 (ARCHITECT, addendum 22 item 4): "A refusal is receipted and notified
     once for a first pitch and a reason. The same refusal on a later tick for that first pitch writes nothing and
-    posts nothing." """
+    posts nothing." Addendum 504 item 4(b): the mark is set when a channel took the notice, so a refusal whose notice
+    no channel took is notified again on a later tick: queued for the end of the tick when `tick` is given
+    (send_resend), still exit 2 (503 item 1 Q7), its line carrying the key."""
     print(("DRY RUN closing-run: would REFUSE: " if dry_run else f"✗ closing-run {fam} REFUSED: ") + why)
     if dry_run:
         return 2
-    if trigger == "watch" and any(r.get("family") == fam and r.get("start") == start and r.get("refused") == why
+
+    def match(r):                     # a watch's own refusal line (one by hand sent no notice)
+        return (r.get("family") == fam and r.get("start") == start and r.get("refused") == why
+                and r.get("trigger") == "watch")
+    if tick is not None and start and config:   # refusal_checks' own refusal (the machine's settings): this closing
+        try:                                    # starts no chain on the next tick either (send_resend's bound)
+            tick.setdefault("no_chain", set()).add((fam, parse_utc(start)))
+            # Codex on #1117: the same settings refuse every start the refusal reaches, not this one only: a family's
+            # own refusal every start of that family, the machine's settings (the backup folder, the mirror, the
+            # role, the card topic) every family; a bad --start only that start
+            if why != _start_refusal(start):
+                tick.setdefault("no_chain_fams", set()).add(fam if why == _family_refusal(fam) else "*")
+        except (TypeError, ValueError):
+            pass
+    if trigger == "watch" and any(match(r) and notice_taken(r.get("failure_notification"))
                                   for r in receipts(("closing",))):
-        return 2                      # reading 7: already receipted and notified for this start time and reason
+        return 2                      # reading 7: already receipted and notified (taken) for this start and reason
+    if trigger == "watch" and tick is not None and any(match(r) for r in receipts(("closing",))):
+        tick.setdefault("resends", []).append({"kind": "closing_refusal", "fam": fam, "start": start, "why": why,
+                                               "base": base})
+        return 2                      # a resend: at the tick's end, never ahead of a closing (send_resend)
     rec = {**base, "start": start, "exit": 2, "refused": why, "steps": [], "export": None, "desk_rows": [],
-           "push": None}
+           "push": None, **({"resent": True} if bounded else {})}
     if trigger == "watch":
-        rec["failure_notification"] = notify_failure(failure_text(fam, start, refused=why), fam)
+        text = failure_text(fam, start, refused=why)
+        rec["failure_notification"] = (_bounded_notify(text, fam, title=f"{fam} closing") if bounded
+                                       else notify_failure(text, fam))
+        # 503 item 1 Q7: still exit 2, the key set; 509 item 3: a try whose outcome is the last line's writes nothing
+        write_if_changed(rec, rec["failure_notification"], [r for r in receipts(("closing",)) if match(r)],
+                         lambda r: r.get("failure_notification"))
+        return 2
     c.append_receipt(rec)
     return 2
 
@@ -1935,19 +2357,35 @@ def _move_export(rec: dict, run_id: str) -> None:
         print(f"✗ export NOT moved: {rec['export_move_error']}")
 
 
-def record_miss(fam: str, start: str, reason: str, detail: str | None = None, text: str | None = None) -> dict | None:
+def record_miss(fam: str, start: str, reason: str, detail: str | None = None, text: str | None = None,
+                tick: dict | None = None, bounded: bool = False) -> dict | str | None:
     """kind closing_miss: a closing that did not run. Notified (both channels, best effort) and receipted. B6
     (ARCHITECT 2026-10-09, addendum 23, reading 17 RULED): "A miss is receipted and notified once for a start time and
     a reason, as a refusal is. An unreachable MLB feed is one miss for that first pitch, not one a minute. The watch
-    keeps trying, silently." A miss already receipted for this start time and reason: nothing written or posted
-    (None)."""
-    if any(r.get("family") == fam and r.get("start") == start and r.get("reason") == reason
-           for r in receipts(("closing_miss",))):
+    keeps trying, silently." A miss already receipted for this start time and reason, its notice taken by a channel:
+    nothing written or posted (None). Addendum 503 item 1 Q6: "a miss is marked as already notified only when a
+    channel took that notice", so a miss whose notice no channel took is sent again on a later tick, its line
+    carrying NOTICE_NOT_TAKEN (notice_exit: exit 1; a send cut at its bound: no key, NOTIFIED, 504 item 4(b)); a try
+    whose outcome is the last line's writes nothing (509 item 3, write_if_changed). A closing miss is sent again
+    only while its start is still ahead (the watch's inside list ends at the start): one no channel took by the
+    start keeps its key and is not sent after it, as ruled (509 item 4: the notice is for acting before the start). A RESEND given the tick (`tick`) is queued for the end of the
+    tick (QUEUED; send_resend sends it, bounded, never ahead of a closing's T-35); `bounded`: send_resend's own send,
+    cut at NOTIFY_MAX_S."""
+
+    def match(r):
+        return r.get("family") == fam and r.get("start") == start and r.get("reason") == reason
+    if any(match(r) and notice_taken(r.get("notified")) for r in receipts(("closing_miss",))):
         return None
     text = text or f"Closing {_start_label(fam, start)}: MISSED: {reason}"
-    res = notify_failure(text, fam)
-    return c.append_receipt({"kind": "closing_miss", "family": fam, "start": start, "reason": reason,
-                             **({"detail": detail} if detail else {}), "notified": res})
+    if tick is not None and _untaken_before("closing_miss", match):
+        tick.setdefault("resends", []).append({"kind": "closing_miss", "fam": fam, "start": start, "reason": reason,
+                                               "detail": detail, "text": text})
+        return QUEUED
+    res = _bounded_notify(text, fam, title=f"{fam} closing") if bounded else notify_failure(text, fam)
+    return write_if_changed({"kind": "closing_miss", "family": fam, "start": start, "reason": reason,
+                             **({"detail": detail} if detail else {}), **({"resent": True} if bounded else {}),
+                             "notified": res}, res, [r for r in receipts(("closing_miss",)) if match(r)],
+                            lambda r: r.get("notified"))
 
 
 def schedule_reads(steps: list[list[str]]) -> int:
@@ -2123,6 +2561,17 @@ def _closing(rec: dict, fam: str, s: datetime, covers: list[dict], folder: Path,
             print(f"✗ stale prices: match {s_['match_id']} ({s_['start_et']} {s_['game']}): {s_['price']} "
                   f"captured {s_['captured_at'] or 'never (no stored row)'}, before the run's start {s_['run_start']}")
         return
+    if FAMILIES[fam]["computed"]:     # 503's PR 2 (addendum 563): after the prices, before the starters (Q4)
+        sp_ = stale_predictions(doc, rows, held)
+        if not STALE_PREDICTION_RULE["on"]:
+            rec[STALE_PREDICTIONS_OFF_KEY] = sp_       # 563 item 2(a): off, it still counts; it fails nothing
+            print(stale_predictions_off_line(sp_))
+        elif sp_:                     # 563 item 3 (Q2): its own failure, never under R2's captured line
+            rec["failed"] = "stale predictions"
+            rec["stale_predictions"] = sp_
+            for x in sp_:
+                print(f"✗ stale predictions: {_game_text(x)}: {prediction_text(x)}")
+            return
     if FAMILIES[fam]["starters"]:
         st_ = stale_starters(doc, rows, games, held)
         if st_:                       # 380.1: a failed attempt, retried like stale prices; not a refusal
@@ -2136,6 +2585,7 @@ def _closing(rec: dict, fam: str, s: datetime, covers: list[dict], folder: Path,
     rec["desk_rows"] = [{k: x[k] for k in ("match_id", "start", "call", "call_text", "pick", "units", "exec_edge_pp",
                                            "hold", "value_shadow", "quarantine_shadow", "starters_listed",
                                            "unresolved_injuries", "injuries_empty")}
+                        | ({"certification": x["certification"]} if "certification" in x else {})   # 483 5(a)
                         | ({"would_be": x["would_be"]} if x.get("would_be") else {})   # addendum 217 item 4
                         | ({"rehearsal_arm": arms[x["match_id"]]} if x["match_id"] in arms else {})   # 247 item 3
                        for x in rows]   # call_text: 26 2(b); injuries_empty: addendum 40 item 4
@@ -2221,19 +2671,22 @@ def _finish(rec: dict, fam: str, trigger: str, run_id: str, t0: float) -> None:
     if rec["exit"] != 0 and trigger == "watch":
         rec["failure_notification"] = notify_failure(
             failure_text(fam, rec.get("start"), failed=rec.get("failed"), attempt=rec.get("attempt")), fam)
+        mark_notice(rec, rec["failure_notification"])      # 502 item 2 Q5: "its receipt says so"
     rec["seconds"] = round(time.time() - t0, 1)
     c.append_receipt(rec)
 
 
-def _failed_exit(trigger: str) -> int:
+def _failed_exit(trigger: str, rec: dict | None = None) -> int:
     """Addendum 45 P3 (ARCHITECT 2026-10-12): "What the watch has already receipted and notified leaves with a status
     of its own; the unit counts that status and a refusal's as success, and its failure path is for what the process
     could not report itself." A watch-started run that failed or missed, once its receipt line is written and its
-    notification posted (best effort), exits NOTIFIED (3). A run by hand notifies nothing and keeps exit 1."""
-    return NOTIFIED if trigger == "watch" else 1
+    notification taken by a channel, exits NOTIFIED (3); one whose notice no channel took exits 1 (addendum 502 item 2
+    Q5: "it exits as a failure"; notice_exit). A run by hand notifies nothing and keeps exit 1."""
+    return notice_exit(rec) if trigger == "watch" else 1
 
 
-def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, trigger: str, run_id: str) -> int:
+def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, trigger: str, run_id: str,
+                tick: dict | None = None) -> int:
     """380.4 (ARCHITECT): "A run decides under the lock. Once it holds the chain lock it reads the clock and its
     receipts again. A watch-started run whose start time by then has a successful closing, or three attempts, ends
     there: no step, no push, no page. It is receipted as superseded, which is neither an attempt nor a refusal, and
@@ -2251,12 +2704,12 @@ def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, tri
                   + ("a successful closing" if st["success"] else f"{st['attempts']} attempts") + " — nothing run")
             return 0
         if minutes_to(s, held) < NO_ATTEMPT_INSIDE_MIN:
-            record_miss(fam, start, "the lock came inside T-5", detail=f"lock held at {iso_z(held)}")
+            miss = record_miss(fam, start, "the lock came inside T-5", detail=f"lock held at {iso_z(held)}")
             print(f"✗ {fam} {et(s)}: the lock came inside T-5 — no attempt; miss recorded")
-            return NOTIFIED
+            return notice_exit(miss)
     why = _export_path_refusal(fam, s, held, run_id)
     if why:                           # #442 (addendum 44 item 8): before any step, as R4 and R5 are
-        return _refuse(why, fam, start, base, trigger, dry_run=False)
+        return _refuse(why, fam, start, base, trigger, dry_run=False, tick=tick)
     games = with_called_off(fam, schedule(fam, held), held)     # Codex 4233123800
     covers = cover(games, s, held)
     rec = {**base, "start": start, "start_et": et(s), "covers": _covers_rec(covers or p["covers"]),
@@ -2273,7 +2726,7 @@ def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, tri
         rec["started"] = f"no unstarted game at {iso_z(s)} when the run held the lock ({iso_z(held)})"
         _finish(rec, fam, trigger, run_id, t0)
         print(f"✗ closing-run {fam} FAILED (target started)")
-        return _failed_exit(trigger)
+        return _failed_exit(trigger, rec)
     rec["run_start_wall"] = _WALL()   # addendum 26 2(b): an export written after this moment comes before its calls
     wall0 = rec["run_start_wall"] - 1.0   # the export must be written by this run's own step (1s: coarse mtimes)
     try:                      # addendum 25 2(iii): the last calls found before the first step, every game found
@@ -2298,18 +2751,19 @@ def _under_lock(fam: str, p: dict, base: dict, folder: Path, held: datetime, tri
                     for k in OWN_CHECK_FAILURES},
                  "start moved": "no further step ran after the schedule read; nothing exported, pushed or paged"}.get(
                   rec.get("failed"), "nothing exported, pushed or paged after the failure"))
-        return _failed_exit(trigger)
+        return _failed_exit(trigger, rec)
     print(f"✓ closing-run {fam}: {len(rec['steps'])}/{rec.get('planned_steps')} steps · {rec['export']} · "
           f"{len(rec['desk_rows'])} Desk row(s) · page accepted · closing file "
           + ("NOT written (receipted and notified)" if rec.get("closing_file_failed") else
              (rec.get("closing_file") or {}).get("file", "?"))
           + f" · push exit {rec['push']['exit']}"
           + (" (FAILED: receipted and notified)" if rec.get("push_failed") else ""))
+    capture_hook(fam, rec, run_id, tick)   # 645 item 3: after the closing's own line, under the lock; never costs it
     return 0
 
 
 def run(family: str = "MLB", start: str | None = None, dry_run: bool = False, trigger: str = "operator",
-        now: datetime | None = None) -> int:
+        now: datetime | None = None, tick: dict | None = None) -> int:
     fam = family.upper()
     if fam not in FAMILIES:
         print(f"✗ no closing run for {family!r}: the families are {', '.join(FAMILIES)} (C1)")
@@ -2323,7 +2777,7 @@ def run(family: str = "MLB", start: str | None = None, dry_run: bool = False, tr
     for check in refusal_checks(fam, folder, start):
         why = check()
         if why:
-            return _refuse(why, fam, start, base, trigger, dry_run)
+            return _refuse(why, fam, start, base, trigger, dry_run, tick=tick, config=True)
     try:
         p = plan(fam, now, start)
     except (FileNotFoundError, sqlite3.Error) as e:
@@ -2353,12 +2807,14 @@ def run(family: str = "MLB", start: str | None = None, dry_run: bool = False, tr
         print(f"  export: {' or '.join(export_candidates(fam, s, now, run_id))} · then, once the page is accepted, "
               f"{CLOSING_FILE_DIR}/{closing_name(fam, s)} · checks: started (R1), start moved (C), "
               "missing, prices (R2, A5 legs)"
+              + ((", predictions (503 PR 2" + ("" if STALE_PREDICTION_RULE["on"] else ": rule off, counted only")
+                  + ")") if FAMILIES[fam]["computed"] else "")
               + (", starters (380.1)" if FAMILIES[fam]["starters"] else "")
               + " · page: ntfy card topic (3 tries) + screen · then push: exports_mirror.py push --role "
                 f"{mirror_role()} --label closing")
         return 0
     if p.get("refused"):
-        return _refuse(p["refused"], fam, start, base, trigger, dry_run=False)
+        return _refuse(p["refused"], fam, start, base, trigger, dry_run=False, tick=tick)
     timeout = None
     if trigger == "watch":            # C2: waits while the lock is held, until T-5 at the latest (380.4)
         timeout = max(0.0, (parse_utc(p["start"]) - timedelta(minutes=NO_ATTEMPT_INSIDE_MIN) - now).total_seconds())
@@ -2367,13 +2823,13 @@ def run(family: str = "MLB", start: str | None = None, dry_run: bool = False, tr
         with acquire_lock(timeout):
             entered = True
             held = now + timedelta(seconds=time.time() - t_entry)
-            return _under_lock(fam, p, base, folder, held, trigger, run_id)
+            return _under_lock(fam, p, base, folder, held, trigger, run_id, tick)
     except TimeoutError:
         if entered:
             raise
-        record_miss(fam, p["start"], "the lock was held until inside T-5")
+        miss = record_miss(fam, p["start"], "the lock was held until inside T-5")
         print(f"✗ {fam} {p['start_et']}: the chain lock was held until inside T-5 — no attempt; miss recorded")
-        return NOTIFIED
+        return notice_exit(miss)
     except Exception as e:  # noqa: BLE001 - Codex round 2 on #385: a lock that cannot be taken is a failed run, receipted
         if entered:
             raise
@@ -2387,7 +2843,7 @@ def run(family: str = "MLB", start: str | None = None, dry_run: bool = False, tr
         except Exception as e2:  # noqa: BLE001 - the receipt store itself is not writable: the console says so
             print(f"✗ the failed run could not be receipted either: {type(e2).__name__}")
             return 1                  # P3: not reported by the process, so the unit's failure path reports it
-        return _failed_exit(trigger)
+        return _failed_exit(trigger, rec)
 
 
 # -------------------------------------------------------------------------------------------------- watch --
@@ -2411,7 +2867,9 @@ def watch(dry_run: bool = False, now: datetime | None = None, families: tuple[st
     each due start time starts one run (earliest first), MLB's after checking its feed answers (A6). A start time
     first found inside T-5 with no closing is a miss (receipted and notified once). Otherwise exit 0, silent.
     Addendum 45 P3, the exit: 0 success or nothing due; 2 a refusal; NOTIFIED (3) a failed run or a miss, receipted
-    and notified; 1 what the process could not report itself (an unhandled error also ends it non-zero).
+    and notified; 1 what the process could not report itself (an unhandled error also ends it non-zero), and a
+    failure, miss or HELD page whose notice no channel took (503 item 1 Q5; a miss so receipted is sent again, at the
+    tick's end: send_resend).
     `now` (tests) fixes the tick's time for every run; else each queued run reads clock() when it starts (Codex on
     #385: the time spent running earlier closings in the same tick counts toward the next run's T-5 / started
     checks and its T-minus). Then the slate stage of every family (slate_watch, addendum 126 item 2(a)); its exit
@@ -2459,29 +2917,39 @@ def watch(dry_run: bool = False, now: datetime | None = None, families: tuple[st
                         planned=frozenset((f, s) for s, f in todo), tick=slate_tick)
         return 0
     rc = 0
+    tick_q: dict = {}                 # 503 item 1 Q6: the tick's queued resends (send_resend, after the closings)
     inside_why = "inside T-5 when the watch saw it: no attempt starts inside T-5"
     for fam, d in plans:              # a start time first found inside T-5 with no closing: a miss, once
         if _family_refusal(fam):
             continue                  # its refusal is receipted when a start time is due, not as a miss
         for g in d["inside"]:
             start = iso_z(g["start"])
-            record_miss(fam, start, inside_why)        # B6: once per start time and reason
-            rc = worse(rc, NOTIFIED)
+            # B6: once per start time and reason, once a channel took it (503 Q6); a resend waits for the tick's end
+            rc = worse(rc, notice_exit(record_miss(fam, start, inside_why, tick=tick_q)))
     todo = sorted(((g["start"], fam) for fam, d in plans for g in d["due"]))
     feed_probe: dict = {}             # this tick's MLB feed answer, kept for its slate stage (_tick_feed)
-    for s, fam in todo:
-        start = iso_z(s)
-        if FAMILIES[fam]["feed"] and not _family_refusal(fam):
-            ok, detail = feed_answers()
-            feed_probe.update(ok=ok, detail=detail)
-            if not ok:                # B6: one miss per first pitch; later ticks keep trying, silently
-                if record_miss(fam, start, "feed unreachable", detail=detail, text=FEED_MISS_TEXT):
-                    print(f"✗ {FEED_MISS_TEXT} ({detail}) — nothing run; miss recorded for {fam} {start}; the "
-                          "watch keeps trying")
-                rc = worse(rc, NOTIFIED)
-                continue
-        r = run(family=fam, start=start, trigger="watch", now=clock() if fixed_now is None else utc(fixed_now))
-        rc = worse(rc, r)
+    try:
+        for s, fam in todo:
+            start = iso_z(s)
+            if FAMILIES[fam]["feed"] and not _family_refusal(fam):
+                ok, detail = feed_answers()
+                feed_probe.update(ok=ok, detail=detail)
+                if not ok:                # B6: one miss per first pitch; later ticks keep trying, silently
+                    miss = record_miss(fam, start, "feed unreachable", detail=detail, text=FEED_MISS_TEXT,
+                                       tick=tick_q)
+                    if isinstance(miss, dict):
+                        print(f"✗ {FEED_MISS_TEXT} ({detail}) — nothing run; miss recorded for {fam} {start}; the "
+                              "watch keeps trying")
+                    rc = worse(rc, notice_exit(miss))
+                    continue
+            r = run(family=fam, start=start, trigger="watch", now=clock() if fixed_now is None else utc(fixed_now),
+                    tick=tick_q)
+            rc = worse(rc, r)
+    except BaseException as e:        # 645: a queued capture is never lost unrecorded; the raise goes on as before
+        drop_tick_captures(tick_q, f"the tick raised {type(e).__name__} after its closing")
+        raise
+    # 645 / Q14 (654): the queued captures, after the tick's last due closing, each skipped while another is due
+    run_tick_captures(tick_q, fams, (lambda: clock()) if fixed_now is None else (lambda: utc(fixed_now)))
     # THE SLATE RUN (ARCHITECT 2026-10-18, addendum 126 item 2(a)): after the tick's closings, which keep their T-35
     # (a closing is the row that counts; the slate is the morning file). `now` is the tick's time (the ET day, the due
     # test, the first tick and queued_at); a run is late by its own start (ran_at, _slate_late). Each slate run reads
@@ -2495,12 +2963,18 @@ def watch(dry_run: bool = False, now: datetime | None = None, families: tuple[st
     # The families are ordered when the stage starts, after the tick's closings (#613 P1-3: ordered at the tick's start,
     # a family whose first game kicked off during those closings still sorted first). The stage's pages (the HELD page,
     # the deferral page) go out after the whole stage, each against a clock read again (#613 P1-1: send_slate_page).
-    slate_tick: dict = {}
+    slate_tick: dict = {"resends": tick_q.setdefault("resends", []),   # one queue: the closings' and the slates'
+                        "no_chain": tick_q.setdefault("no_chain", set()),
+                        "no_chain_fams": tick_q.setdefault("no_chain_fams", set())}
     for fam in slate_order(fams, clock() if fixed_now is None else utc(fixed_now)):
         rc = worse(rc, slate_watch(fam, now, clock() if fixed_now is None else utc(fixed_now), families=fams,
                                    feed_probe=feed_probe, tick=slate_tick))
     for page in slate_tick.get("pages", []):
         rc = worse(rc, send_slate_page(page, clock() if fixed_now is None else utc(fixed_now)))
+    for item in slate_tick["resends"]:   # 503 item 1 Q6: last, each against a clock read again (#613 P1-1, P1-2)
+        rc = worse(rc, send_resend(item, now, clock() if fixed_now is None else utc(fixed_now), fams,
+                                   frozenset(slate_tick.get("no_chain", ())),
+                                   frozenset(slate_tick.get("no_chain_fams", ()))))
     return rc
 
 
@@ -2528,7 +3002,8 @@ def slate_order(fams: tuple[str, ...], now: datetime) -> tuple[str, ...]:
 
 # Addendum 45 P3: the tick's exit is its worst run's. 1 (what the process could not report: the unit's failure path)
 # outranks NOTIFIED (3, a failure or miss already receipted and notified), which outranks a refusal (2, receipted and
-# notified once per start time and reason), which outranks success (0). The unit counts 2 and 3 as success.
+# notified once per start time and reason), which outranks success (0). The unit counts 2 and 3 as success. A notice
+# no channel took is 1 (503 item 1 Q5), so it takes the unit's failure path.
 _EXIT_RANK = {0: 0, 2: 1, NOTIFIED: 2}
 
 
@@ -2552,8 +3027,9 @@ def worse(a: int, b: int) -> int:
 #     family. A refusal and a superseded run are neither (380.4, as for a closing).
 #   - The steps are the closing chain's own, resolved by resolve_steps for the day's games not started (a closing's
 #     covers stand in), word for word: the export step keeps the closing's own `--out logs/<run id>.<slate file
-#     name>` (addendum 133 item 3(a); SOCCER adds the window its prematch chain prices, `--start`/`--end`, and nothing
-#     else). The chain lock is the closing's (acquire_lock): a slate and a closing never run at once.
+#     name>` (addendum 133 item 3(a); SOCCER adds the window its prematch chain prices, `--start`/`--end`; and, by 526
+#     Q1 (addendum 532 Q1, #1102 PR1), every family's export step alone gains `--run-start <held start>` before its
+#     --out, after SOCCER's window, and nothing else). The chain lock is the closing's (acquire_lock): a slate and a closing never run at once.
 #   - After the steps: the kept file written by this run, carrying the Desk's calls, with a row for every game of the
 #     day not started when the steps finished; then the kept file linked into exports/<slate file> the way the closing
 #     writes its closing file (place_file: a hard link, then the rename over the name; `slate_file` {file, sha256};
@@ -2672,14 +3148,19 @@ def slate_steps(fam: str, day: date, covers: list[dict], run_start: datetime, ru
     """Item 2(a): "the family's prematch steps exactly as the closing run resolves them": resolve_steps for the day's
     games (`covers`), word for word. Addendum 133 item 3(a): "The slate's export step keeps the closing's own `--out
     logs/<run id>.<slate file name>` exactly as resolve_steps gives it (SOCCER still gains its `--start`/`--end`
-    window; nothing else is inserted)": SOCCER's export adds the window its prematch chain prices, before its --out."""
+    window; nothing else is inserted)": SOCCER's export adds the window its prematch chain prices, before its --out.
+    Amended in ONE place by 526 Q1 (ARCHITECT 2026-11-25, addendum 532 Q1; #1102 PR1, F1): the export step alone, in
+    every family, gains `--run-start <the run's held start, ISO Z with microseconds>`, before --out and after SOCCER's
+    window, and nothing else is inserted. The closing's export (resolve_steps) passes no run start."""
     first = min(g["start"] for g in covers)
     steps = [list(s) for s in resolve_steps(fam, first, covers, run_start, run_id)]
+    exp = steps[-1]
     if fam == "SOCCER":
-        exp = steps[-1]
         i = exp.index("--out")
         s, e = soccer_window(day)
         exp[i:i] = ["--start", s, "--end", e]
+    i = exp.index("--out")
+    exp[i:i] = ["--run-start", iso_z_us(run_start)]
     return steps
 
 
@@ -2834,19 +3315,30 @@ def slate_state(fam: str, day_s: str) -> dict:
 
 def record_slate_miss(fam: str, day: date, reason: str, detail: str | None = None,
                       text: str | None = None, queued_at: datetime | None = None,
-                      due_at: datetime | None = None) -> dict | None:
+                      due_at: datetime | None = None, tick: dict | None = None,
+                      bounded: bool = False) -> dict | str | None:
     """kind slate_miss: a slate that did not run, receipted and notified once per family, day and reason (B6's rule
-    for a closing miss). Not an attempt. Already receipted: nothing written or posted (None). `queued_at` (the tick
-    that found it) and `due`: the first miss of a reason is the first tick that saw it, which judges late."""
-    if any(r.get("family") == fam and r.get("date") == day.isoformat() and r.get("reason") == reason
-           for r in receipts((SLATE_MISS_KIND,))):
+    for a closing miss). Not an attempt. Already receipted with its notice taken by a channel: nothing written or
+    posted (None); one no channel took is sent again (addendum 503 item 1 Q6), its line carrying NOTICE_NOT_TAKEN.
+    `queued_at` (the tick that found it) and `due`: the first miss of a reason is the first tick that saw it, which
+    judges late."""
+    def match(r):
+        return r.get("family") == fam and r.get("date") == day.isoformat() and r.get("reason") == reason
+    if any(match(r) and notice_taken(r.get("notified")) for r in receipts((SLATE_MISS_KIND,))):
         return None
     text = text or f"SLATE {fam} {day.isoformat()} MISSED: {reason} — RUN BY HAND: {slate_block(fam, day)}"
-    res = notify_failure(text, fam, title=f"{fam} slate")
-    return c.append_receipt({"kind": SLATE_MISS_KIND, "family": fam, "date": day.isoformat(), "reason": reason,
+    if tick is not None and _untaken_before(SLATE_MISS_KIND, match):   # a resend: at the tick's end (send_resend)
+        tick.setdefault("resends", []).append({"kind": SLATE_MISS_KIND, "fam": fam, "day": day, "reason": reason,
+                                               "detail": detail, "text": text, "queued_at": queued_at,
+                                               "due_at": due_at})
+        return QUEUED
+    res = (_bounded_notify(text, fam) if bounded else notify_failure(text, fam, title=f"{fam} slate"))
+    return write_if_changed({"kind": SLATE_MISS_KIND, "family": fam, "date": day.isoformat(), "reason": reason,
                              **({"detail": detail} if detail else {}),
                              **({"queued_at": iso_z(queued_at)} if queued_at else {}),
-                             **({"due": iso_z(due_at)} if due_at else {}), "notified": res})
+                             **({"due": iso_z(due_at)} if due_at else {}), **({"resent": True} if bounded else {}),
+                             "notified": res}, res, [r for r in receipts((SLATE_MISS_KIND,)) if match(r)],
+                            lambda r: r.get("notified"))
 
 
 def closing_open(fam: str, start: datetime, now: datetime) -> bool:
@@ -2983,13 +3475,14 @@ def _page_owed(fam: str, day: date, games: list[dict] | None, now: datetime | No
     if games is None or now is None:
         return False
     day_s = day.isoformat()
-    if any(r.get("held_page") for r in receipts((SLATE_KIND,)) if r.get("family") == fam and r.get("date") == day_s):
+    if any(notice_taken((r.get("held_page") or {}).get("notified")) for r in receipts((SLATE_KIND,))
+           if r.get("family") == fam and r.get("date") == day_s):   # 503 item 1 Q5-Q6: sent only where a channel took it
         return False
     live = [g["start"] for g in games if not started(g, now)]
     return bool(live) and min(live) <= utc(now) + timedelta(minutes=SLATE_GUARD_MIN)
 
 
-def _bounded_notify(text: str, fam: str) -> dict:
+def _bounded_notify(text: str, fam: str, title: str | None = None) -> dict:
     """notify_failure, cut at NOTIFY_MAX_S of wall clock (#613 P1-2: the channels' timeouts are per socket operation,
     so a slow ntfy took notify_failure to 60 s on the host and the next closing to T-34). The send runs in a daemon
     thread joined for the bound: still running then, the tick goes on and the notification says it was cut (the send
@@ -2997,7 +3490,7 @@ def _bounded_notify(text: str, fam: str) -> dict:
     out: dict = {}
 
     def send():
-        out["n"] = notify_failure(text, fam, title=f"{fam} slate")
+        out["n"] = notify_failure(text, fam, title=title or f"{fam} slate")
     th = threading.Thread(target=send, name=f"{fam}-slate-page", daemon=True)
     th.start()
     th.join(NOTIFY_MAX_S)
@@ -3012,21 +3505,86 @@ def send_slate_page(p: dict, now: datetime) -> int:
     (next_tick from the tick's start `tick_at`; no closing ahead, no test). That closing is closing_ahead's, an MLB
     closing whose feed did not answer this tick included (ARCHITECT 2026-10-19, addendum 138 item 3(c): "test against
     `closing_ahead` (feed-down MLB closings included). The invariant is that no page costs a closing its T-35"); the
-    page's text still names the closing the slate waits for (`ahead`, slate_ahead's). Sent: receipted on the hold's (or
-    deferral's) line as `held_page` {text, notified}, exit NOTIFIED. Not sent: it waits for a later tick, the line
+    page's text still names the closing the slate waits for (`ahead`, slate_ahead's). Sent (a page of the same text
+    already receipted with the same outcome writes no page line: 509 item 3(b)): receipted on the hold's (or
+    deferral's) line as `held_page` {text, notified}, exit NOTIFIED where a channel took it, 1 with the key where none
+    did (503 item 1 Q5), NOTIFIED with no key where the send was cut at its bound (504 item 4(b)); a page not taken is
+    owed again (_page_owed). Not sent: it waits for a later tick, the line
     receipted as a plain hold when the hold is not yet (`seen`), exit 0."""
     fam, day_s = p["fam"], p["day"].isoformat()
     bound = closing_ahead(tuple(p.get("fams") or (fam,)), utc(now))
     if bound is None or utc(now) + timedelta(seconds=NOTIFY_MAX_S) < next_tick(utc(p["tick_at"]), utc(now),
                                                                              bound["run_at"]):
-        c.append_receipt({**p["line"], "held_page": {"text": p["text"], "notified": _bounded_notify(p["text"], fam)}})
-        print(f"✗ {p['text']}")
-        return NOTIFIED
+        n = _bounded_notify(p["text"], fam)
+        # 509 item 3(b): the HELD and deferral pages are under the same rule: a try whose outcome is the last page's
+        # writes no page line (the hold itself, when not yet receipted, is written plain)
+        earlier = [r for r in receipts((SLATE_KIND,)) if r.get("family") == fam and r.get("date") == day_s
+                   and (r.get("held_page") or {}).get("text") == p["text"]]   # the same page: its text
+        line = {**p["line"], "held_page": {"text": p["text"], "notified": n}}
+        written = write_if_changed(line, n, earlier, lambda r: (r.get("held_page") or {}).get("notified"))
+        if written is line and not p["seen"]:    # the page line was not written: the hold still is, once
+            c.append_receipt(p["line"])
+        # 503 item 1 Q5: a page no channel took is not a notice: exit 1, the key on its line; one cut at its bound
+        # stays exit 3 (addendum 504 item 4(b)); either way, not taken, a later tick sends it again (_page_owed)
+        print(f"✗ {p['text']}" + ("" if notice_taken(n) else
+                                  f" — the send was cut at {NOTIFY_MAX_S} s (a later tick sends it again)"
+                                  if "cut_at_bound_s" in n else " — no channel took the page (exit 1)"))
+        return notice_exit(line)
     print(f"· slate {fam} {day_s}: the HELD page waits for a later tick ({_closing_text(bound)} is due before a page "
           "could end)")
     if not p["seen"]:
         c.append_receipt(p["line"])
     return 0
+
+
+def send_resend(item: dict, tick_at: datetime, now: datetime, fams: tuple[str, ...],
+                no_chain: frozenset = frozenset(), no_chain_fams: frozenset = frozenset()) -> int:
+    """503 item 1 Q6, 504 item 4(b): a miss or refusal whose earlier notice no channel took, sent again at the END of
+    the tick (watch(), after its closings, its slate stage and the slate pages), by the slate pages' own rule (#613
+    P1-1, P1-2; 138 item 3(c): "no page costs a closing its T-35"): cut at NOTIFY_MAX_S, and only where that bound ends
+    before the first tick that could start the next closing (closing_ahead). `no_chain`: the (family, start) pairs
+    this tick refused by refusal_checks (the machine's settings: the backup folder, the mirror, the role, the card
+    topic), which start no chain on the next tick either, so they do not hold a resend (else a refused closing would
+    hold its own refusal's resend to T-5, and it would never go out). A refusal that clears by itself (#442's export
+    path, an unreadable schedule) and a feed-down MLB closing stay in the bound, as 138 item 3(c) rules for the pages
+    ("feed-down MLB closings included"): the next tick may run them. `no_chain_fams`: the families a refusal_checks
+    refusal reached this tick, a closing's (_refuse) or a slate's (_slate_refuse): a family's own refusal that family,
+    the machine's settings "*" (every family). A feed-down MLB closing leaves the bound only there: the watch probes
+    the feed before run(), and run() reads the same settings before any step, so a feed that answers on the next tick
+    still meets that refusal and starts no chain (Codex on #1131). Sent: its line
+    written (`resent`), exit NOTIFIED where a channel took it, 1 where none did, NOTIFIED where the send was cut at
+    its bound (504 item 4(b); not taken, so a later tick sends it again); a refusal's is 2 whatever its notice. Not
+    sent: it waits for a later tick, nothing written, and this tick exits 1 (a refusal's 2). A try writes its line only
+    as 509 item 3 rules (write_if_changed): a take, or a first cut; a try with the last line's outcome writes nothing."""
+    fam = item["fam"]
+    # `no_chain_fams`: the families a settings refusal reached this tick ("*": every family, the machine's own settings);
+    # none of their closings starts a chain on the next tick, so none bounds the resend (Codex on #1117)
+    bound_fams = () if "*" in no_chain_fams else tuple(f for f in (fams or (fam,)) if f not in no_chain_fams)
+    bound = closing_ahead(bound_fams, utc(now), skip=no_chain) if bound_fams else None
+    if bound is not None and utc(now) + timedelta(seconds=NOTIFY_MAX_S) >= next_tick(utc(tick_at), utc(now),
+                                                                                    bound["run_at"]):
+        print(f"· {fam}: a notice no channel took waits for a later tick ({_closing_text(bound)} is due before a "
+              "send could end)")
+        return 2 if item["kind"].endswith("_refusal") else 1
+    if item["kind"] == "closing_refusal":     # 504 item 4(b): a refusal stays exit 2 whatever its notice
+        _refuse(item["why"], fam, item["start"], item["base"], "watch", dry_run=False, bounded=True)
+        return 2
+    if item["kind"] == "slate_refusal":
+        _slate_refuse(item["why"], fam, item["day"], item["base"], bounded=True)
+        return 2
+    if item["kind"] == "closing_miss":
+        line = record_miss(fam, item["start"], item["reason"], detail=item.get("detail"), text=item["text"],
+                           bounded=True)
+    else:
+        line = record_slate_miss(fam, item["day"], item["reason"], detail=item.get("detail"), text=item["text"],
+                                 queued_at=item.get("queued_at"), due_at=item.get("due_at"), bounded=True)
+    if line is None:                 # taken meanwhile (another tick): nothing to send
+        return NOTIFIED
+    n = line.get("notified")
+    print(f"✗ {item['text']} (sent again" + (")" if notice_taken(n) else
+                                             f"; cut at {NOTIFY_MAX_S} s, sent again later)" if "cut_at_bound_s" in (n or {})
+                                             else ": no channel took it, exit 1)"))
+    return notice_exit(line)
 
 
 def _queue_or_send(p: dict, tick: dict | None, now: datetime) -> int:
@@ -3048,9 +3606,11 @@ def record_slate_hold(fam: str, day: date, base: dict, ahead: dict, why: str | N
     THE HELD PAGE (ARCHITECT 2026-10-18, addendum 133 item 4, item 2): "`SLATE <FAMILY> <date> HELD for <closing> — RUN
     BY HAND: <block>`, once per family and day, when a slate is still held with no SLATE_GUARD_MIN window left before
     its family's first UNSTARTED kickoff" (_page_owed). Notified (card and phone, as a miss) and receipted on the
-    hold's line (`held_page`), written then even when the hold for that closing is already receipted. It is sent after
+    hold's line (`held_page`), written then even when the hold for that closing is already receipted (a resend of the
+    same page text writes its line only as 509 item 3 rules: send_slate_page, write_if_changed). It is sent after
     the tick's whole slate stage, against its bound (send_slate_page; on a direct call with no `tick`, at once): it
-    never costs a closing its tick. Exit NOTIFIED when the page goes out here, else 0 (a queued page's exit is the
+    never costs a closing its tick. Exit NOTIFIED when the page goes out here and a channel took it, 1 when none did
+    (503 item 1 Q5), else 0 (a queued page's exit is the
     stage's)."""
     day_s = day.isoformat()
     mine = [r for r in receipts((SLATE_KIND,)) if r.get("family") == fam and r.get("date") == day_s]
@@ -3134,17 +3694,38 @@ def _slate_rec(base: dict, fam: str, day: date, attempt: int, at: datetime, tick
              "exit": 1}, late)
 
 
-def _slate_refuse(why: str, fam: str, day: date, base: dict) -> int:
+def _slate_refuse(why: str, fam: str, day: date, base: dict, tick: dict | None = None, bounded: bool = False,
+                  config: bool = False) -> int:
     """A receipted refusal (exit 2), once per family, day and reason. The family refusal pages nothing (#590 (d));
-    every other refusal is notified, as a closing's is (reading 7)."""
-    if any(r.get("family") == fam and r.get("date") == day.isoformat() and r.get("refused") == why
-           for r in receipts((SLATE_KIND,))):
+    every other refusal is notified, as a closing's is (reading 7). Addendum 504 item 4(b): the once-per-reason mark
+    is set when a channel took the notice, so a refusal no channel took is notified again on a later tick (queued for
+    the tick's end when `tick` is given); the family refusal, which pages nothing, stays marked when receipted.
+    `config`: the refusal is refusal_checks' own (the machine's settings, or the family's), as _refuse's is: it
+    refuses every closing it reaches on the next tick too, so none of them bounds a resend (send_resend's
+    `no_chain_fams`; Codex on #1131). #442's export path clears by itself and is not one."""
+    silent = why == _family_refusal(fam)
+    if tick is not None and config:   # a slate has no --start: every refusal_checks refusal is the family's or the machine's
+        tick.setdefault("no_chain_fams", set()).add(fam if silent else "*")
+
+    def match(r):
+        return r.get("family") == fam and r.get("date") == day.isoformat() and r.get("refused") == why
+    mine = [r for r in receipts((SLATE_KIND,)) if match(r)]
+    if mine and (silent or any(notice_taken(r.get("failure_notification")) for r in mine)):
         return 2
-    rec = {**base, "exit": 2, "refused": why, "steps": [], "file": None, "rows": None, "calls": None, "push": None}
-    if why != _family_refusal(fam):
-        rec["failure_notification"] = notify_failure(
-            f"SLATE {fam} {day.isoformat()} REFUSED: {why} — RUN BY HAND: {slate_block(fam, day)}", fam,
-            title=f"{fam} slate")
+    if mine and tick is not None:     # a resend: at the tick's end (send_resend), still exit 2
+        tick.setdefault("resends", []).append({"kind": "slate_refusal", "fam": fam, "day": day, "why": why,
+                                               "base": base})
+        return 2
+    rec = {**base, "exit": 2, "refused": why, "steps": [], "file": None, "rows": None, "calls": None, "push": None,
+           **({"resent": True} if bounded else {})}
+    if not silent:
+        text = f"SLATE {fam} {day.isoformat()} REFUSED: {why} — RUN BY HAND: {slate_block(fam, day)}"
+        rec["failure_notification"] = (_bounded_notify(text, fam) if bounded
+                                       else notify_failure(text, fam, title=f"{fam} slate"))
+        print(f"✗ slate {fam} {day.isoformat()} REFUSED: {why}")
+        # 503 item 1 Q7: still exit 2, the key set; 509 item 3: a try whose outcome is the last line's writes nothing
+        write_if_changed(rec, rec["failure_notification"], mine, lambda r: r.get("failure_notification"))
+        return 2
     print(f"✗ slate {fam} {day.isoformat()} REFUSED: {why}")
     c.append_receipt(rec)
     return 2
@@ -3351,10 +3932,9 @@ def _slate_under_lock(fam: str, day: date, base: dict, folder: Path, held: datet
         return 0
     covers = [g for g in day_games(fam, day) if not started(g, held)]
     if not covers:
-        record_slate_miss(fam, day, SLATE_ALL_STARTED,
-                          text=f"SLATE {fam} {day_s} MISSED: {SLATE_ALL_STARTED} — no slate run",
-                          queued_at=tick_at, due_at=due_at)
-        return NOTIFIED
+        return notice_exit(record_slate_miss(fam, day, SLATE_ALL_STARTED,
+                                             text=f"SLATE {fam} {day_s} MISSED: {SLATE_ALL_STARTED} — no slate run",
+                                             queued_at=tick_at, due_at=due_at, tick=tick))
     # #442 (addendum 44 item 8): "A run whose export path already exists does not start: a receipted refusal before
     # any step [...] Nothing a run kept is opened for writing a second time." The slate's export is the closing's own
     # kept path (addendum 133 item 3(a)), the same name slate_steps gives it; two watch processes entering in one UTC
@@ -3362,7 +3942,7 @@ def _slate_under_lock(fam: str, day: date, base: dict, folder: Path, held: datet
     # exports/ file too). Under the lock, before the backup and every step; a refusal, no attempt.
     why = _export_path_refusal(fam, min(g["start"] for g in covers), held, base["run_id"])
     if why:
-        return _slate_refuse(why, fam, day, base)
+        return _slate_refuse(why, fam, day, base, tick=tick)
     # late runs from the due time to this run's start; the first tick is the earliest that found the slate due
     rec, late = _slate_rec(base, fam, day, st["attempts"] + 1, held, tick_at, due_at, covers)
     if tick is not None:
@@ -3379,13 +3959,14 @@ def _slate_under_lock(fam: str, day: date, base: dict, folder: Path, held: datet
     if rec["exit"] != 0:
         rec["failure_notification"] = notify_failure(
             slate_failure_text(fam, day, _slate_what(rec), rec["attempt"]), fam, title=f"{fam} slate")
+        mark_notice(rec, rec["failure_notification"])      # 503 item 1 Q5: "a failed run"
         print(f"✗ slate {fam} {day_s} FAILED ({rec.get('failed')}) — attempt {rec['attempt']}/{MAX_ATTEMPTS}")
     else:
         print(f"✓ slate {fam} {day_s}: {rec['file']} · {rows_text(rec['rows'])} · {calls_text(rec['calls'])}"
               f"{beyond_text(rec.get('beyond_day'))} · pushed · page accepted")
     rec["seconds"] = round(time.time() - t0, 1)
     c.append_receipt(rec)
-    return 0 if rec["exit"] == 0 else NOTIFIED
+    return 0 if rec["exit"] == 0 else notice_exit(rec)
 
 
 def slate_watch(fam: str, tick_at: datetime, now: datetime | None = None, dry_run: bool = False,
@@ -3510,12 +4091,11 @@ def slate_watch(fam: str, tick_at: datetime, now: datetime | None = None, dry_ru
     for check in refusal_checks(fam, folder):
         why = check()
         if why:
-            return _slate_refuse(why, fam, day, base)
+            return _slate_refuse(why, fam, day, base, tick=tick, config=True)
     if not any(not started(g, now) for g in games):
-        record_slate_miss(fam, day, SLATE_ALL_STARTED,
-                          text=f"SLATE {fam} {day.isoformat()} MISSED: {SLATE_ALL_STARTED} — no slate run",
-                          queued_at=tick_at, due_at=due_at)
-        return NOTIFIED
+        return notice_exit(record_slate_miss(fam, day, SLATE_ALL_STARTED,
+                                             text=f"SLATE {fam} {day.isoformat()} MISSED: {SLATE_ALL_STARTED} — no "
+                                                  "slate run", queued_at=tick_at, due_at=due_at, tick=tick))
     # A closing due by the next tick holds the slate with no probe of the slate's own where the probe could not release
     # it or could cost that closing its T-35 (_hold_unprobed: the #590 review's probe-delay finding at cb1261d). An MLB
     # closing the tick has no feed answer for is otherwise probed for once here, below (an MLB slate's own check, or the
@@ -3529,11 +4109,10 @@ def slate_watch(fam: str, tick_at: datetime, now: datetime | None = None, dry_ru
     if FAMILIES[fam]["feed"]:         # A6, as the watch checks it before a closing: one miss a day, then silence.
         feed, detail = _tick_feed(feed_probe)   # Before the guard: unanswered, it pages RUN BY HAND at once
         if not feed:
-            record_slate_miss(fam, day, "feed unreachable", detail=detail,
-                              text=f"SLATE {fam} {day.isoformat()} MISSED: {FEED_MISS_TEXT} — RUN BY HAND: "
-                                   f"{slate_block(fam, day)} · the watch keeps trying", queued_at=tick_at,
-                              due_at=due_at)
-            return NOTIFIED
+            return notice_exit(record_slate_miss(
+                fam, day, "feed unreachable", detail=detail,
+                text=f"SLATE {fam} {day.isoformat()} MISSED: {FEED_MISS_TEXT} — RUN BY HAND: {slate_block(fam, day)} "
+                     "· the watch keeps trying", queued_at=tick_at, due_at=due_at, tick=tick))
     # The closings first (item 2(a): "The closing runs at T-35 are unchanged"): one watch process runs one thing at a
     # time, so a slate started inside SLATE_GUARD_MIN of a closing's T-35 would keep that closing's tick from starting.
     # A closing that cannot start (an MLB closing while the feed does not answer) holds nothing (slate_ahead).
@@ -3567,11 +4146,11 @@ def slate_watch(fam: str, tick_at: datetime, now: datetime | None = None, dry_ru
             at = now + timedelta(seconds=time.time() - t_entry)
             return record_slate_hold(fam, day, base, ahead, why=_hold_why(ahead, lock=True), games=games, now=at,
                                      tick_at=tick_at, tick=tick, fams=fams)
-        record_slate_miss(fam, day, "the chain lock was held", detail=f"waited {SLATE_LOCK_WAIT_S}s",
-                          text=f"SLATE {fam} {day.isoformat()} MISSED: the chain lock was held through the "
-                               f"{SLATE_LOCK_WAIT_S / 60:g}-minute wait — RUN BY HAND: {slate_block(fam, day)} · the "
-                               "watch keeps trying", queued_at=tick_at, due_at=due_at)
-        return NOTIFIED
+        return notice_exit(record_slate_miss(
+            fam, day, "the chain lock was held", detail=f"waited {SLATE_LOCK_WAIT_S}s",
+            text=f"SLATE {fam} {day.isoformat()} MISSED: the chain lock was held through the "
+                 f"{SLATE_LOCK_WAIT_S / 60:g}-minute wait — RUN BY HAND: {slate_block(fam, day)} · the watch keeps "
+                 "trying", queued_at=tick_at, due_at=due_at, tick=tick))
     except Exception as e:  # noqa: BLE001 - a lock that cannot be taken is a failed attempt, receipted (as a closing)
         if entered:
             raise
@@ -3583,11 +4162,11 @@ def slate_watch(fam: str, tick_at: datetime, now: datetime | None = None, dry_ru
             rec["failure_notification"] = notify_failure(
                 slate_failure_text(fam, day, f"the chain lock ({rec['error']})", rec["attempt"]), fam,
                 title=f"{fam} slate")
-            c.append_receipt(rec)
+            c.append_receipt(mark_notice(rec, rec["failure_notification"]))
         except Exception as e2:  # noqa: BLE001 - the receipt store itself is not writable: the console says so
             print(f"✗ the failed slate could not be receipted either: {type(e2).__name__}")
             return 1                  # P3: not reported by the process, so the unit's failure path reports it
-        return NOTIFIED
+        return notice_exit(rec)
 
 
 # ---------------------------------------------------------------------------------- setup checks (380.2) --

@@ -343,9 +343,9 @@ Which machine runs item 5's readout (ARCHITECT 2026-10-18, addendum 128 item 1(a
      sudo -u sp venv/bin/python cli.py export-predictions --sport soccer --competition PL \
          --start <start> --end <end> --status scheduled --out /tmp/pl_host_$T/$F
      sudo -u sp venv/bin/python deploy/hosting/compare_exports.py /tmp/pl_ref_$T /tmp/pl_host_$T --since 0 \
-         --ignore-keys desk,desk_meta,line_move,late_news_flag,exported_at --require-predictions
+         --ignore-keys desk,desk_meta,line_move,late_news_flag,exported_at,run_started_at --require-predictions
      ```
-     With `--ignore-keys` the generic timestamp mask is OFF: every other key, database timestamps (`computed_at`, `captured_at`, `injuries_synced_at`) and `match_id` included, is compared; only `git_sha` (code, reported on its own line) is also left out. `exported_at` is left out by name with the other four (CONFIRMED, ARCHITECT 2026-10-11, addendum 41 item 4: "A stored time is a field read from the database, and the cutover's PL check compares it. The time the export was written is read off the clock: it is left out by name, with the other four. The daily compare keeps its timestamp mask."). The console prints the keys left out (`left out of the comparison (--ignore-keys, read off the clock): desk, desk_meta, exported_at, late_news_flag, line_move`) and the count (`predictions compared (rows with a prediction and its probabilities): laptop N · host M`). Paste both lines and the verdict.
+     With `--ignore-keys` the generic timestamp mask is OFF: every other key, database timestamps (`computed_at`, `captured_at`, `injuries_synced_at`) and `match_id` included, is compared; only `git_sha` (code, reported on its own line) is also left out. `exported_at` is left out by name with the other four (CONFIRMED, ARCHITECT 2026-10-11, addendum 41 item 4: "A stored time is a field read from the database, and the cutover's PL check compares it. The time the export was written is read off the clock: it is left out by name, with the other four. The daily compare keeps its timestamp mask."). The console prints the keys left out (`left out of the comparison (--ignore-keys, read off the clock): desk, desk_meta, exported_at, late_news_flag, line_move, run_started_at`) and the count (`predictions compared (rows with a prediction and its probabilities): laptop N · host M`). Paste both lines and the verdict. `run_started_at` (526 Q2, #1102 PR1) is the slate run's start, read off the clock, and left out by name; the export's stored times `market.books_captured_at`, `market.books_source_updated_at` and `kalshi_legs_captured_at` are compared. A laptop on main against a host on a tag without #1102 PR1 shows those three only in the laptop's file and reads DIVERGENT until the host's tag carries it.
      **PASS:** `VERDICT: CLEAN`, one compared file, and N and M both at least 1. A missing host file, or no row with a prediction and its probabilities on either side, is `NO-COVERAGE`, never CLEAN.
      **Anything else ends the cutover for that day** (a number that differs, a row on one side only, NO-COVERAGE, an ERROR): do not run `flip` or `resume`, and restore nothing. The host stays paused (its timers stopped, `SP_WRITER_OF_RECORD=laptop`, the installed DB where `install` put it, the rehearsal DB still at `data/rehearsal_<ts>.db`) until the architect has read the console. The laptop has lost nothing: it is still the writer of record and its database is untouched. Section 3, "Not PASS at the PL check".
    - Steps can also run one at a time (`preflight`, `pause`, `install`,
@@ -498,9 +498,22 @@ Which machine runs item 5's readout (ARCHITECT 2026-10-18, addendum 128 item 1(a
       step whose output could not be read whole included: "unreceipted in 461 item 3(d)'s sense; the run exits 1 and
       the receipt says why", addendum 469 item 5(2)); 2 for the refusal, nothing run.
       IT COUNTS EXITS, NOT OUTCOMES (ARCHITECT 2026-11-23, addendum 479 item 1; finding #1102): a step that exits 0
-      may still have failed. Ten of the twelve commands can end a real failure with exit 0: `sync-kalshi`,
-      `sync-kalshi-atp`, `sync-kalshi-wta`, `export-results`, `sync-matches`, `sync-teams`, `improve`,
-      `dedupe-matches`, `nhl-goalie-sync` and `results-tally` (the module's docstring names what each lets through), so the run's last line, after the counts, reads "exits counted, not
+      may still have failed. Seven of the twelve commands can end a real failure with exit 0: `sync-kalshi`,
+      `sync-kalshi-atp`, `sync-kalshi-wta`, `sync-matches`, `sync-teams`, `nhl-goalie-sync` and
+      `results-tally` (the module's docstring names what each lets through).
+      `dedupe-matches` is no longer one of them since #1145 (addendum 497 item 2 step (1)): a provider read that
+      failed prints `dedupe-matches: N unresolved (provider read failed): <ids>` as its last line and exits 1, so step
+      10 and the routine may read exit 1; a team with no provider id is a classification, counted on its own line,
+      exit 0 (497 Q8). `improve` is no longer one of them since #1210 (addendum 497 item 2 step (2)): a model it
+      cannot score on the holdout prints `improve: could not score one of the models on the holdout (N games):
+      <which>` as its last line and exits 1, so step 3 and the routine may read exit 1; a holdout under 30 games is a
+      routine state, `improve: nothing to compare (holdout too small: N < 30 games)`, exit 0 (497 Q1, Q5); a REJECTED
+      verdict stays exit 0. `export-results` (step 4, the mlb MLB call) is no longer one of them since #1212 (addendum 497
+      item 2 step (3)): a slate day whose results export raised prints `export-results: N slate day(s) failed (results
+      export raised) for mlb MLB: <dates>` as its last line and exits 1, so step 4 and the routine may read exit 1; a
+      day with no graded game is a routine state, `No graded games for <day> (not evaluated yet, or none that day).`,
+      exit 0 (497 Q1); the soccer results export is unchanged (497 Q2). The run's last line, after the counts, reads
+      "exits counted, not
       outcomes: a step that exits 0 may still have failed (see #1102)". The architect reads each step's own lines in
       the console (479 item 1(c)); no exit is changed (479 item 2).
    4. **The MLB orphan dry run:** `retire-orphans --competition MLB --season 2026` (no `--apply`), by hand, in the

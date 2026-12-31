@@ -216,9 +216,11 @@ def test_a_short_name_change_alone_is_kept_and_counted(fresh_db):
 
 
 def test_memberships_across_two_competitions_of_the_same_sport_count(fresh_db):
-    """NCAA and NFL rows are both Sport.NFL: a 2026 NFL membership makes an NCAA 2025 listing historical."""
-    tid, comps = _setup(memberships_of=lambda c: [(c["NCAA"], "2023"), (c["NFL"], "2026")], codes=("NCAA", "NFL"))
-    r = _sync("NCAA", "2025", {"2025": [("1385", "Hawaii", None)]})
+    """NCAA and NFL rows are both Sport.NFL: a 2026 NCAA membership makes an NFL 2025 listing historical. (The college
+    listing of a team holding an NFL membership is refused before any write since addendum 542 item 1(a),
+    tests/test_sync_teams_nfl_refusal.py, so the cross-competition rule is pinned from the NFL side.)"""
+    tid, comps = _setup(memberships_of=lambda c: [(c["NFL"], "2023"), (c["NCAA"], "2026")], codes=("NCAA", "NFL"))
+    r = _sync("NFL", "2025", {"2025": [("1385", "Hawaii", None)]})
     assert _row(tid)[0] == "Hawai'i" and len(r.names_kept) == 1
 
 
@@ -305,9 +307,12 @@ def test_sync_teams_prints_no_line_when_nothing_is_kept(fresh_db, monkeypatch):
 
 
 def test_the_admin_job_says_so_too(fresh_db, monkeypatch):
+    """The admin refuses the college competition (#1152, ARCHITECT 2026-11-25 18:46 ET, addendum 555 item 3), so the
+    admin's line is pinned on a stand-in code it routes; the service's rule is the same for any code."""
     from src.web.routes import admin
-    _setup()
+    _setup(memberships_of=lambda c: [(c["HNADM"], "2026")], codes=("HNADM",))
     fake = _fake({"2023": [("1385", "Hawaii", None)]})
+    monkeypatch.delenv("SP_SYNC_HOLD", raising=False)
     monkeypatch.setattr(admin, "_adapter_for_competition", lambda code: fake)
-    out = admin._job_sync_teams(competition_code="NCAA", season="2023")
-    assert out.endswith("names kept: 1 (a historical-season listing)")
+    out = admin._job_sync_teams(competition_code="HNADM", season="2023")
+    assert out.endswith("names kept: 1 (a historical-season listing)"), out

@@ -28,8 +28,12 @@ CANDIDATES: each is tried, and its HTTP answer is the receipt.
                     N1's HTTP status there is the datacenter-IP receipt, and
                     the curl line printed at the end is the one-line
                     equivalent
-  M1 MoneyPuck      candidate CSV URLs (--moneypuck-url overrides): HTTP
-                    status, content type, the header row
+  M1 MoneyPuck      ONLY the CSV URLs given by --moneypuck-url: HTTP status,
+                    content type, the header row. With no --moneypuck-url, M1
+                    makes no request and says it did not run: a request to that
+                    source is the architect's block's alone (ARCHITECT
+                    2026-11-29, addendum 593 item 5; 517 item 2(b)). This file
+                    holds no MoneyPuck URL.
 
 VERDICT per need: FEEDABLE / NOT, from what was found. GREEN (starting goalie
 feedable before puck drop + goalie game stats + depth 2023-2025) meets the
@@ -53,12 +57,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 BASE = "https://api-web.nhle.com"
-MONEYPUCK_CANDIDATES = [
-    # CANDIDATES (law 1): the probe reports what each one answers
-    "https://moneypuck.com/moneypuck/tweets/goalies/goalies.csv",
-    "https://moneypuck.com/moneypuck/playerData/seasonSummary/2025/regular/goalies.csv",
-    "https://moneypuck.com/goalies.htm",
-]
+# M1 has NO default URL (ARCHITECT 2026-11-29, addendum 593 item 5; #1194): the default list asked a page of the site,
+# which 517 item 2(b) rules out. M1 asks only what --moneypuck-url names, and nothing without it.
+M1_NOT_RUN = ("NOT RUN: no --moneypuck-url was given, so M1 made no request (addendum 593 item 5: a request to that "
+              "source is the architect's block's alone, 517 item 2(b))")
 GOALIE = re.compile(r"goalie", re.I)
 STARTER = re.compile(r"starter|starting", re.I)
 GSTATS = re.compile(r"save|shotsagainst|goalsagainst|savepct", re.I)
@@ -223,19 +225,22 @@ def run(fetch, today: date, now: datetime, hours: int = 24, moneypuck: list[str]
         hist[str(yr)] = h
     rec["N5_history"] = hist
     rec["needs"]["history_2023_2025"] = all(v.get("goalie_stat_keys") for v in hist.values())
-    # M1 MoneyPuck fallback
+    # M1 MoneyPuck fallback: only the URLs given; none given, no request (593 item 5)
+    moneypuck = [u.strip() for u in (moneypuck or []) if u and u.strip()]
     mp = []
-    for url in moneypuck or MONEYPUCK_CANDIDATES:
+    for url in moneypuck:
         code, ctype, body = fetch(url)
         first = body.split(b"\n", 1)[0].decode("utf-8", "replace")[:300] if body else ""
         mp.append({"url": url, "http": code, "content_type": ctype, "header_or_first_line": first,
                    "looks_like_csv": "," in first and "<" not in first,
                    "goalie_columns": [c for c in first.split(",") if GOALIE.search(c) or STARTER.search(c)]})
     rec["M1_moneypuck"] = mp
-    rec["needs"]["moneypuck_starters_csv"] = any(m["http"] == 200 and m["looks_like_csv"] and m["goalie_columns"]
-                                                 for m in mp)
+    if not moneypuck:
+        rec["M1_not_run"] = M1_NOT_RUN
+    rec["needs"]["moneypuck_starters_csv"] = (any(m["http"] == 200 and m["looks_like_csv"] and m["goalie_columns"]
+                                                  for m in mp) if moneypuck else None)
     n = rec["needs"]
-    rec["verdict"] = {k: ("FEEDABLE" if v else "NOT") for k, v in n.items()}
+    rec["verdict"] = {k: ("FEEDABLE" if v else "NOT RUN" if v is None else "NOT") for k, v in n.items()}
     rec["h2_green"] = bool((n["starting_goalie_pregame"] or n["moneypuck_starters_csv"])
                            and n["goalie_game_stats"] and n["history_2023_2025"])
     return rec
@@ -246,7 +251,9 @@ def main(argv=None) -> int:
     ap.add_argument("--date", default=None, help="the 'today' to probe (default: UTC today)")
     ap.add_argument("--hours", type=int, default=24, help="upcoming window for the pre-game read")
     ap.add_argument("--out", type=Path, default=None, help="append this run as one JSON line")
-    ap.add_argument("--moneypuck-url", action="append", default=None)
+    ap.add_argument("--moneypuck-url", action="append", default=None,
+                    help="M1: a MoneyPuck CSV URL to ask (repeatable; no default: without it M1 makes no request, "
+                         "addendum 593 item 5)")
     a = ap.parse_args(argv)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     today = date.fromisoformat(a.date) if a.date else now.date()
@@ -268,6 +275,8 @@ def main(argv=None) -> int:
     for y, h in r["N5_history"].items():
         print(f"  N5 {y}: schedule HTTP {h['schedule_http']} · finished {h['finished_found']} · game {h.get('game')} "
               f"· goalie stat keys {h.get('goalie_stat_keys')} · starter flag {h.get('starter_flag')}")
+    if r.get("M1_not_run"):
+        print(f"  M1 MoneyPuck: {r['M1_not_run']}")
     for m in r["M1_moneypuck"]:
         print(f"  M1 {m['url']}: HTTP {m['http']} · {m['content_type']} · goalie columns {m['goalie_columns']} · "
               f"first line {m['header_or_first_line'][:120]!r}")

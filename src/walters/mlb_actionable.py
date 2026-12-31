@@ -13,8 +13,10 @@ Definitions (read from the code, law 1):
 - top pick: max(home, away) with HOME on a tie, the export's and evaluate's rule
   (evaluation.score_winner: hit = p_home >= p_away when home won).
 - tier: `src.web.preview.classify_tier(top_p, starter_known)`, with
-  starter_known computed exactly as the export does (both
-  `factor_breakdown.{home,away}_starter_known`, default True). Not reimplemented.
+  starter_known computed exactly as the export does (True on a row carrying
+  `factor_breakdown.pitcher_layer` "retired", addendum 601 item 4(f) A1/A22;
+  else both `factor_breakdown.{home,away}_starter_known`, default True). Not
+  reimplemented.
 - the close: `src.walters.close.grading_close` (the one grading definition,
   #167/#207 + the snapshot fallback). Only a BOOK close counts
   (reference == "books"); a kalshi_only close is excluded and counted.
@@ -85,11 +87,18 @@ def top_pick(p_home: float, p_away: float) -> tuple[str, float]:
 
 
 def tier_of(top_p: float, factor_breakdown: dict | None) -> dict:
-    """The prediction layer's tier, with starter_known derived as export.py derives it."""
+    """The prediction layer's tier, with starter_known derived as export.py derives it: on a row that carries
+    factor_breakdown pitcher_layer "retired" it is True, in so many words (ARCHITECT 2026-11-30, addendum 601 item
+    4(f) A1, and through it A22: the cap was the 2026 shrink's label and the shrink left the price; never a missing
+    key's default, 601 item 4(a)); on a 2026 row both {home,away}_starter_known, default True, as before."""
+    from src.models.baseball import pitcher_layer_retired
     from src.web.preview import classify_tier
 
     fb = factor_breakdown or {}
-    starter_known = fb.get("home_starter_known", True) and fb.get("away_starter_known", True)
+    if pitcher_layer_retired(fb):
+        starter_known = True
+    else:
+        starter_known = fb.get("home_starter_known", True) and fb.get("away_starter_known", True)
     return classify_tier(top_p, starter_known=starter_known)
 
 

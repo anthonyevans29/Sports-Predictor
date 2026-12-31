@@ -8,7 +8,10 @@ One amendment by ruling (#181, ARCHITECT 2026-10-17, addendum 112 item 9: "a PAS
 every sport; golden updated for exactly those rows"; addendum 117 item 2(a): "The stale "caution" text on the eight NHL
 rows is replaced by the pass text (reason as the Desk gives it); nothing else on those rows changes."): the eight
 pre-gate NHL PASS rows with edge >= 15pp read units 0 / cls "pass" where the JS wrote 0.5 / "caution", and carry neither
-the big-edge caution reason nor its tag. No other field or row moved; the capture metadata is untouched (item 2(d))."""
+the big-edge caution reason nor its tag. No other field or row moved; the capture metadata is untouched (item 2(d)).
+A second amendment by ruling (#1177, ARCHITECT 2026-11-28, addendum 590 item 6(a): "The golden's rows of that shape move
+by this ruling and no others."): the 36 three-way HOME rows at the ladder edge (14 / 12 / 10 by seed) read the ruled
+reason and tag in reasons[1] and tags[1]; no other field or row moved; the capture metadata is untouched."""
 import os
 import sys
 

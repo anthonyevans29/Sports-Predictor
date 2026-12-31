@@ -13,6 +13,7 @@ import hashlib
 import inspect
 import json
 import os
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -48,7 +49,19 @@ SLATE_STEPS = [
     "python cli.py sync-odds-football --match-ids 601,602",
     "python cli.py sync-kalshi-nfl",
     "python cli.py predict-nfl",
-    f"python cli.py export-nfl-predictions --desk --out {NFL_KEPT.format('RUN')}"]
+    f"python cli.py export-nfl-predictions --desk --run-start RS --out {NFL_KEPT.format('RUN')}"]
+# #1102 PR1 (526 Q1, addendum 532 Q1): the slate's export step alone gains --run-start <its held start, ISO Z with
+# microseconds>; the held start is read off the run's own clock, so its fraction is the run's: rs() checks it is the
+# receipt's ran_at to the second and writes it RS
+RUN_START = re.compile(r"--run-start (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.\d{6}Z")
+
+
+def rs(text: str, rec: dict) -> str:
+    m = RUN_START.search(text)
+    assert m and m.group(1) + "Z" == rec["ran_at"], (text, rec.get("ran_at"))
+    return RUN_START.sub("--run-start RS", text)
+
+
 PAGE = f"SLATE NFL 2026-10-18: 2 rows · PLAY 1 · PASS 1 · {NFL_FILE}\n{MACHINE}"
 
 
@@ -110,7 +123,9 @@ def test_the_slate_day_and_the_closings_beside_it_unchanged(box, monkeypatch, sl
             "2026-10-18T11:00:00Z", "2026-10-18T11:00:00Z", "2026-10-18", 1, 0)
         assert (s["file"], s["rows"], s["calls"], s["late_minutes"], s["late"]) == (
             NFL_FILE, 2, {"PLAY": 1, "PASS": 1}, 0, False)
-        assert [x["command"].replace(s["run_id"], "RUN") for x in s["steps"]] == SLATE_STEPS and s["push"]["exit"] == 0
+        assert [rs(x["command"], s) if "--run-start" in x["command"] else x["command"]
+                for x in [{"command": y["command"].replace(s["run_id"], "RUN")} for y in s["steps"]]] == SLATE_STEPS
+        assert s["push"]["exit"] == 0
         assert [x["match_id"] for x in s["covers"]] == [601, 602] and s["page"]["phone"]["accepted"] is True
         f = box.repo / NFL_FILE
         doc = json.loads(f.read_text())
@@ -167,11 +182,13 @@ def test_a_failed_export_pages_run_by_hand_and_three_attempts_then_no_fourth(box
     assert tick(et(7, 3)) == 0                                                   # no fourth
     s = slates()
     assert [(r["attempt"], r["exit"], r["failed"]) for r in s] == [(1, 1, "step 6"), (2, 1, "step 6"), (3, 1, "step 6")]
-    cmd = [f"python cli.py export-nfl-predictions --desk --out {NFL_KEPT.format(r['run_id'])}" for r in s]
-    assert s[0]["step"] == cmd[0] and s[0]["steps"][-1]["tail"] == ["boom"]
+    cmd = [f"python cli.py export-nfl-predictions --desk --run-start RS --out {NFL_KEPT.format(r['run_id'])}"
+           for r in s]
+    assert rs(s[0]["step"], s[0]) == cmd[0] and s[0]["steps"][-1]["tail"] == ["boom"]
     head = [f"SLATE NFL FAILED: {x} — RUN BY HAND: {BLOCK}" for x in cmd]
-    assert box.notes == [f"{head[0]} · attempt 1/3\n{MACHINE}", f"{head[1]} · attempt 2/3\n{MACHINE}",
-                         f"{head[2]} · attempt 3/3 · no further attempt will run today\n{MACHINE}"]
+    assert [rs(n, r) for n, r in zip(box.notes, s)] == [
+        f"{head[0]} · attempt 1/3\n{MACHINE}", f"{head[1]} · attempt 2/3\n{MACHINE}",
+        f"{head[2]} · attempt 3/3 · no further attempt will run today\n{MACHINE}"]
     assert [p["title"] for p in box.pages] == ["NFL slate"] * 3 and {p["priority"] for p in box.pages} == {"high"}
     assert s[0]["failure_notification"]["channel"] == "card+screen"
     assert box.pushes == [] and slate_pages(box) == [] and not (box.repo / NFL_FILE).exists()
@@ -385,8 +402,9 @@ def test_mlb_feed_unreachable_is_one_miss_then_the_slate_runs_when_it_answers(bo
     assert s["exit"] == 0 and s["attempt"] == 1 and len(s["steps"]) == 10
     assert s["steps"][0]["command"] == ("python cli.py sync-matches --competition MLB --season 2026 --date-from "
                                         "2026-10-18 --date-to 2026-10-18 --match-ids 701")
-    assert s["steps"][-1]["command"] == ("python cli.py export-predictions --sport mlb --competition MLB --date "
-                                         f"2026-10-18 --desk --out logs/{s['run_id']}.mlb_MLB_2026-10-18.json")
+    assert rs(s["steps"][-1]["command"], s) == ("python cli.py export-predictions --sport mlb --competition MLB "
+                                                f"--date 2026-10-18 --desk --run-start RS --out logs/{s['run_id']}"
+                                                ".mlb_MLB_2026-10-18.json")
     assert (s["late"], s["late_minutes"]) == (False, 2)       # due 10:35, run 10:37: not past LATE_MIN (137 2(4))
     assert slate_pages(box, "MLB")[0]["body"].splitlines() == [
         "SLATE MLB 2026-10-18: 1 row · PLAY 0 · PASS 1 · exports/mlb_MLB_2026-10-18.json", MACHINE]
@@ -534,7 +552,8 @@ def test_a_passing_attempt_links_the_kept_export_into_exports_then_pushes_then_p
     assert s["slate_file"] == {"file": NFL_FILE, "sha256": sha(f)} and sha(f) == sha(k)
     assert [p["desk"]["call"] for p in json.loads(f.read_text())["predictions"]] == ["PLAY", "PASS"]
     assert sorted(x.name for x in (box.repo / "exports").iterdir()) == [f.name]           # no temporary name left
-    assert s["steps"][-1]["command"] == f"python cli.py export-nfl-predictions --desk --out {k.relative_to(box.repo)}"
+    assert rs(s["steps"][-1]["command"], s) == ("python cli.py export-nfl-predictions --desk --run-start RS --out "
+                                                f"{k.relative_to(box.repo)}")
 
 
 @pytest.mark.parametrize("before", ["absent", "earlier good file"])
@@ -593,8 +612,8 @@ def test_saturdays_soccer_window_file_is_never_replaced_by_a_half_synced_one(box
     kept = box.repo / f"logs/{s['run_id']}.soccer_PL_2026-10-18.json"
     assert s["exit"] == 0 and os.path.samefile(sat, kept) and box.pushes == ["slate"]
     assert s["slate_file"] == {"file": "exports/soccer_PL_2026-10-17_to_2026-10-20.json", "sha256": sha(kept)}
-    assert s["steps"][-1]["command"].endswith(
-        f"--desk --start 2026-10-17 --end 2026-10-20 --out logs/{s['run_id']}.soccer_PL_2026-10-18.json")
+    assert rs(s["steps"][-1]["command"], s).endswith(
+        f"--desk --start 2026-10-17 --end 2026-10-20 --run-start RS --out logs/{s['run_id']}.soccer_PL_2026-10-18.json")
 
 
 def test_a_slate_file_that_cannot_be_linked_is_a_failed_attempt_and_nothing_is_pushed(box, monkeypatch):
@@ -714,7 +733,9 @@ def test_dry_run_prints_the_slate_plan_and_touches_nothing(box, monkeypatch, cap
     assert mc.watch(dry_run=True, now=et(7, 0), families=("NFL",)) == 0
     out = capsys.readouterr().out
     assert "→ would RUN" in out
-    assert f"6. python cli.py export-nfl-predictions --desk --out {NFL_KEPT.format('RUN')}" in out
+    # the plan's run start is the tick's own time (the held start is read when the run starts): #1102 PR1
+    assert ("6. python cli.py export-nfl-predictions --desk --run-start 2026-10-18T11:00:00.000000Z --out "
+            f"{NFL_KEPT.format('RUN')}") in out
     # the run's own order after the steps (addendum 133 item 3(a)): the kept export linked into exports/<slate file>
     # once its checks pass, THEN the push, THEN the page; the plan names the exports/ file, as the closing's names its
     # closing file
@@ -731,7 +752,8 @@ def test_the_dry_run_names_the_soccer_window_file_the_run_links(box, monkeypatch
     the_day(box, monkeypatch, games=DAY + [(801, "PL", 300, "SCHEDULED", "Villa")])      # 12:00 ET: due 09:30 ET
     assert mc.watch(dry_run=True, now=et(9, 30), families=("SOCCER",)) == 0
     out = capsys.readouterr().out
-    assert "--desk --start 2026-10-17 --end 2026-10-20 --out logs/RUN.soccer_PL_2026-10-18.json" in out
+    assert ("--desk --start 2026-10-17 --end 2026-10-20 --run-start 2026-10-18T13:30:00.000000Z --out "
+            "logs/RUN.soccer_PL_2026-10-18.json") in out                    # the plan's: the tick's time (#1102 PR1)
     assert ("    then, once its checks pass: logs/RUN.soccer_PL_2026-10-18.json linked into "
             "exports/soccer_PL_2026-10-17_to_2026-10-20.json · then the mirror push (--label slate) · then the page"
             ) in out
@@ -759,26 +781,31 @@ def test_the_slate_file_is_the_familys_slate_kind_and_soccer_takes_its_prematch_
     assert mc.slate_block("SOCCER", D18) == "block_1018_soccer_slate.txt"
 
 
-def test_the_slate_steps_are_the_closings_own_and_soccer_gains_only_its_window():
+def test_the_slate_steps_are_the_closings_own_plus_the_run_start_and_soccer_its_window():
     """resolve_steps for the day's games, word for word, the export step included: addendum 133 item 3(a), "The
     slate's export step keeps the closing's own `--out logs/<run id>.<slate file name>` exactly as resolve_steps gives
-    it (SOCCER still gains its `--start`/`--end` window; nothing else is inserted)." Every option is the cli's own
-    (law 1: click parses each step)."""
+    it (SOCCER still gains its `--start`/`--end` window; nothing else is inserted)", amended in ONE place by 526 Q1
+    (addendum 532 Q1, #1102 PR1): the export step alone, every family, gains `--run-start <the held start, ISO Z with
+    microseconds>` before its --out and after SOCCER's window, and nothing else. The closing's own steps carry no run
+    start. Every option is the cli's own (law 1: click parses each step, the run start included)."""
     import cli
     games = [{"match_id": 401, "start": et(9, 30)}, {"match_id": 402, "start": et(12, 0)}]
     for fam in mc.FAMILIES:
         got = mc.slate_steps(fam, D18, games, BASE, "RID")
         clo = mc.resolve_steps(fam, et(9, 30), games, BASE, "RID")
         win = ["--start", "2026-10-17", "--end", "2026-10-20"] if fam == "SOCCER" else []
+        start = ["--run-start", "2026-10-18T11:00:00.000000Z"]                      # BASE, six digits always
         i = clo[-1].index("--out")
-        assert got[:-1] == clo[:-1] and got[-1] == clo[-1][:i] + win + clo[-1][i:]        # nothing else inserted
+        assert got[:-1] == clo[:-1] and got[-1] == clo[-1][:i] + win + start + clo[-1][i:]   # nothing else inserted
+        assert not any("--run-start" in s for s in clo)                              # the closing's export: none
         assert got[-1][got[-1].index("--out") + 1] == f"logs/RID.{mc.slate_name(fam, et(9, 30), BASE)}"
         assert not any(a.startswith("exports/") for s in got for a in s)
         for s in got:
             cli.cli.commands[s[0]].make_context(s[0], list(s[1:]))               # an unknown option fails here
     soc = mc.slate_steps("SOCCER", D18, games, BASE, "RID")[-1]
     assert soc == ["export-predictions", "--sport", "soccer", "--competition", "PL", "--status", "scheduled", "--desk",
-                   "--start", "2026-10-17", "--end", "2026-10-20", "--out", "logs/RID.soccer_PL_2026-10-18.json"]
+                   "--start", "2026-10-17", "--end", "2026-10-20", "--run-start", "2026-10-18T11:00:00.000000Z",
+                   "--out", "logs/RID.soccer_PL_2026-10-18.json"]
     # the cli's own default name for that window is the same file (export-predictions, law 1)
     src = inspect.getsource(cli.cli.commands["export-predictions"].callback)
     assert 'stamp = f"{start_str}_to_{end_str}"' in src
@@ -1798,7 +1825,8 @@ def test_with_quick_pages_the_held_page_goes_out_after_the_stage(box, monkeypatc
 def test_a_page_send_is_cut_at_the_bound(box, monkeypatch):
     """#613 P1-2: the channels' timeouts are per socket operation, so notify_failure is no bound (an ntfy answering in
     pieces 15 s apart took it to 60 s). The page's send is cut at NOTIFY_MAX_S of wall clock (_bounded_notify): a send
-    still running then is left to end with the process, and the receipt says it was cut."""
+    still running then is left to end with the process, and the receipt says it was cut. Addendum 504 item 4(b): "The
+    slate page cut at its bound staying exit 3 and being sent again stands": exit 3, no key, still owed."""
     import threading
     import time as wall
     release = threading.Event()
@@ -1814,6 +1842,7 @@ def test_a_page_send_is_cut_at_the_bound(box, monkeypatch):
         release.set()
     (r,) = receipts()
     assert r["held_page"] == {"text": "T", "notified": {"text": "T", "cut_at_bound_s": 0.2}}
+    assert mc.NOTICE_NOT_TAKEN not in r
     monkeypatch.setattr(mc, "notify_failure", lambda text, fam="", title=None: {"channel": "card"})
     assert mc._bounded_notify("T", "NFL") == {"channel": "card"}                # a send inside the bound: its result
 
@@ -1876,3 +1905,214 @@ def test_a_stage_page_is_bounded_by_the_next_closing_a_feed_down_mlb_closing_inc
     held = [x for x in slates() if x.get("held")]
     assert held and held[0]["held"].startswith("closing NFL 13:00 ET") and "held_page" not in held[0]
     assert [m["reason"] for m in misses("MLB")] == ["feed unreachable"]
+
+
+# ======================= addendum 502 item 2 Q5; addendum 503 item 1 Q5-Q7: a notice no channel took is not a notice ==
+
+def no_channel(box, monkeypatch, ops=None):
+    monkeypatch.setattr(mc, "notify", lambda body, title="Closing": {"posted": False, "skipped": "not macOS"})
+    box.page_ok = False
+    monkeypatch.setattr(mc, "page_operator", lambda t, b: (ops.append(b) if ops is not None else None)
+                        or {"accepted": False, "error": "NTFY_TOPIC unset or invalid"})
+
+
+def test_503_a_failed_slate_no_channel_took_exits_1_and_says_so(box, monkeypatch):
+    """503 item 1 Q5: "a failed run" of the slate stage: no channel took its notice, so the tick exits 1, its line
+    carries notice_not_taken; with a channel taking it, NOTIFIED as before."""
+    import sp_receipts
+    the_day(box, monkeypatch)
+    no_channel(box, monkeypatch)
+    box.fail_cmd["export-nfl-predictions"] = (1, ["boom"])
+    assert tick(et(7, 0)) == 1
+    (s,) = slates()
+    assert s["exit"] == 1 and s["failure_notification"]["channel"] is None and s[mc.NOTICE_NOT_TAKEN] is True
+    assert sp_receipts.key_line(s).endswith("; NOTICE NOT TAKEN: no channel took it")
+    monkeypatch.setattr(mc, "page_operator", lambda t, b: {"accepted": True, "http": 200})
+    assert tick(et(7, 1)) == mc.NOTIFIED
+    assert mc.NOTICE_NOT_TAKEN not in slates()[-1] and slates()[-1]["failure_notification"]["channel"] == "operator"
+
+
+def test_503_a_slate_miss_no_channel_took_is_sent_again_until_one_takes_it(box, monkeypatch):
+    """503 item 1 Q5 ("a slate miss") and Q6: the feed-unreachable miss, once a day by reason while it is taken;
+    one no channel took is sent again on the next tick (exit 1), and once taken the watch is silent again (exit 3,
+    nothing sent: as today)."""
+    ops = []
+    the_day(box, monkeypatch)
+    no_channel(box, monkeypatch, ops)
+    box.feed = (False, "URLError")
+    assert tick(et(10, 35), ("MLB",)) == 1 and tick(et(10, 36), ("MLB",)) == 1
+    ms = misses("MLB")
+    assert [m["reason"] for m in ms] == ["feed unreachable"] and all(m[mc.NOTICE_NOT_TAKEN] for m in ms)   # 509 3
+    assert len(ops) == 2
+    monkeypatch.setattr(mc, "page_operator", lambda t, b: ops.append(b) or {"accepted": True, "http": 200})
+    assert tick(et(10, 37), ("MLB",)) == mc.NOTIFIED and len(misses("MLB")) == 2 and len(ops) == 3
+    assert mc.NOTICE_NOT_TAKEN not in misses("MLB")[-1]
+    assert tick(et(10, 38), ("MLB",)) == mc.NOTIFIED and len(misses("MLB")) == 2 and len(ops) == 3   # silent
+
+
+def test_503_a_held_page_no_channel_took_exits_1_and_is_owed_again(box, monkeypatch):
+    """503 item 1 Q5 ("the held page") and Q6: a HELD page no channel took exits 1 with the key, and is still owed;
+    a page cut at its bound stays exit 3 and is sent again (addendum 504 item 4(b)): no key, still owed; one a
+    channel took is not owed."""
+    line = {"kind": "slate", "family": "NFL", "date": "2026-10-18", "held": "x", "exit": 0}
+    p = {"fam": "NFL", "day": D18, "line": line, "seen": False, "ahead": None, "text": "T", "tick_at": BASE}
+    games = [{"start": BASE + timedelta(minutes=10), "status": "SCHEDULED", "match_id": 1}]
+    monkeypatch.setattr(mc, "notify_failure", lambda text, fam="", title=None: {"text": text, "channel": None})
+    assert mc.send_slate_page(p, BASE) == 1
+    (r,) = receipts()
+    assert r[mc.NOTICE_NOT_TAKEN] is True and r["held_page"]["notified"]["channel"] is None
+    assert mc._page_owed("NFL", D18, games, BASE)                                    # not taken: still owed
+    import threading
+    release = threading.Event()
+    monkeypatch.setattr(mc, "NOTIFY_MAX_S", 0.2)
+    monkeypatch.setattr(mc, "notify_failure", lambda text, fam="", title=None: release.wait(10) and {"channel": "card"})
+    try:
+        assert mc.send_slate_page(p, BASE) == mc.NOTIFIED                               # cut: 504 item 4(b)
+    finally:
+        release.set()
+    assert mc.NOTICE_NOT_TAKEN not in receipts()[-1] and "cut_at_bound_s" in receipts()[-1]["held_page"]["notified"]
+    assert mc._page_owed("NFL", D18, games, BASE)                                    # delivery unknown: still owed
+    monkeypatch.setattr(mc, "notify_failure", lambda text, fam="", title=None: {"text": text, "channel": "card"})
+    assert mc.send_slate_page(p, BASE) == mc.NOTIFIED and mc.NOTICE_NOT_TAKEN not in receipts()[-1]
+    assert not mc._page_owed("NFL", D18, games, BASE)                                # taken: no longer owed
+
+
+def test_503_a_slate_refusal_no_channel_took_stays_exit_2_with_the_key(box, monkeypatch):
+    """503 item 1 Q7: "A REFUSAL STAYS EXIT 2, with the same receipt key set when no channel took its notice." """
+    the_day(box, monkeypatch)
+    no_channel(box, monkeypatch)
+    base = {"kind": mc.SLATE_KIND, "family": "NFL", "date": D18.isoformat(), "run_id": "r", "trigger": "watch"}
+    assert mc._slate_refuse("a refusal", "NFL", D18, base) == 2
+    (s,) = slates()
+    assert s["exit"] == 2 and s[mc.NOTICE_NOT_TAKEN] is True
+
+
+def test_503_a_slate_miss_resend_is_queued_for_the_ticks_end(box, monkeypatch):
+    """The every-game-started miss repeats each tick until a channel takes it; its resend is queued (QUEUED), never
+    sent in the stage, so it never costs a closing its T-35."""
+    the_day(box, monkeypatch)
+    no_channel(box, monkeypatch)
+    first = mc.record_slate_miss("NFL", D18, mc.SLATE_ALL_STARTED)
+    assert first[mc.NOTICE_NOT_TAKEN] is True
+    tick = {}
+    assert mc.record_slate_miss("NFL", D18, mc.SLATE_ALL_STARTED, tick=tick) == mc.QUEUED
+    (item,) = tick["resends"]
+    assert (item["kind"], item["reason"]) == (mc.SLATE_MISS_KIND, mc.SLATE_ALL_STARTED)
+    monkeypatch.setattr(mc, "closing_ahead", lambda fams, now, skip=frozenset(): None)
+    monkeypatch.setattr(mc, "_bounded_notify", lambda text, fam, title=None: {"text": text, "channel": None})
+    n = len(misses())
+    assert mc.send_resend(item, BASE, BASE, ("NFL",)) == 1                  # not taken again: exit 1 ...
+    assert len(misses()) == n                                                # ... and, the same outcome, no line
+
+
+def test_504_a_slate_refusal_is_marked_only_when_a_channel_took_it(box, monkeypatch):
+    """ARCHITECT 2026-11-24, addendum 504 item 4(b): "THE REFUSALS' ONCE-PER-REASON MARK FOLLOWS THE SAME RULE: it is
+    set when a channel took the notice, not when one was sent." A refusal no channel took is notified again (queued
+    for the tick's end when the tick is given), exit 2 each time; once taken, nothing more. The family refusal, which
+    pages nothing, stays marked when receipted."""
+    the_day(box, monkeypatch)
+    no_channel(box, monkeypatch)
+    base = {"kind": mc.SLATE_KIND, "family": "NFL", "date": D18.isoformat(), "run_id": "r", "trigger": "watch"}
+    assert mc._slate_refuse("a refusal", "NFL", D18, base) == 2 and len(slates()) == 1
+    tick = {}
+    assert mc._slate_refuse("a refusal", "NFL", D18, base, tick=tick) == 2 and len(slates()) == 1    # queued
+    (item,) = tick["resends"]
+    monkeypatch.setattr(mc, "closing_ahead", lambda fams, now, skip=frozenset(): None)
+    monkeypatch.setattr(mc, "_bounded_notify", lambda text, fam, title=None: {"text": text, "channel": "card"})
+    assert mc.send_resend(item, BASE, BASE, ("NFL",)) == 2
+    assert slates()[-1]["resent"] is True and mc.NOTICE_NOT_TAKEN not in slates()[-1]
+    assert mc._slate_refuse("a refusal", "NFL", D18, base, tick={}) == 2 and len(slates()) == 2      # taken: once
+    monkeypatch.setenv("SP_SKIP_FAMILIES", "NFL")
+    why = mc._family_refusal("NFL")
+    assert mc._slate_refuse(why, "NFL", D18, base) == 2 and mc._slate_refuse(why, "NFL", D18, base, tick={}) == 2
+    assert [r["refused"] for r in slates()].count(why) == 1                          # pages nothing: marked as receipted
+
+
+def test_a_slate_settings_refusal_lifts_every_closing_it_reaches_from_the_bound(box, monkeypatch):
+    """Codex on #1131: a refusal of the machine's settings met by the slate stage (here the mirror unset) refuses
+    every closing on the next tick too, so it enters the tick's `no_chain_fams` as "*" and no closing ahead bounds
+    the slate refusal's resend. #442's export path clears by itself and enters nothing."""
+    the_day(box, monkeypatch)
+    no_channel(box, monkeypatch)
+    monkeypatch.delenv("SP_EXPORTS_MIRROR_REMOTE")
+    assert mc.slate_watch("NFL", et(7, 0), et(7, 0), families=("NFL",)) == 2    # notified, no channel took it
+    tick = {}
+    assert mc.slate_watch("NFL", et(7, 1), et(7, 1), families=("NFL",), tick=tick) == 2
+    (item,) = tick["resends"]
+    assert item["kind"] == "slate_refusal" and tick["no_chain_fams"] == {"*"}
+    blocking = {"family": "NFL", "start": et(7, 37), "run_at": et(7, 2)}
+    seen = []
+    monkeypatch.setattr(mc, "closing_ahead", lambda fams, now, skip=frozenset(): seen.append(fams) or blocking)
+    monkeypatch.setattr(mc, "_bounded_notify", lambda text, fam, title=None: {"text": text, "channel": "card"})
+    assert mc.send_resend(item, et(7, 1), et(7, 1), ("NFL", "MLB"), frozenset(),
+                          frozenset(tick["no_chain_fams"])) == 2 and seen == []       # sent: nothing bounds it
+    assert slates()[-1]["resent"] is True
+    base = {"kind": mc.SLATE_KIND, "family": "NFL", "date": D18.isoformat(), "run_id": "r", "trigger": "watch"}
+    other = {}
+    assert mc._slate_refuse("the export path exists", "NFL", D18, base, tick=other) == 2
+    assert mc._slate_refuse("the export path exists", "NFL", D18, base, tick=other) == 2   # queued, not config
+    assert "no_chain_fams" not in other and len(other["resends"]) == 1
+
+
+def test_509_a_try_writes_a_line_only_when_its_outcome_changes(box, monkeypatch):
+    """ARCHITECT 2026-11-24, addendum 509 item 3(a): "a resend whose outcome is the same as the last line of that miss,
+    refusal or page writes nothing. A line is written when the outcome changes: taken, always; or cut at the bound
+    where the last line was not a cut." (c): the tick's exit does not change."""
+    the_day(box, monkeypatch)
+    outcomes = iter([{"channel": None}, {"channel": None}, {"cut_at_bound_s": 57}, {"cut_at_bound_s": 57},
+                     {"channel": None}, {"channel": "card"}])
+    monkeypatch.setattr(mc, "notify_failure", lambda text, fam="", title=None: {"text": text, **next(outcomes)})
+    monkeypatch.setattr(mc, "_bounded_notify", lambda text, fam, title=None: {"text": text, **next(outcomes)})
+    exits, lines = [], []
+    for _ in range(6):
+        r = mc.record_slate_miss("NFL", D18, "x", bounded=True)
+        exits.append(mc.notice_exit(r))
+        lines.append(len(misses()))
+    assert exits == [1, 1, mc.NOTIFIED, mc.NOTIFIED, 1, mc.NOTIFIED]
+    assert lines == [1, 1, 2, 2, 2, 3]       # the first send, the first cut, the take; untaken after a cut: none
+    assert mc.record_slate_miss("NFL", D18, "x") is None                     # taken: nothing more
+
+
+def test_509_a_page_try_of_the_same_text_writes_no_page_line_and_a_new_text_does(box, monkeypatch):
+    """509 item 3(b): the HELD page under the same rule. A page of the same text, untaken again, writes no page line
+    (a hold not yet receipted is still written, plain); a page naming another closing is a first send and is
+    written."""
+    monkeypatch.setattr(mc, "closing_ahead", lambda fams, now, skip=frozenset(): None)
+    monkeypatch.setattr(mc, "notify_failure", lambda text, fam="", title=None: {"text": text, "channel": None})
+
+    def page(text, held, seen):
+        line = {"kind": "slate", "family": "NFL", "date": "2026-10-18", "held": held, "exit": 0}
+        return mc.send_slate_page({"fam": "NFL", "day": D18, "line": line, "seen": seen, "ahead": None, "text": text,
+                                   "tick_at": BASE}, BASE)
+    assert page("HELD for A", "A", False) == 1
+    assert page("HELD for A", "A", True) == 1                               # the same text, untaken: no line
+    assert page("HELD for A", "A2", False) == 1                             # its hold not yet receipted: plain
+    assert page("HELD for B", "B", False) == 1                              # a new text: a first send, written
+    rs = receipts()
+    assert [(r["held"], (r.get("held_page") or {}).get("text"), r.get(mc.NOTICE_NOT_TAKEN)) for r in rs] == [
+        ("A", "HELD for A", True), ("A2", None, None), ("B", "HELD for B", True)]
+
+
+def test_642_a_slate_with_one_withheld_pl_game_pages_the_others_and_shows_it_as_pass(box, monkeypatch):
+    """642 item 2(c), the slate's half: one Premier League game whose stored row carries the provider-orientation
+    mark is exported with its prediction withheld and the reason (item 2(a)); the Desk gives it a PASS with the
+    ruled words (item 2(b)), so the slate passes, pages its PLAY and counts the withheld game as a PASS, and the
+    linked file carries that game's reason."""
+    from tests.test_closing_runs import withheld
+    the_day(box, monkeypatch, games=DAY + [(801, "PL", 5 * 60, "SCHEDULED", "Villa"),
+                                           (802, "PL", 5 * 60, "SCHEDULED", "Fulham")])
+    k = {"comp": "PL", "series": "KXEPLGAME", "now": BASE, "minutes": 5 * 60}
+    box.docs["SOCCER"] = dp.annotate({"sport": "soccer", "predictions": [
+        row(801, "Villa", 0.55, fair_h=0.45, fair_d=0.27, draw=0.25, bid=0.44, ask=0.45, **k),
+        withheld(row(802, "Fulham", 0.40, fair_h=0.39, fair_d=0.30, draw=0.30, bid=0.38, ask=0.39, **k))]}, now=BASE)
+    assert tick(et(9, 30), ("SOCCER",)) == 0
+    s = slates("SOCCER")[-1]
+    assert s["exit"] == 0 and "failed" not in s and box.pushes == ["slate"]
+    page = slate_pages(box, "SOCCER")[-1]["body"]
+    assert page.splitlines()[0].startswith("SLATE SOCCER 2026-10-18: 2 rows · PLAY 1 · PASS 1 · "), page
+    linked = json.loads((box.repo / s["slate_file"]["file"]).read_text())
+    w = [p for p in linked["predictions"] if p["match_id"] == 802][0]
+    assert w["prediction"] is None and w["prediction_withheld"] == "reversed"
+    assert w["prediction_reason"] == dp.VENUE_UNCONFIRMED_REASON
+    assert (w["desk"]["call"], w["desk"]["pick"], w["desk"]["model_p"]) == ("PASS", None, None)
+    assert w["desk"]["pass_kind"] == dp.VENUE_UNCONFIRMED_KIND and w["desk"]["reason"] == dp.VENUE_UNCONFIRMED_REASON

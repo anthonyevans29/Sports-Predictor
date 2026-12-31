@@ -27,8 +27,19 @@ Base.metadata, so any init_db() (create_all) creates empty tables (with their tr
 prove this backed-up migration ran. The marker is created HERE ONLY, by Core SQL. The record writes only when both
 tables AND the marker exist.
 
+THE STEP SOURCE-VOCABULARY-GUARD (ARCHITECT 2026-12-23, addendum 762 item 3(f)), verbatim: "the observations' insert
+guard is dropped and recreated with the four words by a named step of the migration script, in one transaction, the
+guard's SQL printed before and after and every other trigger shown untouched." It is the one step that replaces a
+thing the store already holds, because CREATE TRIGGER IF NOT EXISTS never changes an installed trigger: a store migrated
+before the soccer injuries feed's word refuses that source until it has run. It touches that one trigger and no row;
+anything unexpected inside it rolls the whole step back, the old guard standing. A guard that already names every word
+is kept.
+"It runs by my OPERATOR ONLY block on each machine, after the .backup, after the tag that carries it."
+
 RUN ORDER: take the daily .backup first (law 5); on the host, sp_deploy prints the exact `--run-migrations` command
-(backup + this, under one lock). Addendum 252 item 7: "Thursday's migration tag does not carry any of it."
+(backup + this, under one lock). For the step above it lists migrate_availability_source_words.py, which runs this
+file: a changed migration is never listed to run, a new one is (addendum 354 item 2(a)). Addendum 252 item 7:
+"Thursday's migration tag does not carry any of it."
 
 Usage:
     python migrate_availability_record.py
@@ -43,8 +54,54 @@ from sqlalchemy.schema import CreateIndex
 from src.availability.record import MIGRATION_MARKER, TABLES, TRIGGERS
 from src.db.database import get_engine
 from src.db.migrate_guard import refuse_missing_db
-from src.db.schema import AVAILABILITY_TRIGGERS, AvailabilityAssertion, AvailabilityObservation
+from src.db.schema import AVAILABILITY_SOURCES, AVAILABILITY_TRIGGERS, AvailabilityAssertion, AvailabilityObservation
 from src.timeutil import utc_now_naive
+
+GUARD_STEP = "SOURCE-VOCABULARY-GUARD"
+OBS_GUARD = "trg_availability_observations_insert_guard"
+
+
+def _triggers(conn) -> dict:
+    """Every trigger of the file, by name: its SQL as SQLite stores it."""
+    return dict(conn.exec_driver_sql("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all())
+
+
+def _as_stored(sql: str) -> str:
+    """A CREATE TRIGGER statement as sqlite_master keeps it: SQLite stores it without its IF NOT EXISTS."""
+    return sql.replace("CREATE TRIGGER IF NOT EXISTS ", "CREATE TRIGGER ", 1)
+
+
+def source_vocabulary_guard(engine) -> bool:
+    """The step of that name (the module docstring; addendum 762 item 3(f)). True when the guard names every word."""
+    want = next(sql for name, _table, sql in AVAILABILITY_TRIGGERS if name == OBS_GUARD)
+    print(f"\nSTEP {GUARD_STEP} (addendum 762 item 3(f)): {OBS_GUARD}, "
+          f"{len(AVAILABILITY_SOURCES)} source words: {', '.join(AVAILABILITY_SOURCES)}")
+    with engine.connect() as conn:
+        # an explicit BEGIN IMMEDIATE: Python's sqlite3 opens no transaction of its own for a DROP or a CREATE, so
+        # without it each would commit alone and a failure between the two would leave the store with no guard
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        try:
+            before = _triggers(conn)
+            print(f"  before: {before.get(OBS_GUARD)}")
+            if before.get(OBS_GUARD) == _as_stored(want):
+                conn.exec_driver_sql("ROLLBACK")
+                print("  · Kept: it already names every word; nothing dropped")
+                return True
+            conn.exec_driver_sql(f"DROP TRIGGER IF EXISTS {OBS_GUARD}")
+            conn.exec_driver_sql(want)
+            after = _triggers(conn)
+            others = {n for n in {*before, *after} - {OBS_GUARD} if before.get(n) != after.get(n)}
+            if after.get(OBS_GUARD) != _as_stored(want) or others:
+                raise RuntimeError(f"the step would leave {sorted(others) or OBS_GUARD} other than expected")
+            conn.exec_driver_sql("COMMIT")
+        except Exception as e:  # noqa: BLE001 - whatever failed, the store keeps its old guard
+            conn.exec_driver_sql("ROLLBACK")
+            print(f"  ✗ {GUARD_STEP} rolled back ({type(e).__name__}: {e}); the guard is as it was")
+            return False
+    print(f"  after:  {after[OBS_GUARD]}")
+    print(f"  + Replaced {OBS_GUARD} in one transaction; every other trigger untouched ({len(after) - 1}): "
+          f"{', '.join(n for n in after if n != OBS_GUARD)}")
+    return True
 
 
 def main() -> int:
@@ -84,6 +141,8 @@ def main() -> int:
         at = conn.execute(text(f"SELECT migrated_at FROM {MIGRATION_MARKER} WHERE id = 1")).scalar()
     print(("+ Wrote" if added else "· Kept") + f" migration marker {MIGRATION_MARKER} (migrated_at {at}); "
           "the record writes only with this marker present.")
+    if not source_vocabulary_guard(engine):
+        return 1
     with engine.connect() as conn:
         have = sorted(r[0] for r in conn.execute(text(
             "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN (:a, :b)"),

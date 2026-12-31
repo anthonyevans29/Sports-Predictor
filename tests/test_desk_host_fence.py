@@ -453,6 +453,8 @@ def test_the_fence_comes_first_and_overrides_every_call_and_every_other_kind(rol
     assert parlays["live_legs"] == 0 and parlays["tickets"] == []           # never a parlay leg
 
 
+# addendum 744 item 2: an MLB row is this test's staked vehicle; the MLB rule off, as main ran it
+@pytest.mark.usefixtures("mlb_market_only_off")
 def test_other_sports_and_market_only_rows_are_untouched_under_role_host_and_role_unknown(role, monkeypatch):
     """Only soccer model rows are fenced: an MLB and an NFL model row, and a soccer market-only fixtures file (the
     venue engine, not model_edge), read the same under role host and an unknown role as under role laptop."""

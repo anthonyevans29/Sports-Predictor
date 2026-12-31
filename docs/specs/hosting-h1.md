@@ -38,12 +38,13 @@ proven standard (2026-09-28).
 | `sp_boot_receipt.py` | One receipt per boot (H0-3). |
 | `sp_prune.py` | Backup retention: 14 dailies (H0-14). Report-only until the first manual prune has been reviewed; that prune ran 2026-11-30 (addendum 612 item 3), and apply is ON on the host from 2026-12-01 (addendum 623 item 2). |
 | `pull_backup.py` + `scripts/setup_backup_pull.sh` | **Laptop side.** Nightly pull of the host's newest daily `.backup` over the tailnet into `~/sp-backups`. Verified against the sha256 sidecar plus an integrity check, and receipted (H0-14 second layer, $0). |
+| `sp_pull_offer.py` | **Host only.** The offer step of the pull's own login (#1053; addendum 845): the newest three dailies and their sums, as second names, in the one folder that login can see. Started by every connection at its door; no timer. T12a. |
 | `pull_exports.py` + `scripts/setup_export_pull.sh` | **Laptop side.** Pulls the host's `exports/` over the tailnet into the laptop's `exports/host/`, never its own `exports/`. Host from `SP_HOST_ADDR`. Newest-wins by mtime, idempotent, all-or-nothing on an unreachable host. Receipted (pulled / unchanged / newest `window_24h.json`). On demand; the hourly launchd job at :10 is optional. |
 | `odds_capture.py` | **Host only.** The backup source's capture (addendum 645; #1244 as ruled by addendum 654 item 2). Started by `closing.py` as one child process for a clean NFL or Premier League closing, under the chain lock, cut at 20 s, its console discarded: by a run by hand after the closing's own receipt line; by the watch after the tick's last due closing (Q14: no closing of the tick waits on it; skipped, coded `CLOSING_DUE`, while another closing of the watch's families is open with its T-35 inside the capture's worst case and one tick; the lock retaken, at most 30 s, else `NO_LOCK`; a tick that raises leaves one `TICK_ERROR` line per queued capture). Not asked, and coded, when the closing failed after its page, or its closing file or push failed (Q1), or a game of the closing has kicked off (`STARTED`). It asks the service once, the key from the checkout's `.env` in the `x-api-key` header, and appends to the host's own file (`SP_ODDS_CAPTURE_FILE`): an ask line, an answer line with the credits headers, one line per paired game, a pairing line, or a refusal line. Hard cap from that file: 12 asks a UTC day, none under 50 remaining credits, nor on an unreadable or cut-short header, nor once the service has answered and no answer carried the header (the first request goes with credits unknown, Q3). A redirect is never followed. Pairing by both names through the host's tables (`SP_ODDS_CAPTURE_TABLES`: `PL.json`, `NFL.json`, strict loader, absent = `NO_TABLE`) and the kickoff within 2 h. Receipt kind `odds_capture`: our own states only, exit 0 always (Q2 (i), Q13). Nothing of it goes to `sports.db`, a backup of ours, the repo, the mirror, an export, a page or a bulletin (645 item 2); nothing of the Desk, the exports, the pages, the bulletin or the mirror imports it (tests/test_odds_capture_645.py). |
 | `odds_capture_read.py` | **Host only, read-only.** The capture's read (addendum 645 item 3(h); 654 item 2 Q9, Q10), run by the architect's OPERATOR block on the host. Counts and differences only, in 3(h)'s fixed form: for the Premier League and apart for the NFL, at the 40th close captured (before it, a first look that rules nothing), on `desk.pick`: our reference less the capture's de-vigged average (by `close.close_1x2`, our close's own contract) and Kalshi less the capture, each as the middle and the 90th centile of its size, in three bands of our books' age at kickoff (`books_source_updated_at`: under 60 minutes, 60 to 180, over 180); of the closes holding both figures, on how many Kalshi's size was the smaller, on how many ours was, and how many were equal (addendum 700 item 2(d), counts only); and the count of closes where the Desk's rule (`desk_policy.evaluate`, at the page's own as_of, counts and unit) gives another call with the reference swapped, the NFL's on its own line as the market-only hold's `would_call`. Each capture is read against its own run's closing page (`exports/`, else the earlier page kept under `logs/`). It prints nothing of the service's answer, writes nothing, opens no database; exit 0 read, 2 refused; last line `ODDS-CAPTURE-READ {json}`. Nothing imports it (tests/test_odds_capture_read.py). |
 | `sp_deploy.py` | Fast-forward to merged `origin/main` only, with a receipt. |
-| `systemd/` | `sp-chain@.service` template, the timers of the Schedule table below (every one on a T11 list; CI-checked), backup, prune, notify@, boot-receipt, web, and `sp-soccer-refresh.service` (no timer). |
-| `etc/` | host.env template, full-season list template, unattended-upgrades reboot window, logrotate. |
+| `systemd/` | `sp-chain@.service` template, the timers of the Schedule table below (every one on a T11 list; CI-checked), backup, prune, notify@, boot-receipt, web, and `sp-soccer-refresh.service` (no timer); and the pull's own door: `sp-pull-ssh.socket`, `sp-pull-ssh@.service` and `sp-pull-offer.service` (no timer, T12a). |
+| `etc/` | host.env template, full-season list template, unattended-upgrades reboot window, logrotate, and the settings of the pull's own door (`sp-pull-sshd_config`). |
 | `install.sh` | Copies units and config into place. **Enables nothing.** |
 | `bootstrap.py` | H1a: `fingerprint` (read-only counts), `plan`, `run` (the wiring sequence, receipted and resumable), and `compare` (phase-1 acceptance: completed seasons exact plus the BACKLOG anchors). `catch-up --reference fp_host.json [--apply]` (laptop, 2026-09-29): the pre-cutover completeness sweep — sync-teams then sync-matches for every competition-season the laptop counts fewer games than the reference; dry run by default; `--apply` takes the daily backup first, receipts each season before/after (`kind: catch_up`), stops at the first failure. |
 
@@ -1110,6 +1111,123 @@ venv/bin/python deploy/hosting/pull_backup.py --host sp-vps-1   # receipt: ✓ p
 - Runs at 22:00 local via launchd, catching up on wake.
 - Copies land in `~/sp-backups` (the laptop's own backed-up disk), never
   in `data/`. They are not pruned automatically.
+
+**T12a. The pull's own login and its door (#1053; ARCHITECT 2026-12-31, addendum 845).** Everything below is done by the
+architect's OPERATOR blocks, step by step, in the order and with the read-backs of the plan on #1053 (its section 6).
+This is the reference those blocks are written from. **No port, no address and no key stands here or anywhere in the
+repository:** `<port>`, `<laptop>` and `<public key>` are the block's. A block copied from here takes the two leading
+spaces off each line: a heredoc ends only at its bare last word.
+- **What it is.** A user of its own on the host, a second ssh listener tied to the tailnet's interface, and behind it
+  OpenSSH's own file transfer, read-only, held in one folder with the newest three dailies and their sums. The present
+  login, the sign-in check and the tailnet's policy stay as they are. It is not a second way in (#1416): this login
+  cannot repair the host.
+- **What this login learns besides the copies:** how large and how full the disk under the folder is. ssh's file transfer
+  answers that question and has no switch against it.
+- **What `install.sh` does for it:** the three unit files (`sp-pull-ssh.socket`, `sp-pull-ssh@.service`,
+  `sp-pull-offer.service`) and `/etc/sp-pull/sshd_config`. Nothing is enabled, and the door as shipped cannot start.
+  `sp_deploy.py` installs no unit file, so a later tag that changes one of the four needs `install.sh` again.
+- **The user.** Its password field must be the single character `*`, which no password matches. Without the option
+  below the system writes `!`, and ssh refuses the right key of a user whose field it reads as `!`. The walls hide that
+  file from ssh, so `*` is a second safeguard.
+  ```
+  useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --password '*' sp-pull
+  ```
+- **The folders and files.** ssh holds a connection in `/srv/sp-pull` only if that folder and every folder above it are
+  root's and nobody else may write them.
+
+  | Path | Owner, mode | Made by |
+  |---|---|---|
+  | `/srv`, `/srv/sp-pull` | root:root 0755 | the block |
+  | `/srv/sp-pull/daily` | sp:sp-pull 0750 | the block; the offer step fills it |
+  | `/etc/sp-pull` | root:root 0755 | `install.sh` |
+  | `/etc/sp-pull/sshd_config` | root:root 0644 | `install.sh` |
+  | `/etc/sp-pull/host_key` | root:root 0600 | the block: a key for this door alone, never the host's |
+  | `/etc/sp-pull/authorized_keys` | root:root 0644 | the block: one line, `restrict,from="<laptop>" <public key>` |
+  | `/etc/systemd/system/sp-pull-ssh.socket.d/10-this-host.conf` | root:root 0644 | the block: a `[Socket]` section with `ListenStream=<port>` and `IPAddressAllow=<laptop>`, and nothing else |
+
+- **By what authority a copy gets the login's group:** sp owns the copies, and the offer unit's `SupplementaryGroups=`
+  line puts that one process in the group. The user sp is not a member. A copy that leaves the offer gets its own
+  group and mode back.
+- **The offer by hand,** before the door is opened: `systemctl start sp-pull-offer.service`, then its line `offered 3 …`
+  under `journalctl -u sp-pull-offer.service`. Not as sp from a shell: sp is not in the group there, and the step
+  refuses before it touches anything.
+- **Two connections at once:** systemd joins their two starts of the offer step into one, and the step holds a lock on
+  the offer folder besides, for a run by hand beside a connection.
+- **ssh's run-time folder** (`/run/sshd`, without which it does not start) is made by the service manager for each
+  connection (`RuntimeDirectory=`), also on a host whose ordinary ssh server has never run.
+- **One look from inside the walls, before the door is opened:** the connection's own unit with only its program changed.
+  Good is: no `SEEN` line, only the system's own names at the top of the disk, one closed file
+  (`/etc/sp-pull/host_key`), and a last line that says "Address family not supported". No line at all means that the
+  look did not run.
+  ```
+  cat > /run/sp-pull-walls.sh <<'IN'
+  for p in /var/backups /var/log/sports-predictor /var/lib/sports-predictor /opt/sports-predictor \
+           /etc/sports-predictor /etc/shadow /etc/ssh /root /home /proc/1; do
+    m=$(stat -c %a "$p" 2>/dev/null) && [ "$m" != 0 ] && echo "SEEN: $p"; done
+  echo "at the top of the disk:" /*
+  echo "files not everybody may read:"; find / -path /sys -prune -o -type f ! -perm -004 -print 2>/dev/null
+  echo "network: $( (exec 3<>/dev/tcp/0/1) 2>&1 | head -1)"
+  IN
+  sed -e '/^Requires=/d; /^After=/d; s|^StandardInput=.*|StandardInput=file:/run/sp-pull-walls.sh|' \
+      -e 's|^ExecStart=.*|ExecStart=/bin/bash -s|' \
+      /etc/systemd/system/sp-pull-ssh@.service > /run/systemd/system/sp-pull-walls.service
+  since=$(date '+%F %T'); systemctl daemon-reload; systemctl start --wait sp-pull-walls.service
+  journalctl --sync; journalctl -u sp-pull-walls.service -o cat --no-pager --since "$since"
+  rm /run/systemd/system/sp-pull-walls.service /run/sp-pull-walls.sh; systemctl daemon-reload
+  ```
+- **To open the door:** `systemctl daemon-reload; systemctl enable --now sp-pull-ssh.socket`. A plain `start` opens it
+  too, but then it stays shut after the next reboot.
+- **What is in force, read back after opening.** The allowed address is printed as yes or no, never as itself.
+  ```
+  systemctl show sp-pull-ssh.socket -p UnitFileState -p ActiveState -p BindToDevice -p IPAddressDeny
+  [ "$(systemctl show sp-pull-ssh.socket -p IPAddressAllow --value)" = "<laptop>/32" ] && echo "allowed: the laptop alone: yes" || echo "allowed: the laptop alone: NO"
+  python3 - <<'IN'
+  import ctypes, os
+  call = {"x86_64": 321, "aarch64": 280}[os.uname().machine]
+  unit = os.open("/sys/fs/cgroup/system.slice/sp-pull-ssh.socket", os.O_RDONLY)
+  for way, kind in (("in", 0), ("out", 1)):
+      ask = (ctypes.c_uint32 * 32)(unit, kind)
+      bad = ctypes.CDLL(None).syscall(call, 16, ask, ctypes.sizeof(ask))
+      print("filter in the kernel,", way + ":", "NOT READ" if bad else "yes" if ask[6] else "NO")
+  IN
+  ss -H -ltn "sport = :<port>" | awk '{print ($4 ~ /%tailscale0:/) ? "listener on tailscale0" : "LISTENER ELSEWHERE"} END {if (!NR) print "NO LISTENER"}'
+  ```
+  Good is: `enabled`, `active`, `tailscale0`, and a deny line with two entries, each ending in `/0` (every address of
+  both families); the laptop alone: yes; the filter: yes, both ways; one line `listener on tailscale0`. The deny and
+  allow lists are what the service manager holds. It opens the door even where the host's kernel does not take its
+  filter, so the kernel is asked too; that question has an answer only while the door is open.
+- **Where a connection is recorded:** the host's journal, under the unit's name (`journalctl -u 'sp-pull-ssh@*'`): the
+  key's fingerprint, the address it came from, the start of the transfer and its end. The bytes stand in the laptop's
+  receipt, not there. What the offer step did stands under `sp-pull-offer.service`. Nothing of it goes into the
+  receipts log or on an Issue. **The unit's own name holds both addresses and the port,** so a block counts these units
+  and never lists them: `systemctl list-units --no-legend 'sp-pull-ssh@*' | wc -l`.
+- **On the laptop:** the folder `~/.ssh/sp-pull` (0700) with `key`, `known_hosts` (the door's host key) and the switch
+  file `config` (0600). `config` holds ssh settings: the port, the two files, whether to compress, and `HostKeyAlias`,
+  the name the host key is pinned under, so that no address stands in either file. It gives no address, since the pull's
+  `--host` says the machine. While `config` is there the pull goes to the door first, so a block tests with the same
+  lines in `config.next` and renames it when the tests are done. The line `# fallback: off` in it ends the present way's
+  part. Both keys, this one and the door's host key, are made with `ssh-keygen -q` and a `-C` that names no machine.
+- **To close the door,** two commands. The first alone leaves an open connection running. A plain `stop` in its place is
+  not enough: the door opens again when the interface next returns.
+  ```
+  systemctl disable --now sp-pull-ssh.socket
+  systemctl stop 'sp-pull-ssh@*.service'
+  ```
+- **To offer nothing,** with the door closed (the next connection would fill the folder again):
+  `sudo -u sp python3 /opt/sports-predictor/deploy/hosting/sp_pull_offer.py --empty`. Read back: the offer folder is
+  empty and no file of the backup folder has the group `sp-pull`; count that while the group exists, since afterwards
+  `find` cannot name it. Do this before the user is removed, before a tag without the offer step is deployed, and if the
+  door stays shut longer than the prune keeps a copy (14 days): a second name outlives its copy and holds its disk, three
+  copies at most, until the next connection.
+- **What the blocks also need to know:**
+  - The port lies below the range the host takes for its own outgoing connections (`net.ipv4.ip_local_port_range`).
+  - The backup folder and `/srv/sp-pull/daily` lie on one filesystem, or no second name can be made.
+  - `sshd -t -f /etc/sp-pull/sshd_config` reads the settings whole, but only where `/run/sshd` exists. Between
+    connections it may not: `install -d -m 0755 /run/sshd` first.
+  - If the laptop's address changes, two places change with it: the small file and the `from=` of the key's line. Then
+    `systemctl daemon-reload; systemctl restart sp-pull-ssh.socket`.
+- **Nobody tests a reboot by restarting the tailnet program at a sitting:** it cuts the sitting's own session, on the
+  one way in (845 item 3(d)).
 
 **T12b. TERMINAL (laptop): the host-exports pull (pull-exports lane, 2026-09-28).**
 **Laptop pulls host artifacts; push is H2.**

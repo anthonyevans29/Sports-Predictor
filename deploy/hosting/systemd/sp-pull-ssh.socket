@@ -1,0 +1,17 @@
+# The backup pull's own door (#1053; ARCHITECT 2026-12-31, addendum 845 item 3(b)). SHUT AS SHIPPED: it names no port,
+# so it cannot start, and it denies every address. The architect's OPERATOR block writes the port and the one allowed
+# address into a file of the host's own (sp-pull-ssh.socket.d/), and nothing else; neither is ever in the repository.
+[Unit]
+Description=sports-predictor: the backup pull's own ssh door
+
+[Socket]
+# the tie to the tailnet's interface; with it systemd binds this unit to that device, so the door closes when the
+# interface goes and [Install] opens it when the interface returns
+BindToDevice=tailscale0
+# the service manager's own filter in the kernel: an address that is not allowed gets no answer at all
+IPAddressDeny=any
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sys-subsystem-net-devices-tailscale0.device

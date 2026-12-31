@@ -167,6 +167,15 @@ def _ask(client, vid) -> dict:
     return resp.json()
 
 
+def rows_of(payload) -> list[dict]:
+    """The rows of an answer; ValueError where its response is no list of them: a saved file that holds no answer is
+    never read as an empty one (ARCHITECT 2026-12-31, addendum 867 item 2(a))."""
+    rows = payload.get("response") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(x, dict) for x in rows):
+        raise ValueError("its response is no list of venues")
+    return rows
+
+
 def fetch(vids, out_dir, max_calls: int = DEFAULT_CAP, client=None, plan_only: bool = False) -> dict:
     """The by-id answers: a kept answer is replayed (no call); every other id is asked once (/venues?id=<id>), the
     answer written under out_dir BEFORE it is used, until max_calls calls this run. A stored id that is not a positive
@@ -184,7 +193,10 @@ def fetch(vids, out_dir, max_calls: int = DEFAULT_CAP, client=None, plan_only: b
          "unaskable": unaskable}
     for v in kept:
         try:
-            r["answers"][v] = json.loads(answer_path(out_dir, v).read_text())
+            payload = json.loads(answer_path(out_dir, v).read_text())
+            if refused_id(payload) is None:                 # the id's refusal is an answer, whatever stands beside it
+                rows_of(payload)
+            r["answers"][v] = payload
         except (OSError, ValueError) as err:
             raise ByIdRefused(f"the kept answer {answer_path(out_dir, v)} cannot be read ({err}); move it aside and "
                               "re-run; nothing written") from None
@@ -209,6 +221,8 @@ def fetch(vids, out_dir, max_calls: int = DEFAULT_CAP, client=None, plan_only: b
         r["calls"] += 1                                  # every attempt counts, a failed one too (the cap and the receipt)
         try:
             payload = _ask(client, v)
+            if _errors(payload) is None:                    # never kept in a shape that the next run refuses
+                rows_of(payload)
         except Exception as err:  # noqa: BLE001 - stop where it failed; what is kept stays kept
             r["not_asked"] = need[i:]
             r["stopped"] = f"the call for venue {v} failed ({type(err).__name__}: {err})"

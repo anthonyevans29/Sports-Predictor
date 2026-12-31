@@ -272,8 +272,15 @@ def export(now: datetime | None = None, hours: int = WINDOW_HOURS, out_dir: str 
 
 def last_calls(export_dir: str = "exports") -> dict[int, dict]:
     """match_id -> the LAST shadow row written before its kickoff."""
+    return calls_from_files(sorted(Path(export_dir).glob(f"{FILE_PREFIX}*.json")))
+
+
+def calls_from_files(files, label=lambda f: f.name, keep=lambda row: True) -> dict[int, dict]:
+    """last_calls over the files given, in their order (at one exported_at the later file stands). `label(f)` is each
+    row's source_file; a row that `keep` refuses is passed over before the last one is chosen (the provenance receipt,
+    #336)."""
     out: dict[int, dict] = {}
-    for f in sorted(Path(export_dir).glob(f"{FILE_PREFIX}*.json")):
+    for f in files:
         try:
             doc = json.loads(f.read_text())
         except (OSError, ValueError):
@@ -283,10 +290,10 @@ def last_calls(export_dir: str = "exports") -> dict[int, dict]:
         at = doc.get("exported_at") or ""
         for r in doc.get("predictions") or []:
             mid, ko = r.get("match_id"), r.get("utc_date") or ""
-            if mid is None or not at or at >= ko:
+            if mid is None or not at or at >= ko or not keep(r):
                 continue
             if mid not in out or at >= out[mid]["exported_at"]:
-                out[mid] = {**r, "exported_at": at, "source_file": f.name}
+                out[mid] = {**r, "exported_at": at, "source_file": label(f)}
     return out
 
 
@@ -489,11 +496,75 @@ def copy_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def confirmation_read(now: datetime | None = None, s=None) -> dict:
+def read_on_copy(db, read, option: str = "--db", nothing: str = "nothing recorded",
+                 note: str = "the app's database is not read", echo=print) -> tuple:
+    """(read(s), sha256): `read` on a .backup copy under addendum 346's fence. check_copy first; then the copy's path
+    and sha256 are printed, with `note`; then the read, on mlb_pitchers_gate.readonly_session (mode=ro + immutable=1);
+    then, that session still open, the sha256 again and no sidecar beside the copy. ShadowRefused on any of them, naming
+    `option` and what the refusal leaves undone (`nothing`). An error `read` raises itself is not the copy's (#940 item
+    2): it surfaces as it does without a copy."""
+    from sqlalchemy.exc import DBAPIError
+
+    from src.walters import mlb_pitchers_gate as mp
+    try:
+        copy = check_copy(db)
+    except ShadowRefused as err:                       # the fence names --db: say the option that was given
+        raise ShadowRefused(str(err).replace("--db ", f"{option} ", 1)) from None
+    try:
+        sha_before = copy_sha256(copy)
+    except OSError as err:
+        raise ShadowRefused(f"{option} {copy}: the copy could not be hashed ({err!r}); nothing read, nothing written")
+    echo(f"{option} {copy} · sha256 {sha_before} · a .backup copy, opened {mp.COPY_URI_QUERY.lstrip('?')} ({note})")
+    try:
+        with mp.readonly_session(copy) as s:
+            out = read(s)
+            try:                                       # only the two checks after the read (#940 item 2): a registry
+                sha_after = copy_sha256(copy)          # read error inside `read` is not the copy's
+                sides_after = copy_sidecars(copy)
+            except OSError as err:                     # deleted or unreadable mid-run (#938)
+                raise ShadowRefused(f"{option} {copy}: the copy could not be re-read after the read ({err!r}); "
+                                    f"{nothing}") from None
+    except DBAPIError as err:
+        raise ShadowRefused(f"{option} {copy}: the copy could not be read ({err.orig!r}); {nothing}")
+    if sides_after:                                    # committed pages the immutable open ignored (#938)
+        raise ShadowRefused(f"{option} {copy} changed during the read: {', '.join(sides_after)} appeared beside it, "
+                            f"which immutable=1 ignores; {nothing}")
+    if sha_after != sha_before:
+        raise ShadowRefused(f"{option} {copy} changed during the read (sha256 {sha_before[:16]}… before, "
+                            f"{sha_after[:16]}… after): the read is not tied to the printed copy; {nothing}")
+    return out, sha_before
+
+
+def _walk(games, want, train, mu: float, c_mult: float, k_mult: float) -> dict:
+    """The frozen method on one set of flags: predict-then-update over the whole stream, the fixtures of `want` scored,
+    against the naive rates of the same training games by the same flags."""
+    from src.walters import intl_elo as ie
+
+    base = ie.naive(train)
+    m = ie.IntlElo(mu=mu, c_mult=c_mult, k_mult=k_mult)
+    out = {"base": base, "ll": 0.0, "ll_naive": 0.0, "scored": [], "probs": {}, "first": None}
+    for g in games:
+        if g.id in want:
+            q = base["neutral"] if g.neutral is True else base["home"]
+            p = out["probs"][g.id] = m.probs(g)
+            out["ll"] += ie.ll3(p, g.outcome)
+            out["ll_naive"] += ie.ll3(q, g.outcome)
+            out["scored"].append(g.id)
+            out["first"] = out["first"] or g.kickoff
+        m.update(g)
+    return out
+
+
+def confirmation_read(now: datetime | None = None, s=None, before: dict | None = None, venues_dir=None,
+                      by_id_dir=None) -> dict:
     """The plan's read so far: the first-60 set priced predict-then-update
     (walk-forward over the whole stream), model log-loss vs naive − 0.010.
     `s`: a session to read through (intl-elo-confirm --db: the copy's mode=ro + immutable=1 session, addendum 346); None
-    reads the app's database, as before."""
+    reads the app's database, as before.
+    `before`: what intl_both_ways.before_side read on a copy made before `intl-venue-override --apply`. Given, `both`
+    adds the same read on that copy's flags and the guard on this store's (#336), read with the answers kept under
+    `venues_dir` and `by_id_dir`; every other key stays this store's own: the corrected line, which --record takes (161
+    item 2)."""
     from src.walters import intl_elo as ie
 
     now = now or utc_now_naive()
@@ -503,35 +574,29 @@ def confirmation_read(now: datetime | None = None, s=None) -> dict:
         games, _ = ie.load(s, rule="v3")
         co = cohort(e, s)
         elig = eligible_fixtures(s, e)
-        return games, co, elig
+        here = None
+        if before is not None:
+            from src.walters import intl_both_ways as bw
+            here = bw.side(s, co["ids"], venues_dir, by_id_dir)
+        return games, co, elig, here
 
     if s is None:
         from src.db.database import session_scope
         with session_scope() as s2:
-            games, co, elig = read(s2)
+            games, co, elig, here = read(s2)
             s2.rollback()
     else:
-        games, co, elig = read(s)
+        games, co, elig, here = read(s)
     status = {f["id"]: f["status"] for f in elig}
     unscoreable = {f["id"]: f["unscoreable"] for f in elig}
     train = [g for g in games if ie.TRAIN_FROM <= g.kickoff < ie.TRAIN_TO]
     if not train:
         raise ShadowRefused("no training-stream games stored: run intl-sync first")
     mu = sum(g.hg + g.ag for g in train) / (2 * len(train))
-    base = ie.naive(train)
     games = [g for g in games if g.kickoff < now]
     want = _labelled(co["ids"], games)
-    m = ie.IntlElo(mu=mu, c_mult=c_mult, k_mult=k_mult)
-    ll_m = ll_n = 0.0
-    scored, first = [], None
-    for g in games:
-        if g.id in want:
-            q = base["neutral"] if g.neutral is True else base["home"]
-            ll_m += ie.ll3(m.probs(g), g.outcome)
-            ll_n += ie.ll3(q, g.outcome)
-            scored.append(g.id)
-            first = first or g.kickoff
-        m.update(g)
+    w = _walk(games, want, train, mu, c_mult, k_mult)
+    ll_m, ll_n, scored, first = w["ll"], w["ll_naive"], w["scored"], w["first"]
     n = len(scored)
     plan = e["confirmation_plan"]
     pending = sorted(set(co["ids"]) - set(scored))
@@ -545,6 +610,10 @@ def confirmation_read(now: datetime | None = None, s=None) -> dict:
     if n:
         out.update({"log_loss": ll_m / n, "naive_log_loss": ll_n / n,
                     "reference_log_loss": ll_n / n - ie.LL_MARGIN})
+    if before is not None:
+        from src.walters import intl_both_ways as bw
+        out["both"] = bw.both(games, train, w, here, before,
+                              lambda gs, tr: _walk(gs, want, tr, mu, c_mult, k_mult), co["ids"])
     return out
 
 

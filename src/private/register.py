@@ -1,11 +1,12 @@
 """
 THE REGISTER, READ ONLY (lane inferred-layer, PR 2; ARCHITECT 2026-12-03, addendum 634 items 2(e), 4 and 4(i);
 docs/specs/inferred-layer.md section 7.4). docs/inferred/register.json holds each element's written gate and each
-lineage's declared start. PR 3 writes that file; it is absent until then. This is the smallest reader of it: the
-things PR 2 must ask before it writes a claim or makes a timed call.
+lineage's declared start. This is the smallest reader of it: what is asked before a claim is written, a timed call is
+made or a score is read.
 
-- element(): "`private-init` and the writer refuse an element with no written sample and margin, and the values do not
-  move." (section 7.4). While the file is absent every element is refused, so no claim can be stored.
+- element(): "The reader and the writer refuse an element with no written sample and margin, and the values do not
+  move." (section 7.4). Without the file every element is refused, so no claim can be stored.
+- lineages(): the declared lineages of one element, which the score reports on.
 - declared(): "THE DECLARED START of each lineage is written into the register by an addendum of mine, after the
   controlled tests and the operator's cap, at least a day ahead. The timer refuses a game before it." (634 item 4(i)).
   It gives the lineages made of the caller's own element, domain, prompt and builder whose start is written, each with
@@ -120,6 +121,19 @@ def _start(entry) -> str | None:
         raise store.Refused("the register's entry for this lineage is not an object")
     start = entry.get("declared_start")
     return None if start is None else utc_stamp(start, "the lineage's declared start in the register")
+
+
+def lineages(element: str, path=None) -> tuple[tuple[str, str, str], ...]:
+    """Every (lineage, domain, declared start) of the register for this element, in the register's order: what the
+    score reports on. One with no start written is not declared and is left out, as in declared()."""
+    reg = _read(path)
+    found = []
+    for lineage, entry in ({} if reg is None else _part(reg, "lineages")).items():
+        parts = lineage.split("|")
+        start = _start(entry) if len(parts) == 5 and parts[0] == element else None
+        if start is not None:
+            found.append((lineage, store.check_source(parts[1], "inferred"), start))
+    return tuple(found)
 
 
 def declared(element: str, source: str, prompt_sha256: str, builder_version: str,

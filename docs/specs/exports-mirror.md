@@ -24,7 +24,7 @@ only (F1c). Receipt: tonight's 16:00 nhl-daily run visible in the repo within a 
 
 Layout in the mirror: `host/<YYYY-MM-DD>/<file>` and `laptop/<YYYY-MM-DD>/<file>`, with the date
 taken from the file's UTC mtime. Only top-level `exports/*.json|*.md` are mirrored; subfolders
-(raw provider caches) are not, except the one kept subtree, `exports/bulletins/` (below). `host/latest/<kind>.json` and `laptop/latest/<kind>.json` hold the
+(raw provider caches) are not, except the two kept subtrees, `exports/bulletins/` and `exports/inferred/` (below). `host/latest/<kind>.json` and `laptop/latest/<kind>.json` hold the
 newest file per kind (the name with its date/time stamp removed) and are rewritten each push.
 Dated folders older than 14 days are deleted (their tracked contents, by `git rm`; addendum 277 item 1, below).
 `exports/` itself is never modified.
@@ -74,6 +74,13 @@ stage render their kept file's pairs into `exports/bulletins/` just before their
 that push carries them to `<role>/bulletins/` (the laptop's MLB closing: `laptop/bulletins/`); a render that fails or is
 refused is receipted and notified, and the push proceeds without the pair.
 
+The second kept subtree (ARCHITECT 2026-12-03, addendum 634 item 2(c), lane inferred-layer, #992, verbatim): "The second
+kept subtree of the mirror, exports/inferred, .md only, counts and shares: YES." As built: `exports/inferred/**` goes to
+`<role>/inferred/**` by the bulletins' own plan, checks and copy, with one difference, that `.md` is its only suffix (a
+`.png` or a `.json` there is skipped and receipted). Its console line is `inferred: N skipped (…)`, and the push's result
+carries `inferred_skipped`. `inferred-score` writes it, one file per element (docs/specs/inferred-layer.md section 8): a
+labelled summary of counts and shares, never a row, a name or a page's text.
+
 What a push publishes (ARCHITECT 2026-11-06, addendum 277 item 1, R2-1 on #847, verbatim): "the mirror publishes ONLY
 the paths its plan copied. The whole-tree `add -A` is main's mechanism, and it means any stray file in the clone — a
 leftover of a killed run, a file another writer dropped there — goes to the mirror unplanned; the mirror is private, and
@@ -81,7 +88,7 @@ the Desk's privacy rules still say nothing leaves a machine that was not planned
 planned paths (never `git clean -fd`: the mirror deletes nothing it did not plan either); a leftover from a killed run is
 then never published and the next run's receipt names it as untracked-and-skipped." As built: no whole-tree add. The
 push stages, by name (the list goes to git on stdin, NUL-separated, as literal pathspecs), exactly the dated and latest
-copies of the top-level plan, the bulletins it carried (minus the skipped and the refused),
+copies of the top-level plan, the bulletins and the inferred summaries it carried (minus the skipped and the refused),
 `tools/compare_exports.py` and `.github/workflows/compare.yml`, with `git add --force`: the list is the plan, so no
 ignore rule (a stray untracked `.gitignore`, or a `.git/info/exclude` entry) vetoes a planned path or makes the add
 abort the push (core.protectNTFS still refuses a path; review of the fix). Its planned deletions go through `git rm` on tracked

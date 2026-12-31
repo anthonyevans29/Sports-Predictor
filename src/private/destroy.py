@@ -22,15 +22,16 @@ architect's block alone runs it.
   both types: no ruling removes it (the conservative reading of spec 4), and it costs one read-only is-active call. No `--also` (634 item 2(l): no NBA source is built, so nothing moves from logs/availability/).
 - THE ORDER (spec 4): the units are read, then the source's lock is taken NON-BLOCKING and held to the end. Under it:
   the store is checked again, then everything is PRINTED before anything is removed (rows by table and the store's
-  sha256; the claims per lineage, #1114 item 2; the payloads, the bench files and the receipts, counts and bytes;
+  sha256; the claims per lineage, #1114 item 2; the payloads, the bench files, the receipts and the score's reports,
+  counts and bytes;
   every other entry under <source>/; the private backups, each named). Byte counts are lstat's, so a symlink inside
   a folder counts its own size, never its target's (critique F21). Then `<source>/` and PRIVATE_BACKUP_DIR/<source>/
   (#1114 item 13, option 1) are removed whole, with any file of the source's backup pattern lying loose at the top
   of PRIVATE_BACKUP_DIR. Then THE CHECK, still under the lock: the folder is gone, the backups folder is gone, and no
   file of the source's pattern (the backup, its .sha256, a .partial) is left anywhere under PRIVATE_BACKUP_DIR. A
   failed check exits 2 and writes NO receipt. A passed one appends one receipt:
-  {"kind": "private-destroy", "source", "type", "rows", "lineages", "payloads", "bench", "receipts", "backups",
-  "ruling"}. The lock file stays behind (it holds no row and no text).
+  {"kind": "private-destroy", "source", "type", "rows", "lineages", "payloads", "bench", "receipts", "reports",
+  "backups", "ruling"}. The lock file stays behind (it holds no row and no text).
 
 The systemctl runner and the receipt writer are injected (the CLI passes sp_common.append_receipt); the module's
 default runner is the read-only call sp_deploy uses (never a shell; a call that cannot run is exit 127).
@@ -51,6 +52,7 @@ KIND = "private-destroy"
 BENCH = "bench"
 PAYLOADS = "payloads"
 RECEIPTS = "receipts"
+REPORTS = "reports"
 
 # The templated unit PR 2 ships (spec 3); its instance name is the source's name.
 UNIT_PREFIX = "sp-inferred@"
@@ -269,15 +271,15 @@ def inventory(source: str, store_type: str, folder: Path, broot: Path) -> dict:
     """Everything the destroy will remove, read before it removes anything."""
     db = folder / st.STORE_FILE
     rows, lineages = _rows(db, store_type)
-    known = {st.STORE_FILE, PAYLOADS, BENCH, RECEIPTS}
+    known = {st.STORE_FILE, PAYLOADS, BENCH, RECEIPTS, REPORTS}
     parts = {}
-    for name in (PAYLOADS, BENCH, RECEIPTS):
+    for name in (PAYLOADS, BENCH, RECEIPTS, REPORTS):
         p = folder / name
         parts[name] = _tally(p) if p.is_dir() and not p.is_symlink() else {"files": 0, "bytes": 0, "names": []}
     other = {"files": 0, "bytes": 0, "names": []}
     for e in sorted(os.scandir(folder), key=lambda e: e.name):
         p = Path(e.path)
-        # a payloads/, bench/ or receipts/ that is not a real folder is printed with the rest, never skipped
+        # a payloads/, bench/, receipts/ or reports/ that is not a real folder is printed with the rest, never skipped
         if e.name in known and (e.name == st.STORE_FILE or (p.is_dir() and not p.is_symlink())):
             continue
         t = _entry_tally(p)
@@ -295,7 +297,7 @@ def inventory(source: str, store_type: str, folder: Path, broot: Path) -> dict:
         backups["names"].append(n)
     return {"store_sha256": st._sha256(db), "store_bytes": os.lstat(db).st_size, "rows": rows,
             "lineages": lineages, "payloads": parts[PAYLOADS], "bench": parts[BENCH], "receipts": parts[RECEIPTS],
-            "other": other, "backups": backups, "loose": loose}
+            "reports": parts[REPORTS], "other": other, "backups": backups, "loose": loose}
 
 
 def _counts(t: dict) -> dict:
@@ -313,7 +315,7 @@ def _lines(source: str, store_type: str, ruling: str, folder: Path, bdir: Path, 
                    + (", ".join(f"{lin} {n}" for lin, n in inv["lineages"].items()) or "none (no claim stored)"))
     t = inv["payloads"]
     out.append(f"  payloads/: {t['files']} files, {t['bytes']} bytes")
-    for name in (BENCH, RECEIPTS):
+    for name in (BENCH, RECEIPTS, REPORTS):
         t = inv[name]
         out.append(f"  {name}/: {t['files']} files, {t['bytes']} bytes" + (": " + ", ".join(t["names"])
                                                                            if t["names"] else ""))
@@ -408,7 +410,8 @@ def run(source: str, ruling: str, *, write_receipt, echo=print, runner=None, wan
             echo(f"  ✓ check: {folder} gone; {bdir} gone; no {source}_* backup, .sha256 or .partial under {broot}")
             rec = {"kind": KIND, "source": source, "type": store_type, "rows": inv["rows"],
                    "lineages": inv["lineages"], "payloads": _counts(inv["payloads"]), "bench": _counts(inv["bench"]),
-                   "receipts": _counts(inv["receipts"]), "backups": _counts(inv["backups"]), "ruling": ruling}
+                   "receipts": _counts(inv["receipts"]), "reports": _counts(inv["reports"]),
+                   "backups": _counts(inv["backups"]), "ruling": ruling}
             try:
                 write_receipt(rec)
             except OSError as e:

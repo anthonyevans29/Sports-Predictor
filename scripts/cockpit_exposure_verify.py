@@ -244,7 +244,7 @@ def main():
         # fill is taken out first, so nothing is excluded and the sold count alone keeps the block (the empty guard).
         page.evaluate("""(()=>{const L=loadLedger(); L.fills=L.fills.filter(f=>f.ticker!=='KXNFLGAME-26SEP28KCKC-KC');
             L.fills.forEach(f=>{f.close_fee=0.02;});
-            localStorage.setItem('bd_ledger_v1', JSON.stringify(L)); renderLedger();})()""")
+            saveLedger(L); renderLedger();})()""")   # the page's own save (834 item 1, #1409: it no longer takes a text written under it)
         card = page.inner_text("#realized")
         ek = "how each lot closed, of every sport fill"           # the exposure's clause, not the Desk's lot line
         lc = card[card.find(ek):][:300] if ek in card else "(no exposure lot clause on the card)"

@@ -775,8 +775,10 @@ def report(pop: dict, s, has_stamp: bool, hdr: dict) -> tuple[list[str], dict]:
 def main(argv=None, echo=print) -> int:
     ap = argparse.ArgumentParser(description="addendum 446 item 2 (Refs #348): the PL closing-page book age receipt")
     ap.add_argument("--exports", required=True,
-                    help="the closing pages: a flat directory of closing_*.json (exports/host/) or a tree of dated "
-                         "folders <YYYY-MM-DD>/ (the mirror's host/); latest/ never read")
+                    help="the closing pages: a flat directory of closing_*.json (the host's own exports/, the source "
+                         "for the season) or a tree of dated folders <YYYY-MM-DD>/ (the mirror's host/, 14 days); the "
+                         "laptop's exports/host/ is not kept current, never the season (addendum 478 item 1(c)); "
+                         "latest/ never read")
     ap.add_argument("--db", default=None,
                     help="REQUIRED: a .backup copy OUTSIDE data/ (the host's pulled backup), opened mode=ro + "
                          "immutable=1 (addendum 198 item 6(ii)); without it, exit 2, nothing read")

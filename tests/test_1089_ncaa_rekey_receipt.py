@@ -145,6 +145,52 @@ def test_an_unreadable_copy_is_refused_one_line_exit_2(tmp_path, capsys, kind):
     assert sorted(x.name for x in tmp_path.iterdir()) == before       # nothing created beside it
 
 
+UNREADABLE = {        # what the copy lacks or holds -> the error's class and SQLite's own words, never a stored value
+    "a column the ORM maps": ("ALTER TABLE teams DROP COLUMN short_name", "OperationalError: no such column: "
+                                                                          "teams.short_name"),
+    "a sport our enum lacks": ("UPDATE competitions SET sport = 'CURLING 842'", "LookupError"),
+    "text that is not UTF-8": ("UPDATE teams SET name = CAST(X'FF383432' AS TEXT)", "OperationalError"),
+    "ids that are not JSON": ("UPDATE teams SET external_ids = '{842'", "JSONDecodeError"),
+    "a column load() reads": ("ALTER TABLE matches DROP COLUMN status_raw", "OperationalError: no such column: "
+                                                                            "status_raw")}
+
+
+@pytest.mark.parametrize("extra", [[], ["--reconstruct-merges"]])
+@pytest.mark.parametrize("case", sorted(UNREADABLE))
+def test_a_copy_that_opens_and_cannot_be_read_whole_is_refused_one_line_exit_2(tmp_path, capsys, monkeypatch, case, extra):
+    """Addendum 842 item 1(b)(i): "a copy that the ORM cannot read now ends in a traceback: it is refused in the script's
+    own one line". The live file keeps its traceback: its fault is the machine's, not an argument's."""
+    sql, said = UNREADABLE[case]
+    p = tmp_path / "old.db"
+    con = sqlite3.connect(p)
+    _tables(con)
+    con.execute(sql)
+    con.commit()
+    con.close()
+    before = p.read_bytes()
+    argv = ["--competition", "C1089", "--now", NOW, *extra, *(["--backup", str(p)] if extra else [])]
+    assert rr.main([*argv, "--db", str(p)]) == 2
+    out = capsys.readouterr().out
+    assert out == (f"REFUSED: --db {p.resolve()}: the copy cannot be read whole ({said}); no fallback; no count "
+                   "printed\n")
+    assert p.read_bytes() == before and [x.name for x in tmp_path.iterdir()] == ["old.db"]
+    monkeypatch.setattr(rr, "db_kind", lambda arg: ("live", p))
+    with pytest.raises(Exception) as e:
+        rr.main(argv)
+    assert not isinstance(e.value, SystemExit) and capsys.readouterr().out == ""
+
+
+def test_a_bug_of_ours_is_never_read_as_a_bad_copy(tmp_path, capsys, monkeypatch):
+    p = wal_copy(tmp_path / "copy.db")
+
+    def bug(*a):
+        raise KeyError("ours")
+    monkeypatch.setattr(rr, "placeholder_ids", bug)
+    with pytest.raises(KeyError):
+        rr.main(["--competition", "C1089", "--db", str(p), "--now", NOW])
+    assert "REFUSED" not in capsys.readouterr().out
+
+
 def test_reconstruct_on_an_unreadable_copy_is_refused_one_line_exit_2(tmp_path, capsys, monkeypatch):
     p = wal_copy(tmp_path / "copy.db")
     pre = tmp_path / "pre.backup"

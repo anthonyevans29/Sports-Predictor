@@ -3394,10 +3394,10 @@ $("windowFile").addEventListener("change",async e=>{
   ingestWindowText(await f.text());
   e.target.value="";
 });
-function ingestWindowText(text){
+function ingestWindowText(text,name){
   try{ const doc=JSON.parse(text);
     if(!doc.window||!Array.isArray(doc.fixtures)) throw new Error("not a window card (needs window + fixtures)");
-    renderWindow(doc); return true;
+    takeCardStatuses(doc,name); renderWindow(doc); return true;
   }catch(err){ $("nextSummary").textContent="Could not read window card: "+err.message; $("nextTable").hidden=true; return false; }
 }
 
@@ -3416,7 +3416,7 @@ const MODEL_COMPETITIONS={PL:{name:"Premier League",said:"the Premier League",ta
 const MODEL_RULES={SOCCER:{chance:5000,gap:4,thin:3,priced:4}};
 const MODEL_OLD_H=24, MODEL_NEAR=300;
 const MODEL_ROLE="host";
-let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelDrawn={}, modelTimer=null;
+let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelSaid={}, modelDrawn={}, modelTimer=null;
 function mvNum(v){ return typeof v==="number"&&isFinite(v)?v:null; }
 function mvInt(v){ return Number.isInteger(v)&&v>=0?v:null; }
 function mvTen(p){ const v=mvNum(p); return v==null?null:Math.round(v*10000); }   // a chance as whole ten-thousandths
@@ -3450,6 +3450,7 @@ function mvCompName(code){ const c=MODEL_COMPETITIONS[code]; return c?c.name:`Co
 
 // --- which rows, and which one row a game --------------------------------------------------------------------------
 function mvLaptop(name){ return String(name||"").startsWith("laptop/"); }
+function mvMarked(p){ return typeof p.prediction_withheld==="string"&&p.prediction_withheld!==""; }
 function mvDead(r){ return ["postponed","cancelled","stale_orphan"].includes(r.p.status); }   // the row's own status
 function mvRows(docs){
   const out=[];
@@ -3460,7 +3461,7 @@ function mvRows(docs){
       out.push({p,laptop:mvLaptop(d.name),certified:doc.certification==null,sport:String(doc.sport||"").toUpperCase(),
         comp:String(p.competition||doc.competition_code||doc.sport||"").toUpperCase(),
         last:!!doc.closing,at:utcMs(doc.desk_meta&&doc.desk_meta.as_of),kick:utcMs(p.utc_date),
-        held:typeof p.prediction_withheld==="string"&&p.prediction_withheld!==""}); } }
+        held:mvMarked(p)}); } }
   return out;
 }
 // one game: the same id and teams; or the same teams and the same start (two machines give one game two ids)
@@ -3475,10 +3476,36 @@ function mvCalledOff(docs,cover){
   return off;
 }
 // The next kick-off's file replaces the one that named the game, so what a file said is kept for the sitting: loadDocs
-// calls this before the files loaded are replaced. Only a later comparison of the game itself lifts it (mvPickRow).
+// calls this before the files loaded are replaced. A later word on the game lifts it (mvSaid).
 function keepModelCalledOff(){ const key=o=>[o.id,o.comp,o.sport,o.status,o.at].join("|"), have=new Set(modelOff.map(key));
   try{ for(const o of mvCalledOff(modelDocs,coverageDoc)) if(!have.has(key(o))) modelOff.push(o); }catch(e){ console.log("model view", e); }
-  return modelOff; }
+  try{ keepComparisonWords(modelDocs); }catch(e){ console.log("model view", e); }
+  return modelOff.concat(Object.values(modelSaid)); }
+// What the host's files said of a game: its status (852 item 1(b)) and the mark that holds a forecast (646 item 5(c): "no
+// forecast from this or any earlier file"). Each comparison says it, and so does the hourly card, made after them (862 item
+// 2(a)). The newest word on a game at each start is kept for the sitting, whichever file is loaded last: a hold stays when
+// the next kick-off's file replaces the one that said it, and so does the later word that lifted it. The teams go with the
+// word: one id can be two games.
+function keepWord(o){ if(!isFinite(o.at)||o.match_id==null) return;
+  const k=[o.comp,o.match_id,o.home_team,o.away_team,utcMs(o.utc_date)].join("|"), had=modelSaid[k]; if(!had||o.at>=had.at) modelSaid[k]=o; }
+function mvWordOf(f,comp,sport,at,compared){ return {match_id:f.match_id,comp:String(comp||"").toUpperCase(),sport:String(sport||"").toUpperCase(),status:f.status,at,
+  utc_date:f.utc_date,home_team:f.home_team,away_team:f.away_team,held:mvMarked(f),compared:!!compared}; }
+function keepComparisonWords(docs){
+  for(const {name,doc} of docs) if(doc&&doc.engine!=="model_shadow"&&Array.isArray(doc.predictions)&&!mvLaptop(name)) for(const p of doc.predictions)
+    if(p&&typeof p==="object") keepWord(mvWordOf(p,p.competition||doc.competition_code||doc.sport,doc.sport,utcMs((doc.desk_meta||{}).as_of),true)); }
+function keepCardStatuses(doc,name){
+  if(!mvLaptop(name)) for(const f of doc.fixtures) if(f&&typeof f==="object") keepWord(mvWordOf(f,f.competition,f.family,utcMs(doc.exported_at))); }
+function takeCardStatuses(doc,name){ try{ keepCardStatuses(doc,name); }catch(e){ console.log("model view", e); } if(!$("modelView").hidden) drawModelCards(); }
+// The words on one game (`its`: the rows that are it), oldest first: those above, and a run before kick-off or a day's list
+// that found it off, each unless a comparison of the host's loaded is later. Those two name an id of the host's and no team; a word that
+// names the teams is of the same game by mvSame. A card that lists the game at another start (over an hour away) lifts
+// nothing said of this one.
+function mvSaid(off,its,rows,code,fam){ const p=mvNewest(its).p;
+  return off.filter(o=>(o.comp===code||o.sport===fam)&&its.some(r=>o.home_team===undefined?!r.laptop&&r.p.match_id===o.id:mvSame(r.p,o))
+    &&!(o.held===false&&!o.compared&&!mvDead({p:o})&&redatedLabel(o.utc_date,p.utc_date))&&!rows.some(r=>!r.laptop&&r.at>o.at)).sort((a,b)=>a.at-b.at); }
+// a mark that no later word without it follows: where one file gives a game two rows, the marked one holds it. The laptop's
+// later comparison lifts nothing that the host said (865 item 2(a))
+function mvHeld(words){ const said=words.filter(o=>o.held!==undefined); return said.some(r=>r.held&&!said.some(q=>!q.held&&q.at>r.at&&(r.laptop||!q.laptop))); }
 function mvGames(rows,off){
   const games=[];
   for(const r of rows){ const g=games.find(x=>x.comp===r.comp&&x.rows.some(y=>mvSame(y.p,r.p))); if(g) g.rows.push(r); else games.push({comp:r.comp,rows:[r]}); }
@@ -3489,11 +3516,11 @@ function mvPickRow(g,off){
   const newest=mvNewest(g.rows), kick=newest.kick;
   const before=g.rows.filter(r=>isFinite(r.at)&&!(isFinite(kick)&&r.at>=kick)), last=before.filter(r=>r.last&&!redatedLabel(r.p.utc_date,newest.p.utc_date));   // a run for an old date is no run for the new one
   const row=mvNewest(last.length?last:before);
-  // held (646 item 5(c)): the row shown carries the mark, or a marked row that no later unmarked one follows
-  const held=!!(row&&row.held)||g.rows.some(r=>r.held&&!g.rows.some(q=>!q.held&&q.at>r.at));
-  // called off, until a later comparison of the game follows
-  const gone=mvDead(newest)?newest.p:off.filter(o=>g.rows.some(r=>!r.laptop&&r.p.match_id===o.id&&(o.comp===r.comp||o.sport===r.sport))
-    &&!g.rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at).pop();
+  const said=mvSaid(off,g.rows,g.rows,g.comp,newest.sport), now=said.filter(o=>o.at===said[said.length-1].at);
+  // held (646 item 5(c)): the row shown carries the mark, or the newest word on it does
+  const held=!!(row&&row.held)||mvHeld(g.rows.concat(said));
+  // called off, until a later comparison of the game follows, or a card that lists it again: of two rows in one file, one still to be played
+  const gone=mvDead(newest)?newest.p:now.length&&now.every(o=>o.held===undefined||mvDead({p:o}))?now[0]:null;
   // `run`: the row is the run before THIS start (852 item 1(b)); one for a start moved since names nothing called off at the new one
   return {comp:g.comp,newest,kick,row,run:last.length>0&&row.kick===kick,held,gone:gone?String(gone.status||"").toUpperCase():null};
 }
@@ -3712,8 +3739,10 @@ function mvRecordHTML(code,tally){
 // own), where the match day's own list says LIVE
 function mvLastLive(cover,lists,x){ const s=mvStatus(cover,x.code); return (s==null?mvStatus(lists[x.day],x.code):s)==="LIVE"; }
 function mvLastHTML(st){
-  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), games=mvGames(mvRows(st.docs));
-  const isHeld=code=>x=>games.some(g=>g.comp===code&&g.held&&mvSame({home_team:x.home_team,away_team:x.away_team,match_id:x.match_id,utc_date:x.date},g.newest.p));
+  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), loaded=mvRows(st.docs);
+  // held before its start, by the newest word on the mark: the next day's list no longer names the game, so the words kept say it
+  const isHeld=code=>x=>{ const p={home_team:x.home_team,away_team:x.away_team,match_id:x.match_id,utc_date:x.date};
+    return mvHeld(loaded.filter(r=>r.comp===code&&mvSame(p,r.p)).concat(mvSaid(st.off||[],[{p}],[],code,null))); };
   let h="", said=false;
   for(const code of codes){
     const x=have.filter(y=>y.code===code).sort((a,b)=>a.day<b.day?1:-1)[0]; if(!mvLastLive(st.cover,st.lists,x)) continue;
@@ -3772,7 +3801,7 @@ async function modelFindLast(){
     end(!found.length?"none":live?"done":"unlisted",found);
   }catch(e){ console.log("model view: the last match day", e); end("failed"); }
 }
-function modelState(){ return {docs:modelDocs,cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast}; }
+function modelState(){ return {docs:modelDocs,cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast,off:keepModelCalledOff()}; }
 // A part is redrawn only where its words change, and an expander the reader opened is open again after it. A file this
 // view cannot draw says so here and stops nothing else on the page.
 function mvGuard(id,make){
@@ -3985,7 +4014,7 @@ async function ghApplyLoad(folder,got,total,folded,failedNames,partial,seq){
   let did={coverage:0,refused:[]};
   modelNewLoad();                               // the Model view (#1266)
   if(desk.length) did=await loadDocs(desk);
-  let winOK=0; for(const w of win) if(ingestWindowText(w.text)) winOK++;
+  let winOK=0; for(const w of win) if(ingestWindowText(w.text,w.name)) winOK++;
   const failed=failedNames.length;
   // 2(d) "the note then says "PARTIAL" in the summary line"
   const said=(partial?`PARTIAL — the operator loaded the ${got.length} that read, knowingly: `:"")

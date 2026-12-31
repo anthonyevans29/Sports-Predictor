@@ -130,10 +130,11 @@ ONCE PER MACHINE-ERA (231 item 2(a); 232 item 2): match ids are machine-local, s
 files with THAT machine's copy, and counts the rows of ONE era, bounded by the closing run's start instant in UTC
 (232 item 2(b)). The laptop run: --exports the laptop's own exports/ (its closing_NFL_*.json), --db the laptop's
 .backup copy, --through the era boundary (2026-10-26T12:00:00Z, the architect's block passes it). The host run:
---exports the laptop's cumulative pull of the host's exports, exports/host/ (deploy/hosting/pull_exports.py: a flat
-directory, nothing pulled ever removed; 232 item 2(c)), --db the host's pulled backup, --from the era boundary. The
-mirror checkout's host/ tree (host/<YYYY-MM-DD>/closing_NFL_*.json) is read the same way and stays a second source;
-its 14-day retention is not in the receipt's path (232 item 2(c); a line for the record). The two consoles are posted
+--exports the host's own exports directory for the season (a read of the whole season runs on the host, on a daily
+backup, by the architect's block), or the mirror checkout's host/ tree (host/<YYYY-MM-DD>/closing_NFL_*.json, read the
+same way) for 14 days, with the host's pulled backup as --db; --from the era boundary. The laptop's exports/host/
+(deploy/hosting/pull_exports.py), 232 item 2(c)'s source, is "not kept current, never the season" (addendum 478 item
+1(c), which replaces 232 item 2(c) on the source). The two consoles are posted
 together; each console's COUNT is ONE run's count, labelled with its era and its bound (232 item 2(a)); the script
 takes no other run's count as an input and adds none: the sum is the architect's arithmetic on the two consoles,
 stated on #446 (232 item 2(a), which replaces 231 item 2(a)'s "the two counts' sum, stated on both consoles": no
@@ -168,7 +169,7 @@ WHAT IT READS (each reading the conservative one, law 4; the keys are printed wi
   <exports>/<YYYY-MM-DD>/, so --exports the mirror's host/ tree reads host/<date>/closing_NFL_*.json, 231 item 2(a);
   latest/ is never read, its files being copies of a dated folder's newest, which would read one run twice; no other
   subfolder is read; a file name found in more than one dated folder is counted on the SOURCES line, each copy read,
-  the newest folder's copy the later of two equal runs; a flat directory, exports/host/ the laptop's pull, and a tree
+  the newest folder's copy the later of two equal runs; a flat directory, the host's exports/, and a tree
   of dated folders, the mirror's, are read alike, 232 item 2(c)), the closing family NFL, the rows of the runs IN THE
   BOUND only (THE BOUND above). One row per game, exec_cohorts' rule (the void rule's selection): the newest
   run's row whose recorded start is within the Desk's clock drift (desk_policy.DESK_CLOCK_DRIFT) of the match's

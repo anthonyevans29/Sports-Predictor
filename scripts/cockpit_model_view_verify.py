@@ -103,6 +103,10 @@ def run(pw, width, dark, zone, shots, cover=True):
         check("a tap shows how one game's outlook changed, oldest first", past.count() == 3 and "2:05 AM ET" in past.first.inner_text(), past.count())
         check("it read that game's own files alone, and the expander stayed open", page.evaluate("n=>window.asked.slice(n)", asked) == [
             "host", "host/2027-01-16", "host/2027-01-16/soccer_PL_2027-01-16_to_2027-01-19.json", "host/2027-01-16/closing_SOCCER_2027-01-16T1500Z.json"])
+        check("the button tapped is gone, and its expander's line holds the focus", page.evaluate(
+            "document.activeElement.tagName==='SUMMARY'&&document.activeElement.closest('details')===document.querySelector('#modelCards details[open]')"))
+        check("it says when it looked, and offers to look again", "These were looked for at Sat, Jan 16, 9:30 AM ET." in page.locator("#modelCards").inner_text()
+              and page.locator("#modelCards details[open] button.mv-past").inner_text() == "Look again")
         page.evaluate("document.querySelector('#modelLastDay details').open=true")
         page.click("#tabDesk")
         page.click("#tabModel")

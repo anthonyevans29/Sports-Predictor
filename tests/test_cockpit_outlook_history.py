@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from deploy.hosting import closing
+from deploy.hosting.chains import CHAINS
 from tests import cockpit_words as words
 from tests.test_cockpit_model_view import COVER, GOOD, KO, NOW, desk, game, page, tree
 from tests.test_cockpit_withheld_row_647 import _cockpit, _fn
@@ -26,14 +27,19 @@ def utc(d, h, m=0, month=1):
     return datetime(2027, month, d, h, m, tzinfo=timezone.utc)
 
 
-def at(when, p, fair, injuries=(3, 2), stamp=None, kal=None, made=None, ko=SUN, mid=1, closing=False, **kw):
-    """One comparison's file: the game the test is about, and one more of the same round."""
+def at(when, p, fair, injuries=(3, 2), stamp=None, kal=None, legs=None, lists=None, made=None, ko=SUN, mid=1, closing=False, **kw):
+    """One comparison's file: the game the test is about, and one more of the same round. `legs`, `lists`: the reading times of
+    Kalshi's three prices and of the two injury lists."""
     doc = desk([game(mid, "Aldmere", "Brackwell", p=p, fair=fair, injuries=injuries, ko=ko, **kw), game(9, "Corley", "Dunmore", ko=ko, **GOOD)],
                when, closing)
     r = doc["predictions"][0]
     r["market"]["books_source_updated_at"] = (when - timedelta(minutes=50)).isoformat() if stamp is None else stamp or None
     if "kalshi" in r["market"]:
-        r["market"]["kalshi"]["captured_at"] = (when - timedelta(minutes=2)).isoformat() if kal is None else kal or None
+        read = (when - timedelta(minutes=2)).isoformat() if kal is None else kal or None
+        r["market"]["kalshi"]["captured_at"] = read
+        r["kalshi_legs_captured_at"] = dict(zip(("HOME", "DRAW", "AWAY"), (read,) * 3 if legs is None else legs)) if legs != () else None
+    for side, x in zip(("home", "away"), lists or ((when - timedelta(minutes=5)).isoformat(),) * 2):
+        r["input_quality"]["injuries"][side]["synced_at"] = x
     if r["prediction"]:
         r["prediction"]["computed_at"] = made or (when - timedelta(minutes=1)).isoformat()
     return doc
@@ -46,7 +52,7 @@ SUN_LAST = "closing_SOCCER_2027-01-17T1400Z.json"
 THREE = tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: B, SUN_LAST: C, "closing_SOCCER_2027-01-17T1630Z.json": {}, "nfl_predictions_2027-01-17.json": {}}})
 
 
-def tap(tmp_path, files, docs=None, cover=SUNDAY, now="2027-01-17T13:40:00Z", ready=True, fail=(), then="", key="PL 1"):
+def tap(tmp_path, files, docs=None, cover=SUNDAY, now="2027-01-17T13:40:00Z", ready=True, fail=(), then="", key="PL Aldmere v Brackwell"):
     """The view with `docs` loaded, then the tap. {before, reading, after: the cards' markup; asked: every path read}."""
     docs = [B] if docs is None else docs
     stubs = f"""const TREE={json.dumps(files)}, asked=[]; let FAIL={json.dumps(list(fail))}; Date.now=()=>Date.parse("{now}");
@@ -80,13 +86,14 @@ def test_nothing_is_read_before_the_tap_and_then_only_this_games_files(tmp_path)
 def test_each_comparison_stands_with_the_model_the_injury_lists_the_bookmakers_and_kalshi(tmp_path):
     said, rows = part(tap(tmp_path, THREE)["after"])
     assert list(rows) == ["2027-01-16T11:05:00.000Z", "2027-01-17T11:05:00.000Z", "2027-01-17T13:25:00.000Z"]      # oldest first; the loaded one once
-    assert said.startswith("The model gave a win for Aldmere 52.1% at the first comparison we hold and 54.8% at the last. What moved a chance is not in the files.")
+    assert said.startswith("The model gave a win for Aldmere 52.1% at the first comparison we hold and 54.8% at the last. The files do not say how much each input moved it.")
     assert rows["2027-01-16T11:05:00.000Z"] == (
         "Sat, Jan 16, 6:05 AM ET, 26 hours 55 minutes before the start The model 52.1% 26.0% 21.9% Bookmakers 50.1% 26.8% 23.1% Kalshi 50.1% 26.8% 23.1% "
         "Names on the injury list: Aldmere 3, Brackwell 2. Bookmakers: the average of 6, their margin removed; up to 50 min old at comparison. "
         "Kalshi: its prices scaled to add up to 100%; the newest was read Sat, Jan 16, 6:03 AM ET.")
     assert "Names on the injury list: Aldmere 3, Brackwell 5." in rows["2027-01-17T11:05:00.000Z"] and "cannot tell" not in said
-    assert said.endswith(KEPT) and "Try again" not in said and not words.offences(said)
+    assert said.endswith(f"{KEPT} These were looked for at Sun, Jan 17, 8:40 AM ET. One made since is not here. Look again")
+    assert "Try again" not in said and not words.offences(said)
 
 
 def test_after_the_tap_the_card_stands_on_the_comparison_found(tmp_path):
@@ -107,6 +114,14 @@ OLD_BOOK = "At least one bookmaker's price had not been updated since the compar
     (dict(stamp="2027-01-16T10:15:00Z", books=1), "The bookmaker's price had not been updated since the comparison before, so we cannot tell how much the bookmakers moved."),
     (dict(stamp=""), "We do not know when these bookmakers' prices were updated, so we cannot tell how much they moved since the comparison before."),
     (dict(kal="2027-01-16T11:03:00"), "Kalshi's prices had not been read again since the comparison before, so we cannot tell how much they moved."),
+    (dict(kal="2027-01-16T11:03:00", legs=()), "Kalshi's prices had not been read again since the comparison before, so we cannot tell how much they moved."),   # a file from before the three times
+    (dict(legs=("2027-01-17T11:03:00", "2027-01-16T11:05:00", "2027-01-15T11:03:00")),                # the newest of the three was read since
+     "Some of Kalshi's prices had not been read again since the comparison before, so we cannot tell how much they moved."),
+    (dict(legs=("2027-01-17T11:03:00", None, "2027-01-17T11:03:00")),
+     "We did not record when Kalshi's prices were read, so we cannot tell how much they moved since the comparison before."),
+    (dict(lists=("2027-01-16T11:00:00Z", "2027-01-16T11:05:00Z")), "The injury lists had not been read again since the comparison before."),
+    (dict(lists=("2027-01-17T11:00:00Z", "2027-01-16T07:00:00Z")), "The injury list of Brackwell had not been read again since the comparison before."),
+    (dict(lists=(None, "2027-01-17T11:00:00Z")), None),
     (dict(kal=""), "We did not record when Kalshi's prices were read, so we cannot tell how much they moved since the comparison before."),
     (dict(made="2027-01-16T11:04:00+00:00"), "The model had made no new forecast since the comparison before."),
 ])
@@ -114,9 +129,75 @@ def test_what_hides_a_move_is_said(tmp_path, kw, said):
     b = at(utc(17, 11, 5), (.540, .252, .208), (.505, .266, .229), **kw)
     text, rows = part(tap(tmp_path, tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: b}}), docs=[b])["after"])
     first, second = rows.values()
-    every = [x for x in (OLD_BOOK, "cannot tell", "made no new forecast") if x in second]
+    every = [x for x in (OLD_BOOK, "cannot tell", "made no new forecast", "not been read again") if x in second]
     assert (said in second if said else not every) and not any(x in first for x in ("cannot tell", "no new forecast"))
     assert not words.offences(text)
+
+
+def test_a_comparison_between_two_that_shows_nothing_hides_no_old_price(tmp_path):
+    """Held, or with no whole book: the next one is set beside the last that did show the price."""
+    since = "since the comparison of Sat, Jan 16, 6:05 AM ET"
+    old = dict(stamp="2027-01-16T10:15:00Z", kal="2027-01-16T11:03:00", made="2027-01-16T11:04:00+00:00")
+    b = at(utc(17, 11, 5), (.521, .260, .219), (.501, .268, .231), **old)
+    held = at(utc(16, 20, 5), (.521, .260, .219), (.501, .268, .231), mark="mismatch", **old)
+    bare = at(utc(16, 20, 5), (.521, .260, .219), None, kalshi=False, stamp="", made="2027-01-16T11:04:00+00:00")
+    for mid, model in ((held, since), (bare, "since the comparison before")):
+        last_ = list(part(tap(tmp_path, tree(**{"2027-01-16": {DAY: A, "soccer_PL_2027-01-16.json": mid}, "2027-01-17": {DAY: b}}), docs=[b])["after"])[1].values())[2]
+        assert (f"The model had made no new forecast {model}." in last_
+                and f"At least one bookmaker's price had not been updated {since}, so we cannot tell how much the bookmakers moved." in last_
+                and f"Kalshi's prices had not been read again {since}, so we cannot tell how much they moved." in last_)
+
+
+def test_the_first_sentence_says_no_more_than_the_files_do(tmp_path):
+    same = at(utc(17, 11, 5), (.5212, .260, .2188), (.505, .266, .229))                              # another figure, the same as printed
+    files = tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: same}})
+    said = part(tap(tmp_path, files, docs=[same])["after"])[0]
+    assert "The model gave a win for Aldmere 52.1% at the first comparison we hold and the same at the last. Chance at" in said
+    files["host"].insert(0, {"name": "2027-01-15"})                                                   # an earlier folder that does not read
+    assert "at the first comparison we could read and the same" in part(tap(tmp_path, files, docs=[same])["after"])[0]
+
+
+def test_the_hourly_refresh_writes_the_days_list_under_a_name_of_its_own(tmp_path):
+    """The host's refresh of the last hour before a game (chains, freshen:SOCCER) names no end day: the next 36 hours."""
+    name, mid = "soccer_PL_2027-01-17.json", at(utc(17, 12, 40), (.544, .250, .206), (.507, .265, .228))
+    said, rows = part(tap(tmp_path, tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: B, name: mid}}))["after"])
+    assert len(rows) == 3 and "54.4%" in rows["2027-01-17T12:40:00.000Z"]
+    # one written 36 hours before the start is read, one of a day earlier or of the day after is not
+    got = tap(tmp_path, tree(**{"2027-01-15": {"soccer_PL_2027-01-15.json": A}, "2027-01-16": {"soccer_PL_2027-01-16.json": A},
+                                "2027-01-17": {DAY: B, "soccer_PL_2027-01-18.json": A}}))
+    assert [x for x in got["asked"] if x.endswith(".json")] == ["host/2027-01-16/soccer_PL_2027-01-16.json", f"host/2027-01-17/{DAY}"]
+    step = CHAINS["freshen:SOCCER"]["steps"][-1]
+    assert step[0] == "export-predictions" and not {"--out", "--start", "--end", "--date"} & set(step)
+    src = open("cli.py", encoding="utf-8").read()
+    assert "SLATE_WINDOW_H = 36 " in src and 'stamp = start_date.strftime("%Y-%m-%d")' in src and 'out_path = f"exports/{sport_enum.value}{comp_part}_{stamp}.{suffix}"' in src
+
+
+def test_a_later_tap_finds_what_the_host_has_written_since(tmp_path):
+    """The page stays open: at the first tap the run before kick-off had not run, and the day's list was the morning's."""
+    morning = tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: B}})
+    now_ = {**THREE, f"host/2027-01-17/{DAY}": at(utc(17, 12, 30), (.541, .252, .207), (.505, .266, .229))}
+    then = f"""const n=asked.length; Object.assign(TREE,{json.dumps(now_)}); Date.now=()=>Date.parse("2027-01-17T13:50:00Z");
+      press("PL Aldmere v Brackwell"); out.again=box.innerHTML; await settle(); out.more=asked.slice(n);"""
+    got = tap(tmp_path, morning, now="2027-01-17T12:00:00Z", then=then)
+    said, rows = part(got["after"])
+    assert list(rows) == ["2027-01-16T11:05:00.000Z", "2027-01-17T11:05:00.000Z", "2027-01-17T12:30:00.000Z", "2027-01-17T13:25:00.000Z"]
+    assert "These were looked for at Sun, Jan 17, 8:50 AM ET." in said and "Looking for the earlier comparisons" in got["again"]
+    assert got["more"] == ["host", "host/2027-01-16", "host/2027-01-17", f"host/2027-01-17/{DAY}", f"host/2027-01-17/{SUN_LAST}"]      # yesterday's folder is over
+    # and where it does not read, what was found before still stands
+    for bad, state in ([f"host/2027-01-17/{SUN_LAST}"], "done"), (["host"], "failed"):
+        got = tap(tmp_path, THREE, then=f"""FAIL={json.dumps(bad)}; press("PL Aldmere v Brackwell"); await settle();""")
+        assert got["state"] == {"PL Aldmere v Brackwell": state} and "54.8%" in words.shown(got["after"].split("<table", 1)[0])
+
+
+def test_the_tap_finds_its_game_whatever_the_ids_and_the_start(tmp_path):
+    """The laptop numbers its games apart from the host, and a file found can hold another start."""
+    laptop = at(utc(17, 11, 5), (.540, .252, .208), (.505, .266, .229), mid=71)
+    got = tap(tmp_path, THREE, docs=[laptop])
+    assert len(part(got["after"])[1]) == 3
+    earlier = at(utc(17, 13, 25), (.548, .249, .203), (.509, .264, .227), ko=datetime(2027, 1, 17, 17, 30))
+    got = tap(tmp_path, tree(**{"2027-01-17": {DAY: B, "soccer_PL_2027-01-17.json": earlier}}))
+    said, rows = part(got["after"])
+    assert "Find them" not in said and "One comparison made when this game had a different start time is left out." in said and list(rows) == []
 
 
 def test_an_old_price_says_its_age_and_a_missing_one_is_a_dash(tmp_path):
@@ -157,7 +238,7 @@ def test_only_comparisons_before_the_start_and_for_this_date_of_the_game_count(t
     late = at(utc(17, 14, 5), (.600, .220, .180), (.509, .264, .227))
     said, rows = part(tap(tmp_path, tree(**{"2027-01-16": {DAY: moved}, "2027-01-17": {DAY: late}}), docs=[B])["after"])
     assert not rows and said.startswith("Only one comparison of this game was found, made Sun, Jan 17, 6:05 AM ET, so there is nothing to set beside it.")
-    assert "One comparison made for an earlier date of this game is left out." in said and "60.0%" not in said
+    assert "One comparison made when this game had a different start time is left out." in said and "60.0%" not in said
 
 
 def test_a_shadows_file_is_never_a_comparison(tmp_path):
@@ -171,11 +252,12 @@ def test_a_part_that_does_not_read_is_said_and_can_be_asked_again(tmp_path):
     for bad in ("host/2027-01-16", f"host/2027-01-16/{DAY}", f"host/2027-01-17/{SUN_LAST}"):
         got = tap(tmp_path, THREE, fail=[bad])
         said, rows = part(got["after"])
-        assert part_of in said and len(rows) == 2 and got["state"] == {"PL 1": "done"}
+        assert part_of in said and len(rows) == 2 and got["state"] == {"PL Aldmere v Brackwell": "done"}
         # the second try reads again only what did not read
-        again = tap(tmp_path, THREE, fail=[bad], then='FAIL=[]; const n=asked.length; press("PL 1"); await settle(); out.more=asked.slice(n);')
+        again = tap(tmp_path, THREE, fail=[bad], then='FAIL=[]; const n=asked.length; press("PL Aldmere v Brackwell"); await settle(); out.more=asked.slice(n);')
         assert len(part(again["after"])[1]) == 3 and "could not be read" not in part(again["after"])[0]
-        assert again["more"][0] == bad and "host" not in again["more"]
+        assert bad in again["more"] and [x for x in again["more"] if x.startswith("host/2027-01-16/")] == ([bad] if bad.startswith("host/2027-01-16/") else
+                                                                                                          [f"host/2027-01-16/{DAY}"] if bad == "host/2027-01-16" else [])
     for bad in (["host"], ["host/2027-01-16", "host/2027-01-17"]):
         got = tap(tmp_path, THREE, fail=bad)
         assert part(got["after"]) == ("The earlier comparisons could not be read, so nothing is said of them. Try again", {})
@@ -183,16 +265,16 @@ def test_a_part_that_does_not_read_is_said_and_can_be_asked_again(tmp_path):
         "The files are read through your GitHub connector, which is not connected in this view, so the earlier comparisons were not looked for. Try again")
 
 
-def test_a_second_game_of_the_round_reads_no_file_twice(tmp_path):
-    got = tap(tmp_path, THREE, then='press("PL 9"); await settle();')
-    assert len(got["asked"]) == len(set(got["asked"])) == 6
+def test_a_second_game_of_the_round_reads_no_file_of_a_day_that_is_over_twice(tmp_path):
+    got = tap(tmp_path, THREE, then='press("PL Corley v Dunmore"); await settle();')
+    assert got["asked"].count(f"host/2027-01-16/{DAY}") == 1 and got["asked"].count(f"host/2027-01-17/{DAY}") == 2
     assert len(part(got["after"])[1]) == len(part(got["after"], "Corley")[1]) == 3
 
 
 def test_a_new_load_begins_again_and_an_older_search_says_nothing_after_it(tmp_path):
     got = tap(tmp_path, THREE, then="modelPastClear(); drawModelCards();")
     assert part(got["after"])[0].endswith("Find them") and got["state"] == {}
-    late = tap(tmp_path, THREE, then='press("PL 1"); press("PL 1"); modelPastClear(); drawModelCards(); await settle();')
+    late = tap(tmp_path, THREE, then='press("PL Aldmere v Brackwell"); press("PL Aldmere v Brackwell"); modelPastClear(); drawModelCards(); await settle();')
     assert part(late["after"])[0].endswith("Find them") and late["state"] == {}
     html = _cockpit()
     assert "modelPastClear();" in _fn(html, "loadDocs")
@@ -209,13 +291,13 @@ def test_the_names_and_the_days_looked_in_are_the_hosts_own(tmp_path):
         a, b = day_re.match(closing.slate_file("SOCCER", written)).groups()
         assert a <= written.isoformat()
         assert (date.fromisoformat(b) - (written - timedelta(days=1))).days <= back                 # written by hand the day before, too
-    assert not day_re.match("soccer_PL_results_2027-01-16.json")
+    assert not day_re.match("soccer_PL_results_2027-01-16.json") and not day_re.match("soccer_PL_2027-01-16_to_2027-01-19_x.json")
 
 
 def test_a_competition_with_no_named_files_says_so_and_offers_no_tap(tmp_path):
     docs = [{**B, "competition_code": "ELC", "predictions": [{**r, "competition": "ELC"} for r in B["predictions"]]}]
     cover = {"date": "2027-01-17", "competitions": [{"code": "ELC", "status": "LIVE"}]}
-    got = tap(tmp_path, THREE, docs=docs, cover=cover, key="ELC 1")
+    got = tap(tmp_path, THREE, docs=docs, cover=cover, key="ELC Aldmere v Brackwell")
     assert part(got["after"])[0] == "Not available yet for this competition." and got["asked"] == []
 
 

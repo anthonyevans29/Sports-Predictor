@@ -948,9 +948,10 @@ def test_the_view_writes_nothing_and_names_nothing_fenced():
     src = region().split("// THE LIVE BOARD (#1266;")[0]          # the board has its own: tests/test_cockpit_live_board.py
     code = re.sub(r"//.*", "", src)
     assert not re.search(r"localStorage|saveLedger|loadLedger|gradeLedger|storeSet|window\.storage|sendPrompt|sampleNS|\brows\b\s*=[^>=]", code)
-    for key in ("home_names", "away_names", "shadow_units", "value_shadow", "kalshi_legs", "SP_ODDS_CAPTURE", "odds_capture",
+    for key in ("home_names", "away_names", "shadow_units", "value_shadow", "SP_ODDS_CAPTURE", "odds_capture",
                 "injury_factor", "no_side", "v23", "ledger", "stake"):
         assert key not in code, key
+    assert not re.search(r"kalshi_legs(?!_captured_at\b)", code)        # when each outcome's price was read, and never its order prices
     assert "..." not in re.sub(r"\[\.\.\.new Set\(|\{\.\.\.g\.row,kick:g\.kick\}|timeZone:\"America/New_York\",\.\.\.o|\(\.\.\.rest\.map|\[\.\.\.Object\.keys\(MODEL_COMPETITIONS\),\.\.\.listed\]", "", code)
     assert "JSON.stringify" not in code and "Object.entries" not in code
 

@@ -251,7 +251,7 @@ def test_480_the_flag_of_one_row(vid, stored, answers, grounds, flag_at_alba, wh
 
 def test_a_third_nations_game_at_a_ruled_ground_is_neutral():
     assert iv.derive(990001, "Borduria", "Borduria", _src())[0] is True
-    assert iv.provider_flag("Borduria", "Borduria") is False                  # the stored flags' side (160 item 3)
+    assert iv.provider_flag("Borduria", "Borduria") is False
 
 
 @pytest.mark.parametrize("a, b, differ", [
@@ -306,7 +306,8 @@ def test_431_a_game_to_come_and_a_new_row_are_derived_at_once_and_their_grounds_
     rows = {"line": ("Alba", 990001, "Borduria", True, R, FUTURE), "agrees": ("Alba", 990010, "Alba", False, R, FUTURE),
             "other": ("Alba", 990011, "Alba", False, R, FUTURE), "new, played": ("Borduria", 990012, None, None, None),
             "grounds": ("Alba", 990030, None, None, None, FUTURE), "no venue": ("Alba", None, None, None, None, FUTURE),
-            "unserved": ("Alba", 990099, None, None, None, FUTURE), "zero": ("Alba", 0, None, None, None, FUTURE)}
+            "unserved": ("Alba", 990099, None, None, None, FUTURE), "zero": ("Alba", 0, None, None, None, FUTURE),
+            "new": ("Alba", 990010, None, None, None, FUTURE)}
     ids = _world(rows)
     save, vd = _saves(tmp_path, {k: r[1] for k, r in rows.items()}, COUNTRIES)
     p = Provider({990010: "Alba", 990011: "Borduria", 990012: "Borduria"})
@@ -314,12 +315,14 @@ def test_431_a_game_to_come_and_a_new_row_are_derived_at_once_and_their_grounds_
     assert p.asked == [990010, 990011, 990012]                 # a line, (d), no id and no country need no answer
     assert not list(Path(vd).rglob("*.part"))
     assert _flags(ids) == {"line": False, "agrees": False, "other": None, "new, played": False, "grounds": None,
-                           "no venue": None, "unserved": None, "zero": None}
+                           "no venue": None, "unserved": None, "zero": None, "new": False}
     got = _stored(ids)
     assert got["line"][1] == "Borduria" and "venue 990001 -> Alba" in got["line"][2]   # the provider's country is kept
     assert got["agrees"][2] == got["no venue"][2] == got["zero"][2] == R
     assert iv.OTHER in got["other"][2] and iv.TWO_GROUNDS in got["grounds"][2]
-    assert _asked(r) == {"calls": 3, "kept": 0, "not_asked": 0, "stopped": None} and _counts(r) == {"to_come": 2}
+    assert _asked(r) == {"calls": 3, "kept": 0, "not_asked": 0, "stopped": None}
+    assert _counts(r) == {"to_come": 2, "finished": 1}
+    assert r["finished"] == [(ids["new, played"], "no row", "home")]           # 857 item 1(b): "a new row" too, once played
     stamps, again = _stamps(ids), _sync(save, vd)                              # a provider that would refuse any call
     assert _asked(again) == {"calls": 0, "kept": 3, "not_asked": 0, "stopped": None} and _counts(again) == {}
     assert _stored(ids) == got and _stamps(ids) == stamps                      # derived_at moves only with the row
@@ -470,8 +473,8 @@ def test_a_derivation_this_step_began_is_finished_by_it_once_the_ground_is_asked
     p = Provider({990010: "Alba", 990011: "Borduria"})
     r = _sync(save, vd, p, now=day2)
     assert sorted(p.asked) == [990010, 990011] and _counts(r) == {"finished": 3}
-    assert r["finished"] == [(ids["new, played"], None, False), (ids["kicks off"], None, None),
-                             (ids["ruled"], None, True)]
+    assert r["finished"] == [(ids["new, played"], "unknown", "home"), (ids["kicks off"], "unknown", "unknown"),
+                             (ids["ruled"], "unknown", "neutral")]
     assert _flags(ids) == {"new, played": False, "kicks off": None, "ruled": True}
     assert _stored(ids)["new, played"][2] == R and iv.OTHER in _stored(ids)["kicks off"][2]
     assert _counts(_sync(save, vd, now=day2)) == {}
@@ -485,7 +488,34 @@ def test_a_first_flag_is_no_flag_yet_where_the_played_game_moved_to_another_grou
     r = _sync(save, vd, max_by_id_calls=0)
     assert _counts(r) == {"unasked": 1} and r["finished"] == [] and "venue 990011" in _stored(ids)["g"][2]
     r = _sync(save, vd, Provider({990011: "Alba"}))
-    assert r["finished"] == [(ids["g"], None, False)] and _flags(ids) == {"g": False}
+    assert r["finished"] == [(ids["g"], "unknown", "home")] and _flags(ids) == {"g": False}
+
+
+def test_an_unknown_game_that_kicks_off_before_its_ground_was_asked_is_finished_by_the_daily_run(fresh_db, tmp_path,
+                                                                                                  table):
+    """857 item 1(a) keeps "a row that holds a stored flag"; this one holds none. No list names its ground at first,
+    then one does and the call by id fails; it kicks off, and its first flag there is still the daily run's (1(b))."""
+    ids = _world({"g": ("Alba", 990050, None, None, None, datetime(2091, 3, 5, 18)),
+                  "b": ("Borduria", None, None, None, None, FUTURE)})
+    save, vd = _saves(tmp_path, {"g": 990050, "b": None}, COUNTRIES)
+    _sync(save, vd)
+    assert _stored(ids)["g"] == (None, None, R)
+    _saves(tmp_path, {"g": 990050, "b": None}, {"Borduria": [*COUNTRIES["Borduria"], _v(990050, "Borduria")]})
+    r = _sync(save, vd, Provider({990050: RuntimeError("HTTP 500")}), now=datetime(2091, 3, 2, 12))
+    assert _counts(r) == {"to_come": 1, "unasked": 1} and iv.NOT_ASKED in _stored(ids)["g"][2]
+    p = Provider({990050: "Borduria"})
+    r = _sync(save, vd, p, now=datetime(2091, 3, 6, 12))
+    assert p.asked == [990050] and r["finished"] == [(ids["g"], "unknown", "neutral")]
+    assert _stored(ids)["g"] == (True, "Borduria", R)
+
+
+def test_857_a_flag_with_no_country_beside_it_is_kept_and_its_ground_asked(fresh_db, tmp_path, table):
+    """A played game moved to a ground no list names keeps its flag with no country; a new date puts it to come again."""
+    ids = _world({"g": ("Alba", 990099, None, False, R, FUTURE)})
+    save, vd = _saves(tmp_path, {"g": 990099}, COUNTRIES)
+    r = _sync(save, vd, max_by_id_calls=0)
+    assert _counts(r) == {"to_come_not_asked": 1} and r["by_id"]["not_asked"] == 1
+    assert _stored(ids)["g"] == (False, None, R)
 
 
 def test_857_not_asked_is_no_news_a_row_keeps_its_flag_until_its_ground_has_its_answer(fresh_db, tmp_path, table):
@@ -519,6 +549,7 @@ def test_857_not_asked_is_no_news_a_row_keeps_its_flag_until_its_ground_has_its_
     assert _flags(ids) == {"june": False, "april": None, "line gone": True, "played": False, "moved": False,
                            "new": False}
     assert _counts(r) == {"to_come": 4, "played_not_asked": 1}                 # june's flag and rule are what they were
+    assert r["finished"] == []                                                 # none of them had kicked off
 
 
 def test_an_unknown_that_a_line_set_is_not_filled_by_the_daily_run(fresh_db, tmp_path, table):
@@ -590,8 +621,9 @@ BOTH = {"Alba": [_v(990020, "Alba")], "Borduria": [_v(990020, "Borduria")]}
     ("Alba", "Borduria", "Borduria", None),                                   # one ground, one country: its rows' own
 ])
 @pytest.mark.parametrize("borduria_plays_too", [False, True])
-def test_433_a_new_rows_country_never_depends_on_which_countries_the_day_read(fresh_db, tmp_path, table, by_id, stored,
-                                                                              country, flag, borduria_plays_too):
+def test_433_a_new_rows_country_is_chosen_from_every_saved_list_whatever_the_day_read(fresh_db, tmp_path, table, by_id,
+                                                                                      stored, country, flag,
+                                                                                      borduria_plays_too):
     rows = {"new": ("Alba", 990020, None, None, None, FUTURE)}
     if stored:
         rows["held"] = ("Alba", 990020, stored, True, R)
@@ -603,9 +635,11 @@ def test_433_a_new_rows_country_never_depends_on_which_countries_the_day_read(fr
     if not stored:                                       # the by-id answer chooses: no country is stored until it is there
         _sync(save, vd, by_id_dir=str(tmp_path / "none yet"), max_by_id_calls=0)
         assert _stored(ids)["new"][:2] == (None, None) and iv.NOT_ASKED in _stored(ids)["new"][2]
-        assert iv.rederive(cohort_ids=set(), venues_dir=vd)["rule_only"] == 0             # the ingest's own to finish
+        r = iv.rederive(cohort_ids=set(), venues_dir=vd)         # the re-derivation reads it as the next run stores it
+        assert [x["after"] for x in r["flag_changed"]] == [flag][:flag is not None]
     _sync(save, vd)
     assert _stored(ids)["new"][:2] == (flag, country)
+    assert ids["new"] not in [x["match_id"] for x in iv.rederive(cohort_ids=set(), venues_dir=vd)["flag_changed"]]
 
 
 class Lists(Provider):
@@ -785,7 +819,7 @@ reads neutral; read the spelling): 1 (990055)
   rows read (a venue id, a flag, or a rule that names the table) 12: a ruled line 3 (ids 1) · both answers name one \
 country 2 (ids 1) · no stored country 2 (ids 1) · the stored id is not a provider id 1 (ids 1) · different grounds \
 under different countries 1 (ids 1) · the by-id answer names another country 2 (ids 1) · no by-id answer kept here 1 (ids 1)
-  ids with no stored country (unknown as before; nothing to compare): 1 (990077)
+  ids with no country to compare, neither stored nor in a saved country answer (unknown): 1 (990077)
   THE CONDITION FAILS AND NO LINE RULES IT (unknown): 3 ids
     - venue 0 · the stored id is not a provider id: 1 games
     - venue 990011 · the by-id answer names another country: 2 games
@@ -968,6 +1002,49 @@ def test_857_c_apply_never_reads_not_asked_as_unknown(fresh_db, tmp_path, table,
     assert _flags(ids)["g"] is after and _counts(_sync(save, vd)) == {}
 
 
+def test_160_three_unknown_cohort_rows_with_no_country_stop_apply_before_the_daily_run_stores_one(fresh_db, tmp_path,
+                                                                                                   table):
+    """440 item 1(b)'s rows at venue 0, whose ground is named later and stands in two lists: kept with no country until
+    the answer is there. The first dry run after it shows the three moves, not the one after the next daily run."""
+    ids = _world({f"g{i}": ("Alba", 0, None, None, R) for i in range(3)})
+    save, vd = _saves(tmp_path, dict.fromkeys(ids, 990020), BOTH)
+    assert _counts(_sync(save, vd)) == {"played_not_asked": 3}
+    _saves(tmp_path, dict.fromkeys(ids, 990020), {}, {990020: "Alba"})
+    for _ in range(2):
+        r = iv.rederive(cohort_ids=set(ids.values()), venues_dir=vd)
+        assert r["cohort_moving"] == 3 and {(x["before"], x["after"]) for x in r["flag_changed"]} == {(None, False)}
+        with pytest.raises(iv.OverrideRefused, match="3 cohort fixtures move"):
+            iv.rederive(apply=True, cohort_ids=set(ids.values()), venues_dir=vd)
+        assert _counts(_sync(save, vd)) == {"played_pending": 3} and _flags(ids) == dict.fromkeys(ids)
+
+
+@pytest.mark.parametrize("by_id, flag, why", [("Syldavia", None, iv.OTHER), (None, None, "not served by id"),
+                                              ("Borduria", True, iv.AGREES)])
+def test_857_c_apply_agrees_with_itself_and_writes_no_country(fresh_db, tmp_path, table, by_id, flag, why):
+    """With no daily run in between: the dry run after --apply changes nothing, and the cause stays in the rule."""
+    ids = _world({"g": ("Alba", 990010, "Alba", False, R)})
+    save, vd = _saves(tmp_path, {"g": 990020}, BOTH)
+    _sync(save, vd)
+    _saves(tmp_path, {"g": 990020}, {}, {990020: by_id})
+    assert len(iv.rederive(apply=True, cohort_ids=set(), venues_dir=vd)["flag_changed"]) == 1
+    applied = _stored(ids)["g"]
+    assert applied[:2] == (flag, None) and (why in applied[2] or why == iv.AGREES and applied[2] == R)
+    for apply_ in (False, True):
+        r = iv.rederive(apply=apply_, cohort_ids=set(), venues_dir=vd)
+        assert (r["flag_changed"], r["rule_only"], r["unchanged"]) == ([], 0, 1) and dict(r["bases"]) == {why: 1}
+    assert _stored(ids)["g"] == applied
+    assert _counts(_sync(save, vd)) == {} and _stored(ids)["g"] == (flag, "Borduria" if flag else "Alba", applied[2])
+
+
+def test_857_c_apply_is_refused_for_a_row_not_asked_that_holds_no_flag_too(fresh_db, tmp_path, table):
+    ids = _world({"new": ("Alba", 990010, None, None, None), "ruled": ("Alba", 990001, "Borduria", True, R)})
+    save, vd = _saves(tmp_path, {"new": 990010, "ruled": 990001}, COUNTRIES)
+    assert _counts(_sync(save, vd, max_by_id_calls=0)) == {"unasked": 1, "played_pending": 1}
+    with pytest.raises(iv.OverrideRefused, match="1 venue ids have no line and no by-id answer kept"):
+        iv.rederive(apply=True, cohort_ids=set(), venues_dir=vd)
+    assert _flags(ids) == {"new": None, "ruled": True}
+
+
 @pytest.mark.parametrize("by_id, after", [("Alba", None), ("Borduria", True)])
 def test_857_c_a_row_with_no_country_reads_as_its_grounds_other_rows_do(fresh_db, tmp_path, table, by_id, after):
     """Before the daily run has stored it and after: one ground, one country, that of the rows that hold it."""
@@ -1020,6 +1097,8 @@ def test_857_f_a_null_venue_id_is_unknown_whatever_country_stands_beside_it(fres
     r = iv.rederive(cohort_ids=set(), venues_dir=vd)
     assert {(x["match_id"], x["after"], x["venue_country"]) for x in r["flag_changed"]} == {
         (ids["played"], None, "Alba"), (ids["to come"], None, "Alba"), (bare["bare"], None, None)}
+    text = [ln for ln in iv.rederive_lines(r) if "    - match " in ln]
+    assert len(text) == 3 and all("; no venue id) · " in ln for ln in text)
     assert _counts(_sync(save, vd)) == {"to_come": 1, "played_pending": 1}
     assert _flags(ids) == {"played": False, "to come": None}
     r = iv.rederive(apply=True, cohort_ids=set(), venues_dir=vd)
@@ -1135,8 +1214,8 @@ def test_the_daily_console_prints_its_counts_at_zero_too(fresh_db, tmp_path, tab
     out = _run(["--from-dir", save, "--venues-dir", vd], "intl-venue-sync")
     assert out.exit_code == 0, out.output
     lines = out.output.splitlines()
-    assert ("  by-id answers (480 item 1(b)): grounds with one kept 1 · /venues?id calls this run 0 · grounds still "
-            "without one 0 · games unknown until it is there 0 (with a known flag at another ground before 0)") in lines
+    assert ("  by-id answers (480 item 1(b)): grounds with one kept 1 · /venues?id calls this run 0 · grounds to ask "
+            "still without one 0 · games unknown until it is there 0 (with a known flag at another ground before 0)") in lines
     assert ("  kept as stored, no by-id answer for their ground yet (857 item 1(a)): games still to come 0 · played 0"
             ) in lines
     assert ("  the ruled venue table: 2 lines · games still to come changed at once 0 · played games: pending "
@@ -1154,25 +1233,26 @@ def test_the_daily_command_reads_the_real_clock_and_says_what_it_did(fresh_db, t
             "to come": ("Alba", 990001, "Borduria", True, R, far), "waits": ("Alba", 990013, "Alba", False, R, far),
             "left": ("Alba", 990011, "Alba", False, R, past), "keeps": ("Alba", 990010, "Alba", False, R, far),
             "keeps too": ("Alba", 990010, "Alba", False, R, far),
-            "first": ("Alba", 990002, "Alba", None, unasked, past), "second": ("Alba", 990014, "Alba", None, unasked,
-                                                                              past)}
+            "first": ("Alba", 990002, "Alba", None, unasked, past),
+            "second": ("Alba", 990014, "Alba", None, unasked, past), "new": ("Alba", 990014, None, None, None, past)}
     ids = _world(rows)
     save, vd = _saves(tmp_path, {k: r[1] for k, r in rows.items()} | {"waits": 990010}, COUNTRIES, {990014: "Alba"})
     (Path(vd) / "by_id" / "venue_id_990011.json").write_text("{")
     out = _run(["--from-dir", save, "--venues-dir", vd, "--max-by-id-calls", "0"], "intl-venue-sync")
     assert out.exit_code == 0, out.output
     assert _flags(ids) == {"played": True, "to come": False, "waits": None, "left": False, "keeps": False,
-                           "keeps too": False, "first": None, "second": False}
-    assert ("grounds with one kept 1 · /venues?id calls this run 0 · grounds still without one 1 · games unknown until "
+                           "keeps too": False, "first": None, "second": False, "new": False}
+    assert ("grounds with one kept 1 · /venues?id calls this run 0 · grounds to ask still without one 1 · games unknown until "
             "it is there 1 (with a known flag at another ground before 1) · NOT ALL ASKED: the call cap (0) reached"
             ) in out.output
     assert "(857 item 1(a)): games still to come 2 · played 1\n" in out.output
     assert "changed at once 2 · played games: pending intl-venue-override --apply 1 · " in out.output
     # 857 item 1(b): "the console names each such row whose kickoff has passed, by our match id with its flag before and
     # after"
-    assert ("a first flag at their ground written after the kickoff (857 item 1(b)) 2\n"
+    assert ("a first flag at their ground written after the kickoff (857 item 1(b)) 3\n"
             f"    - match {ids['first']} · neutral_v3 unknown -> unknown\n"
-            f"    - match {ids['second']} · neutral_v3 unknown -> home\n") in out.output
+            f"    - match {ids['second']} · neutral_v3 unknown -> home\n"
+            f"    - match {ids['new']} · neutral_v3 no row -> home\n") in out.output
     assert "CANNOT BE READ, passed over (move each aside and re-run): venue_id_990011.json\n" in out.output
 
 

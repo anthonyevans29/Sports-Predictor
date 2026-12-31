@@ -33,24 +33,25 @@ the line."
   - derive() is the one derivation, for sync() (the host's daily ingest, chain intl-daily) and rederive()
     (`intl-venue-override`). It reads a line first; then (d); then (b), from the by-id answers KEPT ON THIS MACHINE
     (<venues-dir>/by_id/venue_id_<id>.json, the file `intl-venue-by-id` keeps). A failed condition is unknown, its cause
-    named in the row's `rule`. An id whose answer is not kept here is "not asked": it is never read as a failure, and
-    never as unknown for a row that holds a flag (ARCHITECT 2026-12-31, addendum 857 item 1(a), (c)).
-  - The stored venue_country stays the provider's, as served, so the flag from it alone stays computable
-    (provider_flag) for the read reported both ways (160 item 3; 161 item 2). WHICH COUNTRY A ROW HOLDS NEVER DEPENDS ON
+    named in the row's `rule`. An id whose answer is not kept here is "not asked": it is never read as a failure, nor
+    as unknown for a row that holds a flag at that ground (ARCHITECT 2026-12-31, addendum 857 item 1(a), (c)).
+  - The stored venue_country stays the provider's, as served, whatever a line says. A STORED COUNTRY NEVER CHANGES WITH
     THE DAY: a ground is listed under more than one country, and a run reads the answers of its own home countries (433
-    item 2(a)). A row keeps the country it was stored with while its venue id stands; a new one takes a country already
-    stored for that id, else one a saved answer names, the one the by-id answer names too where there is a choice, a
-    ground with a line included (none is stored until that answer is there).
+    item 2(a)). A row keeps the country it was stored with while its venue id stands. A new one takes a country already
+    stored for that id, else one that the country answers saved so far name: where they name several, the one the by-id
+    answer names too, a ground with a line included, and none is stored until that answer is there (at an id of
+    different grounds, which is never asked and is unknown, the first by name).
   - A PLAYED fixture's flag moves only by the receipted, guarded `intl-venue-override --apply` (160 item 2: "the
     re-derivation is receipted per row changed"; 160 item 3's stop; confirmed by 431 item 2(a)): the daily run keeps
     the stored flag and rule and counts the row as pending. THE ONE EXCEPTION to 431 item 2(a) (857 item 1(b)): the
-    first flag at a ground is the daily run's, also after the kickoff. It reaches a row stored as "not asked" alone: a
-    new row, or one whose ground changed while it was to come. Neither holds a flag derived at that ground, and the
-    console names each such row.
+    first flag at a ground is the daily run's, also after the kickoff. It reaches a new row, and a row stored as "not
+    asked" (new, unknown, or moved to another ground, while its game was to come). None of them holds a flag derived at
+    that ground, and the console names each such row.
   - A fixture STILL TO COME (its stored kickoff after the run's clock) and a row the ingest creates are derived at once
     (431 item 2(c): "A flag set before the kickoff is an input, not a correction of history"). sync() asks the by-id
-    answer for the grounds of those and of the "not asked" rows, the soonest kickoff first, --max-by-id-calls a run at
-    most, and keeps each. NOT ASKED IS NO NEWS (857 item 1(a)): until its ground is asked, a row at the ground it was
+    answer for the grounds of those and of the "not asked" rows, the soonest kickoff first; last, for a ruled ground
+    listed under several countries whose rows hold none yet, a played game's too. --max-by-id-calls a run at most, and
+    each answer is kept. NOT ASKED IS NO NEWS (857 item 1(a)): until its ground is asked, a row at the ground it was
     stored with keeps its flag and its rule, to come or played, and the console counts it on a line of its own; a new
     row, and a row to come whose ground has changed, are unknown. A row with no stored kickoff counts as played.
 resolve() and intl_venue_resolved are not touched (429 item 1(d)): resolve() reads the files of <venues-dir> itself,
@@ -149,7 +150,7 @@ def _norm(x):
 
 
 def provider_flag(venue_country, home_country) -> bool | None:
-    """neutral_v3 from one venue country, the table not read (on the stored country: 160 item 3's "stored flags")."""
+    """neutral_v3 from one venue country, the table not read."""
     a, b = _norm(venue_country), _norm(home_country)
     return None if a is None or b is None else a != b
 
@@ -188,17 +189,16 @@ def basis(vid, venue_country, src: Sources) -> str:
     return AGREES if _norm(country) == _norm(venue_country) else OTHER
 
 
-def row_basis(vid, venue_country, src: Sources, waits: bool) -> str:
-    """basis() for a stored row. With no stored country there is nothing to compare; and yet a ground that was never
-    asked by id is NOT_ASKED, not an unknown (857 item 1(c)), where something hangs on its answer (`waits`): the row
-    holds a flag, or the answer is to choose its country."""
+def row_basis(vid, venue_country, src: Sources, known: bool) -> str:
+    """basis() for a stored row. With no country there is nothing to compare; and yet where the row holds a flag
+    (`known`) a ground that was never asked by id is NOT_ASKED, not an unknown (857 item 1(c))."""
     why = basis(vid, venue_country, src)
-    return NOT_ASKED if why == NO_COUNTRY and waits and basis(vid, UNKNOWN, src) == NOT_ASKED else why
+    return NOT_ASKED if why == NO_COUNTRY and known and basis(vid, UNKNOWN, src) == NOT_ASKED else why
 
 
 def choose(countries, vid, src: Sources) -> str | None:
-    """The country a ground is stored with, of those the provider lists it under: the one its by-id answer names too,
-    else the first by name; never the day's order."""
+    """The country a row without one is read with, of those the provider lists its ground under: the one the by-id
+    answer names too, else the first by name; never the day's order."""
     countries = sorted(c for c in countries if c)
     if len(countries) > 1 and vid in src.answers:
         by_id = _norm(_by_id(src.answers[vid], vid)[0])
@@ -396,7 +396,9 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
             existing = r is not None
             if not existing:
                 r = IntlMatchVenue(match_id=g.mid, rule=rule)        # a new row: no stored flag to move
-            elif why == NOT_ASKED and not g.unfinished and (r.venue_id == vid or not g.to_come):
+                if flag is not None and not g.to_come:
+                    finished.append((g.mid, "no row", _flag(flag)))  # the first flag at this ground (857 item 1(b))
+            elif why == NOT_ASKED and not g.unfinished and (g.known or not g.to_come):
                 table["to_come_not_asked" if g.to_come else "played_not_asked"] += 1      # no news of it: as stored
                 flag, rule = r.neutral_v3, r.rule
             elif (flag, rule) != (r.neutral_v3, r.rule):
@@ -404,8 +406,7 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
                     table["to_come"] += 1                            # derived at once (431 item 2(c))
                 elif g.unfinished:
                     if why != NOT_ASKED:                             # else another ground, not asked either
-                        table["finished"] += 1                       # the first flag at this ground (857 item 1(b))
-                        finished.append((g.mid, r.neutral_v3, flag))
+                        finished.append((g.mid, _flag(r.neutral_v3), _flag(flag)))                       # 1(b) too
                 else:
                     # A PLAYED row (or one with no stored kickoff): its flag and rule stay as stored until
                     # `intl-venue-override --apply` moves and receipts them; the venue it is served is stored below.
@@ -424,6 +425,7 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
             out["unknown" if flag is None else "neutral" if flag else "home"] += 1
             if vid is not None and vid not in named:
                 out["venue_not_in_any_queried_country"] += 1
+    table["finished"] = len(finished)
     return {"plan": plan, "calls": calls, "venue_keys": dict(keys), "venues_resolved": len(named),
             "neutral_v3": dict(out), "lines": len(lines), "by_id": asked, "table": {k: table[k] for k in TABLE_COUNTS},
             "finished": finished}
@@ -445,7 +447,7 @@ class Ground:
     to_come: bool
     new: bool
     unfinished: bool                                 # stored by an earlier run as NOT_ASKED
-    known: bool                                      # holds a flag; one to come whose ground has changed holds none
+    known: bool                                      # holds a flag; not one to come whose ground this run changes
 
     @property
     def at_once(self) -> bool:
@@ -566,14 +568,15 @@ def rederive(apply: bool = False, cohort_ids: set[int] | None = None, s=None, ve
 
     A row whose ground has no by-id answer kept here is left as stored and counted, never read as unknown; also where
     the ingest moved a played game to that ground and stored no country with it (ARCHITECT 2026-12-31, addendum 857 item
-    1(c)). Once the answer is kept, a row with a flag and no country is read with the country the ingest will store.
+    1(c)). A row with no stored country is read with the one the ingest would store, so that both read it alike; no
+    country is written here.
 
     `apply` False (the default): a DRY RUN, nothing written. `s`: a session to read through (`--db COPY`: the copy's
     mode=ro + immutable=1 session, addendum 346's fence); None reads the app's database. `apply` with `s` is refused:
     a copy is never written. `apply` writes only after every row is read, and only when the cohort is known, at most
     two cohort fixtures move (160 item 3: "If the receipt shows more than two cohort fixtures moving for any reason,
-    it comes to me before the read"), the saved country answers were read (480 item 1(d)) and every ground without a
-    line has its by-id answer (480 item 1(b)); otherwise OverrideRefused and nothing is written. `cohort_ids` None:
+    it comes to me before the read"), the saved country answers were read (480 item 1(d)) and no row reads
+    as not asked (480 item 1(b); 857 item 1(c)); otherwise OverrideRefused and nothing is written. `cohort_ids` None:
     read from the registry."""
     if apply and s is not None:
         raise OverrideRefused("--apply writes the app's database and never a copy: --apply with --db is refused; "
@@ -634,18 +637,18 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
         if v.venue_id is not None and v.venue_country:
             held[v.venue_id].add(v.venue_country)
     for v, mid, season, kickoff, home, away, code in rows:
-        vc, known, of = v.venue_country, v.neutral_v3 is not None, ()
-        if vc is None:                               # what sync() chooses from, so that both read the row alike
-            of = held.get(v.venue_id) or {x["country"] for x in (lists or {}).get(v.venue_id, ()) if x.get("country")}
-            vc = choose(of, v.venue_id, src) if known else None
-        why = row_basis(v.venue_id, vc, src, known or len(of) > 1)
+        vc = v.venue_country
+        if vc is None:                                            # as sync() would, so that both read the row alike
+            vc = choose(held.get(v.venue_id) or {x.get("country") for x in (lists or {}).get(v.venue_id, ())},
+                        v.venue_id, src)
+        why = row_basis(v.venue_id, vc, src, v.neutral_v3 is not None)
         flag, rule, _ = derive(v.venue_id, vc, v.home_country, src)
         out["bases"][why] += 1
         if v.venue_id is not None:
             out["ids"][why].add(v.venue_id)
         if why in FAILS:
             out["fails"][v.venue_id][why] += 1
-        if why == NOT_ASKED or (why == NO_COUNTRY and NOT_ASKED in (v.rule or "")):
+        if why == NOT_ASKED:
             continue                                   # nothing is known of the condition yet: the row stays as stored
         if flag == v.neutral_v3 and rule == v.rule:
             out["unchanged"] += 1
@@ -723,7 +726,7 @@ def rederive_lines(r: dict) -> list[str]:
     L.append(f"  rows read (a venue id, a flag, or a rule that names the table) {r['rows_read']}: "
              + " · ".join(f"{k} {r['bases'][k]} (ids {len(r['ids'][k])})"
                           for k in (LINE, AGREES, NO_COUNTRY, *FAILS, NOT_ASKED) if r["bases"][k]))
-    L.append("  ids with no stored country (unknown as before; nothing to compare): "
+    L.append("  ids with no country to compare, neither stored nor in a saved country answer (unknown): "
              + _ids(sorted(r["ids"][NO_COUNTRY])))
     L.append(f"  THE CONDITION FAILS AND NO LINE RULES IT (unknown): {len(r['fails'])} ids")
     for vid, c in sorted(r["fails"].items()):
@@ -739,8 +742,9 @@ def rederive_lines(r: dict) -> list[str]:
     for (code, season), xs in sorted(by.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
         L.append(f"  {code} {season}: {len(xs)}")
         for x in xs:
+            why = x["basis"] if x["venue_id"] is not None else "no venue id"
             L.append(f"    - match {x['match_id']} · {x['kickoff']:%Y-%m-%d} · {x['home']} v {x['away']} · venue "
-                     f"{x['venue_id']} (provider: {x['venue_country'] or 'none'}; {x['basis']}) · home country "
+                     f"{x['venue_id']} (provider: {x['venue_country'] or 'none'}; {why}) · home country "
                      f"{x['home_country'] or 'unknown'} · neutral_v3 {_flag(x['before'])} -> {_flag(x['after'])}"
                      + (" · COHORT FIXTURE" if x["cohort"] else ""))
     if r["cohort_known"] and n_cohort > 2:

@@ -2342,8 +2342,9 @@ def intl_home_abroad_receipt_cmd(since, out_path):
 @click.option("--by-id-dir", default=None, help="Where the by-id answers are kept and read (default: the folder by_id "
               "under --venues-dir; never under data/).")
 @click.option("--max-by-id-calls", default=60, show_default=True, help="At most this many by-id calls a run, for the "
-              "grounds of fixtures still to come and of new rows, the soonest kickoff first; the rest wait for the "
-              "next run, a stored flag kept until then.")
+              "grounds of fixtures still to come, of new rows and of rows not asked yet, the soonest kickoff first; "
+              "last, for a ruled ground listed under several countries, to choose the one to store. The rest wait for "
+              "the next run, a flag kept at its ground until then.")
 def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, max_by_id_calls):
     """intl-neutral-v3 INGEST (intl-elo-v2 (b), ARCHITECT 2026-10-02): venue ids
     from the saved /fixtures, /venues?country=<home country> per distinct home
@@ -2379,7 +2380,7 @@ def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, m
     # 431 item 2(c): "sync() counts those rows on a line of their own"; every count prints at 0 too (law 2)
     q, c = r["by_id"], r["table"]
     click.echo(f"  by-id answers (480 item 1(b)): grounds with one kept {q['kept']} · /venues?id calls this run "
-               f"{q['calls']} · grounds still without one {q['not_asked']} · games unknown until it is there "
+               f"{q['calls']} · grounds to ask still without one {q['not_asked']} · games unknown until it is there "
                f"{c['unasked']} (with a known flag at another ground before {c['unasked_was_known']})"
                + (f" · NOT ALL ASKED: {q['stopped']}" if q["stopped"] else ""))
     if q["unread"]:
@@ -2391,7 +2392,7 @@ def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, m
                f"played games: pending intl-venue-override --apply {c['played_pending']} · a first flag at their "
                f"ground written after the kickoff (857 item 1(b)) {c['finished']}")
     for mid, before, after in r["finished"]:
-        click.echo(f"    - match {mid} · neutral_v3 {iv._flag(before)} -> {iv._flag(after)}")
+        click.echo(f"    - match {mid} · neutral_v3 {before} -> {after}")
     click.echo(f"  RULE: {iv.NEUTRAL_V3_RULE}")
 
 
@@ -2465,8 +2466,8 @@ def intl_venue_resolve_cmd(save_dir, venues_dir, aliases_path, plan_only, max_ca
 @click.option("--apply", "apply_", is_flag=True,
               help="Write the re-derived neutral_v3 to the app's database (on the host, by the architect's block, "
                    "after the tag and a .backup). Refused with --db, when the confirmation cohort cannot be read, when "
-                   "more than two cohort fixtures move, when no saved country answer is there, and while a venue id "
-                   "with no line has no by-id answer kept. Without it nothing is written: the receipt only.")
+                   "more than two cohort fixtures move, when no saved country answer is there, and while a row "
+                   "reads as not asked (its ground needs a by-id answer and none is kept). Without it nothing is written: the receipt only.")
 def intl_venue_override_cmd(db, venues_dir, by_id_dir, apply_):
     """THE RULED VENUE TABLE (ARCHITECT 2026-11-23, addendum 480 item 1; 160 item 2's keyed override): re-derives
     neutral_v3 for every intl_match_venue row with a venue id or a flag from its stored countries, the ruled lines

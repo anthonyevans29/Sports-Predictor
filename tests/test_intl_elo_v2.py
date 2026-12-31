@@ -55,8 +55,11 @@ def test_fit_is_train_only_over_the_declared_grid_and_ties_go_to_v1():
 
 @pytest.fixture
 def no_ruled_line(tmp_path, monkeypatch):
-    """An invented table (addendum 857 item 1(f)): no line the repository's table is given rules an id here."""
+    """An invented table (addendum 857 item 1(f)): no line the repository's table is given rules an id here; and the
+    provider's adapter cannot be built."""
+    from src.adapters.api_football import APIFootballAdapter
     from src.ingestion import intl_venues as iv
+    monkeypatch.setattr(APIFootballAdapter, "__init__", lambda self, *a, **k: pytest.fail("the real adapter was built"))
     path = tmp_path / "lines.json"
     path.write_text(json.dumps({"lines": []}))
     monkeypatch.setattr(iv, "LINES_PATH", path)

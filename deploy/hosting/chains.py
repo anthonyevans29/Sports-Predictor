@@ -373,9 +373,9 @@ CHAINS: dict[str, dict] = {
     # shadow runs through its 60-game confirmation window. The daily intl
     # sync is INCREMENTAL (--since {today}: only seasons still running), its
     # responses saved so the venue step (route B, v3) replays them; only a
-    # venue country not seen before costs a call, and a ground of a game still
-    # to come not seen before one by its id (addendum 480 item 1(b); 60 a run
-    # at most, each answer kept). ---
+    # venue country not seen before costs a call, and a ground not asked yet
+    # one by its id, for games still to come first (addenda 480 item 1(b), 857
+    # item 1(e); 60 a run at most, each answer kept). ---
     "intl-daily": {
         "backup": "daily",
         "steps": [

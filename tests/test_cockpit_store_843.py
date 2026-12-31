@@ -2,6 +2,8 @@
 one fix round in PR B. Verbatim, the parts tested here: (a) "the header counts the records that left the live ledger in a
 save, by any rule, and where that count is above zero the warning stands until dismissed, whatever the net counts say."
 (b) "Each such request gets a time limit; when it passes, the save reads NOT SAVED with the line that stays."
+(c) "The 14 days are measured by the store's own time, which the lease's answer carries; a save that does not know the
+store's time deletes nothing."
 
 The harness, its in-memory store and its tabs are those of test_cockpit_store_834. Every record is invented.
 """
@@ -39,6 +41,25 @@ S.mutewait=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const {D,b
 S.mutefull=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const {D,box}=mutes(db,PICK.chunkwrite()), T=makeTab(D); await settle(); T.ls.fail=()=>true; box.on=true; add(T,"n1"); await T.drain(); return T.note(); };
 // ... and the switch given up on lands late while the page is idle, its edit not in any later save
 S.mutelate=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const {D,box}=mutes(db,PICK.switch()), T=makeTab(D); await settle(); box.on=true; add(T,"n1"); await T.drain(); const a=T.note(), was=await held(db); box.held(); await settle(); const landed=await held(db); await T.drain(); return {a,was,landed,end:await held(db),note:T.note()}; };
+// 843 2(c): the device's own clock, `off` days away from the store's
+const device=(db,off,x)=>makeTab(db,Object.assign({clock:{now:db.clock.now+off*DAY}},x||{}));
+const lists=db=>{ const h=head(db); return {kept:h.kept.map(k=>[k.rev,k.clock||null]),there:h.kept.filter(k=>db.docs.has(chunkId(k,0))).length,sets:setKeys(db).length,clock:h.clock,saved:h.saved_at,replaced:h.kept.map(k=>k.replaced_at)}; };
+const days=(a,b)=>Math.round((Date.parse(a)-b)/DAY*10)/10;
+S.ahead=async()=>{ const o={}; for(const off of [15,-15,400]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const R=makeTab(db); await settle(); for(const n of ["n1","n2","n3"]){ db.clock.now+=60000; add(R,n); await R.drain(); } db.clock.now+=60000; const t0=db.clock.now;
+  const T=device(db,off); await settle(); add(T,"a1"); await T.drain(); const a=lists(db); a.by=days(a.saved,t0); a.note=T.note(); const R2=makeTab(db); await settle(); db.clock.now+=60000; add(R2,"r1"); await R2.drain(); const b=lists(db);
+  db.clock.now+=14*DAY; const R3=makeTab(db); await settle(); add(R3,"r2"); await R3.drain(); o[off]={a,b,c:lists(db),held:await held(db)}; } return o; };
+// a runtime with no lease, and one whose grant names no end: old sets stay, and go 14 days after a save that knows the time
+S.notime=async()=>{ const o={}; for(const how of ["no lease","no end"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const R=makeTab(db); await settle(); add(R,"n1"); await R.drain(); add(R,"n2"); await R.drain(); db.clock.now+=20*DAY;
+  const D=Object.assign({},db,{clock:db.clock,doc:p=>{ const d=Object.assign({},db.doc(p)); if(how==="no lease") delete d.acquire; else { const f=d.acquire; d.acquire=async a=>{ const r=await f(a); delete r.expiresAt; return r; }; } return d; }});
+  const T=makeTab(D); await settle(); add(T,"a1"); await T.drain(); const a={...lists(db),note:T.note()}; db.clock.now+=60000; const R2=makeTab(db); await settle(); add(R2,"r1"); await R2.drain(); const b={...lists(db),note:R2.note()};
+  db.clock.now+=14*DAY; add(R2,"r2"); await R2.drain(); o[how]={a,b,c:{...lists(db),note:R2.note()},held:await held(db)}; } return o; };
+// lists of PR A's build: no mark, and dates of a device 15 days behind
+S.unmarked=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const R=makeTab(db); await settle(); for(const n of ["n1","n2"]){ add(R,n); await R.drain(); } const h=head(db), old=new Date(db.clock.now-15*DAY).toISOString(); delete h.clock; h.build="1409 · 2026-12-30"; h.kept=h.kept.map(k=>{ const x=Object.assign({},k,{replaced_at:old,saved_at:old}); delete x.clock; return x; }); db.docs.set("cockpit/ledger",h);
+  const T=makeTab(db); await settle(); const line=tab(T); add(T,"t1"); await T.drain(); const a=lists(db); db.clock.now+=13.9*DAY; add(T,"t2"); await T.drain(); const b=lists(db); db.clock.now+=0.1*DAY; add(T,"t3"); await T.drain(); return {line,a,b,c:lists(db)}; };
+// a write of this browser that never switched (its journal), and a device set 15 days ahead since
+S.journalahead=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(hooked(db,{beforeSwitch:()=>new Promise(()=>{})})); await settle(); add(T,"n1"); await T.fireTimers(); const n=setKeys(db).length, E=device(db,15,{local:Object.fromEntries(T.store)}); db.leases.clear(); await settle(); await E.drain(); return {n,a:setKeys(db).length,held:await held(db),marks:JSON.parse(E.store.get("bd_ledger_v1_store_sets")).map(e=>e.clock)}; };
+// a fall whose set before it has no date the store gave: the line gives none
+S.falldate=async()=>{ const db=makeDb(); seeded(db,15,[twin("P1","2026-11-08"),twin("P2","2026-11-09")],["f1"]); const D=Object.assign({},db,{clock:db.clock,doc:p=>{ const d=Object.assign({},db.doc(p)); delete d.acquire; return d; }}); const T=makeTab(D); await settle(); T.edit(()=>{}); await T.drain(); return tab(T).falls; };
 """
 
 
@@ -128,3 +149,43 @@ def test_b_a_switch_that_lands_after_its_limit_is_looked_at_and_the_line_goes(ru
     o = run("mutelate")
     assert "it may or may not stand" in o["a"] and o["was"]["calls"] == ["s1"] and o["landed"]["calls"] == ["n1", "s1"]
     assert o["end"]["calls"] == ["n1", "s1"] and "may or may not stand" not in o["note"] and "saved" in o["note"]
+
+
+# ---- (c) the 14 days, by the store's own time ----
+
+def test_c_a_device_whose_clock_is_wrong_deletes_no_fresh_set_and_dates_by_the_stores(run):
+    for off, o in run("ahead").items():
+        a, b, c = o["a"], o["b"], o["c"]
+        assert [k[0] for k in a["kept"]] == [15, 17, 19, 21] and a["there"] == 4 and a["sets"] == 5, off      # three fresh sets were deleted here
+        assert all(k[1] == "store" for k in a["kept"]) and a["clock"] == "store" and a["by"] == 0, off
+        assert "deleted" not in a["note"], off
+        assert [k[0] for k in b["kept"]] == [15, 17, 19, 21, 23] and b["there"] == 5, off
+        assert [k[0] for k in c["kept"]] == [25] and c["sets"] == 2, off                  # and 14 days on, all of them go
+        assert o["held"]["calls"] == ["a1", "n1", "n2", "n3", "r1", "r2", "s1"], off
+
+
+def test_c_a_save_that_does_not_know_the_stores_time_deletes_nothing(run):
+    for how, o in run("notime").items():
+        a, b, c = o["a"], o["b"], o["c"]
+        assert a["clock"] == "device" and len(a["kept"]) == 3 and a["there"] == 3, how    # two of them more than 14 days old
+        assert "the store's own time is not known to this save: nothing old was deleted" in a["note"], how
+        # the next save knows it: what was old by the store's time goes, what the other save dated starts now
+        assert [k[1] for k in b["kept"]] == ["store", "store"] and b["sets"] == 3 and "not known to this save" not in b["note"], how
+        assert len(c["kept"]) == 1 and c["sets"] == 2 and "2 chunk set(s) more than 14 days old deleted" in c["note"], how
+        assert o["held"]["calls"] == ["a1", "n1", "n2", "r1", "r2", "s1"], how
+
+
+def test_c_the_dates_of_an_earlier_build_start_at_the_first_save_that_knows_the_stores_time(run):
+    o = run("unmarked")
+    assert "Earlier saves kept in the store: 2" in o["line"]["kept"]
+    assert len(o["a"]["kept"]) == 3 and o["a"]["there"] == 3 and all(k[1] == "store" for k in o["a"]["kept"])
+    assert len(o["b"]["kept"]) == 4 and len(o["c"]["kept"]) == 2 and o["c"]["sets"] == 3
+
+
+def test_c_a_write_that_never_switched_is_not_deleted_by_a_clock_set_ahead(run):
+    o = run("journalahead")
+    assert o == {"n": 2, "a": 3, "held": {"calls": ["n1", "s1"], "fills": ["f1"], "claims": ["k1", "k2"]}, "marks": ["store"]}
+
+
+def test_c_a_fall_gives_no_date_the_store_did_not_give(run):
+    assert "stays in the store for 14 days at least." in run("falldate")

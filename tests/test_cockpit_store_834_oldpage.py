@@ -81,7 +81,7 @@ S.oldjournal=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const w=
   // a browser that has a list of this build's too (its entry is young), and one that refuses the new key when the page opens
   const mine={rev:8,w:"mineyoung0",n:1,at:db.clock.now,tab:"gone"}, T=makeTab(db,{local:{[OLDKEY]:was,[NEWKEY]:JSON.stringify([mine])}}); await settle(); o.joined=[T.store.has(OLDKEY),JSON.parse(T.store.get(NEWKEY)).map(e=>e.w)];
   const F=makeTab(db,{local:{[OLDKEY]:was},lsFail:k=>k===NEWKEY}); await settle(); o.refused=F.store.has(OLDKEY);
-  await save(db,T,"n1"); o.there=setKeys(db).includes("9|"+w); return o; };
+  await save(db,T,"n1"); const there=()=>setKeys(db).includes("9|"+w); o.there=[there()]; db.clock.now+=14*DAY; await save(db,T,"n2"); o.there.push(there()); return o; };
 // what stays possible: the older page's browser is full, so it writes from its older copy over what this build saved
 S.oldfull=async()=>{ const {db,P,T}=await mixed(["n1"]); P.ls.fail=()=>true; await save(db,P,"p1"); await save(db,P,"p2"); const R=open(db,T); await settle(); const o={held:await held(db),tab:sees(R)}; await save(db,R,"r1"); o.then=await held(db); return o; };
 """
@@ -165,7 +165,8 @@ def test_e_an_older_page_in_the_same_browser_does_not_reach_this_builds_sets(run
 
 
 def test_c_what_an_earlier_builds_journal_named_is_swept_by_the_14_day_rule(run):
-    assert run("oldjournal") == {"joined": [False, ["mineyoung0", "cutshort00"]], "refused": True, "there": False}
+    assert run("oldjournal") == {"joined": [False, ["mineyoung0", "cutshort00"]], "refused": True,
+                                 "there": [True, False]}       # its date is a device's: the 14 days start at the first save that knows the store's time (843 item 2(c))
 
 
 def test_e_what_an_older_page_can_still_do(run):

@@ -3883,7 +3883,7 @@ const LEDGER_WARN_TEXT={
   fall:(f,kept)=>{ const k=kept.find(x=>(x.rev==null?0:x.rev)===(f.rev_before||0));
     return `The save of ${ledgerWhen(f.at)} `+(f.left?"took records out of the ledger":"left fewer calls, fills or claim keys in the store than it found")
       +` (rev ${+f.rev_before||0} → ${+f.rev||0}): ${ledgerCountsText(f.before||{},f.after||{},f.left)}. `
-      +(k?`The save before it${f.left?" still holds them and":""} stays in the store until ${ledgerWhen(ledgerDueAt(k))} or the first save after that.`:"The save before it is no longer kept."); },
+      +(k?`The save before it${f.left?" still holds them and":""} stays in the store `+(isFinite(ledgerDueAt(k))?`until ${ledgerWhen(ledgerDueAt(k))} or the first save after that.`:"for 14 days at least."):"The save before it is no longer kept."); },
   old_build:f=>`An older Cockpit saved last when this one looked (rev ${+f.rev||0}, saved ${ledgerWhen(f.saved_at)}). Reload every open Cockpit, on each device you opened it on: an older one deletes the save it replaces.`,
   again:f=>`At ${ledgerWhen(f.at)} (rev ${+f.rev||0}) an open Cockpit had saved ${LEDGER_AGAIN} times in a row for saves of another device, and it stopped there. What it found last goes to the store with that browser's next save. Reload or close the Cockpit on every device you are not using.`};
 function ledgerStand(h){
@@ -3914,10 +3914,10 @@ function ledgerBuildNo(b){ const m=/^(\d+) · (\d{4}-\d{2}-\d{2})$/.exec(b||"");
 function ledgerNewer(a,b){ return ledgerBuildNo(a)>=ledgerBuildNo(b)?a:b; }
 async function ledgerLists(){ const s=await ledgerGet(dbNS.doc(LEDGER_LISTS)), d=s.exists&&s.data(); return d&&d.build?d:null; }
 async function ledgerHeadLists(h){
-  if(!h) return h; const at=new Date().toISOString();
+  if(!h) return h; const {at,clock}=ledgerTime();
   if(!h.build&&!Array.isArray(h.kept)){ const d=await ledgerLists(); if(!d) return h;
     const on=await ledgerHead(); if(ledgerHeadId(on)!==ledgerHeadId(h)) return ledgerHeadLists(on);      // a save landed between the two reads
-    h={...h,newest:d.newest,kept:(Array.isArray(d.kept)?d.kept:[]).map(k=>({...k,replaced_at:at})),found:d.found,warnings:d.warnings,gone:d.gone}; }
+    h={...h,newest:d.newest,kept:(Array.isArray(d.kept)?d.kept:[]).map(k=>({...k,replaced_at:at,clock})),found:d.found,warnings:d.warnings,gone:d.gone}; }
   const b=ledgerBuildNo(h.build);
   return b>=ledgerBuildNo(h.newest)||b>=ledgerBuildNo(COCKPIT_BUILD)?h
     :{...h,warnings:(h.warnings||[]).concat([{id:"old_build|"+ledgerHeadId(h),kind:"old_build",at,rev:ledgerHeadRev(h),build:h.build||null,saved_at:h.saved_at||null}])};
@@ -3946,7 +3946,7 @@ async function ledgerCopyBack(w,h){
 // 835 1(a)(ii): a fourth save is called for and the page stops, so no save of its own carries this warning. It goes into the
 // copy of the lists at once: the next save of any device takes it from there, tells it and puts it in the header
 async function ledgerStop(w){
-  const f={id:ledgerToken(),kind:"again",at:new Date().toISOString(),rev:w.rev}; w.stop=true; ledgerWarnMade(f);
+  const f={id:ledgerToken(),kind:"again",at:ledgerTime().at,rev:w.rev}; w.stop=true; ledgerWarnMade(f);
   try{ const d=await ledgerWithin(ledgerLists())||w.head; await ledgerWithin(dbNS.doc(LEDGER_LISTS).set({...d,warnings:(d.warnings||[]).concat([f])}));
     const h=await ledgerWithin(ledgerHead()).catch(()=>null); if(h&&h.writer!==w.head.writer) await ledgerCopyBack(w,h); }      // this write may have landed over a later save's copy, and no look follows it
   catch(e){ w.uncopied=e&&e.code||e&&e.message||String(e); }
@@ -3972,8 +3972,9 @@ function ledgerSetId(rev,w){ return `${rev==null?"v2":rev}|${w||""}`; }
 function ledgerJournalDrop(rev,w){ ledgerJournalSet(ledgerJournal().filter(e=>e&&ledgerSetId(e.rev,e.w)!==ledgerSetId(rev,w))); }
 // 835 1(b) (verbatim): "A replaced set is deleted only when 14 days have passed since its own save and since the save that
 // replaced it." So the save before one that goes wrong after a pause of a fortnight is still there. A date that does not
-// read is never due.
-function ledgerDueAt(k){ return Math.max(Date.parse(k.saved_at),Date.parse(k.replaced_at||k.saved_at))+LEDGER_KEEP; }
+// read is never due, and neither is one the store's clock did not give (843 2(c)): no set is replaced before it is saved, so
+// a `replaced_at` by that clock holds both, and a `saved_at` of a device set ahead only keeps the set longer.
+function ledgerDueAt(k){ return k.clock==="store"?Math.max(Date.parse(k.saved_at),Date.parse(k.replaced_at))+LEDGER_KEEP:NaN; }
 function ledgerDue(k,now){ return now>=ledgerDueAt(k); }
 // THE ONE PLACE THE PAGE DELETES A CHUNK (834 1(c): "The delete at each switch (your D1) and the sweep's reach after a
 // failed read (your E2) go"). `due`: the kept sets whose time is over, no longer in the header's list. With them go the
@@ -3981,8 +3982,9 @@ function ledgerDue(k,now){ return now>=ledgerDueAt(k); }
 // `head` names or keeps is never touched, and a save that did not read the store whole never gets here. One that could
 // not be deleted stays in the journal for the next save.
 async function ledgerSweep(head,due,dueOnly){
-  let mute=false; const now=Date.now(), stands=new Set([head].concat(head.kept||[]).map(k=>ledgerSetId(k.rev,k.writer))), m=new Map(); let left=0, swept=0;
-  for(const e of (dueOnly?[]:ledgerJournal()).concat(due)) if(e&&now-(+e.at)>=LEDGER_KEEP&&!stands.has(ledgerSetId(e.rev,e.w))) m.set(ledgerSetId(e.rev,e.w),e);
+  if(ledgerStoreAt===null) return {left:0,swept:0};       // 843 2(c)
+  let mute=false; const now=ledgerStoreAt, stands=new Set([head].concat(head.kept||[]).map(k=>ledgerSetId(k.rev,k.writer))), m=new Map(); let left=0, swept=0;
+  for(const e of (dueOnly?[]:ledgerJournal()).concat(due)) if(e&&e.clock==="store"&&now-(+e.at)>=LEDGER_KEEP&&!stands.has(ledgerSetId(e.rev,e.w))) m.set(ledgerSetId(e.rev,e.w),e);
   for(const e of m.values()){ let l=0; for(let k=0;k<(+e.n||0);k++){ if(mute){ l++; continue; } try{ await ledgerWithin(dbNS.doc(ledgerChunkId(e.rev,k,e.w)).delete()); }catch(x){ l++; mute=!(x&&x.code); } }      // no answer: the rest waits for the next save
     left+=l; if(!l){ ledgerJournalDrop(e.rev,e.w); swept++; }
     else if(due.includes(e)) ledgerJournalSet(ledgerJournal().map(x=>x&&x.w===e.w&&x.rev===e.rev?{...x,due:true}:x)); }      // no look takes it up
@@ -4040,7 +4042,7 @@ async function ledgerStrayTake(w,old){
       let r=null; if(more(m)||more(ledgerMerge(s.L,w.L))){ r=ledgerMergeSave(s.L,Lc,true); w.again=true; }
       else{ const a=ledgerAsideStore(lost,{reason:"not kept by an id-merge with a save no header named: another grade, fill or execution"}); if(a.failed) throw ledgerAsideFailed(a.n); }
       const came=ledgerCame(s.L,was,r?r.L:m.L); was=ledgerMerge(s.L,was).L;
-      ledgerStrays.push({set:s.set,at:new Date().toISOString(),came});
+      ledgerStrays.push({set:s.set,came});
       ledgerSay+=` · ${came.calls+came.fills+came.claims?"⚠ ":""}another device's save was found that no header named (rev ${s.set.rev}; it may also be one cut short): ${came.calls} call(s), ${came.fills} fill(s) and ${came.claims} claim key(s) came from it`
         +(n?`, ${n} differing version(s) decided by the newer updated_at`+ledgerStoodText(m):"");
       ledgerTell(r?r.collapse:ledgerAsideText(lost)); }
@@ -4057,21 +4059,23 @@ async function ledgerStrayTake(w,old){
 // it is read once more, and a write that landed over this one is merged and written over next (2(a) "never a silent
 // drop", review of this PR). A write that does not stand leaves its chunks to the sweep: only the sweep deletes.
 async function ledgerStorePut(L,old,opts){
-  const rev=ledgerRevOf(L), txt=JSON.stringify(L), n=Math.max(1,Math.ceil(txt.length/LEDGER_CHUNK)), now=Date.now(), at=new Date(now).toISOString(), w=ledgerToken();
+  const lost0=opts.renew&&!(await opts.renew());       // a slow read: the lease, and with it the store's time, is asked for again
+  const rev=ledgerRevOf(L), txt=JSON.stringify(L), n=Math.max(1,Math.ceil(txt.length/LEDGER_CHUNK)), began=Date.now(), {at,clock}=ledgerTime(), now=Date.parse(at), known=clock==="store", w=ledgerToken();
   const before=opts.before, left=opts.left, after=ledgerCounts(L), renew=opts.renew;
   const named=new Set(old?[old].concat(old.kept||[]).map(k=>k.writer):[]);
   const oldId=old?ledgerSetId(old.rev==null?null:ledgerRevOf(old),old.writer):null;
   const strays=ledgerStrays.filter(k=>!named.has(k.set.writer));
-  const prior=(old&&Array.isArray(old.kept)?old.kept:[]).concat(strays.map(k=>({...k.set,replaced_at:k.at}))).filter(k=>ledgerSetId(k.rev,k.writer)!==oldId), kept=prior.filter(k=>!ledgerDue(k,now));
-  if(old) kept.push({rev:old.rev==null?null:ledgerRevOf(old),writer:old.writer||null,chunks:+old.chunks||0,saved_at:old.saved_at||null,replaced_at:at,...before});
-  const due=prior.filter(k=>ledgerDue(k,now)).map(k=>({rev:k.rev,w:k.writer,n:k.chunks,at:Date.parse(k.saved_at),tab:LEDGER_TAB}));
-  const young=x=>now-Date.parse(x.at)<LEDGER_KEEP, all=ledgerWarnOf(old), warnings=all.filter(f=>!f.dismissed_at||young(f)), gone=ledgerGone(old).concat(all.filter(f=>!warnings.includes(f)).map(f=>f.id));
+  const prior=(old&&Array.isArray(old.kept)?old.kept:[]).concat(strays.map(k=>({...k.set,replaced_at:at,clock}))).filter(k=>ledgerSetId(k.rev,k.writer)!==oldId)
+    .map(k=>known&&k.clock!==clock?{...k,replaced_at:at,clock}:k), kept=prior.filter(k=>!known||!ledgerDue(k,now));
+  if(old) kept.push({rev:old.rev==null?null:ledgerRevOf(old),writer:old.writer||null,chunks:+old.chunks||0,saved_at:old.saved_at||null,replaced_at:at,clock,...before});
+  const due=prior.filter(k=>!kept.includes(k)).map(k=>({rev:k.rev,w:k.writer,n:k.chunks,at:Date.parse(k.saved_at),clock,tab:LEDGER_TAB}));
+  const young=x=>!known||now-Date.parse(x.at)<LEDGER_KEEP, all=ledgerWarnOf(old), warnings=all.filter(f=>!f.dismissed_at||young(f)), gone=ledgerGone(old).concat(all.filter(f=>!warnings.includes(f)).map(f=>f.id));
   if(LEDGER_COUNTS.some(([k])=>left[k]>0)) warnings.push({id:w,kind:"fall",at,rev_before:ledgerHeadRev(old),rev,before,after,left});
-  const found=((old&&old.found)||[]).filter(young).concat(strays.map(k=>({at:k.at,rev:k.set.rev,writer:k.set.writer,saved_at:k.set.saved_at,...k.came})));
-  const head={rev,writer:w,chunks:n,length:txt.length,saved_at:at,build:COCKPIT_BUILD,newest:ledgerNewer(COCKPIT_BUILD,ledgerNewer((old||{}).newest,(old||{}).build)),
+  const found=((old&&old.found)||[]).filter(young).concat(strays.map(k=>({at,rev:k.set.rev,writer:k.set.writer,saved_at:k.set.saved_at,...k.came})));
+  const head={rev,writer:w,chunks:n,length:txt.length,saved_at:at,clock,build:COCKPIT_BUILD,newest:ledgerNewer(COCKPIT_BUILD,ledgerNewer((old||{}).newest,(old||{}).build)),
     policy_version:POLICY_VERSION,...after,before:{rev:ledgerHeadRev(old),...before},left,kept,warnings,gone,found};
-  ledgerJournalSet(ledgerJournal().concat([{rev,w,n,at:now,tab:LEDGER_TAB}],due));
-  const lose=why=>({lost:true,at,rev,n,...why});
+  ledgerJournalSet(ledgerJournal().map(e=>e&&known&&e.clock!==clock?{...e,at:now,clock}:e).concat([{rev,w,n,at:now,clock,tab:LEDGER_TAB}],due));
+  const lose=why=>({lost:true,at,rev,n,...why}); if(lost0) return lose({leaseLost:true});
   // a failed chunk write throws here: the header still names the old rev, which reads intact; the journal keeps this set.
   // 316 item 1 "renew while working": under the lease, a write past half the lease renews it before its next chunk and
   // before the switch; a renewal refused (the lease lapsed and another tab holds it) switches nothing. A full store
@@ -4084,7 +4088,7 @@ async function ledgerStorePut(L,old,opts){
   if(renew&&!(await renew())) return lose({leaseLost:true});
   if(ledgerHeadId(await ledgerHead())!==ledgerHeadId(old)) return lose();
   // a machine that slept in the middle of a save: its dates are old by then, and past 14 days its chunks can be gone
-  if(Date.now()-now>=LEDGER_SLOW) throw Object.assign(new Error("this save stood still for more than an hour"),{slow:true});
+  if(Date.now()-began>=LEDGER_SLOW) throw Object.assign(new Error("this save stood still for more than an hour"),{slow:true});
   // a switch the store refused outright throws; one whose answer was lost may stand: the re-read below decides
   // (843 2(b): a switch given up on can land after this page's next save, over it; once it has settled, the page saves again)
   const sw=dbNS.doc("cockpit/ledger").set(head);
@@ -4160,16 +4164,25 @@ async function ledgerStoreSync(leased){
 // costs one of the five.
 const LEDGER_LEASE_TTL=10000, LEDGER_LEASE_RETRIES=5, LEDGER_LEASE_WAIT=2000;
 let ledgerLeaseAt=0;
+// 843 2(c) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "The 14 days are measured by the store's own time, which the lease's
+// answer carries; a save that does not know the store's time deletes nothing." A grant says when the lease ends
+// (`expiresAt`), which is the store's clock at the grant and the length asked for. So the store's time is that of this
+// save's last grant, never ahead; null: this runtime has no lease, or its answer named no end. What is due is read by it
+// however old it is (then less is due). A date a save writes is the store's only while that grant is as young as the lease
+// it gave (a page can stall: its old grant would date a set too early), and says so (`clock:"store"`): a date the 14 days
+// count from that has not that mark (a device's clock, an earlier build's) starts at the first save that knows the time.
+let ledgerStoreAt=null;
+function ledgerTime(){ const age=Date.now()-ledgerLeaseAt; return ledgerStoreAt!==null&&age>=0&&age<=LEDGER_LEASE_TTL?{at:new Date(ledgerStoreAt).toISOString(),clock:"store"}:{at:new Date().toISOString(),clock:"device"}; }
 function ledgerHasLease(){ try{ return typeof dbNS.doc("cockpit/ledger").acquire==="function"; }catch(e){ return false; } }
 async function ledgerLeaseAcquire(){
   const r=(await ledgerNeed(dbNS.doc("cockpit/ledger").acquire({holder:LEDGER_TAB,ttlMs:LEDGER_LEASE_TTL})))||{acquired:false};
-  if(r.acquired) ledgerLeaseAt=Date.now();
+  if(r.acquired){ ledgerLeaseAt=Date.now(); const end=Date.parse(r.expiresAt); ledgerStoreAt=isFinite(end)?end-LEDGER_LEASE_TTL:null; }
   return r;
 }
 async function ledgerLeaseRenew(){ if(Date.now()-ledgerLeaseAt<LEDGER_LEASE_TTL/2) return true; return !!(await ledgerLeaseAcquire()).acquired; }
 function ledgerLeaseWaitMs(r){ const exp=Date.parse(r&&r.expiresAt); return isFinite(exp)?Math.min(LEDGER_LEASE_WAIT,Math.max(0,exp-Date.now())):LEDGER_LEASE_WAIT; }
 async function ledgerStoreLeased(){
-  if(!ledgerHasLease()){ const w=await ledgerStoreSync(false); w.noLease=true; return w; }
+  if(!ledgerHasLease()){ ledgerStoreAt=null; const w=await ledgerStoreSync(false); w.noLease=true; return w; }
   for(let k=0;;k++){
     let r; try{ r=await ledgerLeaseAcquire(); }catch(e){ throw ledgerUnread(e); }   // 834 1(b): no answer, so no whole read, and nothing sent
     if(r.acquired){ const w=await ledgerStoreSync(true); w.busyRetries=k; return w; }
@@ -4224,7 +4237,7 @@ async function ledgerStoreFlush(verb){
       +(w.changed?` · the store changed under this write ${w.changed} time(s) (another tab or device): read and merged again`:"")+(stop?` · ⚠ ${LEDGER_AGAIN} saves in a row were made for another device's: this page stops here, and the next edit saves again`+(hold?ledgerSaid():ledgerSay):w.again?"":ledgerStorePending?ledgerSay:ledgerSaid())
       +(w.unmerged||"")+(w.unasked?` · ⚠ the store did not say whether another device saved meanwhile (${w.unasked}); the next save asks again`:"")
       +(w.uncopied?` · the copy of this save's lists was not written (${w.uncopied}); the next save writes it again`:"")
-      +(w.swept?` · ${w.swept} chunk set(s) more than 14 days old deleted`:"")
+      +(w.swept?` · ${w.swept} chunk set(s) more than 14 days old deleted`:"")+(w.head.clock==="store"?"":" · the store's own time is not known to this save: nothing old was deleted")
       +(w.left?` · ${w.left} old chunk(s) not deleted (this browser tries again at its next save)`:"")
       +(w.busyRetries?` · waited for another tab's store lease (${w.busyRetries} retr${w.busyRetries===1?"y":"ies"})`:"")+(w.noLease?NOLEASE:"")); } }
   catch(e){

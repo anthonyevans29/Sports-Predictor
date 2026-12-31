@@ -24,9 +24,9 @@ __HELD__
 const wtab=(db,x)=>makeTab(db,{page:WHOLE,...x});
 // a whole page whose next read of the store's text can be held (z.armed, z.wake()); "torn": that read then does not come whole
 const slow=(db,how)=>{ const z=nap(); return [z,wtab(hooked(db,{get:async q=>{ if(z.armed&&q.startsWith("ledger_chunks/")){ await z.wait(); if(how==="torn") return GONE; } }}))]; };
-// the buttons of the rows as the page drew them; a press reads them all at once
-const drawn=T=>[...T.el("openList").innerHTML.matchAll(/<button class="ghost execBtn"([^>]*)>/g)].map(m=>({disabled:false,dataset:Object.fromEntries([...m[1].matchAll(/data-([a-z]+)="([^"]*)"/g)].map(a=>[a[1],a[2]]))}));
-const exec=(T,id,rows)=>{ const all=rows||drawn(T), qs=T.document.querySelectorAll; T.document.querySelectorAll=s=>s==="#openList .execBtn"?all:qs(s); const b=all.find(x=>x.dataset.id===id), done=start(Promise.resolve(click(T,".execBtn",b))); T.document.querySelectorAll=qs; return {b,done}; };
+// the open rows as the page drew them, and whether each has the button; a press reads them all at once
+const drawn=T=>[...T.el("openList").innerHTML.matchAll(/<tr class="openRow"([^>]*)>(.*?)<\/tr>/gs)].map(m=>({disabled:false,button:m[2].includes('execBtn" data-id="'),dataset:Object.fromEntries([...m[1].matchAll(/data-([a-z]+)="([^"]*)"/g)].map(a=>[a[1],a[2]]))}));
+const exec=(T,id,rows)=>{ const all=rows||drawn(T), qs=T.document.querySelectorAll; T.document.querySelectorAll=s=>s==="#openList tr[data-id]"?all:qs(s); const b=all.find(x=>x.dataset.id===id&&x.button!==false), done=start(Promise.resolve(click(T,".execBtn",b))); T.document.querySelectorAll=qs; return {b,done}; };
 const hit=async(T,id,rows)=>{ const x=exec(T,id,rows); await settle(); await T.drain(); return x.done(); };
 const button=(id,x)=>({dataset:{id},disabled:false,...x}), click=(T,cls,b)=>T.el("openList").listeners.click[0]({target:{closest:s=>s===cls?b:null}});
 const P=L=>L.calls.find(c=>c.match_id===11), last=async db=>(await readStore(db)).L;
@@ -56,11 +56,22 @@ Q.reads=async()=>{ const o={}, open=async(d,l)=>{ const db=fresh(); if(l) seedSt
   // a file of the same day took the other side, under the same id; and the side pressed is there too, under another
   const away=x=>p({kickoff:KICK,pick:"AWAY",updated_at:AT(20),...x});
   o.side=await over("p",[p({kickoff:KICK})],[away()]); o.both=await over("p",[p({kickoff:KICK})],[away(),{...K,market_p:0.5,exec_market_p:0.5}]);
+  // two games of one day under one id (#865): the other device's file holds the second. And the pressed game itself, its start
+  // moved, or under another machine's number
+  const G1="2026-11-09T17:05:00Z", G2="2026-11-09T23:05:00Z";
+  o.second=await over("p",[p({kickoff:G1})],[p({kickoff:G2,match_id:12,updated_at:AT(20)})]);
+  o.begun=await over("p",[p({kickoff:"2026-11-09T12:25:00Z"})],[p({kickoff:G2,match_id:12,updated_at:AT(20)})]);
+  o.later=await over("p",[p({kickoff:G1})],[p({kickoff:G2,updated_at:AT(20)})]); o.numbered=await over("p",[p({kickoff:G1})],[p({kickoff:G1,match_id:4012,updated_at:AT(20)})]);
+  o.unclear=await over("p",[p({kickoff:"2026-11-20",match_id:null})],[p({kickoff:"2026-11-20",updated_at:AT(20)})]);
+  o.legame=await over("L2",tkt({kickoff:G1},{}),tkt({kickoff:G2,match_id:12,updated_at:AT(20)},{}));
+  o.graded2=await over("p",[p({kickoff:G2,match_id:12})],[p({kickoff:G1,updated_at:AT(20),...GRADE})]);
   { const [db,T]=await open(); const done=await hit(T,"x",drawn(T).map(b=>({...b,dataset:{...b.dataset,id:"x",pos:"none"}}))); o.gone={done,said:line(T),now:mode(P(await last(db)))}; }
   // a read that does not come whole: nothing is executed, and the button works again
   { const db=fresh(), box={on:false}, T=wtab(hooked(db,{get:async q=>{ if(box.on&&q.startsWith("ledger_chunks/")) return GONE; }})); at(db,15); await settle(); const was=[text(T),docs(db)], rows=drawn(T); box.on=true; const done=await hit(T,"p",rows); o.torn={done,now:mode(P(await last(db))),here:mode(P(T.local())),said:line(T),off:rows[0].disabled,same:text(T)===was[0]&&docs(db)===was[1]}; box.on=false; await hit(T,"p",rows); o.torn.then=mode(P(await last(db))); }
   // pressed twice while the store is read: one execution, and its words stay
   { const db=fresh(), [z,T]=slow(db); at(db,15); await settle(); z.armed=true; const a=exec(T,"p"); await settle(); const mid=[mode(P(T.local())),line(T)], b=exec(T,"p"); z.armed=false; z.wake(); await settle(); await T.drain(); o.twice={mid,done:a.done()&&b.done(),said:line(T),now:mode(P(await last(db)))}; }
+  // Record fill, and Dedupe, while a press waits: neither waits itself, and what each says is there after the press's words
+  for(const [k,v] of [["badfill","0.499x"],["fill","0.49"],["dedupe",null],["fillthen","0.49"],["fillclaims","0.49"]]){ const db=fresh(); if(k==="fillthen") seedStore(db,book([p(),call("q",{market_p:0.4})],[],{rev:15}),15); const [z,T]=slow(db); at(db,15); await settle(); z.armed=true; const a=k==="fillclaims"?{done:start(desk(T,14,0.5))}:exec(T,"p"), qs=T.document.querySelectorAll, box={".fillType":"limit",".fillPx":v}; await settle(); T.document.querySelectorAll=s=>box[s]?[{dataset:{id:"p"},value:box[s]}]:qs(s); if(v) click(T,".fillBtn",button("p")); else T.el("dedupeBtn").listeners.click[0](); T.document.querySelectorAll=qs; const mid=line(T); if(k==="fillthen") exec(T,"q"); z.armed=false; z.wake(); await settle(); await T.drain(); const c=P(await last(db)); o[k]={mid,done:a.done(),said:line(T),now:[c.exec_mode,c.fill_price??null]}; }
   // two bets pressed while the store is read, the first re-logged on another device: what its note says of the price stays
   for(const [k,y] of [["queue",{market_p:0.58,exec_market_p:0.58}],["queued",{...GRADE}]]){ const db=fresh(), q=x=>call("q",{market_p:0.4,exec_mode:"close_default",executed_at:AT(-60),exec_market_p:0.4,...x}); seedStore(db,book([p(),q()],[],{rev:15}),15); const [z,T]=slow(db); at(db,15); await settle(); seedStore(db,book([p({updated_at:AT(20),...y}),q()],[],{rev:40}),40); at(db,30); z.armed=true; const a=exec(T,"p"), b=exec(T,"q"); await settle(); z.armed=false; z.wake(); await settle(); await T.drain(); o[k]={done:a.done()&&b.done(),said:line(T),now:(await last(db)).calls.map(mode)}; }
   // a kick-off that passes while the store is read: the bet, and the other leg of a ticket
@@ -73,6 +84,8 @@ Q.reads=async()=>{ const o={}, open=async(d,l)=>{ const db=fresh(); if(l) seedSt
   const L61={market_p:0.61,exec_market_p:0.61,updated_at:AT(20)};
   o.ticket=await over("L1",tkt({},{}),tkt({},L61)); o.moved=await over("L2",tkt({},{}),tkt({},L61)); o.played=await over("L2",tkt({},{}),tkt({},{result:"win",graded_date:"2026-11-09",updated_at:AT(20)}));
   o.legside=await over("L1",tkt({},{}),tkt({},{pick:"AWAY",updated_at:AT(20)}));
+  // a leg that has started has no button when the rows are drawn again: its row still shows a price
+  { const db=fresh(), KO={kickoff:"2026-11-09T12:20:00Z"}; seedStore(db,book(tkt(KO,{kickoff:KICK}),[],{rev:15}),15); at(db,12); const T=wtab(db); await settle(); seedStore(db,book(tkt({...KO,...L61,updated_at:AT(18)},{kickoff:KICK}),[],{rev:40}),18); at(db,25); T.ev("renderLedger()"); const rows=drawn(T).map(x=>[x.dataset.id,x.button,x.dataset.px]); at(db,30); o.begunleg={rows,...await see(db,T,"L2"),all:(await last(db)).calls.map(mode)}; }
   const day=(d,...ys)=>tkt(...ys).map((c,i)=>({...c,id:`T${d}L${i+1}`,kickoff:KICK,log_date:"2026-11-0"+d,parlay_id:`P-2026-11-0${d}-g0+g1`}));
   o.other=await over("T9L1",day(9,{},{}),day(8,{},L61));
   // the price a row shows is on its button; a bet with no price says nothing of one
@@ -209,6 +222,38 @@ def test_a_press_executes_no_side_that_its_row_did_not_show(got):
     assert o["side"]["said"] == "⚠ Nothing to execute: p away @ p home is on p away in the ledger now, where its row showed p home at the press. Nothing was executed."
     assert o["both"]["ids"] == ["p", "K"] and o["both"]["all"] == [["close_default", 0.5, "open"], ["operator_early", 0.5, "open"]]
     assert o["legside"]["all"] == [["close_default", 0.5, "open"]] * 2 and "g1 a @ g1 h is on g1 a in the ledger now, where its row showed g1 h" in o["legside"]["said"]
+
+
+def test_a_press_executes_no_game_that_its_row_did_not_show(got):
+    """The id names the day and the teams, not the match (#865). Two games of one day are two bets (850 item 1(c)); one whose
+    start moved, or that another machine numbers, is the bet pressed."""
+    o = _of(got, "reads")
+    said = "⚠ Nothing to execute: p away @ p home is another game in the ledger now (match 12, 2026-11-09 23:05), where its row showed match 11, 2026-11-09 %s at the press. Nothing was executed."
+    for name, start in (("second", "17:05"), ("begun", "12:25")):
+        assert o[name]["all"] == [["close_default", 0.5, "open"]] and o[name]["said"] == said % start, name
+    assert o["graded2"]["said"] == said.replace("match 12, 2026-11-09 23:05", "match 11, 2026-11-09 17:05").replace("match 11, 2026-11-09 %s", "match 12, 2026-11-09 23:05")     # and not "graded already"
+    assert o["legame"]["all"] == [["close_default", 0.5, "open"]] * 2 and "g0 a @ g0 h is another game in the ledger now (match 12, 2026-11-09 23:05)" in o["legame"]["said"]
+    for name in ("later", "numbered", "unclear"):                        # `unclear`: no match id on the row, and no time of day on either
+        assert o[name]["all"] == [["operator_early", 0.5, "open"]] and o[name]["said"].startswith("Executed EARLY"), name
+
+
+def test_a_leg_with_no_button_is_named_at_its_new_price(got):
+    o = _of(got, "reads")["begunleg"]
+    assert o["rows"] == [["L1", False, "0.500"], ["L2", True, "0.500"]]
+    assert o["all"] == [["operator_early", 0.61, "open"], ["operator_early", 0.5, "open"]]
+    assert "+ ticket (2 legs) @ 0.500 · g0 a @ g0 h @ 0.610 (⚠ its row showed 0.500 at the press) · edge" in o["said"]
+
+
+def test_what_a_fill_or_a_dedupe_says_while_a_press_waits_is_not_lost(got):
+    """A refused fill left no word, and no fill, once the press's own note took its place."""
+    o = _of(got, "reads")
+    for name, words, fill in (("badfill", 'Fill price must be 0.01–0.99 (or 1–99¢); got "0.499x".', None), ("fill", "Recorded limit fill @ 0.49 for p away @ p home", 0.49),
+                              ("dedupe", "Dedupe: no duplicates found (1 calls · 0 fills).", None)):
+        assert o[name]["mid"].startswith(words) and o[name]["done"] and o[name]["now"] == ["operator_early", fill], name
+        assert o[name]["said"].startswith("Executed EARLY") and o[name]["said"].count(words) == 1, (name, o[name]["said"])
+    then, claims = o["fillthen"]["said"], o["fillclaims"]["said"]
+    assert then.startswith("Executed EARLY") and "q away @ q home" in then and then.count("Recorded limit fill @ 0.49") == 1       # two presses waited
+    assert claims.startswith("Recorded limit fill @ 0.49") and claims.count("Recorded limit fill") == 1                             # the claims' words are on another line
 
 
 def test_a_press_is_of_its_own_time(got):

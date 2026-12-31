@@ -1969,9 +1969,10 @@ function recordFill(id,type,priceText){
 function executeEarly(id,seen){
   // `seen`: the press's time, and what each open row showed then (its bet, side, price, match and start). The read can bring this
   // bet under another device's id, and another side or another game of the day (ledgerOneGame; #865) under this one: a bet is
-  // its position (instKey), and what no row showed is not executed
+  // its position (instKey), and what no row showed is not executed. A ticket's leg whose start moved between two days' logs has
+  // neither its row's id nor its position: its row is the one that differs in the start alone
   const {rows=[],at=new Date().toISOString()}=seen||{}, L=loadLedger(), pos=(rows.find(r=>r.id===id)||{}).pos, name=(x,k)=>k==="HOME"?x.home:k==="AWAY"?x.away:k;
-  const c=(pos&&L.calls.find(x=>instKey(x)===pos))||L.calls.find(x=>x.id===id), was=x=>rows.find(r=>r.pos===instKey(x))||rows.find(r=>r.id===x.id);
+  const c=(pos&&L.calls.find(x=>instKey(x)===pos))||L.calls.find(x=>x.id===id), was=x=>rows.find(r=>r.pos===instKey(x))||rows.find(r=>r.id===x.id)||(x.parlay_id?rows.find(r=>r.pos===instKey({...x,kickoff:r.ko})):undefined);
   if(!c) return "⚠ Nothing to execute: the bet is no longer in the ledger.";
   const game=(id,ko)=>({match_id:id==null||id===""?null:String(id),kickoff:ko}), told=g=>`match ${g.match_id??"—"}, ${String(g.kickoff||"—").slice(0,16).replace("T"," ")}`;
   const unlike=x=>{ const w=was(x); if(!w) return ""; const now=game(x.match_id,x.kickoff), then=game(w.mid,w.ko);
@@ -4846,8 +4847,9 @@ function ledgerAct(id,what,act,again){ const turn=++ledgerActN; return ledgerAct
   finally{ ledgerActDone++; if(ledgerStorePending) scheduleLedgerStore(); else if(!ledgerStoreTimer&&!ledgerStoreSaving&&ledgerStoreState==="ready") ledgerPendingClear([[LEDGER_TAB]]); }      // an act that saved nothing leaves no unsaved edit
 }); }
 // what an act that does not wait says (Record fill, Dedupe, the leg audit), a refusal included, while others wait for the store:
-// their words take its place, so it is said again after them
-function ledgerNoted(t){ const n=$("ledgerNote"), after=()=>ledgerActN>ledgerActDone?ledgerActs.then(after):n.textContent.includes(t)||(n.textContent+=" · "+t); n.textContent=t; if(ledgerActN>ledgerActDone) ledgerActs.then(after); }
+// their words take its place, so it is said again after them; the last of these alone, as where nothing waits
+let ledgerNotedN=0;
+function ledgerNoted(t){ const n=$("ledgerNote"), my=++ledgerNotedN, after=()=>my!==ledgerNotedN?0:ledgerActN>ledgerActDone?ledgerActs.then(after):n.textContent.includes(t)||(n.textContent+=" · "+t); n.textContent=t; if(ledgerActN>ledgerActDone) ledgerActs.then(after); }
 async function ledgerStoreFirst(){
   await ledgerNeed(ledgerFound); await ledgerBooted; if(!ledgerStoreHere()) return;
   if(ledgerStoreSaving) await new Promise(r=>{ ledgerTurn=r; });

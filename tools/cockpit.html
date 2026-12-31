@@ -3832,13 +3832,14 @@ function bdRow(f,st){
   const said=mvSaid(st.off.filter(o=>st.host||mine||o.home_team!==undefined),[{p}],[{at,laptop:st.laptop}],code,fam);
   // where the host's own card gives the game two rows, a status is its row's: the other row's counts only where it says that the
   // game is off and nothing as new was said of this one
-  const twin=st.host&&st.doc.fixtures.some(x=>x&&x!==f&&x.match_id!==f.match_id&&mvSame(p,x)), own=o=>(o.match_id??o.id)===f.match_id;
+  const two=st.doc.fixtures.some(x=>x&&x!==f&&x.match_id!==f.match_id&&mvSame(p,x)), twin=st.host&&two, own=o=>(o.match_id??o.id)===f.match_id;
   const its=said.filter(o=>!twin||own(o)||(BD_WORDS[String(o.status).toLowerCase()]&&!said.some(w=>own(w)&&w.at>=o.at)));
-  const low=o=>String(o.status).toLowerCase(), dead=o=>!!BD_WORDS[low(o)]||low(o)==="stale_orphan", last=its.filter(o=>o.at===its[its.length-1].at);
+  const low=o=>String(o.status).toLowerCase(), dead=o=>!!BD_WORDS[low(o)]||low(o)==="stale_orphan", here=its.filter(o=>dead(o)||!redatedLabel(o.utc_date,f.utc_date));
+  const last=here.filter(o=>o.at===here[here.length-1].at);   // on again at another start, a game is still off at the start this row shows
   const word=last.length&&last.every(dead)?low(last.find(o=>BD_WORDS[low(o)])||last[0]):null;
-  // the card's own status is a word like the others: a newer one that finds the game off takes its place, and so does one that has
-  // the game on again at this start. On again at another start, it is still off at the start this row shows
-  const status=last.length&&last[0].at>at&&(word||last.some(o=>!dead(o)&&!redatedLabel(o.utc_date,f.utc_date)))?word:f.status;
+  // the card's own status is a word like the others: a newer one that finds the game off takes its place, and so does one that has it
+  // on again. Where the card gives the game two rows, only a word on this row's own id does: the other listing may be the one that is on
+  const status=last.length&&last[0].at>at&&(!two||last.some(own))?word:f.status;
   const gone=BD_WORDS[status]||BD_WORDS[word]||null, held=mvMarked(f)||mvHeld(said)||st.games.some(g=>g.held&&mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
   const fair=!gone&&f.market&&f.market.fair_prob||null, books={}, kal={}, kp=gone?null:kalFromFixture(f.kalshi,fair||{});
   for(const s of BD_SIDES){ books[s]=fair?mvTen(fair[s]):null; kal[s]=kp?mvTen(kp[s]):null; }

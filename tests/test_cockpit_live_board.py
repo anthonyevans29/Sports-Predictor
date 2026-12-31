@@ -194,7 +194,7 @@ def test_a_newer_file_that_found_the_game_off_is_believed(tmp_path):
     assert "Postponed" not in text[2] and "50.0%" in text[4]
     twice = desk([game(7, "Aldmere", "Brackwell", **GOOD), game(1, "Aldmere", "Brackwell", **GOOD, ko=datetime(2027, 1, 23, 15, 0))], as_of=later)
     twice["predictions"][0]["status"] = "postponed"
-    for doc, name in ((listed(as_of=later - timedelta(hours=2)), "host"), (listed(as_of=later - timedelta(hours=2)), "laptop"), (listed(as_of=datetime.fromisoformat(AT)), "host"),
+    for doc, name in ((listed(as_of=later - timedelta(hours=2)), "host"), (listed(as_of=later - timedelta(hours=2)), "laptop"), (listed(as_of=datetime(2027, 1, 16, 14, 5, tzinfo=timezone.utc)), "host"),
                       (listed(ko=datetime(2027, 1, 16, 18, 0)), "host"), (listed(ko=datetime(2027, 1, 23, 15, 0)), "host"), (twice, "host")):
         text = board(tmp_path, off, docs=[doc], name=f"{name}/latest/window_24h.json")[0][1]             # an older one; or it is on, at another start
         assert "Postponed" in text[2] and "%" not in "".join(text), name
@@ -352,6 +352,35 @@ def test_a_word_under_another_id_counts_for_a_row_that_has_none_of_its_own(tmp_p
     for shown, n in ((old, 1), (lap, 2)):
         b = both(tmp_path, [(card(one(1, status="cancelled"), one(7), at=AT), HOST), shown])[1]
         assert "Called off" not in b and b.count("61.2%") == n
+
+
+def test_the_other_listing_of_a_game_brings_no_row_back(tmp_path):
+    """A card gives one game two rows, one of them withdrawn, and a newer comparison lists the other one alone: on again, or off."""
+    one = lambda i, **kw: row(i, "Aldmere", "Brackwell", "2027-01-16T15:00:00", **PRICED, model=model(), **kw)       # noqa: E731
+
+    def later(i, status="scheduled", day=16):
+        doc = desk([game(i, "Aldmere", "Brackwell", **GOOD, ko=datetime(2027, 1, day, 15, 0))], datetime(2027, 1, 16, 14, 20, tzinfo=timezone.utc))
+        doc["predictions"][0]["status"] = status
+        return doc
+    for ids, name, seen in (((41, 47), "laptop/latest/window_24h.json", 1), ((1, 7), "", 7), ((1, 7), HOST, 7)):
+        for status, words_ in (("stale_orphan", None), ("postponed", "Postponed"), ("cancelled", "Called off")):
+            b = both(tmp_path, [(card(one(ids[0], status=status), one(ids[1]), at=AT), name)], [later(seen)])[1]
+            assert b.count("61.2%") == 1 and "1 with a model forecast" in b and ("2 games in" if words_ else "1 game in") in b, (name, status)
+            assert (words_ in b) if words_ else ("Postponed" not in b and "Called off" not in b), (name, status)
+    b = both(tmp_path, [(card(one(1, status="stale_orphan"), one(7), at=AT), HOST)], [later(7, "postponed")])[1]
+    assert "1 game in" in b and b.count("Postponed") == 1 and "%" not in b.split("Aldmere v Brackwell", 1)[1]
+    b = both(tmp_path, [(card(one(1, status="postponed"), one(7), at=AT), HOST)], [later(1)])[1]
+    assert "Postponed" not in b and b.count("61.2%") == 2               # the row's own id: on again
+    b = both(tmp_path, [(card(one(41, status="postponed"), at=AT), "laptop/latest/window_24h.json")], [later(1)])[1]
+    assert "Postponed" not in b and b.count("61.2%") == 1               # the one row of a game: under another id too
+    b = both(tmp_path, [(card(one(1), at=AT), HOST)], [later(1, "postponed", 23)])[1]
+    assert "Postponed" in b and "61.2%" not in b                        # off, and given its new start
+    # off at this start by a file, and on at another by a newer one: this row shows the old start
+    moved = later(1, day=23)
+    twice = {**moved, "predictions": later(7, "postponed")["predictions"] + moved["predictions"]}
+    for docs in ([found_off("2027-01-16T14:10:00Z"), moved], [twice]):
+        b = both(tmp_path, [(card(one(1), at=AT), HOST)], docs)[1]
+        assert "Postponed" in b and "61.2%" not in b and "50.0%" not in b
 
 
 def test_the_hosts_word_stands_on_a_laptops_card(tmp_path):

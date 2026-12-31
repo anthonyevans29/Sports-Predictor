@@ -84,9 +84,9 @@ MARK = "(on THE HELD LIST: not enabled on the host)"
 def test_a_held_timer_is_marked_never_printed_as_running(search, code, tmp_path):
     """The list may name no timer (ARCHITECT 2026-12-30 13:21 ET, addendum 834 item 5(e)): "DEV 1 records the timer off
     THE HELD LIST, with 25 enabled. The list then names no timer until #1342 brings the lane's sp-inferred template". The
-    lift is ARCHITECT 2026-12-31 07:23 ET, addendum 838 item 2. So the runbook as it stands prints sp-tennis-daily plain,
-    and the marking is read on a copy of the runbook whose HELD= line names it: which timers are held today is the
-    runbook's to say, not this test's."""
+    lift is ARCHITECT 2026-12-31 07:23 ET, addendum 838 item 2. So the runbook prints sp-tennis-daily plain, as the next
+    test has it for sp-ncaamb-daily, and the marking is read on a copy of the runbook whose HELD= line names it, so it
+    is tested while the list names none."""
     assert chain(search(code), "tennis-daily").endswith(" · sp-tennis-daily.timer")
     copy = tmp_path / "hosting-h1.md"
     held, n = re.subn(r'^( *HELD=)"[^"]*"', r'\1"sp-tennis-daily.timer"', RUNBOOK.read_text(encoding="utf-8"), flags=re.M)
@@ -119,7 +119,7 @@ def test_the_held_line_and_the_held_table_name_the_same_timers():
     held = re.search(r'^ *HELD="([^"]*)"', rb, re.M).group(1).split()
     sec = rb[rb.index("  - **THE HELD LIST (addendum 323 item 1).**"):]
     sec = sec[:sec.index("    - **Lifted:")]
-    rows = re.findall(r"^    \| `(sp-[a-z0-9-]+\.timer)` \|", sec, re.M)
+    rows = re.findall(r"^    \| `(sp-[a-z0-9-]+@?\.timer)` \|", sec, re.M)              # "sp-x@.timer": a template
     assert sorted(held) == sorted(rows), (held, rows)
     assert ("\n    | *(none)* |" in sec) == (not held), held
 

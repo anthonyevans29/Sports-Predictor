@@ -132,7 +132,7 @@ to enable, holds back 3 (`MLB_LAPTOP_ONLY`) and leaves 4 (`TIMERS_BY_BLOCK`),
 sp-pl-midweek-grade among them (addendum 669 item 3), each to the architect's own
 enabling block. `sp-availability-daily`,
 `sp-nba-daily` and `sp-tennis-daily` reached `main` after v1.6.4; their enablement
-is the architect's block (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
+is the architect's block, sp-tennis-daily's on 2026-12-31 (addendum 838) (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
 addendum 271 item 3(h); addendum 284 item 1(b)).
 
 | Timer | Runs | When |

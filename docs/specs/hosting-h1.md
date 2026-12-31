@@ -1083,7 +1083,8 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   (ARCHITECT 2026-12-31 07:23 ET, addendum 838 item 1). Two steps came before the recipe above, since this host held
   no tennis row: the two competition rows, ATP and WTA, by `sync-competitions` (834 item 5(a); 838 item 1(b)), and the
   chain's first run, started once through its own unit and read (838 item 1(c): "exit 0, four steps of four, 26.6
-  seconds"). A host whose database holds no tennis competition row needs the same two.
+  seconds"). A host whose database holds no tennis competition row needs those two rows first; the first run may wait
+  for the next firing, or the block starts it once and says so (332 item 2(b); 834 item 5(c)).
   838 item 1(d), verbatim in part: "enabled and active, 25 names on the list, its own line there once, the next
   firing 2027-01-01 06:53 UTC. Enabling started no run." The recipe above stays as the block's shape for a fresh host.
 - **A CHANGED timer on a live host** (e.g. `sp-ncaa-market.timer` gained Tue + Wed 16:00 UTC, ARCHITECT
@@ -1361,7 +1362,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     - A held timer that is not installed yet (`sp-availability-graph.timer` and `sp-ncaamb-daily.timer`, each until its
       block) passes the `HELD:` line as "no unit file", as that line already reads it. On v1.6.8 both read not-found on
       the host: their unit files are in the checkout, none is in /etc/systemd/system, and install.sh runs only in the
-      architect's enabling blocks (addendum 374 item 2). sp-tennis-daily.timer is installed and reads disabled.
+      architect's enabling blocks (addendum 374 item 2). sp-tennis-daily.timer was installed and read disabled,
+      until 2026-12-31 (addendum 838).
       Since 2026-11-14 13:08Z `sp-availability-graph`'s two unit files are installed and its timer reads disabled
       (addendum 378 item 1(a)), so it passes the `HELD:` line as disabled; `sp-ncaamb-daily.timer` still reads not-found.
       On v1.6.9 the same: sp-availability-graph.timer disabled, sp-ncaamb-daily.timer not installed, sp-tennis-daily.timer
@@ -1599,7 +1601,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
           `sp_common.t11_lists()` (the parser the deploy receipt uses), so a timer on `MLB_LAPTOP_ONLY` is never
           printed. A chain whose timers are all on that list prints only the routine. A timer on THE HELD LIST
           (the set-check recipe's `HELD=` line) is printed with "(on THE HELD LIST: not enabled on the host)":
-          today it holds none, so none is marked. `C=ATP` and `C=WTA` printed tennis-daily that way (288 item 5) until
+          `C=ATP` and `C=WTA` printed tennis-daily that way (288 item 5) until
           2026-12-31; since addendum 838 item 2 they print `sp-tennis-daily.timer` plain. `C=NCAAMB` printed ncaamb-daily that way from #957's merge (356 item 2) until
           2026-12-04; since addendum 648 item 1(f) it prints `sp-ncaamb-daily.timer` plain. `C=PL` printed
           pl-midweek-grade that way from the merge of the build PR of addendum 669 item 3 (356 item 2) until

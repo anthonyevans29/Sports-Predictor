@@ -167,7 +167,8 @@ def test_lanes_data_is_the_print_as_data_with_no_eta_for_an_undated_lane(tmp_pat
                                                                  "nhl",                   # addendum 375 item 3(a)
                                                                  "inferred-layer",        # addendum 375 item 3(c)
                                                                  "mlb-successor",         # addendum 632 item 5: earliest_live null
-                                                                 "nfl-2027"}              # addendum 731 item 1(l): earliest_live null
+                                                                 "nfl-2027",              # addendum 731 item 1(l): earliest_live null
+                                                                 "record-tools"}          # addendum 864 item 2: tooling, earliest_live null
     # ncaa: since ARCHITECT 2026-11-09 09:35 ET, addendum 302 item 3, the one run's step done on the #79 console and the
     # two on-PASS steps cleared by the FAIL; ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1): state "to declare"
     # with ONE dated step, the 2027 candidate's declaration due 2027-02-01 (owner architect): its next step
@@ -332,6 +333,7 @@ BROKEN = [
 # ARCHITECT 2026-11-23 15:51 ET, addendum 472 item 1: lane mlb-retire on #746, "competitions ["MLB"]".
 # ARCHITECT 2026-12-03 08:12 ET, addendum 632 item 5: lane mlb-successor on #1231, "competitions MLB".
 # ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(l): lane nfl-2027 on #780; the order names no competitions.
+# ARCHITECT 2026-12-31 13:50 ET, addendum 864 item 2: lane record-tools on #1445, tooling for no competition.
 RULED_COMPETITIONS = {"unl": ["UNL"], "pd": ["PD"], "leagues": ["PD", "SA", "BL1", "FL1", "ELC"], "ncaa": ["NCAA"],
                       "nhl": ["NHL"], "cups": ["CL", "EFL", "UEL"], "nfl-qb": ["NFL"], "nfl-v2": ["NFL"],
                       "nfl-confirm": ["NFL"], "mlb-pitchers": ["MLB"], "pl-availability": ["PL"],
@@ -342,7 +344,8 @@ RULED_COMPETITIONS = {"unl": ["UNL"], "pd": ["PD"], "leagues": ["PD", "SA", "BL1
                       "inferred-layer": None,   # addendum 375 item 3(c): a data layer across sports, no competitions ruled
                       "mlb-retire": ["MLB"],   # addendum 472 item 1: competitions ["MLB"]
                       "mlb-successor": ["MLB"],   # addendum 632 item 5: competitions MLB
-                      "nfl-2027": None}   # addendum 731 item 1(l): the order names no competitions, so none is set
+                      "nfl-2027": None,   # addendum 731 item 1(l): the order names no competitions, so none is set
+                      "record-tools": None}   # addendum 864 item 2: tooling, no competition
 
 
 def test_each_lane_carries_the_ruled_competitions():
@@ -1577,3 +1580,31 @@ def test_the_real_roadmap_marks_the_first_tennis_paper_record_done_on_842_item_5
     assert [x for x in lines if "the first PAPER record: the first KXATPMATCH" in x and x.startswith("  next:")] == []
     nxt = [x for x in lines if x.startswith("  next: Form A (#838,")]
     assert len(nxt) == 1 and nxt[0].endswith(" · architect · due 2027-01-19 · in 19 days")
+
+
+def test_the_real_roadmap_appends_lane_record_tools_with_its_three_dated_steps():
+    """ARCHITECT 2026-12-31 13:50 ET, addendum 864 item 2, in part, verbatim: "One Issue for the three, a lane; and
+    three dated steps on the roadmap, by a roadmap PR, since a dated order needs both." The register, the index and the
+    glossary, in the order ruled, each with the date of its head. The lane stands after nfl-2027, below the model lanes;
+    a later lane may append after it. It names no competition and carries no earliest_live."""
+    doc = _real()
+    names = [x["lane"] for x in doc["lanes"]]
+    assert names.count("record-tools") == 1 and names.index("record-tools") > names.index("nfl-2027")
+    ln = _lane(doc, "record-tools")
+    assert (ln["issue"], ln["registry_id"], ln["earliest_live"]) == (1445, None, None)
+    assert "competitions" not in ln
+    assert [(s["what"].split(",")[0], s["owner"], s["due"]) for s in ln["steps"]] == [
+        ("the register of the standing rules", "code", "2027-01-11"),
+        ("the index of the addenda", "code", "2027-01-15"),
+        ("the glossary", "code", "2027-01-22")]
+    for part in ("in this order, begun once v1.6.17 is deployed and its records are in.",
+                 "They are read-only code under the stop rule.\"",
+                 "ITS SEED IS MINE: by Mon 2027-01-04 I post what I hold as in force",
+                 "NOT BUILT: a summary of each addendum written by hand."):
+        assert ln["live_needs"].count(part) == 1, part
+    assert ln["vs_close"].startswith("n/a: no model; the lane prices nothing")
+    assert rm.validate(doc) == []
+    if not any(s["done"] for s in ln["steps"]):          # the first step open: the lane's next line
+        lines, _ = rm.report(date(2026, 12, 31))
+        nxt = [x for x in lines if x.startswith("  next: the register of the standing rules, one PR:")]
+        assert len(nxt) == 1 and nxt[0].endswith(" · code · due 2027-01-11 · in 11 days")

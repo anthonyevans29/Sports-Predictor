@@ -3827,7 +3827,6 @@ function bdPriceSays(r){
 }
 function bdMore(r){
   const xs=[], all=o=>BD_SIDES.slice().sort((a,b)=>"HDA".indexOf(a[0])-"HDA".indexOf(b[0])).filter(s=>o[s]!=null).map(s=>`${esc(bdName(r,s))} ${mvPct(o[s])}`).join(", ");
-  if(r.gone) return "";
   if(r.priced){ const n=mvInt(r.f.market.bookmaker_count);
     xs.push(`${n===1?"One bookmaker, its margin removed":`Bookmakers${n==null?"":`, the average of ${n}`}, their margin removed`}: ${all(r.books)}.`);
     if(r.price==="unknown"){ const t=mvWhen(utcMs(r.f.market.captured_at)); xs.push(`${t?`We last fetched these at ${t}`:"We did not record when we fetched these"}; the bookmakers' own update time is not recorded for them.`); } }

@@ -156,6 +156,10 @@ def test_a_started_game_stays_and_says_so_and_an_unconfirmed_time_says_that(tmp_
     cells, _, top, _ = board(tmp_path, row(1, "A", "B", "2027-01-16T14:20:00"), row(2, "C", "D", "2027-01-16T17:00:00", "MLB", time_flag="time TBD"))
     assert cells[1][0] == "Started 9:20 AM ET" and cells[2][0] == "Time to be confirmed" and "2 games in the next 24 hours" in top
     assert "score" not in top.lower()                                                       # (20): "On now" waits for the score
+    cells, groups, _, _ = board(tmp_path, row(1, "A", "B", NOW[:-1]), row(2, "C", "D", "2027-01-16T14:20:00", status="postponed"),
+                                row(3, "E", "F", "2027-01-16T12:00:00", time_flag="time TBD"))
+    assert cells[1][0] == "Started 9:30 AM ET" and cells[2][0] == "9:20 AM ET"              # at the minute itself; one that is off started never
+    assert groups == ["This morning · North America 3 games, 9:20 AM to 9:30 AM ET"]           # an unconfirmed time is in no span
 
 
 @pytest.mark.parametrize("status,said", [("postponed", "Postponed"), ("cancelled", "Called off"), ("settled_scalar", "Settled without a winner")])
@@ -174,10 +178,11 @@ def test_a_newer_file_that_found_the_game_off_is_believed(tmp_path):
     """The Model view says the game is off; the board, on the hour's older card, says the same."""
     r = row(1, "Aldmere", "Brackwell", "2027-01-16T15:00:00", "PL", books=(.5, .3, .2), kalshi=None)
 
-    def closing(at, mid=1):
-        return {"predictions": [], "closing": {"family": "SOCCER", "called_off": [{"match_id": mid, "status": "POSTPONED"}]}, "desk_meta": {"as_of": at}}
+    def closing(at, mid=1, family="SOCCER"):
+        return {"predictions": [], "closing": {"family": family, "called_off": [{"match_id": mid, "status": "POSTPONED"}]}, "desk_meta": {"as_of": at}}
     assert "Postponed" in board(tmp_path, r, docs=[closing("2027-01-16T14:20:00Z")])[0][1][2]
-    for kw in (dict(docs=[closing("2027-01-16T14:00:00Z")]), dict(docs=[closing("2027-01-16T14:20:00Z", 2)]),
+    for kw in (dict(docs=[closing("2027-01-16T14:00:00Z")]), dict(docs=[closing(AT)]), dict(docs=[closing("2027-01-16T14:20:00Z", 2)]),
+               dict(docs=[closing("2027-01-16T14:20:00Z", 1, "NHL")]),
                dict(docs=[closing("2027-01-16T14:20:00Z")], name="laptop/latest/window_24h.json")):                    # the ids are the host's
         assert "Postponed" not in board(tmp_path, r, **kw)[0][1][2]
     gone = {**COVER, "now": "2027-01-16T14:20:00Z", "competitions": [{"code": "PL", "status": "LIVE", "void": [[1, "STALE_ORPHAN"]]}]}
@@ -214,6 +219,10 @@ def test_a_postponement_on_the_hourly_card_is_named_on_the_model_view_before_the
     assert "61.2%" in seen([("scheduled", two, host, "PL"), ("postponed", ten, host, "PL")])
     # a later comparison of the game, another competition's game of the same id, a laptop's card, a card with no time
     assert "61.2%" in seen([("postponed", two, host, "PL")], docs=[slate, later])
+    both = card(row(1, "Aldmere", "Brackwell", "2027-01-16T15:00:00", "PL", status="postponed"), row(1, "C", "D", "2027-01-16T15:00:00", "NHL"), at=two)
+    assert "postponed" in words.shown(page(tmp_path, f"""modelDocs=[{{name:"host/latest/f",doc:{json.dumps(slate)}}}]; coverageDoc={json.dumps(COVER)};
+      Date.now=()=>Date.parse("{NOW}"); $("boardView").hidden=true; takeBoard({json.dumps(both)},"{host}"); drawModelCards(); say($("modelCards").innerHTML);""",
+                                      stubs=_fn(_cockpit(), "kalNormalize") + "\n" + _fn(_cockpit(), "kalFromFixture")))
     for step in (("postponed", two, host, "NHL"), ("postponed", two, "laptop/latest/window_24h.json", "PL"), ("postponed", None, host, "PL")):
         assert "61.2%" in seen([step])
 

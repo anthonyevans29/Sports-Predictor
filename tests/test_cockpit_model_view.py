@@ -383,6 +383,8 @@ def test_a_game_with_no_start_time_says_so_and_has_no_card(tmp_path):
     assert not found and said in rest
     for quiet in ({"date": "2027-01-16", "competitions": [{"code": "PL", "status": "MARKET-ONLY"}]}, {"date": "2027-01-16", "competitions": []}):
         assert said not in cards(tmp_path, [doc], quiet)[1]                                  # no live model there: no card to miss
+    done = results([result(1, "Aldmere", "Brackwell", (.53, .26, .21), (2, 1))], "2027-01-16")
+    assert said not in cards(tmp_path, [doc], done=[done])[1]                                # its result is in: there is no card to wait for
 
 
 def test_no_file_and_no_game_say_so(tmp_path):

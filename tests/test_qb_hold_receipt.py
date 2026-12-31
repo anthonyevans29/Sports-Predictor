@@ -22,6 +22,8 @@ import importlib.util
 import json
 import re
 import sqlite3
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -714,7 +716,10 @@ def test_host_is_read_and_the_header_names_the_directory_and_the_copy(world, cap
     era = [ln for ln in out if ln.startswith("MACHINE-ERA")]
     assert era == [script.MACHINE_ERA] and out.index(era[0]) == out.index(src[0]) + 1
     assert "the sum is the architect's arithmetic on the two consoles, stated on #446 (232 item 2(a))" in era[0]
-    assert "two runs' counts' sum" not in era[0] and "exports/host/" in era[0]
+    assert "two runs' counts' sum" not in era[0]
+    # addendum 842 item 1(b)(ii): the season's source is the host's own directory, never the laptop's folder
+    assert ("--exports the host's own exports directory for the season, or the mirror's host/ tree for 14 days; the "
+            "laptop's exports/host/ is not kept current, never the season, addendum 478 item 1(c)") in era[0] and "cumulative pull" not in era[0]
     assert [re.search(r"\[match (\d+)\]", ln).group(1) for ln in out if ln.startswith("- ")] == ["101", "102", "104"]
     assert not [ln for ln in out if "Miami Dolphins" in ln]                  # latest/ and raw/ are never read
     j = json.loads(out[-1][len("QB-HOLD-RECEIPT "):])
@@ -1729,3 +1734,31 @@ def test_a_record_fill_on_an_unscored_row_prints_at_the_end_of_its_line(capsys, 
     hit = [x for x in out if x.startswith("  no result in this copy (unscored, counted): match 15149 ")]
     assert len(hit) == 1 and hit[0].endswith(
         f"what was done: not established · {HAND}: order_type, fill_price, fill_recorded_at"), hit
+
+
+# ---- 842 item 1(b)(ii): the source since 478 item 1(c), one line beside the printed ruling 232 item 2 ---------------
+
+def test_one_line_beside_the_printed_ruling_232_says_478_amends_it_on_the_source(world, capsys):
+    """ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 1(b)(ii): "Beside the printed ruling 232 item 2, which stays word
+    for word, one line says that 478 item 1(c) amends its 2(c) on the source"."""
+    rc, out = _run(capsys, "--db", world["copy"], "--exports", world["ex"], "--ledger", world["ledger"])
+    assert rc == 0, out
+    i = next(k for k, ln in enumerate(out) if ln.startswith("RULING (ARCHITECT 2026-11-03 11:10 ET, addendum 232 item 2"))
+    assert out[i] == f'RULING (ARCHITECT 2026-11-03 11:10 ET, addendum 232 item 2, verbatim): "{script.RULING_232_2}"'
+    assert "(c) THE HOST RUN'S SOURCE is the LAPTOP'S CUMULATIVE PULL, exports/host/" in out[i]
+    assert out[i + 1] == ("THE SOURCE SINCE (ARCHITECT 2026-11-23 16:57 ET, addendum 478 item 1(c), which amends 232 item "
+                          "2(c) on the source): the host's directory for the season, the mirror for 14 days, the laptop's "
+                          'exports/host "not kept current, never the season"')
+    assert sum(ln.startswith("THE SOURCE SINCE") for ln in out) == 1
+
+
+@pytest.mark.parametrize("name", ["qb_hold_receipt", "pl_injury_duplicate_receipt", "pl_closing_book_age_receipt"])
+def test_the_exports_help_names_the_seasons_source(name):
+    """The three help texts (842 item 1(b)(ii)), as each script prints them."""
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / f"{name}.py"), "--help"], capture_output=True, text=True,
+                       cwd=ROOT)
+    assert r.returncode == 0, r.stderr
+    text = " ".join(r.stdout.split())
+    assert "exports directory for the season" in text or "the host's own exports/, the source for the season" in text
+    assert "the laptop's exports/host/ is not kept current, never the season (addendum 478 item 1(c)" in text
+    assert "cumulative pull" not in text

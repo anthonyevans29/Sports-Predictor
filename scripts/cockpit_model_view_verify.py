@@ -5,7 +5,8 @@ Loads made-up mirror files through a stubbed connector, as "Load latest from hos
 width and at desktop width. The games, the Desk's own blocks and the results are those of tests/test_cockpit_model_view.py,
 which holds each sentence; this script holds what only a browser shows. Checks:
 - the tab opens its view, hides the others, and the page still opens and lands after a load as it did before;
-- one card for each game with a live model, none without the coverage file;
+- one card for each game of the list's own day with a live model, none without the coverage file;
+- once the start passes with the tab open, only the game of the run before kick-off reads "Kicked off at";
 - the reader finds the last match day by itself once the connector is in use, and asks for no path but the mirror's;
 - the expanders are closed until they are tapped, and stay open when the last match day arrives;
 - nothing scrolls sideways at 390 pixels; no page error; the shown words hold none of the banned ones;
@@ -18,6 +19,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -45,7 +47,9 @@ def check(label, ok, detail=""):
 def mirror(cover=True):
     rows = [made.game(i, f"Aldmere {i}", f"Brackwell {i}", **s[0]) for i, s in enumerate(made.SENTENCES.values(), 1)]
     rows.append(made.game(90, "Corley", "Dunmore", **made.GOOD, mark="reversed"))
-    latest = {"soccer_PL.json": made.desk(rows), "soccer_PL_results.json": made.results([], "2027-01-15", vs="none"),
+    run = made.desk(rows[:1], made.AS_OF.replace(hour=14, minute=25), True)
+    elsewhere = made.game(91, "Eastry", "Fenwick", **made.GOOD, ko=made.KO + timedelta(days=1))
+    latest = {"soccer_PL.json": made.desk(rows + [elsewhere]), "closing_SOCCER.json": run, "soccer_PL_results.json": made.results([], "2027-01-15", vs="none"),
               "results_tally.json": made.TALLY}
     if cover:
         latest["coverage.json"] = {**made.COVER, "kind": "coverage_v1"}
@@ -85,7 +89,9 @@ def run(pw, width, dark, zone, shots, cover=True):
     cards = page.locator("#modelCards article").count()
     text = page.inner_text("#modelView")
     if cover:
-        check("one card for each game", cards == n, f"{cards} of {n}")
+        check("one card for each game of the list's day", cards == n, f"{cards} of {n}")
+        check("and the other day's game is said to have none", "It speaks for that day alone, so a game of the Premier League "
+              "on another day has no card." in text and "Eastry v Fenwick" not in text)
         check("the last match day was found by the reader", "Last match day: Saturday, January 9" in text, page.evaluate("modelLast"))
         check("the opened expander stayed open when it arrived", page.locator("#modelCards details[open]").count() == 1)
         page.evaluate("document.querySelector('#modelLastDay details').open=true")
@@ -96,11 +102,13 @@ def run(pw, width, dark, zone, shots, cover=True):
         check("no card, and it says why", cards == 0 and "The list of competitions with a live model was not loaded" in text)
         check("no last match day either", "Last match day:" not in text and "Log-loss" not in text)
     if cover:
-        before = page.locator("#modelCards").evaluate("e=>e.innerText.split('Kicked off at').length-1")
+        count = "e=>['Kicked off at','Its start time, 10:00 AM ET, has passed'].map(t=>e.innerText.split(t).length-1)"
+        before = page.locator("#modelCards").evaluate(count)
         opened = page.locator("#modelCards details").first.evaluate("d=>[d.dataset.k,d.open]")
         page.clock.run_for(8 * 3600 * 1000)
-        after = page.locator("#modelCards").evaluate("e=>e.innerText.split('Kicked off at').length-1")
-        check("a kick-off passes with the tab open and the cards say so", after > before, f"{before} before, {after} after")
+        after = page.locator("#modelCards").evaluate(count)
+        check("the start passes with the tab open: one game's run says it kicked off, the others' cards do not",
+              before == [0, 0] and after == [1, n - 2], f"{before} before, {after} after, {n} cards, one of them held")
         check("and the expander is open after that redraw", opened[1] and page.evaluate(
             "k=>[...document.querySelectorAll('#modelCards details')].find(d=>d.dataset.k===k).open", opened[0]))
     page.evaluate("document.querySelectorAll('#modelView details').forEach(d=>d.open=true)")

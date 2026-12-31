@@ -15,8 +15,7 @@ bootstrap: ensure the taxonomy's labels and milestones, open every
 (Status columns, Track / Class / Sport / Reopening condition / Due date
 fields) and add the items in manifest order. A user-owned Project cannot be
 reached with the workflow's GITHUB_TOKEN; without the token the board steps
-are skipped and say so. Saved views cannot be created by the API: the six are
-specified in docs/LEDGER.md.
+are skipped and say so. The script makes no saved view (docs/LEDGER.md).
 
 event:
   issues.opened          label lint (exactly one track: / class: / sport: /
@@ -25,13 +24,25 @@ event:
                          class:limitation.
   issues.labeled/...     board fields follow the labels; class:limitation
                          routes a Queue card to Waiting on condition.
+  issues.*               no open Issue's card rests in Done (addendum 846 item
+                         1(a)): at a reopening, a label change or an edit it goes
+                         to In progress where an open PR declares the Issue, else
+                         to Queue / Waiting, a card set to Done by hand included.
   issues.closed          closed by a PR or commit -> Done, EXCEPT a
                          class:limitation Issue whose closing PR body lacks
                          "Resolves limitation" (reopened, Waiting). Closed by
                          hand -> reopened, unless its last comment quotes an
                          ARCHITECT ruling (rule 2).
   pull_request.opened... title prefix "[K2] ..." -> track:K on the PR;
-                         "Closes #N" -> card N moves to In progress.
+                         "Closes #N" -> card N moves to In progress (an open PR
+                         only).
+  pull_request.closed    unmerged: each card it declares goes back (return_cards).
+  pull_request.edited    a "Closes #N" the edit took out: card N goes back. On
+                         a PR closed unmerged, every card it declares does, for
+                         the close's own run is dropped when an edit follows it.
+  A merge against a limitation without the phrase: its card goes back too.
+  A merge's closing line that names no Issue: the rest is done, then the run fails.
+  (ARCHITECT 2026-12-31, addenda 841 item 3(a) and 846 item 1; #1405.)
 
 Standard library only (no dependency for a CI job).
 """
@@ -411,8 +422,9 @@ def handle(gh: GH, proj: Project | None, tax: dict, name: str, ev: dict, log=pri
             if proj is not None:
                 item, _ = proj.find(iss["node_id"])
                 if item is not None:
-                    proj.set(item, "Status", "Done" if verdict == "done" else initial_status(labels))
-                    done.append(f"status:{'Done' if verdict == 'done' else initial_status(labels)}")
+                    to = "Done" if verdict == "done" else open_status(gh, repo, iss["number"], labels)
+                    proj.set(item, "Status", to)
+                    done.append(f"status:{to}")
             return done
         if proj is not None and action in ("opened", "labeled", "unlabeled", "reopened", "edited"):
             item, status = proj.find(iss["node_id"])
@@ -422,18 +434,30 @@ def handle(gh: GH, proj: Project | None, tax: dict, name: str, ev: dict, log=pri
             if status is None or (status == "Queue" and "class:limitation" in labels):
                 proj.set(item, "Status", initial_status(labels))
                 done.append(f"status:{initial_status(labels)}")
+            elif status == "Done" and (live_issue(gh, repo, iss["number"]) or {}).get("state") == "open":
+                to = open_status(gh, repo, iss["number"], labels)       # 841 item 3(a): reopened, so no longer Done
+                proj.set(item, "Status", to)
+                done.append(f"status:{to}")
             sync_fields(proj, item, labels, iss.get("body"))
     elif name == "pull_request":
         pr = ev["pull_request"]
         if ev.get("action") == "closed" and pr.get("merged"):
             return close_on_merge(gh, proj, repo, pr)
+        if ev.get("action") == "closed":
+            return return_cards(gh, proj, repo, closes_refs(pr.get("body")), pr["number"])
         if ev.get("action") in ("opened", "edited", "reopened"):
             want = prefix_labels(pr.get("title"), tax)
             have = {x["name"] for x in pr.get("labels", [])}
             if want and not set(want) <= have:
                 gh.rest("POST", f"repos/{repo}/issues/{pr['number']}/labels", {"labels": want})
                 done.append(f"labels:{','.join(want)}")
-            if proj is not None:
+            before = ((ev.get("changes") or {}).get("body") or {}).get("from")         # sent only when the body changed
+            gone = sorted(set(closes_refs(before)) - set(closes_refs(pr.get("body"))))
+            if pr.get("state", "open") != "open":        # 846 item 1(c): the close's own run may have been dropped
+                if not pr.get("merged"):
+                    done += return_cards(gh, proj, repo, sorted({*gone, *closes_refs(pr.get("body"))}), pr["number"])
+            elif proj is not None:
+                done += return_cards(gh, proj, repo, gone, pr["number"])      # first: a mistyped new ref stops the loop
                 for n in closes_refs(pr.get("body")):
                     iss = gh.rest("GET", f"repos/{repo}/issues/{n}")
                     if "pull_request" in iss or iss.get("state") != "open":
@@ -444,6 +468,54 @@ def handle(gh: GH, proj: Project | None, tax: dict, name: str, ev: dict, log=pri
                     if status != "Done":
                         proj.set(item, "Status", "In progress")
                         done.append(f"#{n}:In progress")
+    return done
+
+
+def declared_by_open_prs(gh: GH, repo: str, but: int | None = None) -> set[int]:
+    """The Issues an open PR declares with a "Closes #N" line, read live; `but` leaves one PR out."""
+    return {n for p in gh.paged(f"repos/{repo}/pulls?state=open") if p["number"] != but
+            for n in closes_refs(p.get("body"))}
+
+
+def open_status(gh: GH, repo: str, n: int, labels: list[str]) -> str:
+    """Where an open Issue's card belongs when it leaves Done or a close is undone."""
+    return "In progress" if n in declared_by_open_prs(gh, repo) else initial_status(labels)
+
+
+def live_issue(gh: GH, repo: str, n: int) -> dict | None:
+    """The Issue as it is now, or None for a number that names none (a mistyped ref, a deleted Issue)."""
+    try:
+        return gh.rest("GET", f"repos/{repo}/issues/{n}")
+    except RuntimeError as e:
+        if re.search(r": HTTP (?:404|410) ", str(e)):
+            return None
+        raise
+
+
+def return_cards(gh: GH, proj: "Project | None", repo: str, refs: list[int], pr_number: int) -> list[str]:
+    """ARCHITECT 2026-12-31 09:14 ET, addendum 841 item 3(a) (#1405), verbatim: "A PR closed without merging returns
+    each card it had moved, to Queue, or to Waiting on condition for a limitation, only where the card still reads In
+    progress and no other open PR declares the same Issue." The board keeps no word of WHO moved a card, so one the
+    operator set to In progress by hand goes back as well when a PR that declares its Issue ends this way."""
+    done, elsewhere = [], None
+    for n in refs if proj is not None else ():
+        iss = live_issue(gh, repo, n)
+        if iss is None:
+            done.append(f"#{n}:no such Issue")
+            continue
+        if "pull_request" in iss or iss.get("state") != "open":
+            continue
+        item, status = proj.find(iss["node_id"])
+        if status != "In progress":
+            continue
+        if elsewhere is None:
+            elsewhere = declared_by_open_prs(gh, repo, but=pr_number)
+        if n in elsewhere:
+            done.append(f"#{n}:kept In progress (another open PR declares it)")
+            continue
+        to = initial_status([x["name"] for x in iss.get("labels", [])])
+        proj.set(item, "Status", to)
+        done.append(f"#{n}:{to}")
     return done
 
 
@@ -467,12 +539,18 @@ def close_on_merge(gh: GH, proj: "Project | None", repo: str, pr: dict) -> list[
     so the bot closes them itself when the PR MERGES. An ordinary Issue closes
     (completed) and its card goes to Done. A class:limitation Issue closes only
     when the PR body says "Resolves limitation"; otherwise it stays open and
-    Waiting. The bot's own close uses GITHUB_TOKEN, which starts no workflow,
-    so the manual-close guard (issues.closed) is untouched for human closes."""
-    done = []
+    its card goes back to Waiting (return_cards, 841 item 3(a)). The bot's own
+    close uses GITHUB_TOKEN, which starts no workflow, so the manual-close
+    guard (issues.closed) is untouched for human closes. A number that names no
+    Issue stops none of that and then fails the run, by name (846 item 1(b))."""
+    done, kept, wrong = [], [], []
     body = pr.get("body") or ""
     for n in closes_refs(body):
-        iss = gh.rest("GET", f"repos/{repo}/issues/{n}")
+        iss = live_issue(gh, repo, n)
+        if iss is None:                                   # a mistyped ref holds up no other close, and no return
+            done.append(f"#{n}:no such Issue")
+            wrong.append(f"#{n}")
+            continue
         if "pull_request" in iss:
             continue
         labels = [x["name"] for x in iss.get("labels", [])]
@@ -484,6 +562,7 @@ def close_on_merge(gh: GH, proj: "Project | None", repo: str, pr: dict) -> list[
                 f"#{pr['number']} merged and references this limitation, but its description does not say "
                 "\"Resolves limitation\", so it stays open (ledger rule).\n\n---\n_ledger bot_")})
             done.append(f"#{n}:limitation kept open")
+            kept.append(n)
             continue
         gh.rest("POST", f"repos/{repo}/issues/{n}/comments", {"body": (
             f"Closed by #{pr['number']} (merged{' as ' + pr['merge_commit_sha'][:7] if pr.get('merge_commit_sha') else ''}).\n\n---\n_ledger bot_")})
@@ -494,6 +573,10 @@ def close_on_merge(gh: GH, proj: "Project | None", repo: str, pr: dict) -> list[
             if item is not None:
                 proj.set(item, "Status", "Done")
                 done.append(f"#{n}:Done")
+    done += return_cards(gh, proj, repo, kept, pr["number"])            # last: it holds up no close
+    if wrong:                                                           # the red run is the only notice there is
+        raise RuntimeError(f"PR #{pr['number']} merged with a closing line that names no Issue: {', '.join(wrong)}. "
+                           f"The rest was done: {done}")
     return done
 
 

@@ -650,9 +650,10 @@ def lines(res: dict, pop: dict, label: str, exports_arg: str) -> tuple[list[str]
 def main(argv=None, echo=print) -> int:
     ap = argparse.ArgumentParser(description="addendum 446 item 1 (Refs #1052): the PL injury duplicate receipt")
     ap.add_argument("--exports", default=None,
-                    help="REQUIRED: the closing files, a flat directory of closing_*.json (the host's exports/, the "
-                         "laptop's exports/host/) or a tree of dated folders <YYYY-MM-DD>/ (the mirror's host/); "
-                         "latest/ refused")
+                    help="REQUIRED: the closing files, a flat directory of closing_*.json (the host's own exports/, "
+                         "the source for the season) or a tree of dated folders <YYYY-MM-DD>/ (the mirror's host/, 14 "
+                         "days); the laptop's exports/host/ is not kept current, never the season (addendum 478 item "
+                         "1(c)); latest/ refused")
     ap.add_argument("--db", default=None,
                     help="REQUIRED: the host's pulled .backup copy OUTSIDE data/, opened mode=ro + immutable=1 "
                          "(addendum 198 item 6(ii)); without it, exit 2, nothing read")

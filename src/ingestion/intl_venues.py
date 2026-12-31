@@ -457,7 +457,7 @@ def _by_id_answers(grounds: list[Ground], src: Sources, kept_in, cap, client) ->
     """The by-id answers of one ingest: those kept on this machine for every ground in the rows, and one call, kept
     before it is used, for each ground without one that a row derived at once stands on: the soonest kickoff first, cap
     calls a run. A ground with a line needs its answer only to choose the country it is stored with, where the provider
-    lists it under several: asked after the others, and never a reason to refuse. A call that fails is passed over, so
+    lists it under several: asked after the others, for a played row too, and never a reason to refuse. A call that fails is passed over, so
     one ground never keeps the others waiting, and BY_ID_FAILURES of them end the asking. What is left is asked by the
     next run, and unknown until then; the ingest goes on."""
     r = {"calls": 0, "kept": 0, "not_asked": 0, "stopped": None, "unread": []}
@@ -476,7 +476,7 @@ def _by_id_answers(grounds: list[Ground], src: Sources, kept_in, cap, client) ->
         except vb.ByIdRefused:
             r["unread"].append(vb.answer_path(kept_in, vid).name)
     r["kept"] = len(answers)
-    soonest = sorted((g for g in wait if g.at_once),
+    soonest = sorted((g for g in wait if g.at_once or why[g.mid] == LINE),  # a played row too
                      key=lambda g: (why[g.mid] == LINE, not g.to_come, g.kickoff or datetime.max, g.mid))
     ask = [vid for vid in dict.fromkeys(g.vid for g in soonest) if vid not in answers]
     unread, failed = set(r["unread"]), []

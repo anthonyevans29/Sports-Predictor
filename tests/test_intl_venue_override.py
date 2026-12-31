@@ -573,6 +573,20 @@ def test_a_ruled_grounds_country_is_the_by_id_answers_too_and_none_until_it_is_t
     assert iv.rederive(cohort_ids=set(), venues_dir=vd)["unchanged"] == 2
 
 
+@pytest.mark.parametrize("kickoff", [datetime(2091, 2, 1), datetime(2091, 3, 5)])      # played; kicks off in between
+def test_a_ruled_grounds_country_is_still_asked_for_once_its_game_is_played(fresh_db, tmp_path, table, kickoff):
+    ids = _world({"line": ("Alba", 990001, None, None, None, kickoff), "b": ("Borduria", None, None, None, None, FUTURE)})
+    save, vd = _saves(tmp_path, {"line": 990001, "b": None}, COUNTRIES)
+    p, later = Provider({990001: "Borduria"}), datetime(2091, 3, 9)
+    _sync(save, vd, p, max_by_id_calls=0)
+    first = _stored(ids)["line"]
+    r = iv.sync(save, venues_dir=vd, client=p, now=later, max_by_id_calls=0)
+    assert first[:2] == (False, None) and _stored(ids)["line"] == first and r["by_id"]["not_asked"] == 1
+    iv.sync(save, venues_dir=vd, client=p, now=later)
+    iv.sync(save, venues_dir=vd, client=p, now=later)
+    assert p.asked == [990001] and _stored(ids)["line"] == (False, "Borduria", first[2])
+
+
 def test_a_ruled_ground_listed_under_two_countries_needs_no_folder(fresh_db, tmp_path, table):
     ids = _world({"line": ("Alba", 990001, None, None, None, FUTURE), "b": ("Borduria", None, None, None, None, FUTURE)})
     save, _ = _saves(tmp_path, {"line": 990001, "b": None}, {})

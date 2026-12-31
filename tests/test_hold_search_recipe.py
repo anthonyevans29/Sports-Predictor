@@ -77,11 +77,28 @@ def test_wcq_as_the_ruling_words_it_names_the_seven_stored_codes(search):
                   "WCQ_OC and WCQ_IC (a WCQ hold names all seven) through _upsert_match) · sp-intl-daily.timer")
 
 
+MARK = "(on THE HELD LIST: not enabled on the host)"
+
+
 @pytest.mark.parametrize("code", ["ATP", "WTA"])
-def test_a_held_timer_is_marked_never_printed_as_running(search, code):
-    """THE HELD LIST (the set-check recipe's HELD= line): sp-tennis-daily is installed and never enabled."""
-    ln = chain(search(code), "tennis-daily")
-    assert ln.endswith(" · sp-tennis-daily.timer (on THE HELD LIST: not enabled on the host)"), ln
+def test_a_held_timer_is_marked_never_printed_as_running(search, code, tmp_path):
+    """The list may name no timer (ARCHITECT 2026-12-30 13:21 ET, addendum 834 item 5(e)): "DEV 1 records the timer off
+    THE HELD LIST, with 25 enabled. The list then names no timer until #1342 brings the lane's sp-inferred template". The
+    lift is ARCHITECT 2026-12-31 07:23 ET, addendum 838 item 2. So the runbook prints sp-tennis-daily plain, as the next
+    test has it for sp-ncaamb-daily, and the marking is read on a copy of the runbook whose HELD= line names it, so it
+    is tested while the list names none."""
+    assert chain(search(code), "tennis-daily").endswith(" · sp-tennis-daily.timer")
+    copy = tmp_path / "hosting-h1.md"
+    held, n = re.subn(r'^( *HELD=)"[^"]*"', r'\1"sp-tennis-daily.timer"', RUNBOOK.read_text(encoding="utf-8"), flags=re.M)
+    assert n == 1, n
+    copy.write_text(held, encoding="utf-8")
+    body = recipe().replace("python3 -", f"{sys.executable} -", 1)
+    assert body.count('"docs/specs/hosting-h1.md"') == 1
+    body = body.replace('"docs/specs/hosting-h1.md"', f'"{copy}"')
+    r = subprocess.run(["bash", "-c", body, "search", code], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    ln = chain(r.stdout.splitlines(), "tennis-daily")
+    assert ln.endswith(f" · sp-tennis-daily.timer {MARK}"), ln
 
 
 def test_ncaamb_prints_its_timer_plain_once_the_enabling_block_took_it_off(search):
@@ -95,24 +112,28 @@ def test_ncaamb_prints_its_timer_plain_once_the_enabling_block_took_it_off(searc
 
 
 def test_the_held_line_and_the_held_table_name_the_same_timers():
-    """The recipe's HELD= line copies THE HELD LIST's table by name (addendum 323 item 1), so neither drifts."""
+    """The recipe's HELD= line copies THE HELD LIST's table by name (addendum 323 item 1), so neither drifts. Both may
+    name none (addendum 834 item 5(e): "The list then names no timer until #1342 brings the lane's sp-inferred
+    template"); the table then says so in its one row, and that row leaves when a timer enters."""
     rb = RUNBOOK.read_text(encoding="utf-8")
     held = re.search(r'^ *HELD="([^"]*)"', rb, re.M).group(1).split()
     sec = rb[rb.index("  - **THE HELD LIST (addendum 323 item 1).**"):]
     sec = sec[:sec.index("    - **Lifted:")]
-    rows = re.findall(r"^    \| `(sp-[a-z0-9-]+\.timer)` \|", sec, re.M)
-    assert held and sorted(held) == sorted(rows), (held, rows)
+    rows = re.findall(r"^    \| `(sp-[a-z0-9-]+@?\.timer)` \|", sec, re.M)              # "sp-x@.timer": a template
+    assert sorted(held) == sorted(rows), (held, rows)
+    assert ("\n    | *(none)* |" in sec) == (not held), held
 
 
 def test_every_held_timer_printed_is_marked(search):
+    """And no other timer is, so the test reads something when the list names none (addendum 834 item 5(e): "The list
+    then names no timer until #1342 brings the lane's sp-inferred template")."""
     rb = RUNBOOK.read_text(encoding="utf-8")
     held = re.search(r'^ *HELD="([^"]*)"', rb, re.M).group(1).split()
-    assert held, "the held list is empty"
     for code in ("ATP", "WTA", "NCAAMB", "MLB", "NCAA", "PL", "NFL", "UNL"):
         for ln in search(code):
-            for t in held:
-                if t in ln:
-                    assert f"{t} (on THE HELD LIST: not enabled on the host)" in ln, ln
+            printed = re.findall(rf"(sp-[a-z0-9-]+\.timer)( {re.escape(MARK)})?", ln)
+            assert [t for t, mark in printed if mark] == [t for t, _ in printed if t in held], ln
+            assert ln.count("THE HELD LIST") == sum(bool(mark) for _, mark in printed), ln
 
 
 @pytest.mark.parametrize("code", ["NCAA", "PL", "NFL", "MLB", "EFL"])

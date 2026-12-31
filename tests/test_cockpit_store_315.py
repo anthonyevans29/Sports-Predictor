@@ -130,8 +130,11 @@ async function readStore(db){
 function makeTab(db, opts={}){
   const clock = opts.clock || db.clock || {now: Date.parse("2026-11-09T12:00:00Z")};
   const els = {};
-  const el = id => els[id] || (els[id] = {id, textContent:"", hidden:false, value:"", checked:false, disabled:false,
-    listeners:{}, addEventListener(t,f){ (this.listeners[t]=this.listeners[t]||[]).push(f); }});
+  const node = x => Object.assign({textContent:"", hidden:false, value:"", checked:false, disabled:false, children:[], dataset:{}, style:{}, attrs:{},
+    listeners:{}, addEventListener(t,f){ (this.listeners[t]=this.listeners[t]||[]).push(f); }, setAttribute(k,v){ this.attrs[k]=v; },
+    append(...ns){ for(const n of ns){ n.parent=this; this.children.push(n); } }, remove(){ this.parent.children.splice(this.parent.children.indexOf(this),1); },
+    focus(){ els.focused=this; }}, x);
+  const el = id => els[id] || (els[id] = node({id}));
   const store = new Map(Object.entries(opts.local||{}));
   const ls = {fail: opts.lsFail || null};   // a key whose setItem throws (browser storage full)
   const localStorage = { getItem:k=>store.has(k)?store.get(k):null, removeItem:k=>store.delete(k),
@@ -141,7 +144,7 @@ function makeTab(db, opts={}){
   const clearTimeout = id=>{ timers.delete(id); };
   const winL = {}, docL = {};
   const window = { addEventListener:(t,f)=>{ (winL[t]=winL[t]||[]).push(f); } };
-  const document = { visibilityState:"visible", addEventListener:(t,f)=>{ (docL[t]=docL[t]||[]).push(f); } };
+  const document = { visibilityState:"visible", createElement:tag=>node({tag}), addEventListener:(t,f)=>{ (docL[t]=docL[t]||[]).push(f); } };
   class FakeDate extends Date { constructor(...a){ if(a.length) super(...a); else super(clock.now); } static now(){ return clock.now; } }
   const calls = {loadDocs:[], ingestResultsDocs:[], ingestWindowText:[], renderLedger:0};
   const gate = opts.gate || Promise.resolve();

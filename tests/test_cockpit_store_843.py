@@ -6,6 +6,8 @@ save, by any rule, and where that count is above zero the warning stands until d
 store's time deletes nothing."
 (d) a look that gets no answer "is written into the header, so that my morning read sees it; and a runtime with no queries
 says so in the note, where today it is silent."
+(e) "each warning is dismissed on its own, where one press now dismisses all that are shown; and a lease that fails is told
+in its own words, not as a store that could not be read."
 
 The harness, its in-memory store and its tabs are those of test_cockpit_store_834. Every record is invented.
 """
@@ -69,6 +71,15 @@ S.nolook=async()=>{ const o={}; for(const how of ["said","mute","moved"]){ const
   db.clock.now+=60000; add(T,"n2"); await T.drain(); const b=Object.values(head(db).look_unanswered).map(x=>x.rev); db.clock.now+=60000; const D=makeTab(db); await settle(); add(D,"d1"); await D.drain(); const c=Object.values(head(db).look_unanswered).map(x=>x.rev);
   db.clock.now+=14*DAY; add(D,"d2"); await D.drain(); o[how]={a,b,c,d:Object.keys(head(db).look_unanswered).length,held:await held(db)}; } return o; };
 S.noqueries=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const v=Object.assign({},db); delete v.collection; const T=makeTab(v); await settle(); add(T,"n1"); await T.drain(); const U=makeTab(db); await settle(); db.clock.now+=60000; add(U,"u1"); await U.drain(); return {note:T.note(),other:U.note(),held:await held(db),look:head(db).look_unanswered}; };
+// 843 2(e): two warnings on the tab, one press each
+S.each=async()=>{ const db=makeDb(); const p=(id,g,ld)=>call(id,{game:g+" away @ "+g+" home",home:g+" home",away:g+" away",log_date:ld}); seeded(db,15,[p("P1","P","2026-11-08"),p("P2","P","2026-11-09"),"s1"],["f1"]); const T=makeTab(db); await settle(); T.edit(()=>{}); await T.drain();
+  db.clock.now+=60000; const R=await readStore(db); R.L.calls.push(p("Q1","Q","2026-11-08"),p("Q2","Q","2026-11-09")); const txt=JSON.stringify(R.L); db.docs.set(chunkId(R.head,0),Object.assign({},db.docs.get(chunkId(R.head,0)),{data:txt})); db.docs.set("cockpit/ledger",Object.assign({},R.head,{length:txt.length})); add(T,"n1"); await T.drain();
+  const at=()=>({lines:warned(T).length,dis:head(db).warnings.map(f=>!!f.dismissed_at),hidden:T.el("ledgerWarn").hidden}), two=at(), first=warned(T)[0], second=warned(T)[1], kids=T.el("ledgerWarn").children.slice(), btn=n=>n.children[1];
+  await dismiss(T,0); const focus=T.els.focused===btn(kids[1]); await T.drain(); const one={...at(),is:warned(T)[0]===second,same:T.el("ledgerWarn").children[0]===kids[1],focus}; const D=makeTab(db); await settle(); one.other=warned(D).length;
+  await dismiss(T,0); const last=T.els.focused===T.el("ledgerKept"); await T.drain(); return {two,one,none:{...at(),last},names:kids.map(n=>[btn(n).textContent,btn(n).attrs["aria-describedby"]===n.children[0].id])}; };
+// ... a lease that fails: at the save's start, and at its renewal in the middle of a long write
+S.leasefails=async()=>{ const o={}; for(const how of ["start","renewal"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let on=false, n=0; const T=makeTab(Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return Object.assign({},d,{acquire:async a=>{ if(on&&(how==="start"||++n>1)) throw down("resource_exhausted"); return d.acquire(a); },
+    set:async x=>{ await d.set(x); if(how==="renewal"&&p.startsWith("ledger_chunks/")) db.clock.now+=6000; }}); }})); await settle(); const h0=head(db); on=true; T.edit(L=>L.calls.push(call("n1",{memo:"z".repeat(200000)}))); await T.drain(); const note=T.note(), same=JSON.stringify(head(db))===JSON.stringify(h0); on=false; add(T,"n2"); await T.drain(); o[how]={note,same,next:T.note(),held:await held(db)}; } return o; };
 """
 
 
@@ -222,3 +233,26 @@ def test_d_a_runtime_with_no_queries_says_so_in_the_note(run):
     o = run("noqueries")
     assert "this runtime offers no queries (db.collection): whether another device saved meanwhile was not asked, and cannot be" in o["note"]
     assert "no queries" not in o["other"] and o["look"] == {} and o["held"]["calls"] == ["n1", "s1", "u1"]
+
+
+# ---- (e) one warning a press; the lease in its own words ----
+
+def test_e_each_warning_is_dismissed_on_its_own(run):
+    o = run("each")
+    assert o["two"] == {"lines": 2, "dis": [False, False], "hidden": False}
+    # the other stands, on its own line and not drawn again, here and on another device; the focus goes to its button
+    assert o["one"] == {"lines": 1, "dis": [True, False], "hidden": False, "is": True, "same": True, "focus": True, "other": 1}
+    assert o["none"] == {"lines": 0, "dis": [True, True], "hidden": True, "last": True}
+    assert o["names"] == [["Dismiss", True], ["Dismiss", True]]
+
+
+def test_e_a_lease_that_fails_is_told_in_its_own_words(run):
+    for how, rest in (("start", "it was not read, and nothing was sent to it"),
+                      ("renewal", "nothing was switched, and it keeps its last whole save")):
+        o = run("leasefails")[how]
+        line = f"the store did not give this page its lease, by which one page writes at a time (resource_exhausted): {rest}"
+        assert o["note"].startswith("store: NOT SAVED · ") and line in o["note"] and "this line stays until a save goes through" in o["note"], how
+        assert "could not be read" not in o["note"] and o["same"], how
+        assert "NOT SAVED" not in o["next"] and o["held"]["calls"] == ["n1", "n2", "s1"], how
+    lease = run("mute")["lease"]["a"]["note"]
+    assert "its lease, by which one page writes at a time (no answer in 30 seconds): it was not read" in lease

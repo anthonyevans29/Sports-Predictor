@@ -17,10 +17,12 @@ UsePAM no
 MaxAuthTries 2
 LoginGraceTime 20
 
-# file transfer alone, read-only (-R), held in /srv/sp-pull and begun in its one folder
+# file transfer alone, read-only (-R), held in /srv/sp-pull and begun in its one folder. -p names the only requests it
+# answers: those of the pull's three steps (list, read the sum, go on with the copy). It does not say how large or how
+# full the disk is (addendum 859 item 1(a))
 Subsystem sftp internal-sftp
 ChrootDirectory /srv/sp-pull
-ForceCommand internal-sftp -R -d /daily
+ForceCommand internal-sftp -R -p open,close,read,lstat,stat,opendir,readdir,realpath -d /daily
 MaxSessions 1
 PermitTTY no
 PermitUserRC no

@@ -8,15 +8,18 @@ that have their sum, and those sums, into the one folder the backup pull's own l
 
 - The offer is a second name (a hard link) of the same file, so it takes no disk while the backup folder still holds
   the copy. A name whose copy the prune has removed holds its disk until the next run of this step.
-- WHILE A COPY IS OFFERED the login's group may read it: group GROUP, mode 0640. When it leaves the offer it gets its
-  own rights back (the running user's group; 0600, and 0644 for a sum), and so does any file of the backup folder that
-  carries the group and is not offered, which is what a run cut short would leave.
+- WHILE A COPY IS OFFERED the login's group may read it: group GROUP, mode 0640. When it leaves the offer it gets fixed
+  rights, whatever it had before: the running user's group, 0600 for a copy and 0644 for a sum, as sp_backup makes
+  them. So does any file of the backup folder that carries the group and is not offered, which is what a run cut short
+  would leave.
 - BY WHAT AUTHORITY: the user sp owns the copies, and an owner may give a file to a group its process is in. The unit's
   SupplementaryGroups= line puts that one process in the group; the user sp itself is not a member. Taking the group
   away again needs no authority but the owner's, so the undo runs without the unit.
 - ONE RUN AT A TIME: an exclusive lock on the offer folder itself, so that no file of the lock's shows in the offer.
   systemd joins the runs of two connections that arrive together; the lock is for a run by hand beside one.
 - A sum goes in before its copy and out after it, so the login never sees a copy without its sum.
+- A copy that goes between the list and the change of its rights (the prune, or a hand) is passed over: neither of its
+  names is offered, and the step goes on (addendum 859 item 1(c)).
 - It offers what the pull takes and nothing else (pull_backup.DAILY; a test holds the two together): no prerefresh
   or closing copy, no part, no link, no file of another owner.
 - It exits non-zero on anything it did not expect, and the connection that asked for it is then refused, so an old list
@@ -68,7 +71,14 @@ def _rights(p: Path, gid: int, mode: int) -> None:
 
 
 def _give_back(p: Path) -> None:
+    """Fixed rights, not the ones the file had before it was offered."""
     _rights(p, os.getgid(), 0o644 if p.name.endswith(SUM) else 0o600)
+
+
+def _take_out(p: Path) -> None:
+    if _plain(p):
+        _give_back(p)
+    os.unlink(p)
 
 
 def newest(source: Path) -> list[str]:
@@ -81,26 +91,37 @@ def refresh(source: Path, offer: Path, gid: int | None, empty: bool = False) -> 
     """Bring the offer folder to the newest dailies, or to nothing. Returns how many copies are offered, how many names
     were taken out, and how many files a run cut short had left with the login's group."""
     dailies = [] if empty else newest(source)
-    want = [x for n in dailies for x in (f"{n}{SUM}", n)]                  # the sum first
+    pairs = [(n, f"{n}{SUM}") for n in dailies]
+    right = {x for p in pairs if all(_same(offer / x, source / x) for x in p) for x in p}      # both of them, or neither
     out = 0
     for name in sorted(os.listdir(offer)):                                 # a copy sorts before its sum
-        if name in want and _same(offer / name, source / name):
+        if name in right:
             continue
-        if _plain(offer / name):
-            _give_back(offer / name)
-        os.unlink(offer / name)
+        _take_out(offer / name)
         out += 1
-    for name in want:
-        _rights(source / name, gid, 0o640)
-        if not os.path.lexists(offer / name):
-            os.link(source / name, offer / name, follow_symlinks=False)
+    offered = 0
+    for pair in pairs:
+        try:
+            for name in reversed(pair):                                    # the sum first
+                _rights(source / name, gid, 0o640)
+                if not os.path.lexists(offer / name):
+                    os.link(source / name, offer / name, follow_symlinks=False)
+            offered += 1
+        except FileNotFoundError:                                          # it went since the list was made
+            for name in pair:
+                if os.path.lexists(offer / name):
+                    _take_out(offer / name)
+                    out += 1
     back = 0
     for name in sorted(os.listdir(source)):                                # what a run cut short left
         p = source / name
-        if name not in want and _plain(p) and os.lstat(p).st_gid == gid:
-            _give_back(p)
-            back += 1
-    return len(dailies), out, back
+        try:
+            if not os.path.lexists(offer / name) and _plain(p) and os.lstat(p).st_gid == gid:
+                _give_back(p)
+                back += 1
+        except FileNotFoundError:
+            continue
+    return offered, out, back
 
 
 def main(argv: list[str]) -> int:

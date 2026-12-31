@@ -22,6 +22,12 @@ ProtectSystem=full
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes
+# walls that cost nothing and do not part the two folders (addendum 859 item 1(c))
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
 # The inferred layer's private stores and their backups are out of this unit's view (ARCHITECT 2026-12-03,
 # addendum 642 item 3 Q1, the form of 634 item 2(l)'s masking line): the "-" lets the unit start whether or
 # not the folders exist yet.

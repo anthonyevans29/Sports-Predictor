@@ -1112,17 +1112,53 @@ venv/bin/python deploy/hosting/pull_backup.py --host sp-vps-1   # receipt: ✓ p
 - Copies land in `~/sp-backups` (the laptop's own backed-up disk), never
   in `data/`. They are not pruned automatically.
 
-**T12a. The pull's own login and its door (#1053; ARCHITECT 2026-12-31, addendum 845).** Everything below is done by the
-architect's OPERATOR blocks, step by step, in the order and with the read-backs of the plan on #1053 (its section 6).
-This is the reference those blocks are written from. **No port, no address and no key stands here or anywhere in the
-repository:** `<port>`, `<laptop>` and `<public key>` are the block's. A block copied from here takes the two leading
-spaces off each line: a heredoc ends only at its bare last word.
+**T12a. The pull's own login and its door (#1053; ARCHITECT 2026-12-31, addenda 845 and 859).** Everything below is done
+by the architect's OPERATOR blocks, step by step, in the order and with the read-backs of the table below. This is the
+reference those blocks are written from; the operator runs nothing from here. The plan on #1053 is history. **No port,
+no address and no key stands here or anywhere in the repository:** `<port>`, `<laptop>`, `<host>` and `<public key>` are
+the block's. A block copied from here takes the two leading spaces off each line: a heredoc ends only at its bare last
+word.
 - **What it is.** A user of its own on the host, a second ssh listener tied to the tailnet's interface, and behind it
   OpenSSH's own file transfer, read-only, held in one folder with the newest three dailies and their sums. The present
   login, the sign-in check and the tailnet's policy stay as they are. It is not a second way in (#1416): this login
   cannot repair the host.
-- **What this login learns besides the copies:** how large and how full the disk under the folder is. ssh's file transfer
-  answers that question and has no switch against it.
+- **What it answers:** the eight requests that the pull's three steps make (list, read the sum, go on with the copy) and
+  no others, by the server program's own list (`-p` in the door's settings), beside its read-only form. So it does not
+  say how large or how full the disk is, and it offers the client none of the program's extensions. The names the
+  program knows: `/usr/lib/openssh/sftp-server -Q requests`. If a later ssh on the laptop needs another request, the
+  door's copy fails, the receipt says so, and the present way brings the copy, unless `# fallback: off` stands on the
+  laptop.
+- **The order, each step with its read-back and its undo.** They are undone from the last to the first. 9 can be
+  undone alone at any time. So can 7, but while the laptop's switch file says `# fallback: off` the pull then has no way
+  left: undo 9 first. The commands that are not plain stand below the table.
+
+  | # | Where, step | Read back | Undo, and its read-back |
+  |---|---|---|---|
+  | 1 | **Host:** the tag that carries the door, then `install.sh` | the four files equal the checkout's (`cmp`); nothing new is enabled; `systemd-analyze verify` on the three installed units prints the socket's refusal ("Unit has no Listen setting", "has a bad unit file setting") and no other line that names an `sp-pull` unit. Its exit status is then 1, which is good here | remove the three unit files and `/etc/sp-pull`, then `systemctl daemon-reload; systemctl reset-failed 'sp-pull*'`: `systemctl list-unit-files 'sp-pull*'` lists none, and `systemctl --failed` names none (a unit that had failed stays on that list after its file is gone). The tag stays |
+  | 2 | **Host:** what the door needs of the machine | the ssh server program is there (`/usr/sbin/sshd`), yes or no; the backup folder and `/srv` lie on one filesystem, yes or no; the port is below the host's own range, yes or no | none: it writes nothing |
+  | 3 | **Host:** the user, by the line below | the password field is `*`, yes or no; its only group is its own; no sudo line names it; the shell is `nologin` | first: no file of the backup folder has the group `sp-pull`. Then `userdel sp-pull` (its group goes with it): `getent passwd sp-pull` and `getent group sp-pull` print nothing |
+  | 4 | **Host:** the two folders under `/srv` and the door's own host key | owners and modes as the table below; `sshd -t` reads the settings whole | with 6 undone: `rmdir /srv/sp-pull/daily /srv/sp-pull` (it refuses a folder that holds a name), and remove `host_key` and `host_key.pub` from `/etc/sp-pull`: neither is there |
+  | 5 | **Laptop, then host:** the laptop's key, made there and never printed; its public line goes to the host over the present login, with the limits in front | one line in `authorized_keys`, and it begins with the limits; it belongs to the laptop's key, yes or no | remove `authorized_keys` on the host and the folder `~/.ssh/sp-pull` on the laptop: neither is there |
+  | 6 | **Host:** the offer step once by hand | its line `offered 3 …`; three copies and three sums in the offer, each the same file as in the backup folder (`-ef`); no other file there has the group `sp-pull` | with the door closed, the empty form: the offer folder is empty and no file of the backup folder has the group |
+  | 7 | **Host:** the look from inside the walls; the small file; the door opened | the look, then what is in force, as below; the list of timers is unchanged; `systemd-analyze verify` names no `sp-pull` unit now | the two commands that close it, then remove the small file and its folder and `daemon-reload`: `inactive`, `disabled`, no listener |
+  | 8 | **Laptop:** the door's host key pinned; the good list; each refusal; the good list again | the same six names before and after, and one line for each refusal, in the block's own words. A door that refuses everybody would pass every refusal | none needed |
+  | 9 | **Laptop:** the switch file put in place; the pull run by its own program and cut once by hand | the way `door`, bytes fetched, more than one try, the sum and the integrity read good, the minutes | take the switch file away: the next run goes the present way alone |
+  | 10 | The first scheduled night with a new daily to bring | as 9, with nobody signed in to the check | as 9 |
+
+  Before a deploy to a tag without the door: undo 9, 7 and 6, then `systemctl reset-failed 'sp-pull*'`. The same if the
+  door is to stay shut longer than the prune keeps a copy (14 days).
+- **The refusals of step 8,** from the laptop with its own key where nothing else is said. **A block prints its own word
+  for each, never ssh's:** ssh's own words name the address and the port.
+
+  | Tried | Refused means |
+  |---|---|
+  | a command, a terminal, another subsystem (`ssh -s … netconf`) | ssh ends by itself, exit status not 0 |
+  | writing, renaming, removing, making a folder, changing rights, a soft and a hard link, `df`; a file outside the folder by full path and by climbing up; a daily that is not offered; the backup folder and the private one | `sftp -b` with that one line ends with exit status 1 |
+  | the names `sp` and `root` at this door; another key; no key; a changed host key | exit status 255 |
+  | forwarding to a listener on the host (`ssh -W`); from the host back (`-R`) and a tunnel (`-w`), both with `-N -o ExitOnForwardFailure=yes` | exit status 255. `-L` is not used: it goes on waiting. Each line has a time limit |
+  | forwarding of the agent | not tried: ssh says nothing about it. `restrict` in the key's line and `DisableForwarding` in the settings shut it |
+  | the door's port on the host's outside address, under a time limit | no connection |
+  | the tailnet's own ssh under the name `sp-pull`, signed in to its check | neither a command nor a file transfer is answered. Try both: the shell `nologin` stops the first and need not stop the second. **Not tried on the stand-in, which has no tailnet** |
 - **What `install.sh` does for it:** the three unit files (`sp-pull-ssh.socket`, `sp-pull-ssh@.service`,
   `sp-pull-offer.service`) and `/etc/sp-pull/sshd_config`. Nothing is enabled, and the door as shipped cannot start.
   `sp_deploy.py` installs no unit file, so a later tag that changes one of the four needs `install.sh` again.
@@ -1145,9 +1181,21 @@ spaces off each line: a heredoc ends only at its bare last word.
   | `/etc/sp-pull/authorized_keys` | root:root 0644 | the block: one line, `restrict,from="<laptop>" <public key>` |
   | `/etc/systemd/system/sp-pull-ssh.socket.d/10-this-host.conf` | root:root 0644 | the block: a `[Socket]` section with `ListenStream=<port>` and `IPAddressAllow=<laptop>`, and nothing else |
 
+  ```
+  install -d -o root -g root -m 0755 /srv/sp-pull
+  install -d -o sp -g sp-pull -m 0750 /srv/sp-pull/daily
+  ssh-keygen -q -t ed25519 -N '' -C 'the pull door' -f /etc/sp-pull/host_key
+  install -d -m 0755 /run/sshd; /usr/sbin/sshd -t -f /etc/sp-pull/sshd_config && echo "settings: read whole"
+  ```
+
 - **By what authority a copy gets the login's group:** sp owns the copies, and the offer unit's `SupplementaryGroups=`
-  line puts that one process in the group. The user sp is not a member. A copy that leaves the offer gets its own
-  group and mode back.
+  line puts that one process in the group. The user sp is not a member.
+- **A file that leaves the offer gets fixed rights,** whatever it had before: sp's own group, 0600 for a copy and 0644
+  for a sum, as the backup makes them. The undo's read-back expects those.
+- **A copy that goes while the step runs** (the prune, or a hand) is passed over: it is not offered, and the connection
+  goes on with the others.
+- **A failing offer step leaves one failed unit,** `sp-pull-offer.service`, until it next runs well, so a sitting's read
+  of the failed units shows it. A refused or broken connection leaves none.
 - **The offer by hand,** before the door is opened: `systemctl start sp-pull-offer.service`, then its line `offered 3 …`
   under `journalctl -u sp-pull-offer.service`. Not as sp from a shell: sp is not in the group there, and the step
   refuses before it touches anything.
@@ -1155,10 +1203,10 @@ spaces off each line: a heredoc ends only at its bare last word.
   the offer folder besides, for a run by hand beside a connection.
 - **ssh's run-time folder** (`/run/sshd`, without which it does not start) is made by the service manager for each
   connection (`RuntimeDirectory=`), also on a host whose ordinary ssh server has never run.
-- **One look from inside the walls, before the door is opened:** the connection's own unit with only its program changed.
-  Good is: no `SEEN` line, only the system's own names at the top of the disk, one closed file
-  (`/etc/sp-pull/host_key`), and a last line that says "Address family not supported". No line at all means that the
-  look did not run.
+- **One look from inside the walls, before the door is opened:** the connection's own unit with only its program
+  changed. Good is: no `SEEN` line, none of the pack's paths, one closed file (`/etc/sp-pull/host_key`), and a line
+  `network:` that says "Address family not supported". The first and the last line are the service manager's own. No
+  `network:` line at all means that the look did not run.
   ```
   cat > /run/sp-pull-walls.sh <<'IN'
   for p in /var/backups /var/log/sports-predictor /var/lib/sports-predictor /opt/sports-predictor \
@@ -1195,18 +1243,29 @@ spaces off each line: a heredoc ends only at its bare last word.
   Good is: `enabled`, `active`, `tailscale0`, and a deny line with two entries, each ending in `/0` (every address of
   both families); the laptop alone: yes; the filter: yes, both ways; one line `listener on tailscale0`. The deny and
   allow lists are what the service manager holds. It opens the door even where the host's kernel does not take its
-  filter, so the kernel is asked too; that question has an answer only while the door is open.
+  filter, so the kernel is asked too; that question has an answer only while the door is open. **A missing filter line
+  is not good.**
 - **Where a connection is recorded:** the host's journal, under the unit's name (`journalctl -u 'sp-pull-ssh@*'`): the
   key's fingerprint, the address it came from, the start of the transfer and its end. The bytes stand in the laptop's
   receipt, not there. What the offer step did stands under `sp-pull-offer.service`. Nothing of it goes into the
   receipts log or on an Issue. **The unit's own name holds both addresses and the port,** so a block counts these units
   and never lists them: `systemctl list-units --no-legend 'sp-pull-ssh@*' | wc -l`.
-- **On the laptop:** the folder `~/.ssh/sp-pull` (0700) with `key`, `known_hosts` (the door's host key) and the switch
-  file `config` (0600). `config` holds ssh settings: the port, the two files, whether to compress, and `HostKeyAlias`,
-  the name the host key is pinned under, so that no address stands in either file. It gives no address, since the pull's
-  `--host` says the machine. While `config` is there the pull goes to the door first, so a block tests with the same
-  lines in `config.next` and renames it when the tests are done. The line `# fallback: off` in it ends the present way's
-  part. Both keys, this one and the door's host key, are made with `ssh-keygen -q` and a `-C` that names no machine.
+- **On the laptop:** the folder `~/.ssh/sp-pull` (0700) with `key`, `known_hosts` and the switch file `config` (0600).
+  `config` holds ssh settings: the port, the two files, whether to compress, and `HostKeyAlias`, the name the host key is
+  pinned under, so that no address stands in either file. It gives no address, since the pull's `--host` says the
+  machine.
+  - **The key** is made there with `ssh-keygen -q -t ed25519 -N ''` and a `-C` that names no machine.
+  - **`known_hosts` is one line,** the door's host key: the alias, then the first two fields of the host's `/etc/sp-pull/host_key.pub`, read
+    over the present login. Never by `ssh-keyscan`: it takes the key of whatever answers, and prints the address.
+  - **A block tests with the same lines in `config.next`** and renames it when the tests are done: while `config` is
+    there the pull goes to the door first. The pull itself names the user and gives four settings on its command line, so
+    a test by hand does the same. Without the first of them the keys of an ssh agent are offered before this one, and
+    the door ends the connection after two.
+    ```
+    sftp -F ~/.ssh/sp-pull/config.next -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
+         -o PreferredAuthentications=publickey -b <lines> sp-pull@<host>
+    ```
+  - The line `# fallback: off` in `config` ends the present way's part.
 - **To close the door,** two commands. The first alone leaves an open connection running. A plain `stop` in its place is
   not enough: the door opens again when the interface next returns.
   ```
@@ -1214,14 +1273,16 @@ spaces off each line: a heredoc ends only at its bare last word.
   systemctl stop 'sp-pull-ssh@*.service'
   ```
 - **To offer nothing,** with the door closed (the next connection would fill the folder again):
-  `sudo -u sp python3 /opt/sports-predictor/deploy/hosting/sp_pull_offer.py --empty`. Read back: the offer folder is
-  empty and no file of the backup folder has the group `sp-pull`; count that while the group exists, since afterwards
-  `find` cannot name it. Do this before the user is removed, before a tag without the offer step is deployed, and if the
-  door stays shut longer than the prune keeps a copy (14 days): a second name outlives its copy and holds its disk, three
-  copies at most, until the next connection.
+  `sudo -u sp python3 /opt/sports-predictor/deploy/hosting/sp_pull_offer.py --empty`.
+  Read back: the offer folder is empty, no file of the backup folder has the group `sp-pull`, and a copy there reads
+  0600 and a sum 0644; count that while the group exists, since afterwards `find` cannot name it. Do this before the
+  user is removed, before a tag without the offer step is deployed, and if the door stays shut longer than the prune
+  keeps a copy (14 days): a second name outlives its copy and holds its disk, three copies at most, until the next
+  connection.
 - **What the blocks also need to know:**
   - The port lies below the range the host takes for its own outgoing connections (`net.ipv4.ip_local_port_range`).
   - The backup folder and `/srv/sp-pull/daily` lie on one filesystem, or no second name can be made.
+  - No line of a block prints the port, an address, a connection's unit name or a journal line of a connection.
   - `sshd -t -f /etc/sp-pull/sshd_config` reads the settings whole, but only where `/run/sshd` exists. Between
     connections it may not: `install -d -m 0755 /run/sshd` first.
   - If the laptop's address changes, two places change with it: the small file and the `from=` of the key's line. Then

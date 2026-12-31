@@ -1,6 +1,7 @@
 """The host's half of the backup pull's own login (#1053; ARCHITECT 2026-12-31, addendum 845 items 1 to 3): the offer
 step on folders of the test's own, and the unit files, the door's settings, install.sh and the inferred layer's carriers
 read as text. No unit is started here and no port is opened; the rehearsal on a stand-in host is in the PR's body."""
+import errno
 import fcntl
 import hashlib
 import os
@@ -104,7 +105,7 @@ def test_nothing_is_offered_but_a_whole_daily_that_has_its_sum(host):
     assert _offer() == 0 and host.names() == _pair("sports_2026-11-20_101500.db", DAYS[2], DAYS[3])
 
 
-def test_a_new_daily_goes_in_once_its_sum_is_there_and_the_one_that_leaves_has_its_own_rights_back(host):
+def test_a_new_daily_goes_in_once_its_sum_is_there_and_the_one_that_leaves_gets_fixed_rights(host):
     for n in DAYS[:3]:
         host.add(n)
     _offer()
@@ -128,6 +129,142 @@ def test_a_pruned_copy_and_one_made_again_under_its_name_leave_the_offer(host):
     assert os.lstat(host.offer / DAYS[0]).st_nlink == 1                        # its disk is held by the offer alone
     _offer()
     assert host.names() == _pair(DAYS[1], DAYS[2]) and (host.offer / DAYS[1]).read_bytes() == b"made again"
+
+
+@pytest.mark.parametrize("before, offered", [("_rights", False), ("_rights", True), ("link", False)])
+@pytest.mark.parametrize("gone", ["copy", "sum", "both"])
+def test_a_copy_that_goes_while_the_step_runs_is_passed_over(host, monkeypatch, capsys, before, gone, offered):
+    """859 item 1(c): "A copy that has gone between the list and the change of rights is passed over and does not end
+    the step". The prune takes the oldest of the three: before its sum's rights are changed, or as its sum goes in."""
+    for n in DAYS[:3]:
+        host.add(n)
+    if offered:
+        _offer()
+    lost = [DAYS[0]] * (gone != "sum") + [f"{DAYS[0]}.sha256"] * (gone != "copy")
+    where = offer if before == "_rights" else offer.os
+    real = getattr(where, before)
+
+    def pruned(p, *a, **k):
+        while lost and (before == "_rights" or str(p).endswith(".sha256")):
+            (host.source / lost.pop()).unlink()
+        return real(p, *a, **k)
+    monkeypatch.setattr(where, before, pruned)
+    alone = []
+    unlink = offer.os.unlink
+    monkeypatch.setattr(offer.os, "unlink", lambda p: (unlink(p), alone.extend(
+        n for n in host.names() if n.endswith(".db") and f"{n}.sha256" not in host.names())))
+    assert _offer() == 0 and host.names() == _pair(*DAYS[1:3])
+    assert not alone                                                           # at no moment a copy without its sum
+    out = 2 if offered else int(gone == "copy")                                # its sum had gone in before it
+    assert capsys.readouterr().out.splitlines()[-1] == f"offered 2 · taken out {out} · put right after a broken run 0"
+    for p in host.source.iterdir():
+        if p.name.startswith(DAYS[0]):                                         # the half that is left has fixed rights
+            assert host.of(p) == (host.own, 0o644 if p.name.endswith(".sha256") else 0o600)
+
+
+@pytest.mark.parametrize("made_again", [False, True])
+def test_a_copy_whose_sum_goes_or_is_made_again_right_after_the_list_never_shows_alone(host, monkeypatch, made_again):
+    for n in DAYS[:3]:
+        host.add(n)
+    _offer()
+    real, unlink, alone = offer.newest, os.unlink, []
+
+    def listed(source):
+        got, name = real(source), f"{DAYS[0]}.sha256"
+        unlink(source / name)
+        if made_again:
+            (source / f"{name}.new").write_text("1")                           # another file under the name
+            (source / f"{name}.new").rename(source / name)
+        return got
+
+    def out(p):
+        unlink(p)
+        alone.extend(n for n in host.names() if n.endswith(".db") and f"{n}.sha256" not in host.names())
+    monkeypatch.setattr(offer, "newest", listed)
+    monkeypatch.setattr(offer.os, "unlink", out)
+    assert _offer() == 0 and host.names() == _pair(*DAYS[0 if made_again else 1:3]) and not alone
+
+
+@pytest.mark.parametrize("call, error, args", [
+    ("link", errno.EXDEV, ()), ("link", errno.ENOSPC, ()), ("fchown", errno.EPERM, ()),
+    ("fchown", errno.EPERM, ("--empty",))])
+def test_only_a_file_that_has_gone_is_passed_over(host, monkeypatch, call, error, args):
+    """Two filesystems, a full disk, no right to the group, also where a file is given back: the step ends with the
+    error, and the connection with it."""
+    host.add(DAYS[0])
+    if args:
+        offer._rights(host.source / DAYS[0], LOGIN, 0o640)                # what a run cut short leaves
+
+    def refused(*a, **k):
+        raise OSError(error, os.strerror(error))
+    monkeypatch.setattr(offer.os, call, refused)
+    with pytest.raises(OSError) as e:
+        _offer(*args)
+    assert e.value.errno == error
+
+
+def test_a_daily_that_becomes_a_link_after_the_list_ends_the_step(host, tmp_path, monkeypatch):
+    """The rights of what a link points to are never changed."""
+    host.add(DAYS[0])
+    other = tmp_path / "another file"
+    other.write_text("x")
+    other.chmod(0o600)
+    real = offer.newest
+
+    def listed(source):
+        got = real(source)
+        (source / DAYS[0]).unlink()
+        (source / DAYS[0]).symlink_to(other)
+        return got
+    monkeypatch.setattr(offer, "newest", listed)
+    with pytest.raises(OSError) as e:
+        _offer()
+    assert e.value.errno == errno.ELOOP and host.of(other) == (host.own, 0o600)
+
+
+def test_a_copy_passed_over_after_a_broken_run_keeps_no_group(host, monkeypatch, capsys):
+    """The broken run had given the copy the login's group and offered its sum alone; then the sum goes as well."""
+    for n in DAYS[:3]:
+        host.add(n)
+    for x in _pair(DAYS[0]):
+        offer._rights(host.source / x, LOGIN, 0o640)
+    os.link(host.source / f"{DAYS[0]}.sha256", host.offer / f"{DAYS[0]}.sha256")
+    real = offer.newest
+
+    def listed(source):
+        got = real(source)
+        (source / f"{DAYS[0]}.sha256").unlink()
+        return got
+    monkeypatch.setattr(offer, "newest", listed)
+    assert _offer() == 0 and host.names() == _pair(*DAYS[1:3])
+    assert host.of(host.source / DAYS[0]) == (host.own, 0o600)
+    assert capsys.readouterr().out == "offered 2 · taken out 1 · put right after a broken run 1\n"
+
+
+def test_a_file_that_goes_while_the_step_puts_a_broken_run_right_is_passed_over(host, monkeypatch, capsys):
+    for n in DAYS[:4]:
+        host.add(n)
+    _offer()
+    os.unlink(host.offer / DAYS[1]), os.unlink(host.offer / f"{DAYS[1]}.sha256")     # what a run cut short leaves
+    host.add(DAYS[4])
+    real = offer._give_back
+
+    def gone(p):
+        if p == host.source / DAYS[1]:
+            p.unlink()
+        real(p)
+    monkeypatch.setattr(offer, "_give_back", gone)
+    capsys.readouterr()
+    assert _offer() == 0 and host.names() == _pair(*DAYS[2:5])
+    assert capsys.readouterr().out == "offered 3 · taken out 0 · put right after a broken run 1\n"
+
+
+def test_what_leaves_the_offer_gets_fixed_rights_and_not_the_ones_it_had(host):
+    """859 item 1(c): "fixed rights, not the rights the file had, and the undo's read-back expects that"."""
+    host.add(DAYS[0])
+    (host.source / DAYS[0]).chmod(0o664), (host.source / f"{DAYS[0]}.sha256").chmod(0o600)
+    _offer(), _offer("--empty")
+    assert [host.of(host.source / x) for x in _pair(DAYS[0])] == [(host.own, 0o600), (host.own, 0o644)]
 
 
 def test_the_empty_form_offers_nothing_and_leaves_no_file_with_the_login_s_group(host, monkeypatch, capsys):
@@ -250,7 +387,7 @@ def test_it_offers_what_the_pull_takes_from_the_folder_the_pull_lists():
 
 @pytest.mark.parametrize("name, digest", [
     ("systemd/sp-pull-ssh.socket", "7807cdb2ed3e4eed"), ("systemd/sp-pull-ssh@.service", "3dbdc408c86c4c39"),
-    ("systemd/sp-pull-offer.service", "51eef5c8c5c13e04"), ("etc/sp-pull-sshd_config", "22f5353cdc0478df")])
+    ("systemd/sp-pull-offer.service", "b8a446d91ae6ee10"), ("etc/sp-pull-sshd_config", "bf8b266daf6db682")])
 def test_every_line_of_the_door_is_as_it_was_read(name, digest):
     """Each wall and each limit counts, and so does its section: a directive under the wrong one is ignored. A change to
     any line but a comment fails here: read the file whole, then put the new digest in the same PR."""
@@ -291,6 +428,10 @@ def test_a_failed_offer_refuses_the_connection_and_ends_before_the_laptop_stops_
     assert off["User"] == off["Group"] == ["sp"] and off["SupplementaryGroups"] == [offer.GROUP]
     assert off["ExecStart"] == ["/usr/bin/python3 -I /opt/sports-predictor/deploy/hosting/sp_pull_offer.py"]
     assert off["ProtectSystem"] == ["full"]                                    # strict would part the two folders
+    for wall in ("RestrictNamespaces", "ProtectKernelTunables", "ProtectKernelModules", "ProtectKernelLogs",
+                 "ProtectControlGroups"):
+        assert off[wall] == ["yes"], wall                                      # 859 item 1(c)
+    assert "SystemCallFilter" not in off                                       # "No system-call filter is asked for"
 
 
 def test_one_connection_is_shown_the_offer_and_no_folder_of_ours():
@@ -302,7 +443,11 @@ def test_the_door_takes_one_user_by_key_alone_and_gives_file_transfer_read_only_
     s = _settings()
     assert s["AllowUsers"] == offer.GROUP and s["AuthenticationMethods"] == "publickey" and s["UsePAM"] == "no"
     assert s["ChrootDirectory"] == str(offer.OFFER.parent)
-    assert s["ForceCommand"] == f"internal-sftp -R -d /{offer.OFFER.name}" and s["Subsystem"] == "sftp internal-sftp"
+    # 859 item 1(a): "the forced command names the requests that the pull's three steps make and no others, beside its
+    # read-only form": read off the server's own log of the three steps. A name it does not know would pass unseen
+    asked = "open,close,read,lstat,stat,opendir,readdir,realpath"
+    assert s["ForceCommand"] == f"internal-sftp -R -p {asked} -d /{offer.OFFER.name}"
+    assert s["Subsystem"] == "sftp internal-sftp"
     assert s["DisableForwarding"] == "yes"
     assert s["HostKey"].startswith("/etc/sp-pull/") and s["AuthorizedKeysFile"].startswith("/etc/sp-pull/")
 
@@ -318,6 +463,35 @@ def test_install_sh_puts_the_door_s_settings_in_place_and_makes_no_key_no_folder
     assert "install -d -o sp -g sp -m 0700 /var/backups/sports-predictor" in sh    # shut to the login's user
 
 
+def test_install_sh_leaves_the_line_of_the_pack_s_settings_folder_as_it_was():
+    """853 item 1(a): PR B "leaves install.sh's line for the settings folder as it is" (the operator's word, #1417)."""
+    sh = (HOSTING / "install.sh").read_text().splitlines()
+    assert [x for x in sh if x.startswith("install -d") and "/etc/sports-predictor" in x] == [
+        "install -d -m 0755 /etc/sports-predictor"]
+
+
+NEVER = {
+    "an address": r"\b\d{1,3}(\.\d{1,3}){3}\b",
+    "an address of the longer family": r"(?i)\b[0-9a-f]{2,4}:[0-9a-f]{0,4}:",
+    "key material": r"\b(ssh-(ed25519|rsa)|ecdsa-\S+)\s+AAAA|PRIVATE KEY|SHA256:",
+    "a port": r"(?i)(port\s*[=:]?\s*:?|ListenStream=)\d",
+    "a port as an option's figure": r"(?<![\w-])-[pP]\s*[=\"']?\d",
+    "a port behind a name": r"(?<!\d):\d{3,5}\b",
+    "a line that sets a port": r"(?m)^\s*(Port|ListenAddress|ListenStream)\b",
+    "a tailnet name": r"(?i)[\w-]\.ts\.net\b|\btail[0-9a-f]{4,}\b",
+    "the host's name": r"sp-vps"}
+
+
+@pytest.mark.parametrize("text, what", [
+    ("ssh -p 2222 x", "a port as an option's figure"), ("sftp -P2222 x", "a port as an option's figure"),
+    ("-o Port=2222", "a port"), ("x:2222", "a port behind a name"), ('ss "sport = :2222"', "a port behind a name"),
+    ("a-host.some-name.ts.net", "a tailnet name"), ("tail1a2b3", "a tailnet name"), ("fd7a:115c::1", None)])
+def test_the_search_finds_each_form_it_is_meant_for(text, what):
+    """859 item 1(c): the search "also takes a port written as an option's figure and a tailnet name"."""
+    found = [k for k, v in NEVER.items() if re.search(v, text)]
+    assert found and (what is None or what in found)
+
+
 def test_no_address_no_port_and_no_key_stands_in_the_files_of_the_door():
     """845 item 3(f): "no address, no host or device name, no key material, and no port number"."""
     runbook = (ROOT / "docs" / "specs" / "hosting-h1.md").read_text()
@@ -326,12 +500,7 @@ def test_no_address_no_port_and_no_key_stands_in_the_files_of_the_door():
         "settings": SETTINGS.read_text(), "offer": (HOSTING / "sp_pull_offer.py").read_text(), "runbook": section,
         "install.sh": (HOSTING / "install.sh").read_text()}
     for name, text in texts.items():
-        assert not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", text), name
-        assert not re.search(r"\b(ssh-(ed25519|rsa)|ecdsa-\S+)\s+AAAA|PRIVATE KEY|SHA256:", text), name
-        assert not re.search(r"(?i)(port\s*[=:]?\s*:?|ListenStream=)\d", text), name
-        assert not re.search(r"(?i)\b[0-9a-f]{2,4}:[0-9a-f]{0,4}:", text), name    # an address of the longer family
-        assert not re.search(r"^\s*(Port|ListenAddress|ListenStream)\b", text, re.M), name
-        assert "sp-vps" not in text, name
+        assert [(k, m.group()) for k, v in NEVER.items() for m in [re.search(v, text)] if m] == [], name
 
 
 # ---------------------------------------------------------------- what carries files off the host

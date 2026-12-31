@@ -2459,16 +2459,17 @@ def intl_venue_resolve_cmd(save_dir, venues_dir, aliases_path, plan_only, max_ca
                    "its path and sha256 are printed. Never with --apply.")
 @click.option("--venues-dir", default="exports/intl_venues", show_default=True,
               help="The saved /venues?country answers (intl-venue-sync --venues-dir): which ids name different "
-                   "grounds. A dry run says so when there are none; --apply is refused.")
+                   "grounds. A dry run says so when there are none, or when that of a stored home country is "
+                   "missing; --apply is refused.")
 @click.option("--by-id-dir", default=None,
               help="The kept by-id answers (venue_id_<id>.json, as intl-venue-by-id --out-dir keeps them). Default: "
                    "the folder by_id under --venues-dir.")
 @click.option("--apply", "apply_", is_flag=True,
               help="Write the re-derived neutral_v3 to the app's database (on the host, by the architect's block, "
                    "after the tag and a .backup). Refused with --db, when the confirmation cohort cannot be read, when "
-                   "more than two cohort fixtures move, when no saved country answer is there, and while a row "
-                   "reads as not asked (its ground needs a by-id answer and none is kept). Without it nothing is "
-                   "written: the receipt only.")
+                   "more than two cohort fixtures move, while a stored home country has no saved country answer, "
+                   "and while a row reads as not asked (its ground needs a by-id answer and none is kept). Without it "
+                   "nothing is written: the receipt only.")
 def intl_venue_override_cmd(db, venues_dir, by_id_dir, apply_):
     """THE RULED VENUE TABLE (ARCHITECT 2026-11-23, addendum 480 item 1; 160 item 2's keyed override): re-derives
     neutral_v3 for every intl_match_venue row with a venue id or a flag from its stored countries, the ruled lines

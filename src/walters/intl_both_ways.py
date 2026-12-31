@@ -63,8 +63,8 @@ def line(w: dict) -> dict:
 
 def side(s, cohort_ids, venues_dir, by_id_dir) -> dict:
     """What the read both ways takes from one store, through its session: the neutral_v3 column by match id, a row a
-    game; `late`, the games whose rule the ruled table wrote after their kickoff; the home countries that have no saved
-    answer; and the re-derivation's dry run."""
+    game; `late`, the games whose rule the ruled table wrote after their kickoff; and the re-derivation's dry run, with
+    the home countries that have no saved answer."""
     from sqlalchemy import select
 
     from src.db.schema import IntlMatchVenue, Match
@@ -76,8 +76,6 @@ def side(s, cohort_ids, venues_dir, by_id_dir) -> dict:
                 "late": {v.match_id for v, kickoff in rows
                          if iv.RULED_TAG in (v.rule or "") and iv.NOT_ASKED not in v.rule and v.derived_at
                          and v.derived_at > kickoff},
-                "unsaved": sorted(c for c in {v.home_country for v, _ in rows if v.home_country}
-                                  if iv._saved_answer(venues_dir, c) is None),
                 "ruled": iv.rederive(s=s, cohort_ids=set(cohort_ids), venues_dir=venues_dir, by_id_dir=by_id_dir)}
     except iv.OverrideRefused as err:
         raise us.ShadowRefused(str(err)) from None
@@ -124,7 +122,7 @@ def both(games: list, train: list, corrected: dict, here: dict, before: dict, wa
             "table_lines": len(ruled["lines"]), "no_row": sorted(ids - set(here["flags"])),
             "not_applied": sorted(x["match_id"] for x in ruled["flag_changed"] if x["match_id"] in ids),
             "not_asked": sorted(i for i in ruled["left"] if i in ids),
-            "unsaved": here["unsaved"], "late": sorted(ids & before["late"]),
+            "unsaved": ruled["unsaved"], "late": sorted(ids & before["late"]),
             "was_pending": sum(i in ids for i in before["ruled"]["pending"])}
 
 

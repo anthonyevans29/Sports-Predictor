@@ -253,10 +253,10 @@ def saved_grounds(venues_dir, unread: list | None = None) -> dict[int, list[dict
     for f in files:
         try:
             with open(f) as fh:
-                for v in json.load(fh).get("response") or []:
+                for v in vb.rows_of(json.load(fh)):
                     if v.get("id") is not None:
                         rows[v["id"]].append(v)
-        except (OSError, ValueError, AttributeError) as err:
+        except (OSError, ValueError, TypeError) as err:
             if unread is None:
                 raise VenueError(f"REFUSED: the saved answer {f} cannot be read ({type(err).__name__}: {err})"
                                  ) from None
@@ -470,9 +470,20 @@ def _saved_answer(venues_dir, country: str) -> dict | None:
     try:
         with open(os.path.join(venues_dir, f"venues_{_slug(country)}.json")) as fh:
             payload = json.load(fh)
+        vb.rows_of(payload)
     except (OSError, ValueError):
         return None
-    return payload if isinstance(payload, dict) else None
+    return payload
+
+
+def unsaved_countries(s, venues_dir) -> list[str]:
+    """The home countries stored in intl_match_venue, whatever their row names, that have no saved answer: without one
+    of them, which ids name different grounds (480 item 1(d)) is not read whole."""
+    from sqlalchemy import select
+
+    from src.db.schema import IntlMatchVenue
+    stored = s.execute(select(IntlMatchVenue.home_country).distinct()).scalars()
+    return sorted(c for c in stored if c and _saved_answer(venues_dir, c) is None)
 
 
 def _save_answer(venues_dir, country: str, payload) -> None:
@@ -562,9 +573,10 @@ def rederive(apply: bool = False, cohort_ids: set[int] | None = None, s=None, ve
     mode=ro + immutable=1 session, addendum 346's fence); None reads the app's database. `apply` with `s` is refused:
     a copy is never written. `apply` writes only after every row is read, and only when the cohort is known, at most
     two cohort fixtures move (160 item 3: "If the receipt shows more than two cohort fixtures moving for any reason,
-    it comes to me before the read"), the saved country answers were read (480 item 1(d)) and no row reads
-    as not asked (480 item 1(b); 857 item 1(c)); otherwise OverrideRefused and nothing is written. `cohort_ids` None:
-    the frozen ids from the registry's verified file, no match row read for them."""
+    it comes to me before the read"), the saved country answers were read (480 item 1(d)), that of every stored
+    home country among them (ARCHITECT 2026-12-31, addendum 867 item 2(a)), and no row reads as not asked (480 item
+    1(b); 857 item 1(c)); otherwise OverrideRefused and nothing is written. `cohort_ids` None: the frozen ids from the
+    registry's verified file, no match row read for them."""
     if apply and s is not None:
         raise OverrideRefused("--apply writes the app's database and never a copy: --apply with --db is refused; "
                               "nothing written")
@@ -615,6 +627,7 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
     out = {"rows_read": len(rows), "flag_changed": [], "rule_only": 0, "unchanged": 0, "applied": False,
            "lines": lines, "bases": Counter(), "ids": defaultdict(set), "fails": defaultdict(Counter),
            "kept_in": kept_in, "venues_dir": venues_dir, "two_grounds": src.two_grounds,
+           "unsaved": unsaved_countries(s, venues_dir),
            "left": [], "pending": []}         # match ids, for the read both ways (#336): left as stored, to be written
     if cohort_ids is None:
         cohort_ids, out["cohort"] = vb.cohort_ids()
@@ -675,6 +688,9 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
     elif src.two_grounds is None:
         refused = (f"no saved country answer (venues_*.json) under {venues_dir}: which ids name different grounds "
                    "cannot be read (480 item 1(d))")
+    elif out["unsaved"]:
+        refused = (f"no saved country answer under {venues_dir} for stored home countries: {_ids(out['unsaved'])}; "
+                   "which ids name different grounds is not read whole (480 item 1(d))")
     elif out["ids"][NOT_ASKED]:
         refused = (f"{len(out['ids'][NOT_ASKED])} venue ids have no line and no by-id answer kept under {kept_in} "
                    f"(480 item 1(b)): `intl-venue-by-id --db COPY --out-dir {kept_in}` asks and keeps them")
@@ -711,8 +727,10 @@ def rederive_lines(r: dict) -> list[str]:
     L.append(f"  lines at an id no stored row has: {_ids(r['lines_unused'])} · lines whose country no stored row "
              f"spells so (every game there reads neutral; read the spelling): {_ids(r['lines_unmatched'])}")
     L.append(f"  by-id answers read from {r['kept_in']} · saved country answers "
-             + (f"read from {r['venues_dir']}" if r["two_grounds"] is not None
-                else f"NOT READ, none under {r['venues_dir']}: ids that name different grounds are not known here"))
+             + (f"NOT READ, none under {r['venues_dir']}: ids that name different grounds are not known here"
+                if r["two_grounds"] is None else f"read from {r['venues_dir']}"
+                + (f" · NO ANSWER THERE for stored home countries: {_ids(r['unsaved'])}; --apply is refused"
+                   if r["unsaved"] else "")))
     L.append(f"  rows read (a venue id, a flag, or a rule that names the table) {r['rows_read']}: "
              + " · ".join(f"{k} {r['bases'][k]} (ids {len(r['ids'][k])})"
                           for k in (LINE, AGREES, NO_COUNTRY, *FAILS, NOT_ASKED) if r["bases"][k]))

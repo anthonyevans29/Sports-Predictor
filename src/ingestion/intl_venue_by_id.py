@@ -167,6 +167,15 @@ def _ask(client, vid) -> dict:
     return resp.json()
 
 
+def rows_of(payload) -> list[dict]:
+    """The rows of a SAVED answer; ValueError where its response is no list of them: the file holds no answer, and it is
+    never read as an empty one (ARCHITECT 2026-12-31, addendum 867 item 2(a))."""
+    rows = payload.get("response") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(x, dict) for x in rows):
+        raise ValueError("its response is no list of venues")
+    return rows
+
+
 def fetch(vids, out_dir, max_calls: int = DEFAULT_CAP, client=None, plan_only: bool = False) -> dict:
     """The by-id answers: a kept answer is replayed (no call); every other id is asked once (/venues?id=<id>), the
     answer written under out_dir BEFORE it is used, until max_calls calls this run. A stored id that is not a positive
@@ -184,7 +193,9 @@ def fetch(vids, out_dir, max_calls: int = DEFAULT_CAP, client=None, plan_only: b
          "unaskable": unaskable}
     for v in kept:
         try:
-            r["answers"][v] = json.loads(answer_path(out_dir, v).read_text())
+            payload = json.loads(answer_path(out_dir, v).read_text())
+            rows_of(payload)
+            r["answers"][v] = payload
         except (OSError, ValueError) as err:
             raise ByIdRefused(f"the kept answer {answer_path(out_dir, v)} cannot be read ({err}); move it aside and "
                               "re-run; nothing written") from None

@@ -73,9 +73,18 @@ beyond what the probe, the receipt and the ingest already read):
   payload_path, status, late, error) with its assertions, append-only. The poll's key, #835 item 2 (addendum 258 item
   2(2)): (source, endpoint, scheduled_at), a partial unique index and an insert guard (schema.py), so an unmapped poll
   written twice is one row and one "already", and a later mapped write of it is "already" too.
-- THE LOCK (the cup-observe pattern, addendum 340 item 3): a tick plans mode=ro; with no poll due it calls nothing
-  (the schedule read apart, at most hourly, item 4) and takes no lock; with a poll due it takes the chains' DB lock
-  (sp_common.sync_lock) and plans again under it, so two overlapping ticks never ask one poll twice.
+- THE LOCK (ARCHITECT 2026-12-31, addendum 849 item 5(a), #1430; in place of addendum 340 item 3's): "'A job that
+  prices nothing never makes a closing wait on the provider' (842 item 4) is a rule for every such job [...] the
+  provider is asked with no lock held, the lock is taken for each write alone". So a tick plans mode=ro and asks each
+  due poll with no lock held. After each answer it writes what it has in hand, poll by poll, each under the chains' DB
+  lock taken for it alone. While another run holds the lock it does not wait: it keeps the answer and asks on. When
+  all are asked it waits for the lock, printing a line, and writes what is left. Then it plans again and asks what fell
+  due meanwhile, until nothing is. A row keeps the time of its answer; its team, its match and the payload's file are
+  set at the write. A tick stopped while it asks or waits loses only what it asked while the lock was held elsewhere,
+  and leaves no payload without a row; one killed inside a write can leave that write's one payload.
+- Two overlapping ticks can ask one poll twice and never store it twice: under the lock the store is read once more
+  for the poll (Written.has), and the poll's key stands behind that. The second is "already observed", the first row
+  standing, whatever its status. So a tick that writes is not for use by hand beside the host's timer; a --dry-run is.
 
 WHAT IT NEVER DOES (252 item 5): no model change, no Desk input, no row in any existing table, no provider call from a
 closing run (the watch is its own unit), no backdating, no deletion, no payload under data/, no secret in an
@@ -85,6 +94,7 @@ endpoint (the NHL API takes no key). No name matching for players (254 item 2(3)
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -561,7 +571,7 @@ class Tick:
     rows: list = field(default_factory=list)             # (Poll, status, line detail)
     already: int = 0
     exit_code: int = 0
-    planned_at: datetime | None = None                   # the clock the due polls were planned on (under the lock)
+    planned_at: datetime | None = None                   # the clock the due polls were planned on
 
     def lines(self) -> list[str]:
         out = [f"AVAILABILITY-NHL-OBSERVE · {_z(self.now)} · games in the window {self.games} · polls due "
@@ -657,12 +667,15 @@ def poll_key_migrated(s) -> bool:
     return names == {POLL_GUARD, POLL_KEY_INDEX}
 
 
-def _db_lock():
-    """The chains' DB lock (#569), as cup_lineups_live._db_lock and nflverse._db_lock take it."""
+def _db_lock(wait: bool):
+    """The chains' DB lock (#569), for one write. With wait False a lock held elsewhere raises TimeoutError at once;
+    with wait True it is waited for, the wait printed."""
     hosting = str(REPO / "deploy" / "hosting")
     if hosting not in sys.path:
         sys.path.insert(0, hosting)
     import sp_common
+    if not wait:
+        return contextlib.nullcontext() if sp_common.lock_held_by_caller() else sp_common.db_lock(timeout_s=0)
     return sp_common.sync_lock(on_wait=lambda p: print(f"… waiting for the DB lock {p} (a chain or closing run holds "
                                                        "it)", flush=True))
 
@@ -706,19 +719,55 @@ def tick(now: datetime | None = None, *, dry_run: bool = False, http_get=None, n
                    for d in days_of(now - LOOKBACK, now + AHEAD)]
     if any(sc.notice for sc in t.schedules):
         t.exit_code = 1
-    _plan_ro(t, refuse_unmigrated=not dry_run)
-    if dry_run or not t.due:
+    _plan_ro(t, refuse_unmigrated=not dry_run, at=now if dry_run else now_fn())     # after the schedule's own calls
+    if dry_run:
         return t
-    with _db_lock():
-        # again under the lock, on the clock as it reads NOW: what another run wrote stands, and a poll that passed
-        # its five minutes while the tick waited for the lock is `missed`, never asked late (252 item 3(b))
-        _plan_ro(t, refuse_unmigrated=True, at=now_fn())
-        if t.due:
-            _execute(t, http_get=http_get, now_fn=now_fn)
+    asked: list = []                                     # (poll, its answer, None for a missed one), not yet written
+    done: list = []
+    while t.due:
+        for p in t.due:
+            asked.append((p, *_ask(t, p, http_get=http_get, now_fn=now_fn)))         # no lock is held
+            _store(t, asked, wait=False)
+        _store(t, asked, wait=True)
+        done += t.due
+        _plan_ro(t, refuse_unmigrated=True, at=now_fn())       # what fell due while it asked and waited
+        t.due = [p for p in t.due if all((p.url, p.scheduled_at) != (d.url, d.scheduled_at) for d in done)]
+    t.due = done
     return t
 
 
-def _execute(t: Tick, *, http_get, now_fn) -> None:
+def _ask(t: Tick, p: Poll, *, http_get, now_fn) -> tuple[Answer | None, str | None]:
+    """The poll's one call, or (None, why it is `missed`). Nothing is read from or written to the store here, and the
+    caller holds no lock."""
+    if p.missed:
+        return None, (f"MISSED: no call ({int((t.planned_at - p.scheduled_at).total_seconds() // 60)} min past its "
+                      "time)")
+    why = rec.endpoint_refusal(p.url)
+    if why:
+        raise Refused(why)
+    before = now_fn()                                     # the cutoff again, just before the call (Codex on #933, r1):
+    if before - p.scheduled_at > MISSED_AFTER:            # earlier slow calls can push a poll past its five minutes
+        return None, (f"MISSED: no call ({int((before - p.scheduled_at).total_seconds() // 60)} min past its time when "
+                      "its turn came)")
+    return get(p.url, http_get=http_get, now_fn=now_fn), None
+
+
+def _store(t: Tick, asked: list, *, wait: bool) -> None:
+    """Write the answers in hand in order, taking them off the list, each under the chains' DB lock taken for it
+    alone. With wait False it stops where another run holds the lock, the answers staying in hand."""
+    while asked:
+        try:
+            with _db_lock(wait):
+                _write_poll(t, *asked[0])
+        except TimeoutError:                              # the lock's own; SQLite's is an OperationalError
+            if wait:
+                raise
+            return
+        asked.pop(0)
+
+
+def _maps(t: Tick) -> dict:
+    """gameId -> ({side: team id}, match id), from what is stored now."""
     from src.db.database import readonly_scope
     with readonly_scope() as s:
         universe = team_universe(s)
@@ -740,55 +789,53 @@ def _execute(t: Tick, *, http_get, now_fn) -> None:
         for gid, (teams, mid) in list(maps.items()):
             if mid is not None and (len(claimed[mid]) > 1 or _claimed_elsewhere(s, mid, gid)):
                 maps[gid] = (teams, None)
-    for p in t.due:
-        teams, match_id = maps[p.game["id"]]
-        obs = {"sport": SPORT, "source": SOURCE, "endpoint": p.url, "match_id": match_id,
-               "kickoff_at": p.game["start"], "poll_label": p.label, "scheduled_at": p.scheduled_at}
-        if p.missed:
-            _write(t, p, {**obs, "status": "missed"}, [], None,
-                   f"MISSED: no call ({int(((t.planned_at or t.now) - p.scheduled_at).total_seconds() // 60)} min past "
-                   f"its time)")
-            continue
-        why = rec.endpoint_refusal(p.url)
-        if why:
-            raise Refused(why)
-        before = now_fn()                                 # the cutoff again, just before the call (Codex on #933, r1):
-        if before - p.scheduled_at > MISSED_AFTER:        # earlier slow calls can push a poll past its five minutes
-            _write(t, p, {**obs, "status": "missed"}, [], None,
-                   f"MISSED: no call ({int((before - p.scheduled_at).total_seconds() // 60)} min past its time when "
-                   "its turn came)")
-            continue
-        a = get(p.url, http_get=http_get, now_fn=now_fn)
-        obs.update(fetched_at=a.at, http_status=a.status, late=a.at - p.scheduled_at > LATE_LIMIT)
-        if a.error is not None:
-            _write(t, p, {**obs, "status": "failed", "error": a.error}, [], None, f"FAILED: {a.error}")
-            continue
-        sha = hashlib.sha256(a.body).hexdigest()
-        rel, created = _keep(_rel_dir(a.at.date()),
-                             f"{a.at:%H%M%S}Z-{sha[:16]}-{int(p.game['id'])}_{p.endpoint}_{p.label}.json", a.body, sha)
-        obs.update(payload_sha256=sha, payload_path=rel)
-        payload, why = _json(a.body)
-        if payload is None:
-            _write(t, p, {**obs, "status": "failed", "error": why}, [], rel if created else None, f"FAILED: {why}")
-            continue
-        r = (read_landing if p.endpoint == LANDING else read_boxscore)(payload, p.game, teams, match_id)
-        if r.status == "failed":
-            _write(t, p, {**obs, "status": "failed", "error": r.error}, [], rel if created else None,
-                   f"FAILED: {r.error}")
-            continue
-        detail = "; ".join(
-            [f"{a_['attrs']['side']} {a_['source_player_id']}" + (f" ({a_['player_name']})" if a_['player_name']
-                                                                  else "")
-             + ("" if a_["team_id"] is not None else f" team {a_['source_team']} UNMAPPED")
-             for a_ in r.assertions]
-            + [f"{side} missing: {why_}" for side, why_ in r.missing.items()]
-            + [f"{side} TWO IN NET" for side in r.two_in_net]
-            + ([] if match_id is not None or not r.assertions else ["match UNMAPPED"]))
-        if r.error:                                       # an `empty` boxscore's note (toi unread)
-            obs["error"] = r.error[:256]
-            detail = "; ".join(x for x in (detail, r.error) if x)
-        _write(t, p, {**obs, "status": r.status}, r.assertions, rel if created else None,
-               r.status.upper() + (" LATE" if obs["late"] else "") + (f": {detail}" if detail else ""))
+    return maps
+
+
+def _write_poll(t: Tick, p: Poll, a: Answer | None, missed: str | None) -> None:
+    """One poll's row, its payload kept first; the caller holds the DB lock. A poll another run stored since the plan is
+    counted and written no second time, also where the game's start moved between the two plans (343 item 1)."""
+    from src.db.database import readonly_scope
+    with readonly_scope() as s:
+        if written_polls(s, [p.game]).has(p.game, p.label, p.url, p.scheduled_at):
+            t.already += 1
+            return
+    teams, match_id = _maps(t)[p.game["id"]]
+    obs = {"sport": SPORT, "source": SOURCE, "endpoint": p.url, "match_id": match_id,
+           "kickoff_at": p.game["start"], "poll_label": p.label, "scheduled_at": p.scheduled_at}
+    if a is None:
+        _write(t, p, {**obs, "status": "missed"}, [], None, missed)
+        return
+    obs.update(fetched_at=a.at, http_status=a.status, late=a.at - p.scheduled_at > LATE_LIMIT)
+    if a.error is not None:
+        _write(t, p, {**obs, "status": "failed", "error": a.error}, [], None, f"FAILED: {a.error}")
+        return
+    sha = hashlib.sha256(a.body).hexdigest()
+    rel, created = _keep(_rel_dir(a.at.date()),
+                         f"{a.at:%H%M%S}Z-{sha[:16]}-{int(p.game['id'])}_{p.endpoint}_{p.label}.json", a.body, sha)
+    obs.update(payload_sha256=sha, payload_path=rel)
+    payload, why = _json(a.body)
+    if payload is None:
+        _write(t, p, {**obs, "status": "failed", "error": why}, [], rel if created else None, f"FAILED: {why}")
+        return
+    r = (read_landing if p.endpoint == LANDING else read_boxscore)(payload, p.game, teams, match_id)
+    if r.status == "failed":
+        _write(t, p, {**obs, "status": "failed", "error": r.error}, [], rel if created else None,
+               f"FAILED: {r.error}")
+        return
+    detail = "; ".join(
+        [f"{a_['attrs']['side']} {a_['source_player_id']}" + (f" ({a_['player_name']})" if a_['player_name']
+                                                              else "")
+         + ("" if a_["team_id"] is not None else f" team {a_['source_team']} UNMAPPED")
+         for a_ in r.assertions]
+        + [f"{side} missing: {why_}" for side, why_ in r.missing.items()]
+        + [f"{side} TWO IN NET" for side in r.two_in_net]
+        + ([] if match_id is not None or not r.assertions else ["match UNMAPPED"]))
+    if r.error:                                           # an `empty` boxscore's note (toi unread)
+        obs["error"] = r.error[:256]
+        detail = "; ".join(x for x in (detail, r.error) if x)
+    _write(t, p, {**obs, "status": r.status}, r.assertions, rel if created else None,
+           r.status.upper() + (" LATE" if obs["late"] else "") + (f": {detail}" if detail else ""))
 
 
 def _claimed_elsewhere(s, match_id: int, game_id: int) -> bool:
@@ -802,7 +849,7 @@ def _claimed_elsewhere(s, match_id: int, game_id: int) -> bool:
 
 
 def _write(t: Tick, p: Poll, obs: dict, assertions: list, created_rel: str | None, detail: str) -> None:
-    """record.write_observation; "already" (a writer outside the lock stored this poll first) drops a payload this run
+    """record.write_observation; "already" (another run stored this poll first) drops a payload this run
     created and counts it; a store refusal after a keep is written as a `failed` observation keeping the payload."""
     status = obs["status"]
     try:

@@ -1830,3 +1830,170 @@ def test_1003_codex_an_unsearchable_payload_folder_is_refused_exit_2_never_a_tra
         r = CliRunner().invoke(_cli(), ["availability-nflverse", "--file", str(path)])
         assert r.exit_code == 2 and "Traceback" not in r.output, (r.exit_code, r.exception, r.output)
     assert _counts() == (0, 0) and (tmp_path / "logs" / "availability" / "nflverse_depth_charts").is_dir()
+
+
+# ---- THE LOCK (ARCHITECT 2026-12-31, addendum 849 item 5(a), #1430) ---------------------------------------------------
+
+def _sp_common():
+    nv._db_lock()                                          # puts deploy/hosting on the path
+    import sp_common
+    return sp_common
+
+
+def test_849_the_file_is_asked_for_and_read_with_the_lock_free_and_the_write_takes_it(monkeypatch):
+    """5(a): "the provider is asked with no lock held, the lock is taken for each write alone". While the file is
+    asked for, while its body streams and while it is parsed, a closing could take the lock: the probe takes it,
+    waiting for nothing. The lock is then taken once, for the write."""
+    import contextlib
+    _teams("BAL")
+    sp_common, real, read, log = _sp_common(), nv._db_lock, nv.read_file, []
+
+    def free(what):
+        assert not sp_common.lock_held_by_caller()
+        with sp_common.db_lock(timeout_s=0):
+            log.append(what)
+
+    class Streamed(FakeResp):
+        def iter_content(self, chunk_size=1):
+            free("stream")
+            yield self._body
+            free("streamed")
+
+    def http(url, **kw):
+        free("ask")
+        return Streamed(200, _body(_chart(D1, "BAL", 3)))
+
+    @contextlib.contextmanager
+    def lock():
+        with real():
+            log.append(("lock", _counts()))
+            yield
+            log.append(("let go", _counts()))
+    monkeypatch.setattr(nv, "read_file", lambda p: (free("parse"), read(p))[1])
+    monkeypatch.setattr(nv, "_db_lock", lock)
+    ing = nv.run(2026, http_get=http, now_fn=lambda: F1)
+    assert ing.status == "complete" and ing.rows_asserted == 3
+    assert log == ["ask", "stream", "streamed", "parse", ("lock", (0, 0)), ("let go", (1, 3))]
+
+
+def test_849_a_held_lock_delays_the_write_and_not_the_stamp(monkeypatch, tmp_path):
+    """842 item 4(b), the rule's tests: "a held lock delays the write and not the stamp". Another run holds the lock
+    from before the read until the read waits for it. The file is asked for and kept meanwhile; the observation and
+    every assertion keep the answer's time, not the time the lock came free."""
+    import threading
+    _teams("BAL")
+    sp_common, at = _sp_common(), {"now": F1}
+    held, waiting = threading.Event(), threading.Event()
+
+    def another_run():
+        with sp_common.db_lock():
+            held.set()
+            assert waiting.wait(30)
+            at["while held"] = (_counts(), len(list((tmp_path / "logs").rglob("*.csv"))))
+            at["now"] = F1 + timedelta(minutes=30)
+
+    def on_print(line, **k):                               # the one line a run prints when it finds the lock held
+        assert "waiting for the DB lock" in line
+        waiting.set()
+    monkeypatch.setattr(nv, "print", on_print, raising=False)
+    other = threading.Thread(target=another_run)
+    other.start()
+    assert held.wait(30)
+    ing = nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(_chart(D1, "BAL", 3)))), now_fn=lambda: at["now"])
+    other.join(30)
+    assert waiting.is_set() and at["while held"] == ((0, 0), 1) and ing.rows_asserted == 3
+    assert ing.got.fetched_at == F1 and {f.interval.first.recorded_at for f in _facts(F2)} == {F1}
+
+
+def test_849_two_reads_at_once_never_store_one_row_twice():
+    """842 item 4(b), "two ticks cannot store one poll twice", in this job's form: a read has no poll key, and its new
+    rows are those later than the newest load stored. Both reads have the same new file in hand before either writes.
+    Each stores its observation; the rows are stored once, by the first, because the second reads the store again
+    under the lock."""
+    import threading
+    _teams("BAL")
+    both_asked, out = threading.Barrier(2, timeout=30), []
+
+    def read(at):
+        def http(url, **kw):
+            both_asked.wait()
+            return FakeResp(200, _body(_chart(D1, "BAL", 3)))
+        out.append(nv.run(2026, http_get=http, now_fn=lambda: at))
+    reads = [threading.Thread(target=read, args=(at,)) for at in (F1, F1 + timedelta(seconds=1))]
+    for th in reads:
+        th.start()
+    for th in reads:
+        th.join(60)
+    assert sorted((r.status, r.rows_asserted) for r in out) == [("complete", 0), ("complete", 3)]
+    assert _counts() == (2, 3) and len(_who(_facts(F2))) == 3
+
+
+def test_849_an_unchanged_answer_takes_the_status_of_the_file_it_was_asked_against():
+    """382 item 3's rule across the gap the lock no longer covers: the read is asked against a header-only file and
+    answered 304; meanwhile another run stores a full one. The 304 is recorded `empty`, the file it is unchanged
+    from, never `complete` from the newer row."""
+    _teams("BAL")
+    nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body([]), '"etag-0"')), now_fn=lambda: F1)
+
+    def overtaken(url, **kw):
+        assert kw["headers"]["If-None-Match"] == '"etag-0"'
+        nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(_chart(D1, "BAL", 3)), '"etag-1"')),
+               now_fn=lambda: F1 + timedelta(minutes=1))
+        return FakeResp(304)
+    ing = nv.run(2026, http_get=overtaken, now_fn=lambda: F1 + timedelta(minutes=2))
+    assert (ing.status, ing.rows_asserted) == ("empty", 0)
+    assert [o["status"] for o in _obs()] == ["empty", "complete", "empty"]
+
+
+def test_849_rows_are_never_stored_behind_rows_stamped_later(monkeypatch):
+    """The as-of read takes the loads in the order they were recorded. A run has D3 in hand and waits; a run answered a
+    minute later, from an older copy of the file, stores D2 first. D3 is not stored under the earlier stamp, where D2
+    would stand as the newer chart: the fetch is `failed`, its file kept, and the next read brings D3."""
+    _teams("BAL")
+    old = _chart(D1, "BAL", 3) + _chart(D2, "BAL", 3)
+    new = old + _chart(D3, "BAL", 3, qb1=2, qb2=1)
+    real, before = nv._db_lock, [old]
+
+    def lock():
+        if before:
+            body = _body(before.pop())
+            nv.run(2026, http_get=FakeHTTP(FakeResp(200, body)), now_fn=lambda: F1 + timedelta(minutes=1))
+        return real()
+    monkeypatch.setattr(nv, "_db_lock", lock)
+    ing = nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(new))), now_fn=lambda: F1)
+    assert (ing.status, ing.rows_asserted, _counts()) == ("failed", 0, (2, 6)) and "another run stored" in ing.got.error
+    assert (nv.PAYLOAD_BASE / ing.got.payload_path).is_file()
+    ing = nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(new))), now_fn=lambda: F1 + timedelta(minutes=5))
+    assert (ing.status, ing.rows_asserted) == ("complete", 3)
+    assert {f.interval.first.source_stamp for f in _facts(F2)} >= {D3}
+
+
+def test_849_a_file_overtaken_by_a_newer_one_says_so(monkeypatch):
+    """A good file whose loads another run has passed meanwhile: `failed`, for that reason and not as an old season's."""
+    _teams("BAL")
+
+    def overtaken(url, **kw):
+        nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(_chart(D1, "BAL", 3) + _chart(D2, "BAL", 3)))),
+               now_fn=lambda: F1 + timedelta(minutes=1))
+        return FakeResp(200, _body(_chart(D1, "BAL", 3)))
+    ing = nv.run(2026, http_get=overtaken, now_fn=lambda: F1)
+    assert ing.status == "failed" and "another run stored" in ing.got.error and "older" not in ing.got.error
+
+
+def test_849_a_later_answer_that_stored_no_row_overtakes_nothing(monkeypatch):
+    """Beside the test above: the run that goes first is answered 304, stamped later, and stores no row. The waiting
+    read stores its new load as if it had been alone."""
+    _teams("BAL")
+    first = _chart(D1, "BAL", 3)
+    nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(first), '"etag-1"')), now_fn=lambda: F1)
+    real, once = nv._db_lock, [1]
+
+    def lock():
+        if once:
+            once.pop()
+            nv.run(2026, http_get=FakeHTTP(FakeResp(304)), now_fn=lambda: F1 + timedelta(minutes=3))
+        return real()
+    monkeypatch.setattr(nv, "_db_lock", lock)
+    ing = nv.run(2026, http_get=FakeHTTP(FakeResp(200, _body(first + _chart(D2, "BAL", 3)))),
+                 now_fn=lambda: F1 + timedelta(minutes=2))
+    assert (ing.status, ing.rows_asserted, _counts()) == ("complete", 3, (3, 6))

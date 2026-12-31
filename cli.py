@@ -11875,8 +11875,9 @@ def availability_nhl_observe_cmd(dry_run):
     scripts/nhl_leaders_order_receipt.py reads it), T+20 the boxscore (eventual_starter, post hoc: each goalie with toi
     above zero; two in net flagged); a poll more than five minutes past its time is a `missed` row, no call. Players
     unmapped (counted); teams by nhl_goalies' ruled name path; match by its link or match_game, else NULL with the
-    gameId (the observation `partial`). A tick with no poll due takes no lock; one with a poll due holds the chains'
-    DB lock. Writes the live DB only (no --db). Exit 0; 1 on the NHL day's first failed schedule read (one notice a
+    gameId (the observation `partial`). The pages are asked with no lock held; each poll's row is
+    written under the chains' DB lock, taken for it alone (849 item 5(a)). By hand beside the host's timer, --dry-run
+    only. Writes the live DB only (no --db). Exit 0; 1 on the NHL day's first failed schedule read (one notice a
     day); 2 refused (no DB file, the store not migrated since #835 item 2's poll key), nothing written.
     src/availability/nhl_landing.py; docs/specs/availability-record.md section 10."""
     from src.availability import nhl_landing as nl

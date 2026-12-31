@@ -17,6 +17,7 @@ any test."
 from __future__ import annotations
 
 import hashlib
+import itertools
 import importlib.util
 import json
 import re
@@ -348,16 +349,17 @@ def test_6c_a_poll_more_than_five_minutes_past_is_missed_with_no_call_and_a_late
     assert o["status"] == "missed" and o["fetched_at"] is None and o["http_status"] is None
     # an answer stamped more than five minutes after its time (a slow call, after the plan): asked, flagged late
     at = START - timedelta(minutes=86)                        # T-90 is 4 min past at the plan
-    clock = iter([at + timedelta(seconds=1), at + timedelta(seconds=2),
-                  at + timedelta(minutes=1, seconds=30)])                         # the plan, the cutoff, the stamp
+    end = at + timedelta(minutes=1, seconds=30)
+    clock = itertools.chain([at + timedelta(seconds=1), at + timedelta(seconds=2), end],  # the plan, the cutoff, the
+                            itertools.repeat(end))                                        # stamp, the plan after it
     nl.tick(at, http_get=http, now_fn=lambda: next(clock))
     o = _obs()[-1]
     assert o["poll_label"] == "T-90" and o["status"] == "complete" and o["late"]
 
 
-def test_the_plan_under_the_lock_reads_the_clock_again_so_a_poll_past_five_minutes_while_waiting_is_missed():
-    """Review finding: the tick's `now` was frozen before the lock wait. 4 min past at the tick's start, 9 min past
-    once the lock is held: `missed`, no call (252 item 3(b))."""
+def test_the_plan_reads_the_clock_again_after_the_schedule_so_a_poll_past_five_minutes_by_then_is_missed():
+    """Review finding: the tick's `now` was frozen at its start. 4 min past there, 9 min past once the schedule's own
+    calls are done: `missed`, no call (252 item 3(b))."""
     _nhl()
     http = FakeHTTP(_routes())
     _seed_written({(GAME, "T-120")})
@@ -563,7 +565,7 @@ def test_6a_counts_only_grow_across_a_replay_and_the_feed_has_no_update_or_delet
 def test_a_tick_with_no_poll_due_takes_no_lock_and_calls_no_game_page(monkeypatch):
     _nhl()
     http = FakeHTTP(_routes())
-    monkeypatch.setattr(nl, "_db_lock", lambda: (_ for _ in ()).throw(AssertionError("the lock was taken")))
+    monkeypatch.setattr(nl, "_db_lock", lambda wait: (_ for _ in ()).throw(AssertionError("the lock was taken")))
     t = _tick(http, START - timedelta(minutes=121))              # one minute before T-120: outside the window
     assert t.games == 0 and not t.due and _counts() == (0, 0)
     assert http.calls == [nl.schedule_url(DAY)]
@@ -761,20 +763,6 @@ def test_a_payload_is_dropped_when_the_write_raises_anything(monkeypatch, tmp_pa
     assert not list((tmp_path / "logs").rglob("*_landing_*.json"))
 
 
-def test_a_due_tick_takes_the_db_lock_and_plans_again_under_it(monkeypatch):
-    import contextlib
-    _nhl()
-    taken = []
-
-    @contextlib.contextmanager
-    def lock():
-        taken.append(len(_obs()))
-        yield
-    monkeypatch.setattr(nl, "_db_lock", lock)
-    _tick(FakeHTTP(_routes()), START - timedelta(minutes=120))
-    assert taken == [0] and len(_obs()) == 1
-
-
 def test_a_store_refusal_after_the_keep_is_a_failed_row_keeping_the_payload(monkeypatch, tmp_path):
     _nhl()
     real = rec.write_observation
@@ -812,6 +800,233 @@ def test_the_command_exits_1_on_the_days_first_failed_schedule_read_then_0(monke
     monkeypatch.setattr(nl, "_now", lambda: START - timedelta(minutes=115))
     second = CliRunner().invoke(cli, ["availability-nhl-observe"])
     assert second.exit_code == 0 and "last read FAILED at" in second.output
+
+
+# ---- THE LOCK (ARCHITECT 2026-12-31, addendum 849 item 5(a), #1430) -------------------------------------------------------
+
+GAME2 = GAME + 1                                           # a second SYNTHETIC game at the same start
+
+
+def _two_games():
+    """One start, two games: GAME, and GAME2 whose teams meet in no stored match."""
+    sched = _schedule(_game(), _game(gid=GAME2, home=MTL, away=UTA))
+    return {**_routes(sched=sched), nl.game_url(GAME2, "landing"): _landing((30,), (40,))}
+
+
+def _sp_common():
+    nl._db_lock(True)                                      # puts deploy/hosting on the path
+    import sp_common
+    return sp_common
+
+
+def _takes(monkeypatch):
+    """The rows stored at each take of the lock and when it is let go."""
+    import contextlib
+    real, log = nl._db_lock, []
+
+    @contextlib.contextmanager
+    def lock(wait):
+        with real(wait):
+            log.append(("lock", len(_obs())))
+            yield
+            log.append(("let go", len(_obs())))
+    monkeypatch.setattr(nl, "_db_lock", lock)
+    return log
+
+
+def test_849_the_provider_is_asked_with_the_lock_free_and_each_poll_takes_it_alone(monkeypatch):
+    """5(a): "the provider is asked with no lock held, the lock is taken for each write alone". While the schedule or a
+    game's page is asked, a closing could take the lock: the probe takes it, waiting for nothing. With the lock free,
+    each answer is written before the next page is asked."""
+    _nhl()
+    sp_common, log = _sp_common(), _takes(monkeypatch)
+    http = FakeHTTP(_two_games())
+
+    def probe(url, **kw):
+        assert not sp_common.lock_held_by_caller()
+        with sp_common.db_lock(timeout_s=0):
+            log.append(("ask", url))
+        return http(url, **kw)
+    t = _tick(probe, START - timedelta(minutes=120))
+    assert [(p.game["id"], status) for p, status, _ in t.rows] == [(GAME, "complete"), (GAME2, "partial")]
+    assert log == [("ask", nl.schedule_url(DAY)), ("ask", nl.game_url(GAME, "landing")), ("lock", 0), ("let go", 1),
+                   ("ask", nl.game_url(GAME2, "landing")), ("lock", 1), ("let go", 2)]
+
+
+def test_849_a_held_lock_delays_the_write_and_not_the_stamp(monkeypatch, tmp_path):
+    """842 item 4(b), the rule's tests: "a held lock delays the write and not the stamp". Another run holds the lock
+    from before the tick until the tick waits for it. Both games are asked meanwhile, and each row keeps its answer's
+    own time, minutes before the lock came free; neither is late, and the payload is kept under the answer's time."""
+    import threading
+    _nhl()
+    sp_common, log = _sp_common(), _takes(monkeypatch)
+    at = {"now": START - timedelta(minutes=120)}
+    held, waiting, http = threading.Event(), threading.Event(), FakeHTTP(_two_games())
+
+    def another_run():
+        with sp_common.db_lock():
+            held.set()
+            assert waiting.wait(30)
+            at["rows while held"], at["asked while held"] = len(_obs()), http.n("/landing")
+            at["kept while held"] = len(list((tmp_path / "logs").rglob("*_landing_*.json")))
+            at["now"] = START - timedelta(minutes=110)
+
+    def on_print(line, **k):                               # the one line a run prints when it finds the lock held
+        assert "waiting for the DB lock" in line
+        waiting.set()
+    monkeypatch.setattr(nl, "print", on_print, raising=False)
+
+    def slow(url, **kw):
+        at["now"] += timedelta(seconds=20)
+        return http(url, **kw)
+    other = threading.Thread(target=another_run)
+    other.start()
+    assert held.wait(30)
+    t = nl.tick(at["now"], http_get=slow, now_fn=lambda: at["now"])
+    other.join(30)
+    assert waiting.is_set() and len(t.rows) == 2
+    assert (at["rows while held"], at["asked while held"], at["kept while held"]) == (0, 2, 0)
+    assert log == [("lock", 0), ("let go", 1), ("lock", 1), ("let go", 2)]                 # one take for each write
+    first, second = START - timedelta(minutes=119, seconds=20), START - timedelta(minutes=119)
+    assert [(o["fetched_at"], o["late"]) for o in _obs()] == [(_dt(first), 0), (_dt(second), 0)]
+    assert [Path(o["payload_path"]).name[:7] for o in _obs()] == [f"{first:%H%M%S}Z", f"{second:%H%M%S}Z"]
+
+
+def test_849_two_ticks_at_once_never_store_one_poll_twice(tmp_path):
+    """842 item 4(b): "two ticks cannot store one poll twice". Both ticks have planned and asked the same poll before
+    either writes. One row is stored; the other tick counts the poll as already observed, writes no assertion and
+    keeps no payload."""
+    import threading
+    _nhl()
+    _tick(FakeHTTP(_routes()), START - timedelta(minutes=121))        # the schedule kept: the ticks ask one page each
+    both_asked, out = threading.Barrier(2, timeout=30), []
+
+    def tick(landing):
+        http = FakeHTTP(_routes(landing=landing))
+
+        def together(url, **kw):
+            both_asked.wait()
+            return http(url, **kw)
+        out.append(_tick(together, START - timedelta(minutes=120)))
+    ticks = [threading.Thread(target=tick, args=(x,)) for x in (_landing(), _landing((12, 13)))]
+    for th in ticks:
+        th.start()
+    for th in ticks:
+        th.join(60)
+    assert sorted((len(t.rows), t.already) for t in out) == [(0, 1), (1, 0)]
+    (o,) = _obs()
+    (kept,) = (tmp_path / "logs").rglob("*_landing_*.json")
+    assert kept.relative_to(tmp_path).as_posix() == o["payload_path"] and _counts() == (1, 2)
+    assert hashlib.sha256(kept.read_bytes()).hexdigest() == o["payload_sha256"]
+
+
+def test_849_a_poll_that_falls_due_while_the_tick_waits_is_asked_when_it_is_done(monkeypatch):
+    """The host starts no second tick beside a waiting one. The lock is held from before T-35 until a minute past T-30:
+    T-35 is asked on time and written late, and T-30 is asked by the same tick, not left to a tick that finds it more
+    than five minutes past."""
+    import contextlib
+    _nhl()
+    _seed_written({(GAME, x) for x in ("T-120", "T-90", "T-60", "T-45")})
+    at, free = {"now": START - timedelta(minutes=35)}, START - timedelta(minutes=29)
+
+    @contextlib.contextmanager
+    def lock(wait):
+        if at["now"] < free:
+            if not wait:
+                raise TimeoutError
+            at["now"] = free
+        yield
+    monkeypatch.setattr(nl, "_db_lock", lock)
+    http = FakeHTTP(_routes())
+    t = nl.tick(at["now"], http_get=http, now_fn=lambda: at["now"])
+    assert [(o["poll_label"], o["status"], o["fetched_at"], o["late"]) for o in _obs()[-2:]] == [
+        ("T-35", "complete", _dt(START - timedelta(minutes=35)), 0), ("T-30", "complete", _dt(free), 0)]
+    assert [p.label for p in t.due] == ["T-35", "T-30"] and http.n("/landing") == 2
+
+
+def test_849_a_start_moved_between_two_ticks_plans_stores_no_second_series(tmp_path):
+    """343 item 1 across the gap the lock no longer covers: another run reads a start three minutes earlier and stores
+    this T-120 against it. Its scheduled time differs, so the poll's key alone would let this one in."""
+    _nhl()
+    http, moved = FakeHTTP(_routes()), START - timedelta(minutes=3)
+
+    def meanwhile(url, **kw):
+        if "/landing" in url:
+            for x in (tmp_path / "logs").rglob("*schedule*"):              # the other run reads the schedule afresh
+                x.unlink()
+            assert len(_tick(FakeHTTP(_routes(sched=_schedule(_game(start=moved)))), START - timedelta(minutes=119)).rows)
+        return http(url, **kw)
+    t = _tick(meanwhile, START - timedelta(minutes=120))
+    assert (t.rows, t.already) == ([], 1)
+    assert [(o["poll_label"], o["kickoff_at"]) for o in _obs()] == [("T-120", _dt(moved))]
+
+
+def test_849_a_tick_stopped_while_it_asks_keeps_what_it_asked_before(tmp_path):
+    """Killed at its second page (the unit's time limit, a reboot), the tick has stored the first game's row; what it
+    had not asked leaves nothing, and the next tick asks it."""
+    _nhl()
+    http = FakeHTTP({**_two_games(), nl.game_url(GAME2, "landing"): KeyboardInterrupt()})
+    with pytest.raises(KeyboardInterrupt):
+        _tick(http, START - timedelta(minutes=120))
+    assert [(o["endpoint"], o["status"]) for o in _obs()] == [(nl.game_url(GAME, "landing"), "complete")]
+    assert len(list((tmp_path / "logs").rglob("*_landing_*.json"))) == 1
+    t = _tick(FakeHTTP(_two_games()), START - timedelta(minutes=118))
+    assert [p.game["id"] for p, _, _ in t.rows] == [GAME2] and not t.already
+
+
+def test_849_a_lock_that_never_comes_free_is_an_error_and_leaves_no_payload_without_a_row(monkeypatch, tmp_path):
+    import fcntl
+    _nhl()
+    sp_common = _sp_common()
+    monkeypatch.setattr(sp_common, "sync_lock", lambda on_wait=None: sp_common.db_lock(timeout_s=0))
+    http = FakeHTTP(_two_games())
+    sp_common.lock_path().parent.mkdir(parents=True, exist_ok=True)
+    with open(sp_common.lock_path(), "a+") as other:
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(TimeoutError):
+            _tick(http, START - timedelta(minutes=120))
+    assert http.n("/landing") == 2 and _obs() == [] and not list((tmp_path / "logs").rglob("*_landing_*.json"))
+
+
+def test_849_a_missed_and_a_failed_poll_take_the_lock_too_and_a_failed_one_keeps_its_time(monkeypatch):
+    """Every status is a write under a take of its own; a failed call is stamped with the time it failed."""
+    _nhl()
+    log = _takes(monkeypatch)
+    at = {"now": START - timedelta(minutes=90)}
+    http = FakeHTTP(_routes(landing=503))
+
+    def slow(url, **kw):
+        at["now"] += timedelta(seconds=40)
+        return http(url, **kw)
+    nl.tick(at["now"], http_get=slow, now_fn=lambda: at["now"])
+    assert log == [("lock", 0), ("let go", 1), ("lock", 1), ("let go", 2)]
+    assert [(o["poll_label"], o["status"], o["fetched_at"]) for o in _obs()] == [
+        ("T-120", "missed", None), ("T-90", "failed", _dt(START - timedelta(minutes=88, seconds=40)))]
+
+
+def test_849_a_dry_run_takes_no_lock(monkeypatch):
+    _nhl()
+    monkeypatch.setattr(nl, "_db_lock", lambda wait: (_ for _ in ()).throw(AssertionError("a dry run took the lock")))
+    t = _tick(FakeHTTP(_routes()), START - timedelta(minutes=120), dry_run=True)
+    assert [p.label for p in t.due] == ["T-120"] and _counts() == (0, 0)
+
+
+def test_849_the_match_is_the_one_stored_when_the_poll_is_written():
+    """The game is linked to its match under the lock, so a match another run stored while the page was asked counts."""
+    from src.db.database import session_scope
+    from src.db.schema import Competition, Match, MatchStatus, Sport
+    ids, _ = _nhl(match_pair=None)
+    http = FakeHTTP(_routes())
+
+    def stored_meanwhile(url, **kw):
+        if "/landing" in url:
+            with session_scope() as s:
+                s.add(Match(sport=Sport.NHL, competition_id=s.query(Competition).one().id, season="2026",
+                            utc_date=START, status=MatchStatus.SCHEDULED, home_team_id=ids["Toronto Maple Leafs"],
+                            away_team_id=ids["Boston Bruins"]))
+        return http(url, **kw)
+    t = _tick(stored_meanwhile, START - timedelta(minutes=120))
+    assert [status for _, status, _ in t.rows] == ["complete"] and _obs()[0]["match_id"] is not None
 
 
 # ---- addendum 343 item 1: the series' scope (six hours) -------------------------------------------------------------------
@@ -899,7 +1114,8 @@ def test_codex_r1_the_cutoff_is_read_again_just_before_each_call():
                      nl.game_url(GAME + 3, "landing"): _landing()})
     at = START - timedelta(minutes=120)
     six = at + timedelta(minutes=6)
-    clock = iter([at, at, at, six, six])         # the schedule's stamp, the plan, call 1, its stamp, call 2's cutoff
+    clock = itertools.chain([at, at, at],        # the schedule's stamp, the plan, call 1
+                            itertools.repeat(six))                          # its stamp, call 2's cutoff, the plan after
     nl.tick(at, http_get=http, now_fn=lambda: next(clock))
     o = _obs()
     assert [(x["endpoint"].split("/")[-2], x["status"]) for x in o] == [(str(GAME), "complete"),

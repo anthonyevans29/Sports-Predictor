@@ -1120,6 +1120,11 @@ class CupLineupObservation(Base):
     neither team), 'empty' (an answer with no lineup), 'failed' (the call raised; error kept), 'missed' (the poll's time
     passed by more than MISSED_AFTER with no call made: no call, no lineup). late: the call was made more than
     LATE_LIMIT after scheduled_at. Created by migrate_cup_lineup_observations.py.
+
+    THE PREMIER LEAGUE's rows sit here too since addendum 836 item 1 (ARCHITECT 2026-12-30; #1406), "PL" in
+    `competition`; no column changed. A reader of the cups names the cups: the table's own name does not leave the
+    league out. `lineup` holds each player's name with the provider's own id ("id", text) since the same item; a row
+    stored before it has no "id".
     """
 
     __tablename__ = "cup_lineup_observations"

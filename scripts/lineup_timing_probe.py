@@ -88,8 +88,8 @@ OFFSETS = (120, 90, 75, 60, 45, 30, 15)       # minutes before kickoff, the ruli
 LATE_LIMIT = timedelta(minutes=5)             # a poll later than this is missed, never counted under its label
 ELEVEN = 11
 NAP = 30.0                                    # the longest single sleep: the wall clock is read again after each
-ADAPTER_KEYS = ("response[].team.id · response[].formation · response[].startXI[].player.{name, pos, number} · "
-                "response[].substitutes[].player.{name, pos, number}")
+ADAPTER_KEYS = ("response[].team.id · response[].formation · response[].startXI[].player.{id, name, pos, number} · "
+                "response[].substitutes[].player.{id, name, pos, number}")
 # a poll's outcome
 ELEVENS = "eleven per side"
 SHORT = "answered without eleven per side"

@@ -2342,7 +2342,7 @@ def intl_home_abroad_receipt_cmd(since, out_path):
               "under --venues-dir; never under data/).")
 @click.option("--max-by-id-calls", default=60, show_default=True, help="At most this many by-id calls a run, for the "
               "grounds of fixtures still to come and of new rows, the soonest kickoff first; the rest wait for the "
-              "next run, unknown until then.")
+              "next run, a stored flag kept until then.")
 def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, max_by_id_calls):
     """intl-neutral-v3 INGEST (intl-elo-v2 (b), ARCHITECT 2026-10-02): venue ids
     from the saved /fixtures, /venues?country=<home country> per distinct home
@@ -2350,10 +2350,12 @@ def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, m
     intl_match_venue (derived, labelled; never a provider fact). THE RULED
     TABLE (addendum 480 item 1; src/ingestion/intl_venue_lines.json) decides a
     venue it has a line for; elsewhere the stored country stands only where the
-    provider's by-id answer names the same one, else the flag is unknown. A
-    played fixture's flag moves only by intl-venue-override --apply; this step
-    finishes only a derivation it began itself. Take the .backup first. Upsert,
-    never deletes."""
+    provider's by-id answer names the same one, else the flag is unknown. Not
+    asked is no news: a row keeps its flag at its ground until that answer is
+    there (addendum 857 item 1(a)). A played fixture's flag moves only by
+    intl-venue-override --apply; the first flag at a ground alone is this
+    step's, also after the kickoff, and each is named (item 1(b)). Take the
+    .backup first. Upsert, never deletes."""
     from src.db.database import init_db
     from src.ingestion import intl_venues as iv
 
@@ -2377,15 +2379,18 @@ def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, m
     q, c = r["by_id"], r["table"]
     click.echo(f"  by-id answers (480 item 1(b)): grounds with one kept {q['kept']} · /venues?id calls this run "
                f"{q['calls']} · grounds still without one {q['not_asked']} · games unknown until it is there "
-               f"{c['unasked']} (with a known flag before {c['unasked_was_known']})"
+               f"{c['unasked']} (with a known flag at another ground before {c['unasked_was_known']})"
                + (f" · NOT ALL ASKED: {q['stopped']}" if q["stopped"] else ""))
     if q["unread"]:
         click.echo(f"  SAVED ANSWERS THAT CANNOT BE READ, passed over (move each aside and re-run): "
                    + ", ".join(q["unread"]))
+    click.echo("  kept as stored, no by-id answer for their ground yet (857 item 1(a)): games still to come "
+               f"{c['to_come_not_asked']} · played {c['played_not_asked']}")
     click.echo(f"  the ruled venue table: {r['lines']} lines · games still to come changed at once {c['to_come']} · "
-               f"played games: derivations this step had begun, finished {c['finished']} · pending "
-               f"intl-venue-override --apply {c['played_pending']} · left as stored, no by-id answer kept "
-               f"{c['played_not_asked']}")
+               f"played games: pending intl-venue-override --apply {c['played_pending']} · a first flag at their "
+               f"ground written after the kickoff (857 item 1(b)) {c['finished']}")
+    for mid, before, after in r["finished"]:
+        click.echo(f"    - match {mid} · neutral_v3 {iv._flag(before)} -> {iv._flag(after)}")
     click.echo(f"  RULE: {iv.NEUTRAL_V3_RULE}")
 
 
@@ -2463,7 +2468,7 @@ def intl_venue_resolve_cmd(save_dir, venues_dir, aliases_path, plan_only, max_ca
                    "with no line has no by-id answer kept. Without it nothing is written: the receipt only.")
 def intl_venue_override_cmd(db, venues_dir, by_id_dir, apply_):
     """THE RULED VENUE TABLE (ARCHITECT 2026-11-23, addendum 480 item 1; 160 item 2's keyed override): re-derives
-    neutral_v3 for every intl_match_venue row with a venue id from the row's stored countries, the ruled lines
+    neutral_v3 for every intl_match_venue row with a venue id or a flag from its stored countries, the ruled lines
     (src/ingestion/intl_venue_lines.json) and the answers kept on this machine, and prints the receipt: the lines, the
     ids where the condition fails and no line rules them, and every row whose neutral_v3 changes, with its flag before
     and after, by competition-season, the confirmation cohort's fixtures among them named (more than two: STOP, to the

@@ -181,51 +181,15 @@ def test_a_newer_file_that_found_the_game_off_is_believed(tmp_path):
 
     def closing(at, mid=1, family="SOCCER"):
         return {"predictions": [], "closing": {"family": family, "called_off": [{"match_id": mid, "status": "POSTPONED"}]}, "desk_meta": {"as_of": at}}
-    assert "Postponed" in board(tmp_path, r, docs=[closing("2027-01-16T14:20:00Z")])[0][1][2]
-    for kw in (dict(docs=[closing("2027-01-16T14:00:00Z")]), dict(docs=[closing(AT)]), dict(docs=[closing("2027-01-16T14:20:00Z", 2)]),
+    for at in ("2027-01-16T14:20:00Z", AT):                             # at the same instant the word stands, as on the Model view
+        assert "Postponed" in board(tmp_path, r, docs=[closing(at)])[0][1][2]
+    for kw in (dict(docs=[closing("2027-01-16T14:00:00Z")]), dict(docs=[closing("2027-01-16T14:20:00Z", 2)]),
                dict(docs=[closing("2027-01-16T14:20:00Z", 1, "NHL")]),
                dict(docs=[closing("2027-01-16T14:20:00Z")], name="laptop/latest/window_24h.json")):                    # the ids are the host's
         assert "Postponed" not in board(tmp_path, r, **kw)[0][1][2]
     gone = {**COVER, "now": "2027-01-16T14:20:00Z", "competitions": [{"code": "PL", "status": "LIVE", "void": [[1, "STALE_ORPHAN"]]}]}
     cells, _, top, _ = board(tmp_path, r, row(2, "C", "D", "2027-01-17T00:00:00"), cover=gone)
     assert list(cells) == [2] and "1 game in" in top                                    # (21): not shown and not counted
-
-
-def test_a_postponement_on_the_hourly_card_is_named_on_the_model_view_before_the_start(tmp_path):
-    """852 item 1(b): "Keeping the hourly card's statuses, so that a postponement is named before the start, is the Live
-    board's". The slate's comparison is of 9:05 UTC; the game starts at 15:00 UTC."""
-    slate = desk([game(1, "Aldmere", "Brackwell", **GOOD)])
-    later = desk([game(1, "Aldmere", "Brackwell", **GOOD)], datetime(2027, 1, 16, 14, 10, tzinfo=timezone.utc))
-    said = {"postponed": "This game was postponed, so no forecast is shown.", "cancelled": "This game was called off, so no forecast is shown.",
-            "stale_orphan": "This game is no longer listed as one to be played, so no forecast is shown."}
-
-    def seen(steps, docs=(slate,), hidden="false"):
-        """`steps`: (the card's status, its time, its name, the competition); the view is open while they load."""
-        load = "\n".join(f"""takeBoard({json.dumps(card(row(1, "Aldmere", "Brackwell", "2027-01-16T15:00:00", comp, status=status), at=at))},"{name}");"""
-                         for status, at, name, comp in steps)
-        return words.shown(page(tmp_path, f"""modelDocs={json.dumps(list(docs))}.map((doc,i)=>({{name:"host/latest/f"+i,doc}})); coverageDoc={json.dumps(COVER)};
-          Date.now=()=>Date.parse("{NOW}"); $("boardView").hidden=true; $("modelView").hidden={hidden}; drawModelCards(); {load}
-          takeBoard(null,"host/latest/window_24h.json"); if({hidden}) drawModelCards(); say($("modelCards").innerHTML);""",
-                                stubs=_fn(_cockpit(), "kalNormalize") + "\n" + _fn(_cockpit(), "kalFromFixture")))
-    host, ten, two = "host/latest/window_24h.json", "2027-01-16T10:05:00.000000Z", "2027-01-16T14:05:00.000000Z"
-    for status, sentence in said.items():
-        for hidden in ("false", "true"):                                                 # and when the tab is opened after the load
-            out = seen([(status, two, host, "PL")], hidden=hidden)
-            assert sentence in out and "%" not in out
-    assert "61.2%" in seen([("scheduled", two, host, "PL")])
-    # each game's newest word stands, whichever card is loaded last
-    assert "postponed" in seen([("scheduled", ten, host, "PL"), ("postponed", two, host, "PL")])
-    assert "postponed" in seen([("postponed", two, host, "PL"), ("scheduled", ten, host, "PL")])
-    assert "61.2%" in seen([("postponed", ten, host, "PL"), ("scheduled", two, host, "PL")])
-    assert "61.2%" in seen([("scheduled", two, host, "PL"), ("postponed", ten, host, "PL")])
-    # a later comparison of the game, another competition's game of the same id, a laptop's card, a card with no time
-    assert "61.2%" in seen([("postponed", two, host, "PL")], docs=[slate, later])
-    both = card(row(1, "Aldmere", "Brackwell", "2027-01-16T15:00:00", "PL", status="postponed"), row(1, "C", "D", "2027-01-16T15:00:00", "NHL"), at=two)
-    assert "postponed" in words.shown(page(tmp_path, f"""modelDocs=[{{name:"host/latest/f",doc:{json.dumps(slate)}}}]; coverageDoc={json.dumps(COVER)};
-      Date.now=()=>Date.parse("{NOW}"); $("boardView").hidden=true; takeBoard({json.dumps(both)},"{host}"); drawModelCards(); say($("modelCards").innerHTML);""",
-                                      stubs=_fn(_cockpit(), "kalNormalize") + "\n" + _fn(_cockpit(), "kalFromFixture")))
-    for step in (("postponed", two, host, "NHL"), ("postponed", two, "laptop/latest/window_24h.json", "PL"), ("postponed", None, host, "PL")):
-        assert "61.2%" in seen([step])
 
 
 # ----------------------------------------------------------------------------------------- the model, held games, the counts
@@ -272,14 +236,14 @@ def test_a_game_a_newer_file_holds_is_held_here_too(tmp_path):
     assert HELD not in cells[1][2] and "61.2%" in cells[1][2]
 
 
-def both(tmp_path, cards, docs=(), cover=COVER, now=NOW):
-    """(the Model view's words, the board's) after these cards, (card, its name) in the order they load, over these files."""
+def both(tmp_path, cards, docs=(), cover=COVER, now=NOW, folder="host"):
+    """(the Model view's words, the board's) after these cards, (card, its name) in the order the page loads them, over these files."""
     html = _cockpit()
-    load = "\n".join(f"takeBoard({json.dumps(c)},{json.dumps(name)});" for c, name in cards)
-    out = page(tmp_path, f"""modelDocs={json.dumps(list(docs))}.map((doc,i)=>({{name:"host/latest/f"+i,doc}})); coverageDoc={json.dumps(cover)};
+    load = "\n".join(f"ingestWindowText({json.dumps(json.dumps(c))},{json.dumps(name)});" for c, name in cards)
+    out = page(tmp_path, f"""modelDocs={json.dumps(list(docs))}.map((doc,i)=>({{name:"{folder}/latest/f"+i,doc}})); coverageDoc={json.dumps(cover)};
       Date.now=()=>Date.parse("{now}"); $("boardView").hidden=true; $("modelView").hidden=true; {load}
       drawModelCards(); say($("modelCards").innerHTML+"<hr>"+bdHTML(boardState(),Date.now()));""",
-               stubs=_fn(html, "kalNormalize") + "\n" + _fn(html, "kalFromFixture"))
+               stubs="function renderWindow(){}\n" + "\n".join(_fn(html, f) for f in ("kalNormalize", "kalFromFixture", "ingestWindowText")))
     return [words.shown(x) for x in out.split("<hr>")]
 
 
@@ -315,6 +279,85 @@ def test_a_game_the_hourly_card_holds_shows_no_forecast_on_either_view(tmp_path,
     assert "61.2%" in m and HELD not in m
     m, b = both(tmp_path, [(pl(TEN, prediction_withheld=mark, model=None), HOST), (pl(), HOST)], [slate])
     assert "61.2%" in m and "61.2%" in b and HELD not in m + b
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_two_rows_of_one_game_in_a_newer_card(tmp_path, flip):
+    """The board shows an older card, loaded last; the newer one lists the game twice at one time, under two ids. A mark on
+    either row holds it. A row called off beside one still to be played is a listing withdrawn, and the game is on."""
+    def newer(**kw):
+        rows = [row(1, "Aldmere", "Brackwell", "2027-01-16T15:00:00", **PRICED, **kw), row(7, "Aldmere", "Brackwell", "2027-01-16T15:00:00", **PRICED)]
+        return card(*(rows[::-1] if flip else rows), at=AT), HOST
+    for kw, held in (({"prediction_withheld": "mismatch"}, True), ({"status": "cancelled"}, False), ({"status": "stale_orphan"}, False)):
+        m, b = both(tmp_path, [newer(**kw), (pl(TEN), HOST)], [compared(9, 5)])
+        assert (HELD in b) == held and ("61.2%" in b) == (not held) and "Called off" not in b and "1 game in" in b and (HELD in m) == held
+    gone = card(*[row(i, "Aldmere", "Brackwell", "2027-01-16T15:00:00", **PRICED, status="cancelled") for i in (1, 7)], at=AT), HOST
+    assert "Called off" in both(tmp_path, [gone, (pl(TEN), HOST)], [compared(9, 5)])[1]
+    # the old listing gone and the game postponed: the word says what became of the game, whichever row comes first
+    two = [row(i, "Aldmere", "Brackwell", "2027-01-16T15:00:00", **PRICED, status=s) for i, s in ((1, "stale_orphan"), (7, "postponed"))]
+    m, b = both(tmp_path, [(card(*(two[::-1] if flip else two), at=AT), HOST), (pl(TEN), HOST)], [compared(9, 5)])
+    assert OFF in m and "Postponed" in b and "1 game in" in b
+
+
+@pytest.mark.parametrize("status,said", [("CANCELLED", "Called off"), ("POSTPONED", "Postponed"), ("STALE_ORPHAN", None)])
+def test_a_card_with_two_rows_of_one_game_names_the_one_found_off(tmp_path, status, said):
+    """The board has a row for each listing. The run before kick-off found one of the two off and priced the other."""
+    twins = card(*[row(i, "Aldmere", "Brackwell", "2027-01-16T15:00:00", **PRICED, model=model()) for i in (1, 7)], at=AT)
+    run = {**desk([game(7, "Aldmere", "Brackwell", **GOOD)], datetime(2027, 1, 16, 14, 20, tzinfo=timezone.utc)), "closing": found_off("")["closing"]}
+    run["closing"]["called_off"][0]["status"] = status
+    b = both(tmp_path, [(twins, HOST)], [run])[1]
+    assert b.count("61.2%") == 1 and "1 with a model forecast" in b and (said is None or said in b) and ("2 games in" if said else "1 game in") in b
+
+
+def test_a_word_under_another_id_counts_for_a_row_that_has_none_of_its_own(tmp_path):
+    """An older card of the host's lists the game twice, and the newest file names it off under one of the two ids alone: the
+    other listing is gone from it, or has moved to another start."""
+    one = lambda i, **kw: row(i, "Aldmere", "Brackwell", "2027-01-16T15:00:00", **PRICED, **kw)       # noqa: E731
+    off = card(one(7, status="postponed"), at=AT), HOST
+    b = both(tmp_path, [off, (card(one(41, model=model()), one(47, model=model()), at=TEN), "laptop/latest/window_24h.json")])[1]
+    assert b.count("Postponed") == 2 and "%" not in b.split("Aldmere v Brackwell", 1)[1]
+    twins = card(one(1, model=model()), one(7, model=model()), at=TEN), "host/2027-01-15/window_24h.json"
+    late = row(1, "Aldmere", "Brackwell", "2027-01-16T19:00:00", **PRICED)
+    for newest in (off, (card(one(7, status="postponed"), late, at=AT), HOST)):
+        m, b = both(tmp_path, [newest, twins], [compared(9, 5)])
+        assert b.count("Postponed") == 2 and "61.2%" not in b
+    # one of them no longer listed: that says nothing of the other, which is on, or has a word of its own
+    b = both(tmp_path, [(card(one(1, status="stale_orphan"), at=AT), HOST), twins])[1]
+    assert "1 game in" in b and b.count("61.2%") == 1
+    b = both(tmp_path, [(card(one(1, status="stale_orphan"), one(7, status="postponed"), at=AT), HOST), twins])[1]
+    assert "1 game in" in b and b.count("Postponed") == 1 and "61.2%" not in b
+    # the ids of the laptop's card are its own: the host's word is of both its rows. And the one row of a game takes a word under another id
+    old = card(one(1, model=model()), row(2, "Corley", "Dunmore", "2027-01-16T15:00:00", **PRICED), at="2027-01-16T03:05:00Z"), HOST
+    b = both(tmp_path, [off, old])[1]
+    assert b.count("Postponed") == 1 and "61.2%" not in b and "50.0%" in b
+    # where the newest card has one listing withdrawn and the other on, a row of neither id is on: a laptop's two, or the host's one
+    lap = card(one(41, model=model()), one(47, model=model()), at=TEN), "laptop/latest/window_24h.json"
+    old = card(one(3, model=model()), row(2, "Corley", "Dunmore", "2027-01-16T15:00:00", **PRICED), at=TEN), HOST
+    for shown, n in ((old, 1), (lap, 2)):
+        b = both(tmp_path, [(card(one(1, status="cancelled"), one(7), at=AT), HOST), shown])[1]
+        assert "Called off" not in b and b.count("61.2%") == n
+
+
+def test_the_hosts_word_stands_on_a_laptops_card(tmp_path):
+    """646 item 5(c) and 865 item 2(a): a file of the laptop's lifts no word of the host's, made before it or after. The
+    teams and the start say that it is the same game; the laptop's ids are its own."""
+    lap, other = "laptop/latest/window_24h.json", lambda at: card(row(41, "Aldmere", "Brackwell", "2027-01-16T15:00:00", **PRICED, model=model()), at=at)
+    held = lambda at: (pl(at, prediction_withheld="reversed", model=None), HOST)       # noqa: E731
+    for marked, shown in ((held(AT), other(TEN)), (held(TEN), other(AT))):
+        b = both(tmp_path, [marked, (shown, lap)], [compared(9, 5)])[1]
+        assert HELD in b and "61.2%" not in b and "50.0%" in b
+    b = both(tmp_path, [held(TEN), (pl(AT), HOST), (other(AT), lap)], [compared(9, 5)])[1]
+    assert HELD not in b and "61.2%" in b                              # the host's own later card lifted it
+    for off, shown in ((AT, TEN), (TEN, AT)):
+        b = both(tmp_path, [(pl(off, status="postponed", model=None), HOST), (other(shown), lap)], [compared(9, 5)])[1]
+        assert "Postponed" in b and "61.2%" not in b                  # nor its word that the game is off, by a later clock
+    b = both(tmp_path, [(pl(TEN, status="postponed", model=None), HOST), (pl(AT), HOST), (other(AT), lap)], [compared(9, 5)])[1]
+    assert "Postponed" not in b and "61.2%" in b
+    assert "Postponed" not in both(tmp_path, [(other(TEN), lap)], [compared(9, 5), found_off("2027-01-16T14:20:00Z")])[1]      # an id of the host's alone
+    # the laptop's own comparison holds the game on the laptop's own card, made before it
+    mine = desk([game(41, "Aldmere", "Brackwell", **GOOD, mark="reversed")], datetime(2027, 1, 16, 14, 0, tzinfo=timezone.utc))
+    m, b = both(tmp_path, [(other(TEN), lap)], [mine], folder="laptop")
+    assert HELD in b and "61.2%" not in b and HELD in m
 
 
 def test_a_cards_word_counts_for_its_own_two_teams_alone(tmp_path):

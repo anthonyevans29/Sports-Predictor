@@ -40,6 +40,24 @@
 
 - **What was built:** `cup_lineups_live.COMPETITIONS` is the module's own set now, the four cups and `PL`; `lineups_history.COMPETITIONS`, which the history ingest writes the `lineups` table by, stays the four. The command's choice, its help, docs/CLI.md, docs/specs/hosting-h1.md and the table's docstring say so.
 - **The player's own id (1(e)):** kept, as text, null where the provider's slot carries none (null, empty or 0). Shown on the kept answers: the parser changes no other value, and the generic sync writes the same rows with and without it on both of its ways, the confirmed answer and the projected eleven. The elevens are still compared by name, so a kickoff whose first row was stored before the ids shows no false correction.
-- **What 1(g) asked:** the readers of the table, the provider's calls (three a game, 30 for a ten-game round, beside 7,500 a day) and what the tick's hold of the lock can do to a closing's attempt are in #1407's body, from the code. The hold is a stated cost: a closing's attempt can start late by it, and is a recorded miss only if the hold lasts to that kickoff's T-5.
+- **What 1(g) asked:** the readers of the table, the provider's calls (three a game, 30 for a ten-game round, beside 7,500 a day) and what the tick's hold of the lock can do to a closing's attempt are in #1407's body, from the code. At its first head the tick held the lock across all its calls, and the body stated that as a cost to a closing's attempt; the fix round below takes it away.
 - **Found on the way:** the stored soccer injury lists hold no player id, so the count of 836 item 2(c) goes by name today; nothing is built for it. `dedupe-matches --apply` stops with an error, not a refusal, when both rows of a pair hold the same poll: older than this, the same for the cups, #1408.
+- **The fix round, addendum 842 item 4 (ARCHITECT 2026-12-31 09:26 ET), verbatim in its first two points:**
+
+  > 4. #1407 AT a0b2bb3f (DEV 3): READ WHOLE, NO P1. 836 item 1 is met point by point: no migrate file; no row of
+  >    the lineups table; the closing's code untouched; the host's existing tick alone; the player's id kept with
+  >    a test that binds. ONE FIX ROUND BEFORE IT MERGES, and it is about the closing.
+  >    (a) WHAT THE READ FOUND. A tick with a poll due holds the chains' DB lock across all its calls to the
+  >        provider. Kickoffs 45 minutes apart, the midweek pattern, put one group's T+10 polls and the next
+  >        group's closing on the same second. At the default pace the closing's first attempt then starts about
+  >        half a minute late; where the provider answers with a refusal to wait on, minutes late. A lost closing
+  >        is not reached.
+  >    (b) RULED: A JOB THAT PRICES NOTHING NEVER MAKES A CLOSING WAIT ON THE PROVIDER. DEV 3: the tick asks the
+  >        provider outside the DB lock and takes the lock for each write alone. The stored observed time stays
+  >        the answer's. Tests: the lock is free while the adapter is asked; a held lock delays the write and not
+  >        the stamp; two ticks cannot store one poll twice. The cups' polls get the same. One push, a head by Fri
+  >        2027-01-01 12:00 ET so that it can ride v1.6.17. I read the push within hours of it. If it misses
+  >        Friday's stop it rides the next tag, and nothing of the release waits for it.
+
+- **What the fix round built:** a tick reads its due polls, asks them all with no lock held, and then writes row by row, each under the chains' DB lock taken for that row alone. The observed time is our clock at the answer, however long the write waits. Two overlapping runs can ask one poll twice and never store it twice. The first-complete and correction marks are set under the lock, from what is stored then. A game whose stored match row went while the provider was asked gets no row and is counted, since the lock no longer keeps a dedupe out meanwhile. The cups and the league share the code.
 - **What did not change:** no model, bar, export, page, bulletin, Desk rule, unit or timer; no row of the `lineups` table; v22 reads nothing new (#388 stands). No provider was called and no stored game was read. Refs #1406, #106.

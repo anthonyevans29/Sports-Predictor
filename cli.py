@@ -1883,8 +1883,9 @@ def observe_cup_lineups_cmd(codes, loop, dry_run):
     scheduled and observed time, the team-mapped elevens (each player with the provider's own id), status complete /
     partial / empty / failed / missed, late flagged. Append-only: the first complete observation is preserved, a later
     correction is its own row; a re-dated fixture starts a fresh poll set.
-    A real tick holds the chains' DB lock; a missing DB file is refused, never created. Writes nothing else, and
-    nothing prices from it. src/ingestion/cup_lineups_live.py."""
+    The provider is asked with no lock held; each row is written under the chains' DB lock, taken for it alone (842
+    item 4(b)). A missing DB file is refused, never created. Writes nothing else, and nothing prices from it.
+    src/ingestion/cup_lineups_live.py."""
     from src.ingestion.cup_lineups_live import COMPETITIONS, Refused, run
     from src.walters.venue_quote_age import Refused as ReadRefused
     try:

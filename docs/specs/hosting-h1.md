@@ -910,7 +910,8 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   cups Step B's live store, one `observe-cup-lineups` tick for all four cups, no `--loop`. The Premier League joins them
   by the command's default set from the tag that carries it (ARCHITECT 2026-12-30, addendum 836 item 1(d)): the unit names
   no competition, so no unit file changes and nothing is installed or enabled for it. A tick with no poll due
-  reads and ends without the DB lock. A refusal (no DB file, the store not migrated, no API-Football key) fails the
+  reads and ends without the DB lock; one with polls due asks the provider with no lock held and takes the lock for each
+  row it writes (ARCHITECT 2026-12-31, addendum 842 item 4(b); the service file's own comment is older). A refusal (no DB file, the store not migrated, no API-Football key) fails the
   unit, which pages through `sp-notify@cup-observe`. On a live host that predates it, after the deploy of the tag that
   carries it (until then the operator runs the loop by hand on cup days):
   ```

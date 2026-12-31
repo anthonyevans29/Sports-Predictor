@@ -278,21 +278,6 @@ def test_codex_662_the_unique_key_holds_the_kickoff_instance():
     assert Obs.__table__.c.kickoff_at.nullable is False
 
 
-def test_codex_662_a_real_tick_holds_the_db_lock_across_check_call_and_insert():
-    """P1: the due-check, the provider call and the insert run under sp_common.sync_lock (the chains' DB lock, #569),
-    as sync-teams / sync-matches do; a dry run takes no lock."""
-    _setup()
-    held = []
-
-    class Probe(FakeAdapter):
-        def list_lineup_confirmed(self, fid):
-            import sp_common
-            held.append(sp_common.lock_held_by_caller())
-            return super().list_lineup_confirmed(fid)
-    live.tick(KO - timedelta(minutes=15), adapter=Probe([_slots(HOME_SRC, ELEVEN_H) + _slots(AWAY_SRC, ELEVEN_A)]))
-    assert held == [True]
-
-
 def test_codex_662_an_insert_another_run_beat_is_counted_already_observed_not_a_crash():
     """P1: a row stored for the same (match, kickoff, poll) between our due-check and our insert (a writer outside
     the lock) is skipped and counted, never a crash; its row stands and later polls compare against it."""
@@ -458,3 +443,183 @@ def test_836_no_module_but_its_own_reads_the_store():
             named.add(p.relative_to(root).as_posix())
     assert named == {"cli.py", "migrate_availability_record.py", "migrate_cup_lineup_observations.py",
                      "src/db/database.py", "src/db/schema.py", "src/ingestion/cup_lineups_live.py"}
+
+
+# --- THE LOCK (ARCHITECT 2026-12-31, addendum 842 item 4(b); #1406) ---------------------------------------------------
+
+FULL = _slots(HOME_SRC, ELEVEN_H) + _slots(AWAY_SRC, ELEVEN_A)
+
+
+def _two_games():
+    """One kickoff, two games: match 900 of a cup and match 901 of the Premier League."""
+    from src.db.database import session_scope
+    from src.db.schema import Competition, Match
+    _setup(code="CL")
+    with session_scope() as s:
+        m = s.get(Match, 900)
+        c = Competition(sport=Sport.SOCCER, code="PL", name="PL", area="X", type="LEAGUE")
+        s.add(c)
+        s.flush()
+        s.add(Match(id=901, sport=Sport.SOCCER, competition_id=c.id, season="2026/27", utc_date=KO,
+                    status=MatchStatus.SCHEDULED, home_team_id=m.home_team_id, away_team_id=m.away_team_id,
+                    external_ids={"api_football": "1500101"}))
+
+
+def test_842_the_provider_is_asked_with_the_lock_free_and_each_row_takes_it_alone(monkeypatch):
+    """4(b): "the tick asks the provider outside the DB lock and takes the lock for each write alone", the cups' polls
+    as the league's. While a poll is asked, a closing could take the lock: the probe takes it, waiting for nothing."""
+    from contextlib import contextmanager
+    _two_games()
+    real, log = live._db_lock, []
+
+    @contextmanager
+    def lock():
+        with real():
+            log.append(("lock", len(_rows())))
+            yield
+            log.append(("let go", len(_rows())))
+    monkeypatch.setattr(live, "_db_lock", lock)
+
+    class Probe(FakeAdapter):
+        def list_lineup_confirmed(self, fid):
+            real()                                     # puts deploy/hosting on the path
+            import sp_common
+            assert not sp_common.lock_held_by_caller()
+            with sp_common.db_lock(timeout_s=0):
+                log.append(("ask", fid))
+            return super().list_lineup_confirmed(fid)
+    t = live.tick(KO - timedelta(minutes=15), adapter=Probe([FULL, FULL]))
+    assert [(r["competition"], r["status"]) for r in t.rows] == [("CL", "complete"), ("PL", "complete")]
+    assert log == [("ask", "1500100"), ("ask", "1500101"), ("lock", 0), ("let go", 1), ("lock", 1), ("let go", 2)]
+
+
+def test_842_a_held_lock_delays_the_write_and_not_the_stamp(monkeypatch):
+    """4(b): "The stored observed time stays the answer's." Another run holds the lock from before the tick until the
+    tick waits for it. Both games are asked meanwhile, and both rows keep their answer's own time, six minutes and
+    more before the lock came free; neither is late."""
+    import threading
+    _two_games()
+    live._db_lock()                                    # puts deploy/hosting on the path
+    import sp_common
+    held, waiting, at = threading.Event(), threading.Event(), {"now": KO - timedelta(minutes=15)}
+
+    def another_run():
+        with sp_common.db_lock():
+            held.set()
+            assert waiting.wait(30)
+            at["rows while held"] = len(_rows())
+            at["now"] = KO - timedelta(minutes=8)
+
+    def on_print(line, **k):                           # the one line a run prints when it finds the lock held
+        assert "waiting for the DB lock" in line
+        waiting.set()
+    monkeypatch.setattr(live, "print", on_print, raising=False)
+
+    class Probe(FakeAdapter):
+        def list_lineup_confirmed(self, fid):
+            at["now"] += timedelta(seconds=20)
+            return super().list_lineup_confirmed(fid)
+    other = threading.Thread(target=another_run)
+    other.start()
+    assert held.wait(30)
+    ad = Probe([FULL, FULL])
+    t = live.tick(KO - timedelta(minutes=15), adapter=ad, clock=lambda: at["now"])
+    other.join(30)
+    assert waiting.is_set() and at["rows while held"] == 0 and len(t.rows) == 2
+    assert at["now"] == KO - timedelta(minutes=8)                       # the clock when the rows could be written
+    assert sorted((r.match_id, r.observed_at, r.late) for r in _rows()) == [
+        (900, KO - timedelta(minutes=14, seconds=40), False), (901, KO - timedelta(minutes=14, seconds=20), False)]
+
+
+def test_842_two_ticks_at_once_never_store_one_poll_twice():
+    """4(b): both ticks have planned and asked the same poll before either writes. One row is stored; the other tick
+    counts the poll as already observed and changes nothing of the row."""
+    import threading
+    _setup(code="PL")
+    both_asked, out = threading.Barrier(2, timeout=30), []
+    other = _slots(HOME_SRC, ["ANOTHER"] + ELEVEN_H[1:]) + _slots(AWAY_SRC, ELEVEN_A)
+
+    class Together(FakeAdapter):
+        def list_lineup_confirmed(self, fid):
+            both_asked.wait()
+            return super().list_lineup_confirmed(fid)
+    ticks = [threading.Thread(target=lambda ans=ans: out.append(
+        live.tick(KO - timedelta(minutes=15), adapter=Together([ans])))) for ans in (FULL, other)]
+    for th in ticks:
+        th.start()
+    for th in ticks:
+        th.join(60)
+    (row,) = _rows()
+    assert sorted((len(t.rows), t.already) for t in out) == [(0, 1), (1, 0)]
+    (stored,) = [t.rows[0] for t in out if t.rows]
+    assert row.lineup == stored["lineup"] and row.is_first_complete and row.differs_from_first is None
+
+
+def test_842_a_row_is_placed_against_what_another_run_stored_while_it_was_asked():
+    """The T-15 and T-5 polls are asked together, late. Another run stores the T-15 poll meanwhile, so this tick skips
+    its own and sets its T-5 row against that first complete one, never a second "first"."""
+    _setup(code="PL")
+    changed = _slots(HOME_SRC, ELEVEN_H[:10] + ["H-late-change"]) + _slots(AWAY_SRC, ELEVEN_A)
+
+    class Overlapped(FakeAdapter):
+        def list_lineup_confirmed(self, fid):
+            if not self.calls:
+                live.tick(KO - timedelta(minutes=15), adapter=FakeAdapter([FULL]))
+            return super().list_lineup_confirmed(fid)
+    t = live.tick(KO - timedelta(minutes=5), adapter=Overlapped([changed, changed]))
+    assert t.already == 1 and [r["poll_label"] for r in t.rows] == ["T-5"]
+    assert [(r.poll_label, r.is_first_complete, r.differs_from_first) for r in _rows()] == [
+        ("T-15", True, None), ("T-5", False, True)]
+
+
+def test_842_a_game_whose_row_went_while_it_was_asked_gets_no_row_and_is_counted():
+    """The lock no longer covers the asking, so a dedupe can retire the match row meanwhile. The app runs with
+    foreign_keys off: without the check the store would keep a row that points at no game."""
+    from src.db.database import session_scope
+    from src.db.schema import Match
+    _two_games()
+
+    class Deduped(FakeAdapter):
+        def list_lineup_confirmed(self, fid):
+            if fid == "1500100":
+                with session_scope() as s:
+                    s.delete(s.get(Match, 900))
+            return super().list_lineup_confirmed(fid)
+    t = live.tick(KO - timedelta(minutes=15), adapter=Deduped([FULL, FULL]))
+    assert t.gone == 1 and [r.match_id for r in _rows()] == [901]
+    assert "not stored 1 (the match row went while the provider was asked)" in live.tick_lines(t, False)[0]
+
+
+def test_842_an_insert_that_meets_the_unique_key_is_counted_and_a_different_error_is_raised(fresh_db):
+    """A writer outside the lock stores the poll between this tick's read under the lock and its insert."""
+    import sqlite3
+
+    from sqlalchemy import event
+    from sqlalchemy.exc import IntegrityError
+
+    from src.db.schema import CupLineupObservation as Obs
+    _setup(code="PL")
+
+    def outside_the_lock(mapper, connection, o):
+        con = sqlite3.connect(fresh_db)
+        con.execute(f"INSERT INTO {live.TABLE} (match_id, competition, kickoff_at, poll_label, scheduled_at, status, late,"
+                    " is_first_complete, source, created_at) VALUES (900, 'PL', ?, 'T-15', ?, 'empty', 0, 0, 'other', ?)",
+                    [f"{d:%Y-%m-%d %H:%M:%S.%f}" for d in (o.kickoff_at, o.scheduled_at, KO)])
+        con.commit()
+        con.close()
+    event.listen(Obs, "before_insert", outside_the_lock)
+    try:
+        t = live.tick(KO - timedelta(minutes=15), adapter=FakeAdapter([FULL]))
+    finally:
+        event.remove(Obs, "before_insert", outside_the_lock)
+    (row,) = _rows()
+    assert (t.already, t.rows, row.source, row.status) == (1, [], "other", "empty")
+
+    def no_status(mapper, connection, o):
+        o.status = None
+    event.listen(Obs, "before_insert", no_status)
+    try:
+        with pytest.raises(IntegrityError, match="NOT NULL"):
+            live.tick(KO - timedelta(minutes=5), adapter=FakeAdapter([FULL]))
+    finally:
+        event.remove(Obs, "before_insert", no_status)

@@ -187,6 +187,22 @@ def test_a_newer_file_that_found_the_game_off_is_believed(tmp_path):
                dict(docs=[closing("2027-01-16T14:20:00Z", 1, "NHL")]),
                dict(docs=[closing("2027-01-16T14:20:00Z")], name="laptop/latest/window_24h.json")):                    # the ids are the host's
         assert "Postponed" not in board(tmp_path, r, **kw)[0][1][2]
+    # the card's own status goes by the same rule: a newer file that has the game on again, or off for another reason, takes its place
+    off, later = row(1, "Aldmere", "Brackwell", "2027-01-16T15:00:00", "PL", books=(.5, .3, .2), status="postponed"), datetime.fromisoformat("2027-01-16T14:20:00+00:00")
+    listed = lambda as_of=later, **kw: desk([game(1, "Aldmere", "Brackwell", **GOOD, **kw)], as_of=as_of)      # noqa: E731
+    text = board(tmp_path, off, docs=[listed()])[0][1]
+    assert "Postponed" not in text[2] and "50.0%" in text[4]
+    twice = desk([game(7, "Aldmere", "Brackwell", **GOOD), game(1, "Aldmere", "Brackwell", **GOOD, ko=datetime(2027, 1, 23, 15, 0))], as_of=later)
+    twice["predictions"][0]["status"] = "postponed"
+    for doc, name in ((listed(as_of=later - timedelta(hours=2)), "host"), (listed(as_of=later - timedelta(hours=2)), "laptop"), (listed(as_of=datetime.fromisoformat(AT)), "host"),
+                      (listed(ko=datetime(2027, 1, 16, 18, 0)), "host"), (listed(ko=datetime(2027, 1, 23, 15, 0)), "host"), (twice, "host")):
+        text = board(tmp_path, off, docs=[doc], name=f"{name}/latest/window_24h.json")[0][1]             # an older one; or it is on, at another start
+        assert "Postponed" in text[2] and "%" not in "".join(text), name
+    text = board(tmp_path, off, docs=[{**closing("2027-01-16T14:20:00Z"), "closing": {"family": "SOCCER", "called_off": [{"match_id": 1, "status": "CANCELLED"}]}}])[0][1]
+    assert "Called off" in text[2] and "Postponed" not in text[2]
+    hidden = {**off, "status": "stale_orphan"}
+    assert list(board(tmp_path, hidden, row(2, "C", "D", "2027-01-17T00:00:00"), docs=[listed()])[0]) == [1, 2]
+    assert list(board(tmp_path, hidden, row(2, "C", "D", "2027-01-17T00:00:00"))[0]) == [2]
     gone = {**COVER, "now": "2027-01-16T14:20:00Z", "competitions": [{"code": "PL", "status": "LIVE", "void": [[1, "STALE_ORPHAN"]]}]}
     cells, _, top, _ = board(tmp_path, r, row(2, "C", "D", "2027-01-17T00:00:00"), cover=gone)
     assert list(cells) == [2] and "1 game in" in top                                    # (21): not shown and not counted
@@ -351,6 +367,8 @@ def test_the_hosts_word_stands_on_a_laptops_card(tmp_path):
     for off, shown in ((AT, TEN), (TEN, AT)):
         b = both(tmp_path, [(pl(off, status="postponed", model=None), HOST), (other(shown), lap)], [compared(9, 5)])[1]
         assert "Postponed" in b and "61.2%" not in b                  # nor its word that the game is off, by a later clock
+        b = both(tmp_path, [(pl(off, status="stale_orphan", model=None), HOST), (other(shown), lap)], [compared(9, 5)])[1]
+        assert "No game is on the list loaded." in b                  # nor that it is listed no longer
     b = both(tmp_path, [(pl(TEN, status="postponed", model=None), HOST), (pl(AT), HOST), (other(AT), lap)], [compared(9, 5)])[1]
     assert "Postponed" not in b and "61.2%" in b
     assert "Postponed" not in both(tmp_path, [(other(TEN), lap)], [compared(9, 5), found_off("2027-01-16T14:20:00Z")])[1]      # an id of the host's alone

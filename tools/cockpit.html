@@ -3834,14 +3834,18 @@ function bdRow(f,st){
   // game is off and nothing as new was said of this one
   const twin=st.host&&st.doc.fixtures.some(x=>x&&x!==f&&x.match_id!==f.match_id&&mvSame(p,x)), own=o=>(o.match_id??o.id)===f.match_id;
   const its=said.filter(o=>!twin||own(o)||(BD_WORDS[String(o.status).toLowerCase()]&&!said.some(w=>own(w)&&w.at>=o.at)));
-  const words=its.filter(o=>o.at===its[its.length-1].at).map(o=>String(o.status).toLowerCase()), word=words.every(w=>BD_WORDS[w]||w==="stale_orphan")?words.find(w=>BD_WORDS[w])||words[0]:null;
-  const gone=BD_WORDS[f.status]||BD_WORDS[word]||null, held=mvMarked(f)||mvHeld(said)||st.games.some(g=>g.held&&mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
+  const low=o=>String(o.status).toLowerCase(), dead=o=>!!BD_WORDS[low(o)]||low(o)==="stale_orphan", last=its.filter(o=>o.at===its[its.length-1].at);
+  const word=last.length&&last.every(dead)?low(last.find(o=>BD_WORDS[low(o)])||last[0]):null;
+  // the card's own status is a word like the others: a newer one that finds the game off takes its place, and so does one that has
+  // the game on again at this start. On again at another start, it is still off at the start this row shows
+  const status=last.length&&last[0].at>at&&(word||last.some(o=>!dead(o)&&!redatedLabel(o.utc_date,f.utc_date)))?word:f.status;
+  const gone=BD_WORDS[status]||BD_WORDS[word]||null, held=mvMarked(f)||mvHeld(said)||st.games.some(g=>g.held&&mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
   const fair=!gone&&f.market&&f.market.fair_prob||null, books={}, kal={}, kp=gone?null:kalFromFixture(f.kalshi,fair||{});
   for(const s of BD_SIDES){ books[s]=fair?mvTen(fair[s]):null; kal[s]=kp?mvTen(kp[s]):null; }
   const priced=BD_SIDES.some(s=>books[s]!=null), from=priced?books:kal, best=Math.max(...BD_SIDES.map(s=>from[s]??-1));
   const tied=BD_SIDES.filter(s=>from[s]!=null&&from[s]===best), fav=tied.length>1?tied.reduce((a,b)=>(kal[b]??-1)>(kal[a]??-1)?b:a):tied[0]||null;
   const age=priced?at-utcMs(f.market.source_updated_at):NaN;
-  return {f,p,code,c,kick,gone,unlisted:f.status==="stale_orphan"||word==="stale_orphan",held,books,kal,priced,fav,level:tied.length>1,kalshi:!!kp,
+  return {f,p,code,c,kick,gone,unlisted:status==="stale_orphan"||word==="stale_orphan",held,books,kal,priced,fav,level:tied.length>1,kalshi:!!kp,
     price:gone?null:!priced?(f.close_unpriced?"part":c.books?"none":"never"):!(age>=0)?"unknown":age>BOARD_OLD_H*3600000?"old":"dated",age,
     model:gone||held?null:bdModel(f,code,st.cover,kick)};
 }

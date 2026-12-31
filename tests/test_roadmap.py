@@ -1533,3 +1533,29 @@ def test_the_real_roadmap_moves_the_first_tennis_paper_record_to_january():
     _lane(bare, "tennis-market-only")["moved"] = []
     assert rm.check_moves(base, doc) == []
     assert len(rm.check_moves(base, bare)) == 1
+
+
+def test_the_real_roadmap_marks_the_first_tennis_paper_record_done_on_842_item_5():
+    """ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 5, in part, verbatim: "Both halves of the roadmap's step are met
+    on 2026-12-31. DEV 4 — mark it by a roadmap PR." The step keeps its text, its owner and its due 2027-01-11, and the
+    lane keeps its one moved line. The lane's next step is Form A's ruling, due 2027-01-19."""
+    doc = _real()
+    ln = _lane(doc, "tennis-market-only")
+    st = ln["steps"][2]
+    assert st["what"] == ln["moved"][0]["which"] and (st["owner"], st["due"]) == ("operator", "2027-01-11")
+    assert st["done"] == {"date": "2026-12-31", "receipt": (
+        "both halves on 2026-12-31, on the host at v1.6.16: the chain's first run captured its first events at 12:20Z, "
+        "15 matches, 1 ATP and 14 WTA (addendum 838 items 1(c) and 4, #1092 comment 8253872720), and the 24-hour page "
+        "exported at 13:06:29Z is the first host page that carries a tennis row. Done-marked by ARCHITECT 2026-12-31 "
+        "09:26 ET, addendum 842 item 5 (#1092 comment 8256648968), verbatim: \"5. TENNIS (838 item 4): THE FIRST HOST "
+        "PAGE WITH A TENNIS ROW is the 24-hour page exported at 13:06:29Z today: 13 WTA rows, each with the venue's "
+        "price and no call. The page of 14:06Z holds one ATP row beside them. Both halves of the roadmap's step are met "
+        "on 2026-12-31. DEV 4 — mark it by a roadmap PR.\"")}   # item 5 whole, its wraps joined
+    assert rm.next_step(ln) == (4, ln["steps"][3]) and ln["steps"][3]["done"] is None
+    assert len(ln["steps"]) == 4 and len(ln["moved"]) == 1
+    assert ln["state"] == "to declare" and ln["earliest_live"] is None and ln["competitions"] == ["ATP", "WTA"]
+    assert rm.validate(doc) == []
+    lines, _ = rm.report(date(2026, 12, 31))
+    assert [x for x in lines if "the first PAPER record: the first KXATPMATCH" in x and x.startswith("  next:")] == []
+    nxt = [x for x in lines if x.startswith("  next: Form A (#838,")]
+    assert len(nxt) == 1 and nxt[0].endswith(" · architect · due 2027-01-19 · in 19 days")

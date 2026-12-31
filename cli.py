@@ -921,7 +921,8 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
     odds and snapshots reference): fresh status/scores/kickoff, new id (old
     kept as <source>_prev), every referencing row re-pointed, then the empty
     newer row deleted. Clusters of 3+, swapped pairs and unique-table
-    conflicts are reported, never merged; so are a pair with the provider's
+    conflicts are reported, never merged; so are a pair whose two rows both
+    hold a line-up poll of one kickoff (#1408), a pair with the provider's
     placeholder team on a side and a pair whose two scores differ (the twin
     guard, #1108, addendum 533 item 1). Every run (the pair path and
     --orphans) prints one record line (addendum 254 item 2(4)): "record

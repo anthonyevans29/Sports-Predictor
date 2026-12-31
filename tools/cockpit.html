@@ -3435,14 +3435,22 @@ function mvCalledOff(docs,cover){
 // calls this before the files loaded are replaced. Only a later comparison of the game itself lifts it (mvPickRow).
 function keepModelCalledOff(){ const key=o=>[o.id,o.comp,o.sport,o.status,o.at].join("|"), have=new Set(modelOff.map(key));
   try{ for(const o of mvCalledOff(mvAllDocs(),coverageDoc)) if(!have.has(key(o))) modelOff.push(o); }catch(e){ console.log("model view", e); }
-  return modelOff.concat(Object.values(modelCardSaid).filter(o=>mvDead({p:o}))); }
+  return modelOff.concat(Object.values(modelCardSaid)); }
 // 852 item 1(b): "Keeping the hourly card's statuses, so that a postponement is named before the start, is the Live board's".
-// Each game's newest word of a card stands, whichever card is loaded last: a later card that lists it again lifts it.
+// The mark that holds a forecast is kept with them (646 item 5(c): "no forecast from this or any earlier file"). A game's
+// newest word at each start stands, whichever card is loaded last. The teams go with it: one id can be two games.
 function keepCardStatuses(doc,name){
   const at=utcMs(doc&&doc.exported_at); if(!isFinite(at)||mvLaptop(name)) return;
   for(const f of doc.fixtures) if(f&&typeof f==="object"&&f.match_id!=null){
-    const comp=String(f.competition||"").toUpperCase(), k=`${comp}|${f.match_id}`, had=modelCardSaid[k];
-    if(!had||at>=had.at) modelCardSaid[k]={id:f.match_id,comp,status:f.status,at}; } }
+    const comp=String(f.competition||"").toUpperCase(), kick=utcMs(f.utc_date), k=[comp,f.match_id,f.home_team,f.away_team,kick].join("|"), had=modelCardSaid[k];
+    if(!had||at>=had.at) modelCardSaid[k]={id:f.match_id,comp,sport:String(f.family||"").toUpperCase(),status:f.status,at,kick,home_team:f.home_team,away_team:f.away_team,
+      held:typeof f.prediction_withheld==="string"&&f.prediction_withheld!==""}; } }
+// The newest word that a file other than a comparison said of a game, for both views: a card lists it, or a run before
+// kick-off or the day's list found it off. A later comparison of the game lifts it. A card that lists the game at another
+// start lifts nothing said of this one.
+function mvSaid(off,rows,p,code,fam){
+  return off.filter(o=>o.id===p.match_id&&(o.comp===code||o.sport===fam)&&(o.home_team===undefined||(o.home_team===p.home_team&&o.away_team===p.away_team))
+    &&!(o.held===false&&!mvDead({p:o})&&o.kick!==utcMs(p.utc_date))&&!rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at).pop()||null; }
 function mvGames(rows,off){
   const games=[];
   for(const r of rows){ const g=games.find(x=>x.comp===r.comp&&x.rows.some(y=>mvSame(y.p,r.p))); if(g) g.rows.push(r); else games.push({comp:r.comp,rows:[r]}); }
@@ -3453,11 +3461,11 @@ function mvPickRow(g,off){
   const newest=mvNewest(g.rows), kick=newest.kick;
   const before=g.rows.filter(r=>isFinite(r.at)&&!(isFinite(kick)&&r.at>=kick)), last=before.filter(r=>r.last&&!redatedLabel(r.p.utc_date,newest.p.utc_date));   // a run for an old date is no run for the new one
   const row=mvNewest(last.length?last:before);
-  // held (646 item 5(c)): the row shown carries the mark, or a marked row that no later unmarked one follows
-  const held=!!(row&&row.held)||g.rows.some(r=>r.held&&!g.rows.some(q=>!q.held&&q.at>r.at));
-  // called off, until a later comparison of the game follows
-  const gone=mvDead(newest)?newest.p:off.filter(o=>g.rows.some(r=>!r.laptop&&r.p.match_id===o.id&&(o.comp===r.comp||o.sport===r.sport))
-    &&!g.rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at).pop();
+  const host=mvNewest(g.rows.filter(r=>!r.laptop)), said=host?mvSaid(off,g.rows,host.p,host.comp,host.sport):null;   // the ids are the host's
+  // held (646 item 5(c)): the row shown carries the mark, or a marked row that no later unmarked one follows, or a later card
+  const held=!!(row&&row.held)||!!(said&&said.held)||g.rows.some(r=>r.held&&!g.rows.some(q=>!q.held&&q.at>r.at));
+  // called off, until a later comparison of the game follows, or a card that lists it again
+  const gone=mvDead(newest)?newest.p:said&&(said.held===undefined||mvDead({p:said}))?said:null;
   // `run`: the row is the run before THIS start (852 item 1(b)); one for a start moved since names nothing called off at the new one
   return {comp:g.comp,rows:g.rows,newest,kick,row,run:last.length>0&&row.kick===kick,held,gone:gone?String(gone.status||"").toUpperCase():null};
 }
@@ -3861,8 +3869,8 @@ const BOARD_COMPETITIONS=Object.fromEntries([
 ].flatMap(([region,cs])=>Object.entries(cs).map(([code,c])=>[code,Object.assign({region,books:true,at:false},typeof c==="string"?{name:c}:c)])));
 const BOARD_DAY_PARTS=[["This morning",5,12],["This afternoon",12,17],["Tonight",17,29]];   // ET; a game before 5 a.m. is of the evening before
 const BOARD_OLD_H=24, BOARD_FRESH_H=4;   // (15) pinned to close.STALE_BOOK_H; and the card's longest wait for the next (no run at 04:05 and 05:05 UTC)
-let boardDoc=null, boardBad=false, boardLaptop=false, boardTimer=null;
-function takeBoard(doc,name){ boardDoc=doc; boardBad=!doc; boardLaptop=mvLaptop(name);
+let boardDoc=null, boardBad=false, boardLaptop=false, boardHost=false, boardTimer=null;   // neither: a card chosen by hand
+function takeBoard(doc,name){ boardDoc=doc; boardBad=!doc; boardLaptop=mvLaptop(name); boardHost=String(name||"").startsWith(MODEL_ROLE+"/");
   try{ keepCardStatuses(doc,name); }catch(e){ console.log("model view", e); }
   if(!$("boardView").hidden) renderBoard(); if(!$("modelView").hidden) drawModelCards(); }
 function bdComp(code){ return BOARD_COMPETITIONS[code]||{name:`Competition ${code} (name not on file)`,region:"Other",books:true,at:false}; }
@@ -3872,17 +3880,20 @@ function bdET(ms){
   const h=+o.hour, day=`${o.year}-${o.month}-${o.day}`, first=BOARD_DAY_PARTS[0][1];
   return h>=first?{day,hour:h}:{day:new Date(Date.parse(`${day}T12:00:00Z`)-86400000).toISOString().slice(0,10),hour:h+24};
 }
-function bdPart(ms,now){ const g=bdET(ms); if(g.day===bdET(now).day) return BOARD_DAY_PARTS.find(p=>g.hour>=p[1]&&g.hour<p[2])[0];
+function bdPart(ms,now){ const g=bdET(ms), t=bdET(now); if(g.day===t.day&&(t.hour<24||g.hour>=17)) return BOARD_DAY_PARTS.find(p=>g.hour>=p[1]&&g.hour<p[2])[0];
   return new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"long"}).format(new Date(`${g.day}T12:00:00Z`)); }
 const BD_WORDS={postponed:"Postponed",cancelled:"Called off",settled_scalar:"Settled without a winner"};
 const BD_SIDES=["HOME","AWAY","DRAW"];
 function bdRow(f,st){
-  const code=String(f.competition||"?").toUpperCase(), c=bdComp(code), kick=utcMs(f.utc_date), at=utcMs(st.doc.exported_at);
+  const code=String(f.competition||"?").toUpperCase(), c=bdComp(code), at=utcMs(st.doc.exported_at), fam=String(f.family||"").toUpperCase();
+  const kick=code==="NCAA"&&isPlaceholderKickoff(f.utc_date)?NaN:utcMs(f.utc_date);   // midnight ET is the provider's "to be decided", no start
   const p={home_team:f.home_team||"Team not named",away_team:f.away_team||"team not named",match_id:f.match_id,utc_date:f.utc_date};
-  // a file newer than this card found the game off: the ids are the host's (mvPickRow's own rule)
-  const later=st.off.find(o=>!st.laptop&&o.id===f.match_id&&(o.comp===code||o.sport===String(f.family||"").toUpperCase())&&o.at>at);
+  // what a file newer than this card says of the game (mvSaid): the ids are the host's. A word that names no teams counts for a
+  // card chosen by hand only where the host's own comparison shows the same game under that id
+  const mine=st.games.find(g=>g.comp===code&&g.rows.some(r=>!r.laptop&&r.p.match_id===f.match_id&&mvSame(p,r.p)));
+  const said=st.laptop?null:mvSaid(st.off.filter(o=>st.host||mine||o.home_team!==undefined),mine?mine.rows:[],p,code,fam), later=said&&said.at>at?said:null;
   const word=later?String(later.status).toLowerCase():null, gone=BD_WORDS[f.status]||BD_WORDS[word]||null;
-  const held=(typeof f.prediction_withheld==="string"&&f.prediction_withheld!=="")||st.held.some(g=>mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
+  const held=(typeof f.prediction_withheld==="string"&&f.prediction_withheld!=="")||!!(later&&later.held)||st.games.some(g=>g.held&&mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
   const fair=!gone&&f.market&&f.market.fair_prob||null, books={}, kal={}, kp=gone?null:kalFromFixture(f.kalshi,fair||{});
   for(const s of BD_SIDES){ books[s]=fair?mvTen(fair[s]):null; kal[s]=kp?mvTen(kp[s]):null; }
   const priced=BD_SIDES.some(s=>books[s]!=null), from=priced?books:kal, best=Math.max(...BD_SIDES.map(s=>from[s]??-1));
@@ -3890,12 +3901,13 @@ function bdRow(f,st){
   const age=priced?at-utcMs(f.market.source_updated_at):NaN;
   return {f,p,code,c,kick,gone,unlisted:f.status==="stale_orphan"||word==="stale_orphan",held,books,kal,priced,fav,level:tied.length>1,kalshi:!!kp,
     price:gone?null:!priced?(f.close_unpriced?"part":c.books?"none":"never"):!(age>=0)?"unknown":age>BOARD_OLD_H*3600000?"old":"dated",age,
-    model:gone||held?null:bdModel(f,code,st.cover)};
+    model:gone||held?null:bdModel(f,code,st.cover,kick)};
 }
-// (18): the games the Model view's rule would show, by the card's own mark that the model is certified
-function bdModel(f,code,cover){
+// (18): the games the Model view's rule would show, by the card's own mark that the model is certified. The list of live
+// models speaks for its own day alone (841 item 2(a), 852 item 1(a)), so a game on another day counts for nothing here
+function bdModel(f,code,cover,kick){
   const m=f.model; if(!m||m.certification!=="certified"||!m.desk||["market_only","shadow_league","host_fence"].includes(m.desk.pass_kind)) return null;
-  return {m,status:mvStatus(cover,code)}; }
+  const s=mvStatus(cover,code); return {m,status:s==="LIVE"&&!(isFinite(kick)&&mvEastern(kick)===cover.date)?"OTHER DAY":s}; }
 function bdName(r,s){ return s==="DRAW"?"The draw":s==="HOME"?r.p.home_team:r.p.away_team; }
 function bdGame(r){ return r.c.at?`${r.p.away_team} at ${r.p.home_team}`:`${r.p.home_team} v ${r.p.away_team}`; }
 function bdPriceSays(r){
@@ -3933,16 +3945,18 @@ function bdCounts(games,st,now){
   return `<div class="bd-tiles">${tile(games.length,`${games.length===1?"game":"games"} ${span}`,listed?`${live} with a model forecast`:"How many have a model forecast is not known: the list of competitions with a live model was not loaded.")}`
     +tile(comps,comps===1?"competition":"competitions",mvCount(sports,"sport","sports"))
     +tile(n(r=>r.kalshi),"with a price on Kalshi, a market where people trade on the result",`${n(r=>r.priced)} with bookmaker prices`)
-    +tile(n(r=>r.price==="old"),`with bookmaker prices more than ${BOARD_OLD_H} hours old`,`${n(r=>r.price==="unknown")} with bookmaker prices whose update time is unknown`)+`</div>`;
+    +tile(n(r=>r.price==="old"),`with bookmaker prices more than ${BOARD_OLD_H} hours old when this list was made`,`${n(r=>r.price==="unknown")} with bookmaker prices whose update time is unknown`)+`</div>`;
 }
 function bdHTML(st,now){
   const say=t=>`<div class="card mv-say">${esc(t)}</div>`;
   if(!st.doc) return say(st.bad?"The list of games could not be read.":"No list of games is loaded yet.");
   const games=st.doc.fixtures.filter(f=>f&&typeof f==="object").map(f=>bdRow(f,st)).filter(r=>!r.unlisted), at=utcMs(st.doc.exported_at), groups=new Map();
-  const same=isFinite(at)&&bdET(at).day===bdET(now).day, head=`<p class="bd-up">${isFinite(at)?`Updated ${mvWhen(at,same)}`:"When this list was updated is not in the file."}</p>`;
+  const same=isFinite(at)&&mvEastern(at)===mvEastern(now), head=`<p class="bd-up">${isFinite(at)?`Updated ${mvWhen(at,same)}`:"When this list was updated is not in the file."}</p>`;
   if(!games.length) return head+say("No game is on the list loaded.");
-  const unnamed=[...new Set(games.filter(r=>r.model&&r.model.status==null).map(r=>r.code))].sort(), listed=st.cover&&Array.isArray(st.cover.competitions);
-  const notes=!listed?[]:unnamed.map(code=>`The list of live models loaded is for ${mvDay(st.cover.date)||"a day it does not name"}. It names only competitions with a game that day, and ${(MODEL_COMPETITIONS[code]||{}).said||bdComp(code).name} is not on it, so its forecasts are not counted.`);
+  const codes=s=>[...new Set(games.filter(r=>r.model&&(r.model.status??null)===s).map(r=>r.code))].sort(), listed=st.cover&&Array.isArray(st.cover.competitions);
+  const day=listed?mvDay(st.cover.date)||"a day it does not name":"", called=code=>(MODEL_COMPETITIONS[code]||{}).said||bdComp(code).name, list=`The list of live models loaded is for ${day}.`;
+  const notes=!listed?[]:codes(null).map(code=>`${list} It names only competitions with a game that day, and ${called(code)} is not on it, so its forecasts are not counted.`)
+    .concat(codes("OTHER DAY").map(code=>`${list} It speaks for that day alone, so the forecast of a game of ${called(code)} on another day is not shown or counted.`));
   const order=(a,b)=>(isFinite(a.kick)?a.kick:Infinity)-(isFinite(b.kick)?b.kick:Infinity)||a.c.name.localeCompare(b.c.name)||bdGame(a).localeCompare(bdGame(b));
   for(const r of games.sort(order)){ const k=`${isFinite(r.kick)?bdPart(r.kick,now):"Time to be confirmed"} · ${r.c.region}`; groups.set(k,(groups.get(k)||[]).concat([r])); }
   return head+bdCounts(games,st,now)+notes.map(say).join("")+Array.from(groups,([k,rs])=>{
@@ -3950,7 +3964,7 @@ function bdHTML(st,now){
     return `<section class="bd-group"><h2>${esc(k)}</h2><div class="note">${mvCount(rs.length,"game","games")}${ks.length?a===b?`, ${a}`:`, ${a.replace(/ ET$/,"")} to ${b}`:""}</div>`
       +`<table class="bd-table" role="table"><thead role="rowgroup"><tr role="row">${BD_HEAD.map(h=>`<th scope="col" role="columnheader">${h}</th>`).join("")}</tr></thead><tbody role="rowgroup">${rs.map(r=>bdRowHTML(r,now)).join("")}</tbody></table></section>`; }).join("");
 }
-function boardState(){ return {doc:boardDoc,bad:boardBad,laptop:boardLaptop,cover:coverageDoc,off:keepModelCalledOff(),held:mvGames(mvRows(mvAllDocs())).filter(g=>g.held)}; }
+function boardState(){ return {doc:boardDoc,bad:boardBad,laptop:boardLaptop,host:boardHost,cover:coverageDoc,off:keepModelCalledOff(),games:mvGames(mvRows(mvAllDocs()))}; }
 function renderBoard(){
   mvGuard("boardBody",()=>bdHTML(boardState(),Date.now()));
   if(!boardTimer) boardTimer=setInterval(()=>{ if(!$("boardView").hidden) renderBoard(); },60000);   // a start passes with the tab open

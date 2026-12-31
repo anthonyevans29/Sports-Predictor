@@ -271,6 +271,116 @@ def test_a_game_a_newer_file_holds_is_held_here_too(tmp_path):
     assert HELD not in cells[1][2] and "61.2%" in cells[1][2]
 
 
+def both(tmp_path, cards, docs=(), cover=COVER, now=NOW):
+    """(the Model view's words, the board's) after these cards, (card, its name) in the order they load, over these files."""
+    html = _cockpit()
+    load = "\n".join(f"takeBoard({json.dumps(c)},{json.dumps(name)});" for c, name in cards)
+    out = page(tmp_path, f"""modelDocs={json.dumps(list(docs))}.map((doc,i)=>({{name:"host/latest/f"+i,doc}})); coverageDoc={json.dumps(cover)};
+      Date.now=()=>Date.parse("{now}"); $("boardView").hidden=true; $("modelView").hidden=true; {load}
+      drawModelCards(); say($("modelCards").innerHTML+"<hr>"+bdHTML(boardState(),Date.now()));""",
+               stubs=_fn(html, "kalNormalize") + "\n" + _fn(html, "kalFromFixture"))
+    return [words.shown(x) for x in out.split("<hr>")]
+
+
+HOST, TEN = "host/latest/window_24h.json", "2027-01-16T10:05:00.000000Z"
+PRICED = dict(comp="PL", books=(.5, .3, .2), kalshi=None)
+OFF = "This game was postponed, so no forecast is shown."
+
+
+def pl(at=AT, home="Aldmere", away="Brackwell", start="2027-01-16T15:00:00", **kw):
+    return card(row(1, home, away, start, **{**PRICED, "model": model(), **kw}), at=at)
+
+
+def found_off(at, status="POSTPONED"):
+    return {"predictions": [], "closing": {"family": "SOCCER", "called_off": [{"match_id": 1, "status": status}]}, "desk_meta": {"as_of": at}}
+
+
+def compared(hour, minute=0):
+    return desk([game(1, "Aldmere", "Brackwell", **GOOD)], datetime(2027, 1, 16, hour, minute, tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize("mark", ["reversed", "mismatch"])
+def test_a_game_the_hourly_card_holds_shows_no_forecast_on_either_view(tmp_path, mark):
+    """646 item 5(c): "A WITHHELD GAME shows no forecast from this or any earlier file". The mark comes with the hour's own
+    look at the day's games; the morning's comparison, still loaded, was made before it."""
+    held, slate = pl(prediction_withheld=mark, model=None), compared(9, 5)
+    m, b = both(tmp_path, [(pl(), HOST)], [slate])
+    assert "61.2%" in m and "61.2%" in b
+    for order in ([(held, HOST)], [(held, HOST), (pl(TEN), "host/2027-01-16/window_24h.json")], [(pl(TEN), HOST), (held, HOST)]):   # an older card loaded after it lifts nothing
+        m, b = both(tmp_path, order, [slate])
+        assert HELD in m and HELD in b and "61.2%" not in m + b and "0 with a model forecast" in b
+    # a later comparison without the mark, a later card without it
+    m, b = both(tmp_path, [(held, HOST)], [slate, compared(14, 20)])
+    assert "61.2%" in m and HELD not in m
+    m, b = both(tmp_path, [(pl(TEN, prediction_withheld=mark, model=None), HOST), (pl(), HOST)], [slate])
+    assert "61.2%" in m and "61.2%" in b and HELD not in m + b
+
+
+def test_a_cards_word_counts_for_its_own_two_teams_alone(tmp_path):
+    """Two machines give one id to two games, and a card chosen by hand carries no folder: the names decide."""
+    other = pl(home="Corley", away="Dunmore", status="postponed", model=None)
+    m, b = both(tmp_path, [(other, "")], [compared(9, 5)])
+    assert "61.2%" in m and OFF not in m and "Corley v Dunmore Postponed" in b
+    m, b = both(tmp_path, [(pl(), HOST), (pl(TEN, home="Corley", away="Dunmore", model=None), "")], [compared(9, 5), found_off("2027-01-16T14:20:00Z")])
+    assert OFF not in b and "Postponed" not in b                       # the run before kick-off names an id of the host's, and no team
+    m, b = both(tmp_path, [(pl(), "")], [compared(9, 5), found_off("2027-01-16T14:20:00Z")])
+    assert OFF in m and "Postponed" in b                               # the host's own card chosen by hand: its game under that id is this one
+
+
+@pytest.mark.parametrize("cards,docs,cover,off", [
+    ([AT], [(9, 5), "14:10", (14, 20)], None, None),                   # a later comparison lifts it, on both
+    ([AT], [(9, 5), "14:10", "14:20 CANCELLED"], None, "called off"),   # the newest of two words, on both
+    ([AT], [(5, 0)], "07:20", None),                                   # the day's list says postponed, the hour's card lists it again
+    ([TEN], [(9, 5), "14:10"], None, "postponed"),
+])
+def test_both_views_go_by_the_newest_word_on_a_game_called_off(tmp_path, cards, docs, cover, off):
+    files = [compared(*d) if isinstance(d, tuple) else found_off(f"2027-01-16T{d[:5]}:00Z", d[6:] or "POSTPONED") for d in docs]
+    lists = COVER if cover is None else {**COVER, "now": f"2027-01-16T{cover}:00Z", "competitions": [{"code": "PL", "status": "LIVE", "void": [[1, "POSTPONED"]]}]}
+    m, b = both(tmp_path, [(pl(at), HOST) for at in cards], files, lists)
+    if off is None:
+        assert "61.2%" in m and "61.2%" in b and "Postponed" not in b and "no forecast is shown" not in m
+    else:
+        assert f"This game was {off}, so no forecast is shown." in m and off.capitalize() in b and "%" not in m
+
+
+def test_a_card_that_lists_the_game_at_another_start_lifts_nothing_said_of_the_old_one(tmp_path):
+    new = pl(start="2027-01-16T17:30:00")
+    for cards_, docs in (([(new, HOST)], [compared(9, 5), found_off("2027-01-16T13:10:00Z")]),
+                         ([(pl(TEN, status="postponed", model=None), HOST), (new, HOST)], [compared(9, 5)])):
+        assert OFF in both(tmp_path, cards_, docs)[0]
+
+
+def test_a_game_on_another_day_than_the_list_of_live_models_has_no_forecast_here(tmp_path):
+    """834 item 3(18): "the rows the Model view's rule would show"; 852 item 1(a): "A game whose kick-off's New York date is not
+    the loaded list's date has no card"."""
+    note = ("The list of live models loaded is for Saturday, January 16. It speaks for that day alone, so the forecast of a game of "
+            "the Premier League on another day is not shown or counted.")
+    sunday = row(2, "Corley", "Dunmore", "2027-01-17T12:30:00", **PRICED, model=model())
+    cells, _, top, _ = board(tmp_path, row(1, "Aldmere", "Brackwell", "2027-01-16T17:30:00", **PRICED, model=model()), sunday)
+    assert "61.2%" in cells[1][2] and "61.2%" not in cells[2][2] and "1 with a model forecast" in top and note in top
+    late = row(3, "Eastry", "Fenwick", "2027-01-17T04:59:00", **PRICED, model=model())        # 11:59 p.m. in New York is still the day
+    cells, _, top, _ = board(tmp_path, late)
+    assert "61.2%" in cells[3][2] and "another day" not in top
+
+
+def test_a_college_game_with_no_time_yet_is_given_none(tmp_path):
+    """The provider's "to be decided" is midnight in New York: no evening before, and never "Started"."""
+    tbd = dict(comp="NCAA", family="NCAAF")
+    cells, groups, _, _ = board(tmp_path, row(1, "A", "B", "2027-01-16T04:00:00", **tbd), row(2, "C", "D", "2027-01-16T17:00:00", **tbd),
+                                row(3, "E", "F", "2027-01-16T04:00:00"))
+    assert [cells[i][0] for i in (1, 2, 3)] == ["Time to be confirmed", "12:00 PM ET", "Started 11:00 PM ET"]
+    assert groups[-1] == "Time to be confirmed · North America 1 game"
+
+
+def test_before_five_in_the_morning_a_list_of_the_day_before_says_so(tmp_path):
+    rows = [row(1, "A", "B", "2027-01-16T15:00:00"), row(2, "C", "D", "2027-01-17T00:00:00")]
+    _, groups, top, _ = board(tmp_path, *rows, now="2027-01-17T05:30:00Z")                    # Sunday, 12:30 a.m.
+    assert top.startswith("Updated Sat, Jan 16, 9:05 AM ET")
+    assert groups == ["Saturday · North America 1 game, 10:00 AM ET", "Tonight · North America 1 game, 7:00 PM ET"]
+    _, groups, top, _ = board(tmp_path, *rows, now="2027-01-17T04:30:00Z")                    # Saturday, 11:30 p.m.
+    assert top.startswith("Updated 9:05 AM ET") and groups[0].startswith("This morning")
+
+
 def test_the_counts_are_of_the_rows_shown_and_never_the_cards_own(tmp_path):
     rows = [row(1, "A", "B", "2027-01-17T00:00:00"), row(2, "C", "D", "2027-01-17T00:00:00", stamp=None),
             row(3, "E", "F", "2027-01-17T00:00:00", "NCAA", family="NCAAF", stamp="2027-01-14T00:00:00", kalshi=None),
@@ -279,7 +389,7 @@ def test_the_counts_are_of_the_rows_shown_and_never_the_cards_own(tmp_path):
     _, _, top, out = board(tmp_path, *rows)
     assert top == ("Updated 9:05 AM ET 5 games in the next 24 hours 1 with a model forecast 4 competitions 3 sports "
                    "3 with a price on Kalshi, a market where people trade on the result 4 with bookmaker prices "
-                   "1 with bookmaker prices more than 24 hours old 1 with bookmaker prices whose update time is unknown")
+                   "1 with bookmaker prices more than 24 hours old when this list was made 1 with bookmaker prices whose update time is unknown")
     for n in ("999", "888", "777", "666"):
         assert n not in out
 

@@ -12,8 +12,12 @@ Prints, for one competition (default NCAA, source api_american_football):
      leading digits (old 22xxx vs new 23xxx/24xxx classes);
   2. the natural-key clusters (same home AND away, kickoffs within 12h) by
      the same rules as match_dedupe.find_pairs: mergeable pairs (different
-     ids), SAME-id pairs, missing-id pairs, clusters of 3+ — so a 0 from the
-     dedupe is explained, not assumed;
+     ids), SAME-id pairs, missing-id pairs, clusters of 3+, and the twin
+     guard's two refusals, each its own count (addendum 781 item 2(d): "It
+     counts the two refusals apart by the guard's own two tests, imported and
+     not copied"): a cluster with the placeholder team on a side, and a pair
+     whose two full scores differ — so a 0 from the dedupe is explained, not
+     assumed;
   3. rows with no twin by id class and status (the orphan count: an old-class
      row that is SCHEDULED with its kickoff in the past is stale);
   4. the export window (now .. +days): rows vs distinct natural keys — two
@@ -64,6 +68,7 @@ import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "deploy" / "hosting"))
@@ -72,6 +77,8 @@ import sp_common as c  # noqa: E402
 sys.path.insert(0, str(REPO))
 # ONE definition, shared with the sync's NCAA placeholder re-key (ARCHITECT 2026-10-09, addendum 30 item 3)
 from src.ingestion.placeholder import is_placeholder_kickoff, placeholder_resolved  # noqa: E402,F401
+# THE TWIN GUARD'S OWN TWO TESTS (addendum 781 item 2(d)), imported and not copied; its module imports no ORM at the top
+from src.ingestion.match_dedupe import _has_placeholder_side, _scores_contradict  # noqa: E402
 
 WINDOW_H = 12
 BASE = "https://v1.american-football.api-sports.io"
@@ -104,13 +111,30 @@ def load(con, comp_code: str, source: str):
         rows.append({"id": mid, "home": h, "away": a, "home_name": names.get(h), "away_name": names.get(a),
                      "utc": _dt(utc), "status": st, "status_raw": st_raw,
                      "score": None if hs is None else f"{hs}-{as_}", "sid": e.get(source),
+                     # what the guard's two tests read, under the names they read
+                     "guard": SimpleNamespace(home_team_id=h, away_team_id=a, home_score=hs, away_score=as_),
                      "prev": e.get(f"{source}_prev") or [], "rekeys": e.get(f"{source}_rekeys") or [],
                      "odds": odds.get(mid, 0), "snaps": snaps.get(mid, 0)})
     return rows
 
 
-def clusters(rows):
-    """The match_dedupe.find_pairs grouping, reported in full."""
+def placeholder_ids(con, comp_code: str, source: str) -> frozenset:
+    """The guard's own set (match_dedupe.placeholder_team_ids, its source gate included), read through a session on the
+    receipt's own open connection: no second open, nothing written; the caller still closes `con`."""
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+
+    from src.db.schema import Competition
+    from src.ingestion.match_dedupe import placeholder_team_ids
+    with Session(create_engine("sqlite://", creator=lambda: con, poolclass=StaticPool)) as s:
+        sport = s.execute(select(Competition.sport).where(Competition.code == comp_code)).scalars().first()
+        return placeholder_team_ids(s, sport, source)
+
+
+def clusters(rows, p_ids=frozenset()):
+    """The match_dedupe.find_pairs grouping, reported in full, its refusals in find_pairs' own order: the placeholder
+    side, 3+ rows, a missing or the same id, then two full scores that differ."""
     by_pair = defaultdict(list)
     for r in rows:
         by_pair[(r["home"], r["away"])].append(r)
@@ -125,8 +149,11 @@ def clusters(rows):
                 continue
             seen.update(x["id"] for x in cl)
             ids = [x["sid"] for x in cl]
-            kind = ("cluster_3plus" if len(cl) > 2 else "missing_id" if None in ids
-                    else "same_id" if len(set(ids)) < 2 else "mergeable")
+            kind = ("placeholder_team" if _has_placeholder_side(r["guard"], p_ids)
+                    else "cluster_3plus" if len(cl) > 2 else "missing_id" if None in ids
+                    else "same_id" if len(set(ids)) < 2
+                    else "contradicting_scores" if _scores_contradict(cl[0]["guard"], cl[1]["guard"])
+                    else "mergeable")
             out.append((kind, sorted(cl, key=lambda x: x["id"])))
     return out, seen
 
@@ -518,6 +545,7 @@ def main(argv=None) -> int:
         return db_copy.EXIT_REFUSED
     try:
         rows = load(con, a.competition, a.source)
+        p_ids = placeholder_ids(con, a.competition, a.source)
     finally:
         con.close()
     form = "read-only" if kind == "live" else "read-only, copy: mode=ro&immutable=1"
@@ -525,14 +553,16 @@ def main(argv=None) -> int:
     rek = [r for r in rows if r["prev"]]
     print(f"1. rows {len(rows)} · re-keyed in place (carry {a.source}_prev) {len(rek)} · source-id classes "
           f"{dict(sorted(Counter(_sid_class(r['sid']) for r in rows).items()))}")
-    cl, in_cluster = clusters(rows)
+    cl, in_cluster = clusters(rows, p_ids)
     kinds = Counter(k for k, _ in cl)
     print(f"2. natural-key clusters (same home+away, kickoffs ≤{WINDOW_H}h): {sum(kinds.values())} · "
           f"mergeable (different ids) {kinds['mergeable']} · SAME id {kinds['same_id']} · "
           f"missing id {kinds['missing_id']} · 3+ rows {kinds['cluster_3plus']}")
+    print(f"   refused by the twin guard (never merged): placeholder team on a side {kinds['placeholder_team']} · "
+          f"two full scores that differ {kinds['contradicting_scores']}")
     print(f"   id-class pattern per cluster: "
           f"{dict(Counter((k, tuple(_sid_class(x['sid']) for x in xs)) for k, xs in cl).most_common(8))}")
-    for k in ("mergeable", "same_id", "missing_id", "cluster_3plus"):
+    for k in ("mergeable", "same_id", "missing_id", "cluster_3plus", "placeholder_team", "contradicting_scores"):
         for _, xs in [z for z in cl if z[0] == k][:2]:
             print(f"   e.g. [{k}]")
             for x in xs:

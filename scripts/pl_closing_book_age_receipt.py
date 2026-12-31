@@ -19,6 +19,9 @@ The addendum's frame, verbatim in part: "Each is SIZED BEFORE ANYTHING CHANGES: 
 it, no change to v22, to the injuries feed (434 item 4 stands) or to the Desk." The "from the code" half and "what it
 would take" are prose for the PR body and #348; this script is the stored-odds half.
 
+THE SOURCE (addendum 478 item 1(c)): the host's own exports directory for the season (a read of the whole season runs
+there, on a daily backup, by the architect's block), the mirror for 14 days, the laptop's exports/host "not kept current, never the season".
+
 WHAT IT READS (law 1: every key below was read from the code at origin/main 841eba24):
 - THE PAGES: --exports, a flat directory of closing_*.json or a tree of dated folders <YYYY-MM-DD>/ (the mirror's
   host/), read with the rules of scripts/pl_injury_classification_receipt.py (closing_dirs: the directory, then each

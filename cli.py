@@ -992,6 +992,9 @@ def _dedupe_outcome(r, orphans):
 
 
 @cli.command("merge-teams")
+@click.option("--db", "db_path", default=None, metavar="COPY",
+              help="Dry run a .backup copy instead of the live DB (mode=ro + immutable=1; never under data/, never the "
+                   "live DB, no sidecar beside it). Never with --apply.")
 @click.option("--apply", is_flag=True, help="MERGE the named pairs (default: dry run, writes nothing).")
 @click.option("--pair", "pairs", multiple=True, metavar="KEPT:MERGED",
               help="With --apply: a pair to merge, by its two ids as the dry run printed them (repeatable). "
@@ -999,25 +1002,48 @@ def _dedupe_outcome(r, orphans):
 @click.option("--backup", "backup_path", default=None,
               help="Required with --apply: a .backup file taken just before (integrity checked; its teams count "
                    "must equal the live DB's), as dedupe-matches has it.")
-def merge_teams_cmd(apply, pairs, backup_path):
+def merge_teams_cmd(db_path, apply, pairs, backup_path):
     """ONE PROGRAM IS ONE TEAM ROW (ARCHITECT 2026-10-12, addendum 44 item 3; #426, #358). Two team rows are a
     candidate pair only when their names are equal once unescaped and reduced to letters and digits without case,
     their sport is the same, no stored game has the two playing each other, and no day holds a game of each.
     --apply: the lower id keeps its row, every reference to the other is re-pointed, the other row's provider id is
     recorded on it, and the emptied row is deleted. Anything else is listed and left; a unique-table conflict or a
     reference the command does not know refuses the pair, naming the table. Nothing is applied before the
-    architect has read the dry run."""
+    architect has read the dry run.
+    The file (ARCHITECT 2026-12-25, addendum 808 item 2(a); #1379): the dry run opens the live DB read-only (mode=ro),
+    or with --db COPY a .backup copy (mode=ro + immutable=1); --apply writes the live DB only. A database file that is
+    absent is refused before anything is opened, the backup included, and never created. The dry run refuses a file it
+    cannot read in one line. Each of these exits 2. (Beside a live file in WAL mode that nothing else holds open, SQLite
+    itself leaves its -wal and -shm on a read-only open, as every mode=ro read of the live DB does.)"""
     import json as _json
+    import os as _os
     import sqlite3
+    from pathlib import Path
 
+    from src.db import database as _db
     from src.db.schema import Team as _T
     from src.ingestion import team_merge as tm
     from src.timeutil import utc_now_naive
 
     if not settings.database_url.startswith("sqlite:///"):
         raise click.ClickException("merge-teams reads a SQLite database only")
+    if db_path is not None and apply:
+        raise click.UsageError("REFUSED: --db reads a copy and a copy is never written; --apply runs on the live DB "
+                               "only, after the dry run.")
     if pairs and not apply:
         raise click.UsageError("--pair names a pair to merge and is read only with --apply")
+
+    def refused(why):
+        click.echo(f"MERGE-TEAMS REFUSED: {why}")
+        raise SystemExit(2)
+
+    # the live file as this command has always named it: the URL's own text, percent escapes kept (_live_db_files)
+    live = Path(settings.database_url.replace("sqlite:///", ""))
+    needed = [live]
+    if apply:                                    # and the file the app's sessions open, where the backup check counts
+        url = _db.SessionLocal.kw["bind"].url
+        if url.get_backend_name() == "sqlite" and url.database and url.database != ":memory:":
+            needed.append(Path(_os.path.abspath(url.database.removeprefix("file:"))))     # as SQLAlchemy opens it
     if apply:
         # addendum 50 item 5(a): "--apply without a pair is refused"; the pairs are read before anything is opened
         if not pairs:
@@ -1027,10 +1053,42 @@ def merge_teams_cmd(apply, pairs, backup_path):
             named = [tm.parse_pair(x) for x in pairs]
         except ValueError as e:
             raise click.UsageError(f"REFUSED: {e}")
-        _verify_backup(backup_path, "teams", _T)
-    con = sqlite3.connect(settings.database_url.replace("sqlite:///", ""), isolation_level=None)
+    if db_path is None:
+        for f in needed:                         # 808 item 2(a)(i) and (iii): before the backup's open too
+            try:
+                f = f.resolve()
+                found = f.is_file()
+            except (OSError, RuntimeError) as e:                    # an unreadable folder, a symlink loop
+                refused(f"{f} cannot be read ({type(e).__name__}: {e}); nothing read")
+            if not found:
+                refused(f"no database at {f}; merge-teams never creates one (law 5); nothing read")
+        if apply:
+            _verify_backup(backup_path, "teams", _T)
+        path, mode = live.resolve(), "rw" if apply else "ro"        # neither mode creates a database
+        try:
+            con = sqlite3.connect(path.as_uri() + f"?mode={mode}", uri=True, isolation_level=None)
+        except sqlite3.Error as e:
+            refused(f"{path} cannot be read ({type(e).__name__}: {e}); nothing written")
+    else:
+        from src.walters import db_copy
+        try:
+            path = db_copy.check_copy(db_path)
+            if any(path.samefile(f) for f in _live_db_files()):
+                raise db_copy.CopyRefused(f"REFUSED: --db {db_path} is the live DB: --db reads a .backup copy only; "
+                                          "nothing read")
+            con = db_copy.connect_copy(path)
+        except db_copy.CopyRefused as e:
+            refused(str(e).removeprefix("REFUSED: "))
+        except (OSError, RuntimeError) as e:     # the live path cannot be compared with: never read as "another file"
+            refused(f"--db {db_path}: the live DB's path cannot be checked against it ({type(e).__name__}: {e}); "
+                    "nothing read")
     try:
-        p = tm.plan(con)
+        try:
+            p = tm.plan(con)
+        except sqlite3.DatabaseError as e:       # not a database, empty, behind the code, or locked: SQLite says which
+            refused(f"{path} cannot be read ({type(e).__name__}: {e}); nothing written")
+        if db_path is not None:
+            click.echo(f"MERGE-TEAMS · reads the copy {path} (mode=ro + immutable=1)")
         click.echo(f"MERGE-TEAMS · {'APPLY' if apply else 'DRY RUN (nothing written)'} · candidate pairs "
                    f"{len(p['candidates'])} · listed and left {len(p['left'])}")
         ent = p["entity_names"]
@@ -1039,7 +1097,7 @@ def merge_teams_cmd(apply, pairs, backup_path):
         for sp, v in sorted(ent.items()):
             for tid, name in v:
                 click.echo(f"    {sp} team {tid} {name!r}")
-        click.echo(f"  references read from the live DB: {', '.join(p['refs'])}")
+        click.echo(f"  references read from the {'live DB' if db_path is None else 'copy'}: {', '.join(p['refs'])}")
         if p["unknown_refs"]:
             click.echo(f"  columns the command does not know (a pair with rows there is refused): "
                        f"{', '.join(p['unknown_refs'])}")

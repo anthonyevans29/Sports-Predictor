@@ -314,13 +314,14 @@ def test_the_roadmap_lane_names_the_declaration_and_the_step_done():
     # addendum 309 item 3(1): ONE dated step, NCAA_2027_STEP verbatim — owner architect, due 2027-02-01, the ruling
     # cited in its text
     # ARCHITECT 2026-12-25 10:52 ET, addendum 809 item 1 (808 item 2(b)): #1379's step goes on this lane "a new step,
-    # owner code, due 2027-01-08, placed in due order, no moved line", so it stands before the declaration and is next
+    # owner code, due 2027-01-08, placed in due order, no moved line", so it stands before the declaration. Done
+    # 2026-12-31 on #1398's merge (ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 2(d)): the declaration is next
     assert len(ln["steps"]) == 7 and ln["earliest_live"] is None
     new, st = ln["steps"][5], ln["steps"][6]
-    assert (new["what"], new["owner"], new["due"], new["done"]) == (
+    assert (new["what"], new["owner"], new["due"], new["done"]["date"]) == (
         "merge-teams' copy mode, one PR (addendum 500 item 3(c), re-dated by 808 item 2(a)); #1379", "code",
-        "2027-01-08", None)
-    assert roadmap.next_step(ln) == (6, new) and [s for s in ln["steps"] if s["done"] is None] == [new, st]
+        "2027-01-08", "2026-12-31")
+    assert roadmap.next_step(ln) == (7, st) and [s for s in ln["steps"] if s["done"] is None] == [st]
     assert st["what"].startswith(NCAA_2027_STEP + " (ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1)")
     assert (st["owner"], st["due"], st["done"]) == ("architect", "2027-02-01", None)
     (mv,) = ln["moved"]

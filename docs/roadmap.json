@@ -261,7 +261,10 @@
           "what": "merge-teams' copy mode, one PR (addendum 500 item 3(c), re-dated by 808 item 2(a)); #1379",
           "owner": "code",
           "due": "2027-01-08",
-          "done": null
+          "done": {
+            "date": "2026-12-31",
+            "receipt": "#1398, merged at 24fe356e 2026-12-31T14:34:50Z, head e513314f (read whole and ruled merge-ready, addendum 842 item 2); done-marked by ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 2(d), verbatim: \"(d) DEV 1: the roadmap's step on lane ncaa for #1379 is marked by a roadmap PR after the merge.\""
+          }
         },
         {
           "what": "the 2027 college candidate declares, with 302 item 3's spread pre-check on the declared constants before any gate run (ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1): \"not `closed` while #79 is open. The lane takes state `to declare` (the vocabulary's word NHL's lane uses) with ONE dated step\"; owner architect, due 2027-02-01, \"a commitment to do the step, 59 item 5(c)\")",

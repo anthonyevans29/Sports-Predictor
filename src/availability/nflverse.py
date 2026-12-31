@@ -115,12 +115,22 @@ How it reads and writes (law 1: every column by its name, as 259 item 1 read the
   refusal after a payload was kept leaves no orphan either: a --file's copy made by the run is removed (exit 2); a
   fetch is written as a `failed` observation keeping the path (Codex on #841, round 1).
 - THE WRITE: one record.write_observation per run (one fetch, one observation, 252 item 3(a); a retried chain step
-  is another run), under the chains' DB
-  lock (sp_common.sync_lock, a no-op inside a chain), the store's state read mode=ro under the same lock. A missing DB
-  file or an unmigrated store is refused before any call. No update or delete path (the record's triggers stand).
+  is another run). THE LOCK (ARCHITECT 2026-12-31, addendum 849 item 5(a), #1430: "the provider is asked with no lock
+  held, the lock is taken for each write alone"): the release file is asked for, streamed, kept and parsed with no
+  lock taken by this job; the chains' DB lock (sp_common.sync_lock) is taken for the write, and the store's state is
+  read again under it, mode=ro, so the new rows are judged against what is stored then. The observation keeps its
+  answer's time. Rows are never stored behind rows stamped later (the as-of read takes the loads in the order they
+  were recorded): where another run stored such rows while this one waited, the fetch is a `failed` observation, its
+  file kept, and the next read brings the rows. A run stopped while it waits leaves its kept file with no row; one
+  whose lock never comes free (sp_common.db_lock's three hours) is refused in one line that names that file (exit 2;
+  ARCHITECT 2026-12-31, addendum 860 item 1(b)). Inside a chain step sync_lock is a no-op: the chain's own run holds
+  the lock around every step.
+  A missing DB file or an unmigrated store is refused before any call. No update or delete path (the record's triggers
+  stand).
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import os
@@ -326,6 +336,18 @@ def watermark(s) -> datetime | None:
     from src.db.schema import AvailabilityObservation as O
     return s.execute(select(func.max(A.source_stamp)).join(O, O.id == A.observation_id)
                      .where(O.source == SOURCE)).scalar()
+
+
+def overtaken_refusal(s, fetched_at: datetime) -> str | None:
+    """Why a fetch's new rows may not be stored now: the record holds rows of the source stamped after its answer."""
+    from sqlalchemy import func, select
+
+    from src.db.schema import AvailabilityObservation as O
+    newest = s.execute(select(func.max(O.fetched_at)).where(O.source == SOURCE, O.rows_asserted > 0)).scalar()
+    if newest is None or newest <= fetched_at:
+        return None
+    return (f"REFUSED: another run stored rows at {newest}, after this file's answer ({fetched_at}): no row of this "
+            "file is stored behind them; the next read brings what it holds")
 
 
 def stored_complete_groups(s) -> dict:
@@ -849,7 +871,7 @@ def _assertions(parsed: Parsed, wm: datetime | None, tmap: dict, ambiguous: set,
 
 
 def _db_lock():
-    """The chains' DB lock (#569), as cup_lineups_live._db_lock takes it: a no-op inside a chain step."""
+    """The chains' DB lock (#569), for the write alone (849 item 5(a)): a no-op inside a chain step."""
     import sys
     hosting = str(Path(__file__).resolve().parents[2] / "deploy" / "hosting")
     if hosting not in sys.path:
@@ -857,6 +879,17 @@ def _db_lock():
     import sp_common
     return sp_common.sync_lock(on_wait=lambda p: print(f"… waiting for the DB lock {p} (a chain or closing run holds "
                                                        "it)", flush=True))
+
+
+def _no_lock_refusal(e: Exception, got: Got | None) -> str:
+    """The refusal of a run by hand whose DB lock never came free (ARCHITECT 2026-12-31, addendum 860 item 1(b)): "It
+    ends in one line as a refusal, and the line says what was kept". `got` is the fetch, None for a --file. A read that
+    had brought no file says why: the `failed` observation that would have carried its error is not written."""
+    if got is not None and got.changed:
+        kept = f"the file it fetched is kept as {got.payload_path} (sha256 {got.sha256[:16]})"
+    else:
+        kept = "no file kept" + (f"; the read had failed: {got.error}" if got is not None and got.error else "")
+    return f"REFUSED: {e} (a chain or closing run holds it): no observation written, {kept}"
 
 
 def _after_a_refused_write(got: Got, e: Exception, *, hand_carried: bool) -> None:
@@ -933,22 +966,42 @@ def _run_args(season, file, *, http_get, now_fn) -> Ingest:
         copy.unlink(missing_ok=True)
 
 
+def _previous(s, endpoint: str) -> tuple[str, str, str] | None:
+    if not rec.migrated(s):
+        raise Refused("REFUSED: migrate_availability_record.py has not run (the tables and their marker); "
+                      "nothing fetched, nothing written")
+    return previous_observation(s, endpoint)
+
+
 def _run(season: int, local, endpoint: str, *, http_get, now_fn) -> Ingest:
     """run() past its argument checks; `local` is a --file's (name, temporary copy, its sha256), else None."""
     from src.db.database import readonly_scope
-    if local is not None:
-        parsed_local = read_file(local[1])          # the copy: refused before anything is kept or written
-    with _db_lock():
+    parsed_local = read_file(local[1]) if local is not None else None    # the copy: refused before anything is kept
+    got = parsed_fetch = unreadable = None
+    if local is None:
         with readonly_scope() as s:
-            if not rec.migrated(s):
-                raise Refused("REFUSED: migrate_availability_record.py has not run (the tables and their marker); "
-                              "nothing fetched, nothing written")
-            prev_obs = previous_observation(s, endpoint)
-            prev = prev_obs[:2] if prev_obs else None
-            wm = watermark(s)
-            tmap, ambiguous = team_map(s)
-            last_complete = stored_complete_groups(s)
-        pre = None
+            prev_obs = _previous(s, endpoint)       # refused here: nothing fetched, nothing written
+        if http_get is None:
+            import requests
+            http_get = requests.get
+        got = fetch(season, prev_obs and prev_obs[:2], http_get=http_get, now_fn=now_fn)     # no lock is held
+        if not got.error and got.changed and not got.restored:
+            try:
+                parsed_fetch = read_file(PAYLOAD_BASE / got.payload_path)
+            except Refused as e:
+                unreadable = e
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(_db_lock())
+        except TimeoutError as e:                   # the lock's own: raised before anything under it has run
+            raise Refused(_no_lock_refusal(e, got)) from None
+        overtaken = pre = None
+        with readonly_scope() as s:                 # another run may have written while this one asked
+            if local is not None:
+                prev_obs = _previous(s, endpoint)
+            else:
+                overtaken = overtaken_refusal(s, got.fetched_at)
+            wm, (tmap, ambiguous), last_complete = watermark(s), team_map(s), stored_complete_groups(s)
         if local is not None:
             now = now_fn()
             why = future_refusal(parsed_local, now) or older_refusal(parsed_local, wm)
@@ -960,16 +1013,12 @@ def _run(season: int, local, endpoint: str, *, http_get, now_fn) -> Ingest:
             why = writer_refusal(pre_rows)
             if why:
                 raise Refused(f"{why}; nothing copied, nothing written")
-            got = from_file(local[1], local[0], local[2], prev, now)
-        else:
-            if http_get is None:
-                import requests
-                http_get = requests.get
-            got = fetch(season, prev, http_get=http_get, now_fn=now_fn)
+            got = from_file(local[1], local[0], local[2], prev_obs and prev_obs[:2], now)
         ing = Ingest(got=got, watermark=wm)
         rows: list = []
         if not got.error and (not got.changed or got.restored):
-            ing.status = unchanged_status(prev_obs[2] if prev_obs else None)    # #1003, 382 item 3
+            # #1003, 382 item 3: the status of the payload it is unchanged FROM: the one a fetch was asked against
+            ing.status = unchanged_status(prev_obs[2] if prev_obs else None)
         if got.error:
             ing.status = "failed"
         elif got.changed and not got.restored:   # a restore is recorded as a byte-identical answer (274 item 3(1))
@@ -978,12 +1027,15 @@ def _run(season: int, local, endpoint: str, *, http_get, now_fn) -> Ingest:
                     parsed, ing, rows = parsed_local, pre, pre_rows
                     ing.got = got
                 else:
-                    parsed = read_file(PAYLOAD_BASE / got.payload_path)
-                    why = future_refusal(parsed, got.fetched_at) or older_refusal(parsed, wm)
+                    if unreadable is not None:
+                        raise unreadable
+                    parsed = parsed_fetch
+                    older = older_refusal(parsed, wm)
+                    why = future_refusal(parsed, got.fetched_at) or (older and (overtaken or older))
                     if why:
                         raise Refused(why)          # a fetched file: a failed observation, the file kept (evidence)
                     rows = _assertions(parsed, wm, tmap, ambiguous, got.fetched_at, last_complete, ing)
-                    why = writer_refusal(rows)
+                    why = writer_refusal(rows) or (overtaken if rows else None)
                     if why:
                         raise Refused(why)          # the writer's own rule: the same failed observation, file kept
             except Refused as e:
@@ -1015,7 +1067,7 @@ def _run(season: int, local, endpoint: str, *, http_get, now_fn) -> Ingest:
 
 __all__ = ["SOURCE", "KIND", "COLUMNS", "ATTR_COLUMNS", "FIRST_SEASON", "RELEASE_URL", "TIMEOUT", "ATTRIBUTION",
            "Refused", "Parsed", "Got", "Ingest", "current_season", "release_url", "season_refusal", "header_refusal",
-           "read_file", "future_refusal", "older_refusal", "status_error", "FUTURE_SKEW", "team_map", "watermark",
+           "read_file", "future_refusal", "older_refusal", "overtaken_refusal", "status_error", "FUTURE_SKEW", "team_map", "watermark",
            "stored_complete_groups", "previous_payload", "previous_observation",
            "unchanged_status", "lost_refusal", "stored_etag", "fetch", "snapshot_copy",
            "from_file", "writer_refusal", "run"]

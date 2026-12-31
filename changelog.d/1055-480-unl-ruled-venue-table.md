@@ -3,7 +3,7 @@
 - **src/ingestion/intl_venues.py:** a ruled line decides; with no line the stored country stands only where the provider's by-id answer names the same one; the rest is unknown, with its cause in the row's `rule`.
   - A played game's flag moves only by the receipted `intl-venue-override --apply`; the daily run counts it as pending. A game to come is derived at once.
   - The daily run asks the by-id answer for the grounds of games to come and of new rows, the soonest first, and keeps each. **Cost: one call a ground, once, at most 60 a run.**
-  - The country a row holds no longer depends on which countries the day read.
+  - The country a row holds no longer depends on which countries the day read. Where the provider lists a new row's ground under several, the by-id answer chooses, a ground with a line included; none is stored until it is there.
 - **cli.py `intl-venue-override [--db COPY] [--venues-dir DIR] [--by-id-dir DIR] [--apply]`:** new; a dry run by default. **`intl-venue-sync`:** `--by-id-dir`, `--max-by-id-calls`, and two count lines.
-- **src/walters/intl_home_abroad.py:** the receipt names the ruled line's country where a line decides the flag.
-- **tests/test_intl_venue_override.py:** 92 cases, with invented venue ids. Nothing was run on a stored game.
+- **src/walters/intl_home_abroad.py:** the receipt names the ruled line's country where a line decided the flag, read from the row's own rule.
+- **tests/test_intl_venue_override.py:** 103 cases, with invented venue ids. Nothing was run on a stored game.

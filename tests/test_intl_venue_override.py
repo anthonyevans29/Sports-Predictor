@@ -544,6 +544,60 @@ def test_433_a_new_rows_country_never_depends_on_which_countries_the_day_read(fr
     assert _stored(ids)["new"][:2] == (flag, country)
 
 
+class Lists(Provider):
+    """Answers /venues?country from a dict too (country -> its rows)."""
+
+    def __init__(self, countries, by_id=None):
+        super().__init__(by_id)
+        self.countries = countries
+
+    def _get(self, path, params):
+        return {"response": self.countries[params["country"]]} if set(params) == {"country"} else super()._get(
+            path, params)
+
+
+@pytest.mark.parametrize("by_id", ["Alba", "Borduria"])
+def test_a_ruled_grounds_country_is_the_by_id_answers_too_and_none_until_it_is_there(fresh_db, tmp_path, table, by_id):
+    """The line decides the flag; the stored country stays the provider's (160 item 3's own flag), so where the provider
+    lists the ground under two it is never the first by name. Its answer is asked for last."""
+    rows = {"line": ("Alba", 990001, None, None, None, datetime(2091, 5, 1)),
+            "plain": ("Alba", 990010, None, None, None, FUTURE)}
+    ids = _world(rows)
+    save, vd = _saves(tmp_path, {k: r[1] for k, r in rows.items()}, COUNTRIES)
+    p = Provider({990001: by_id, 990010: "Alba"})
+    _sync(save, vd, p, max_by_id_calls=1)
+    assert p.asked == [990010] and _stored(ids)["line"][:2] == (False, None) and _stored(ids)["plain"][1] == "Alba"
+    assert iv.rederive(cohort_ids=set(), venues_dir=vd)["unchanged"] == 2
+    _sync(save, vd, p)
+    assert p.asked == [990010, 990001] and _stored(ids)["line"][:2] == (False, by_id)
+    assert iv.rederive(cohort_ids=set(), venues_dir=vd)["unchanged"] == 2
+
+
+def test_a_ruled_ground_listed_under_two_countries_needs_no_folder(fresh_db, tmp_path, table):
+    ids = _world({"line": ("Alba", 990001, None, None, None, FUTURE), "b": ("Borduria", None, None, None, None, FUTURE)})
+    save, _ = _saves(tmp_path, {"line": 990001, "b": None}, {})
+    iv.sync(save, client=Lists(COUNTRIES), now=CLOCK)
+    assert _stored(ids)["line"][:2] == (False, None)
+
+
+def test_a_played_row_with_no_country_is_never_given_the_first_by_name(fresh_db, tmp_path, table):
+    ids = _world({"played": ("Alba", 990020, None, None, R)})
+    save, vd = _saves(tmp_path, {"played": 990020}, BOTH)
+    r = _sync(save, vd)
+    assert _stored(ids)["played"] == (None, None, R) and _counts(r) == {"played_not_asked": 1}
+
+
+def test_480_d_is_read_from_the_days_own_answers_where_no_folder_keeps_them(fresh_db, tmp_path, table):
+    """--by-id-dir alone: the country answers are asked and not saved, and different grounds are still told apart."""
+    ids = _world({"grounds": ("Alba", 990030, None, None, None, FUTURE),
+                  "b": ("Borduria", 990012, None, None, None, FUTURE)})
+    save, _ = _saves(tmp_path, {"grounds": 990030, "b": 990012}, {})
+    p = Lists(COUNTRIES, {990030: "Alba", 990012: "Borduria"})
+    iv.sync(save, client=p, now=CLOCK, by_id_dir=str(tmp_path / "kept"))
+    assert p.asked == [990012] and _flags(ids) == {"grounds": None, "b": False}
+    assert iv.TWO_GROUNDS in _stored(ids)["grounds"][2]
+
+
 def test_a_ground_no_longer_served_is_no_news_of_a_played_game_and_unknown_for_one_to_come(fresh_db, tmp_path, table):
     ids = _world({"played": ("Alba", 990010, "Alba", False, R), "to come": ("Alba", 990010, "Alba", False, R, FUTURE)})
     save, vd = _saves(tmp_path, {"played": None, "to come": None}, COUNTRIES, {990010: "Alba"})
@@ -977,3 +1031,20 @@ def test_the_home_abroad_receipt_names_the_country_the_flag_came_from(fresh_db, 
         after = ha.receipt(s)
     assert after["teams"][0]["abroad"] == 3 and after["teams"][0]["venue_countries"] == {"Alba": 3}
     assert "the ruled line's where one decides the row" in ha.format_receipt(after)
+    # a line that changes or goes: until --apply the flag is still the old line's, and so is the country named
+    for lines in ([{**LINES[0], "country": "Borduria", "addendum": 905}], []):
+        table(lines)
+        with session_scope() as s:
+            assert ha.receipt(s)["teams"][0]["venue_countries"] == {"Alba": 3}
+
+
+@pytest.mark.parametrize("rule, country", [
+    (None, None), ("", None), (R, None),
+    (iv.derive(990001, "Borduria", "Alba", iv.Sources({990001: {"country": "Côte (North)", "addendum": 901,
+                                                                "ruled": "2091-01-08"}}))[1], "Côte (North)"),
+    (iv.derive(990001, "Borduria", "Alba", iv.Sources({990001: {"country": None, "addendum": 901,
+                                                                "ruled": "2091-01-08"}}))[1], None),
+    (iv.derive(990010, "Alba", "Alba", iv.Sources())[1], None),                         # no line: "not asked"
+])
+def test_the_country_of_a_line_is_read_back_from_the_rows_own_rule(rule, country):
+    assert iv.ruled_country(rule) == country

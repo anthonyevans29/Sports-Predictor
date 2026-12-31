@@ -7,6 +7,7 @@
 - **Found while rebuilding, three things:**
   - Which country a row is stored with depended on which home countries a day's run happened to read, since a ground is listed under more than one. A row now keeps its country while its venue id stands, and a new row takes the one its ground already has.
   - The daily run could fill the unknown flag of a game already played, a cohort fixture's included, with no receipt. It no longer does.
-  - The home-abroad receipt printed the stored country beside a flag that a line had decided. It now prints the line's.
+  - The home-abroad receipt printed the stored country beside a flag that a line had decided. It now prints the line's, read from the row's own rule and not from the table as it is now.
+- **The automatic review of the rebuild found three small things, all fixed in one round:** a new row at a ground with a line was stored with the first country by name where the provider lists it under several, though a kept answer named the other; different grounds under one id were not told apart in a run that keeps its by-id answers and not its country answers (no chain runs it so); and the home-abroad receipt read a line as it is now, where a played row still stands on the line it was derived from.
 - **The author's choices, each a question in #1055 with its default:** a ground not asked yet is a state of its own; a known flag of a game to come is unknown until its ground is asked; 60 by-id calls a run; `--apply` is refused while any ground without a line has no answer kept.
 - **Next:** the architect's lines, by an addendum; then the blocks named in #1055, in its order. PR TWO (#336) follows.

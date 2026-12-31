@@ -38,8 +38,8 @@ the line."
     (provider_flag) for the read reported both ways (160 item 3; 161 item 2). WHICH COUNTRY A ROW HOLDS NEVER DEPENDS ON
     THE DAY: a ground is listed under more than one country, and a run reads the answers of its own home countries (433
     item 2(a)). A row keeps the country it was stored with while its venue id stands; a new one takes a country already
-    stored for that id, else one a saved answer names, the one the by-id answer names too where there is a choice
-    (none is stored until that answer is there).
+    stored for that id, else one a saved answer names, the one the by-id answer names too where there is a choice, a
+    ground with a line included (none is stored until that answer is there).
   - A PLAYED fixture's flag moves only by the receipted, guarded `intl-venue-override --apply` (160 item 2: "the
     re-derivation is receipted per row changed"; 160 item 3's stop; confirmed by 431 item 2(a)): the daily run keeps
     the stored flag and rule and counts the row as pending. The one thing it writes on such a row is the end of a
@@ -198,6 +198,14 @@ def derive(vid, venue_country, home_country, src: Sources) -> tuple[bool | None,
     return None, f"{NEUTRAL_V3_RULE} · {RULED_TAG}: venue {vid} unknown, no line ({why}; 480 item 1)", why
 
 
+def ruled_country(rule) -> str | None:
+    """The country of the ruled line that a stored flag was derived from, read back from the row's own rule; None where
+    no line decided it, or the line said UNKNOWN. Not from the table as it is now: a played row keeps its flag and its
+    rule until --apply, whatever happens to its line before then."""
+    m = re.search(re.escape(RULED_TAG) + r": venue -?\d+ -> (.+) \(addendum \d+, ruled [^)]+\)$", rule or "")
+    return m.group(1) if m and m.group(1) != UNKNOWN else None
+
+
 def _one_ground(a: dict, b: dict) -> bool:
     """Two rows of one id name one ground: every one of city and name that both serve is the same. Nothing to compare
     is not the same ground (law 4)."""
@@ -317,7 +325,7 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
             client = APIFootballAdapter()
         except ValueError as e:
             raise VenueError(f"REFUSED: {e}") from None
-    named, keys, calls = defaultdict(set), Counter(), 0
+    named, served, keys, calls = defaultdict(set), defaultdict(list), Counter(), 0
     for c in countries:
         payload = saved[c]
         if payload is None:
@@ -329,10 +337,11 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
             keys.update(v.keys())          # count KEYS (law-1 receipt); update(dict) would add values
             if v.get("id") is not None:
                 named[v["id"]].add(v.get("country"))
+                served[v["id"]].append(v)
     if named and not {"id", "country"} <= set(keys):
         raise VenueError("REFUSED (law 1): /venues response lacks id/country; keys served: " + ", ".join(sorted(keys)))
     unread: list[str] = []
-    lists = saved_grounds(venues_dir, unread) or {}
+    lists = saved_grounds(venues_dir, unread) or served      # no folder: this run's own answers, so (d) is read there too
     held = defaultdict(set)                          # venue id -> the countries its stored rows hold
     for vid, vc, _ in stored.values():
         if vid is not None and vc:
@@ -376,8 +385,8 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
             if g.at_once and why == NOT_ASKED:
                 table["unasked"] += 1
                 table["unasked_was_known"] += existing and r.neutral_v3 is not None
-                if len(g.choice) > 1:
-                    vc = None                                        # the answer that chooses between them is to come
+            if len(g.choice) > 1 and why in (NOT_ASKED, LINE) and vid not in src.answers:
+                vc = None                                            # the answer that chooses between them is to come
             if existing and (r.venue_id, r.venue_country, r.home_country, r.neutral_v3, r.rule) != (
                     vid, vc, hc, flag, rule):
                 r.derived_at = utc_now_naive()               # the flag's ingest time moves only when the row does
@@ -447,12 +456,15 @@ BY_ID_FAILURES = 3                                   # by-id calls that may fail
 def _by_id_answers(grounds: list[Ground], src: Sources, kept_in, cap, client) -> tuple[Sources, dict]:
     """The by-id answers of one ingest: those kept on this machine for every ground in the rows, and one call, kept
     before it is used, for each ground without one that a row derived at once stands on: the soonest kickoff first, cap
-    calls a run. A call that fails is passed over, so one ground never keeps the others waiting, and BY_ID_FAILURES of
-    them end the asking. What is left is asked by the next run, and unknown until then; the ingest goes on."""
+    calls a run. A ground with a line needs its answer only to choose the country it is stored with, where the provider
+    lists it under several: asked after the others, and never a reason to refuse. A call that fails is passed over, so
+    one ground never keeps the others waiting, and BY_ID_FAILURES of them end the asking. What is left is asked by the
+    next run, and unknown until then; the ingest goes on."""
     r = {"calls": 0, "kept": 0, "not_asked": 0, "stopped": None, "unread": []}
-    wait = [g for g in grounds if basis(g.vid, g.country(src), src) == NOT_ASKED]
-    if wait and not kept_in and any(g.at_once for g in wait):
-        n = len({g.vid for g in wait if g.at_once})
+    why = {g.mid: basis(g.vid, g.country(src), src) for g in grounds}
+    wait = [g for g in grounds if why[g.mid] == NOT_ASKED or (why[g.mid] == LINE and len(g.choice) > 1)]
+    n = len({g.vid for g in wait if g.at_once and why[g.mid] == NOT_ASKED})
+    if n and not kept_in:
         raise VenueError(f"REFUSED: {n} grounds need the provider's answer by id (480 item 1(b)) and there is "
                          "no folder to keep it in: name --venues-dir; nothing written")
     if not wait or not kept_in:
@@ -464,7 +476,8 @@ def _by_id_answers(grounds: list[Ground], src: Sources, kept_in, cap, client) ->
         except vb.ByIdRefused:
             r["unread"].append(vb.answer_path(kept_in, vid).name)
     r["kept"] = len(answers)
-    soonest = sorted((g for g in wait if g.at_once), key=lambda g: (not g.to_come, g.kickoff or datetime.max, g.mid))
+    soonest = sorted((g for g in wait if g.at_once),
+                     key=lambda g: (why[g.mid] == LINE, not g.to_come, g.kickoff or datetime.max, g.mid))
     ask = [vid for vid in dict.fromkeys(g.vid for g in soonest) if vid not in answers]
     unread, failed = set(r["unread"]), []
     try:

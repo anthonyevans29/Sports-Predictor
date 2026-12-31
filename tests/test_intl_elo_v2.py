@@ -96,9 +96,11 @@ def test_venue_sync_route_b_derives_v3_and_plans(tmp_path):
         calls = []
 
         def _get(self, path, params):
-            self.calls.append(params["country"])
             served = {"Germany": [{"id": 9001, "country": "Germany"}, {"id": 9002, "country": "Germany"}],
                       "France": [{"id": 9003, "country": "France"}]}
+            if "id" in params:                  # 480 item 1(b): the by-id answer names the same country
+                return {"response": [v for vs in served.values() for v in vs if v["id"] == params["id"]]}
+            self.calls.append(params["country"])
             return {"response": served.get(params["country"], [])}
 
     vd = tmp_path / "venues"

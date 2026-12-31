@@ -1,0 +1,7 @@
+**2026-12-31 — PR ONE of lane unl rebuilt on the ruled venue table (addendum 480 item 1; ordered now by addendum 841 item 5(c); #1055, #276, #220).**
+- **Ruling (480 item 1, in part):** "THE CORRECTED FLAGS COME FROM A RULED TABLE IN THE REPOSITORY, KEYED BY THE PROVIDER'S VENUE ID. [...] WHERE NO LINE EXISTS the stored country stands, on one condition: the by-id answer names the same country. [...] The table changes only by an addendum that names the line."
+- **Ruling (841 item 5(c), in part):** "Rebuild #1055 now on the ruled table's shape (480 item 1(a) to (e)), holding the two lines that stand and no other. [...] nothing is computed on a corrected flag of a stored game (480 item 3(d)); its tests use invented ids; and it is not merged before the lines are ruled".
+- **Built:** the table as a data file with the two lines, 2618 and 3989; one derivation for the daily ingest and the receipted re-derivation; the by-id condition read from answers kept on the machine.
+- **Kept from the first build:** the receipt per row, the stop above two cohort fixtures, `--apply` by the architect's block alone, and 431 item 2(c)'s rule for a game still to come.
+- **Found while rebuilding:** which country a row is stored with depended on which home countries a day's run happened to read, since a ground is listed under more than one. A row now keeps the country it was stored with while its venue id stands.
+- **Next:** the architect's lines, by an addendum; then the blocks named in #1055, in its order. PR TWO (#336) follows.

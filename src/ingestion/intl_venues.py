@@ -19,23 +19,34 @@ run on the laptop as an ingest step before v2's run; derived, labelled."
 plan. --venues-dir saves (and on a re-run replays) the /venues responses.
 Never touches data/. Upsert; never deletes.
 
-VENUE-COUNTRY OVERRIDES (ARCHITECT 2026-10-23, addendum 160 item 2, verbatim in part: "(a) a venue-country override,
-keyed by venue id, with the evidence line and the ruling date, applied by the venue ingest when it derives neutral_v3
-(never a hand edit of rows; the override is code, reviewed, and the re-derivation is receipted per row changed)"):
-VENUE_COUNTRY_OVERRIDES below, one entry per venue id, each with its country, its ruling, its ruling date and its
-evidence line. derive() is the one derivation: sync() (the daily ingest on the host, chain intl-daily) and rederive()
-(`intl-venue-override`) both call it. For a PLAYED fixture the FIRST change of a stored row's flag is the receipted,
-guarded `intl-venue-override --apply`'s alone (160 item 2: "the re-derivation is receipted per row changed"; 160 item
-3's stop; 426 item 5(b); confirmed by 431 item 2(a)): until such a row carries the override's rule, sync() derives it
-as main did and counts it `override_pending_apply`; once --apply has written it, sync() keeps it, so no daily run puts
-the provider's flag back. A fixture STILL TO COME (its stored kickoff after the run's clock) is derived by derive() at
-once, whatever its stored rule, and counted on a line of its own, as a row the ingest creates is (431 item 2(c): "A
-flag set before the kickoff is an input, not a correction of history"); a row with no stored kickoff is played.
-The stored venue_country stays the provider's ("law 4 kept: the stored value is the provider's; the correction is
-explicit and keyed"); the row's `rule` names the override it was derived under, so the flag from the provider's country
-alone stays computable (provider_flag) for the read reported both ways (160 item 3; 161 item 2). resolve() and
-intl_venue_resolved are not touched (ARCHITECT 2026-11-19, addendum 429 item 1(d)). Built from #276 on current main,
-the 10-23 branch a reference (287 item 3(B); 426 item 5).
+THE RULED VENUE TABLE (ARCHITECT 2026-11-23, addendum 480 item 1; 160 item 2's keyed override), verbatim in part: "(a)
+THE CORRECTED FLAGS COME FROM A RULED TABLE IN THE REPOSITORY, KEYED BY THE PROVIDER'S VENUE ID. [...] its lines are
+rulings, not a provider's answer. [...] (b) WHERE NO LINE EXISTS the stored country stands, on one condition: the by-id
+answer names the same country. [...] (d) An id that names different grounds under different countries (433 item 1(e)) is
+UNKNOWN unless a line of mine rules it; venue 0, and any stored id that is not a provider id, is UNKNOWN. [...] (e) No
+line is ever written from a score, a market price or a model's figure. The table changes only by an addendum that names
+the line."
+
+  - THE TABLE is a file of data beside this module, intl_venue_lines.json: one line per venue id, with its country (or
+    UNKNOWN), its basis, its addendum and its date. load_lines() refuses a file that is not that.
+  - derive() is the one derivation, for sync() (the host's daily ingest, chain intl-daily) and rederive()
+    (`intl-venue-override`). It reads a line first; then (d); then (b), from the by-id answers KEPT ON THIS MACHINE
+    (<venues-dir>/by_id/venue_id_<id>.json, the file `intl-venue-by-id` keeps). A failed condition is unknown, its cause
+    named in the row's `rule`. An id whose answer is not kept here is "not asked": it is never read as a failure.
+  - The stored venue_country stays the provider's, as served, so the flag from it alone stays computable
+    (provider_flag) for the read reported both ways (160 item 3; 161 item 2). A row keeps the country it was stored
+    with for as long as its venue id stands: which country answers a run reads depends on that run's home countries,
+    and a ground is listed under more than one (433 item 2(a)), so a later run would otherwise change it for no reason.
+  - A PLAYED fixture's flag moves only by the receipted, guarded `intl-venue-override --apply` (160 item 2: "the
+    re-derivation is receipted per row changed"; 160 item 3's stop; confirmed by 431 item 2(a)): the daily run keeps
+    the stored flag and rule and counts the row as pending. One case is the daily run's: an unknown flag on a row whose
+    two answers agree, as the ingest has always filled it when the provider names a ground late.
+  - A fixture STILL TO COME (its stored kickoff after the run's clock) and a row the ingest creates are derived at once
+    (431 item 2(c): "A flag set before the kickoff is an input, not a correction of history"); sync() asks the by-id
+    answer for their grounds alone, --max-by-id-calls a run at most, and keeps each. A row with no stored kickoff
+    counts as played.
+resolve() and intl_venue_resolved are not touched (429 item 1(d)): resolve() reads the files of <venues-dir> itself,
+never those of its by_id folder.
 """
 from __future__ import annotations
 
@@ -43,7 +54,12 @@ import glob
 import json
 import os
 import re
-from collections import Counter
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from src.ingestion import intl_venue_by_id as vb
 
 NEUTRAL_V3_RULE = ("intl-neutral-v3 (ARCHITECT 2026-10-02; intl-elo-v2): neutral_v3 = norm(venue country, "
                    "API-Football /venues as served) != norm(home team's country, /teams team.country); norm = "
@@ -55,55 +71,159 @@ class VenueError(RuntimeError):
     pass
 
 
-OVERRIDE_RULING = "ARCHITECT 2026-10-23, addendum 160 item 2"     # the override as a mechanism; each entry names its own
-OVERRIDE_TAG = "VENUE-COUNTRY OVERRIDE"
-# venue id -> the country neutral_v3 is derived from (None = unknown: neutral_v3 NULL, law 4), the ruling that set the
-# entry, its date and its evidence line (none of them a result). Applied to every game at that venue, never to a row by
-# hand. An entry is one venue id; nothing else enters the record's inputs unless the architect declares it, by venue
-# id, on evidence that is no result, before the corrected read (ARCHITECT 2026-11-19, addendum 428 item 2(e)).
-VENUE_COUNTRY_OVERRIDES: dict[int, dict] = {
-    2618: {"country": "Andorra", "ruling": "ARCHITECT 2026-10-23, addendum 160 item 2", "ruled": "2026-10-23",
-           "evidence": "Andorra's national stadium; the provider serves venue_country \"Spain\" on every Andorra home "
-                       "game since 2023 (eight rows read: UEFA_EURO_Q 2023, UNL 2024, FRIENDLIES_INT 2024, UNL "
-                       "2026-09-24 31801), so neutral_v3 read TRUE on Andorra's home games; the provider's own answer "
-                       "by id, read 2026-11-19, gives country Andorra (addendum 428 item 2(a))"},
-    3989: {"country": "Spain", "ruling": "ARCHITECT 2026-11-19, addendum 428 item 2(c)", "ruled": "2026-11-19",
-           "evidence": "the provider's own answer by id, read 2026-11-19, gives country Spain (the country only, not "
-                       "the name or city); Ukraine stands on the home-abroad list (160 item 1) and its game of "
-                       "2025-03-20 cannot have been played there; seven nations are listed at home at the one ground. "
-                       "Replaces 160 item 2's \"unknown\", set pending that answer"},
-}
+TABLE_RULING = "ARCHITECT 2026-11-23, addendum 480 item 1"
+RULED_TAG = "RULED VENUE TABLE"                    # in the rule of every row the table, or its condition, decides
+LINES_PATH = Path(__file__).with_name("intl_venue_lines.json")
+LINE_KEYS = {"venue_id", "country", "addendum", "ruled", "basis"}
+UNKNOWN = "UNKNOWN"                                 # a line's own word where name and city do not settle it (480 1(c))
+
+# the bases derive() gives, in the order it reads them
+LINE = "a ruled line"
+NO_COUNTRY = "no stored country"
+NOT_ID = "the stored id is not a provider id"
+TWO_GROUNDS = "different grounds under different countries"
+NOT_ASKED = "no by-id answer kept here"
+AGREES = "both answers name one country"
+OTHER = "the by-id answer names another country"
+FAILS = (NOT_ID, TWO_GROUNDS, OTHER, "not served by id", "refused by id", "served by id without a country",
+         "served by id under more than one country")        # unknown, and a line is what settles it
 
 
-def override_note(vid: int) -> str:
-    o = VENUE_COUNTRY_OVERRIDES[vid]
-    return (f"{OVERRIDE_TAG}: venue {vid} -> {o['country'] or 'unknown (neutral_v3 NULL)'} ({o['ruling']}, "
-            f"ruled {o['ruled']})")
+def load_lines(path=None) -> dict[int, dict]:
+    """The ruled table: venue id -> its line, `country` None where the line says UNKNOWN. A file that cannot be read,
+    a line without exactly LINE_KEYS, an id that is not a provider id or stands twice, or an empty value is refused:
+    a table read in part would be another table."""
+    path = Path(path or LINES_PATH)
+    try:
+        lines = json.loads(path.read_text(encoding="utf-8"))["lines"]
+    except (OSError, ValueError, KeyError, TypeError) as err:
+        raise VenueError(f"REFUSED: the ruled venue table {path.name} cannot be read ({type(err).__name__}: {err})"
+                         ) from None
+    out: dict[int, dict] = {}
+    for n, o in enumerate(lines if isinstance(lines, list) else [lines], 1):
+        why = None
+        if not isinstance(o, dict) or set(o) != LINE_KEYS:
+            why = "its keys are not " + ", ".join(sorted(LINE_KEYS))
+        elif not vb.provider_id(o["venue_id"]):
+            why = f"venue_id {o['venue_id']!r} is not a provider id (480 item 1(d))"
+        elif o["venue_id"] in out:
+            why = f"venue {o['venue_id']} has a line already"
+        elif not (isinstance(o["addendum"], int) and not isinstance(o["addendum"], bool) and o["addendum"] > 0):
+            why = f"addendum {o['addendum']!r} is not an addendum's number"
+        elif any(not isinstance(o[k], str) or not o[k].strip() or "\n" in o[k] for k in ("country", "basis", "ruled")):
+            why = "country, basis and ruled are one line of text each"
+        elif o["country"] != UNKNOWN and _norm(o["country"]) == _norm(UNKNOWN):
+            why = f"country {o['country']!r}: an unknown ground is written {UNKNOWN}"      # else it reads as a country
+        else:
+            try:
+                date.fromisoformat(o["ruled"])
+            except ValueError:
+                why = f"ruled {o['ruled']!r} is not a date"
+        if why:
+            raise VenueError(f"REFUSED: the ruled venue table {path.name}, line {n}: {why}")
+        out[o["venue_id"]] = {**o, "country": None if o["country"] == UNKNOWN else o["country"]}
+    return out
+
+
+@dataclass(frozen=True)
+class Sources:
+    """What derive() reads beside the row: the ruled lines, the by-id answers kept on this machine, and the ids the
+    saved country answers name as different grounds (None: no saved country answer was read)."""
+    lines: dict[int, dict] = field(default_factory=dict)
+    answers: dict[int, dict] = field(default_factory=dict)
+    two_grounds: dict[int, list[str]] | None = None
+
+
+def _norm(x):
+    from src.ingestion.intl_history import norm_city
+    return norm_city(x)
 
 
 def provider_flag(venue_country, home_country) -> bool | None:
-    """neutral_v3 from the provider's venue country as stored, no override (the "stored flags" side of item 3)."""
-    from src.ingestion.intl_history import norm_city
-    a, b = norm_city(venue_country), norm_city(home_country)
+    """neutral_v3 from one venue country, the table not read (on the stored country: 160 item 3's "stored flags")."""
+    a, b = _norm(venue_country), _norm(home_country)
     return None if a is None or b is None else a != b
 
 
-def derive(vid, venue_country, home_country) -> tuple[bool | None, str]:
-    """(neutral_v3, rule) for one row: NEUTRAL_V3_RULE on the provider's venue country, or, for a venue id in
-    VENUE_COUNTRY_OVERRIDES, on the override's country (None -> unknown) with the override named in the rule."""
-    if vid is not None and vid in VENUE_COUNTRY_OVERRIDES:
-        o = VENUE_COUNTRY_OVERRIDES[vid]
-        flag = None if o["country"] is None else provider_flag(o["country"], home_country)
-        return flag, f"{NEUTRAL_V3_RULE} · {override_note(vid)}"
-    return provider_flag(venue_country, home_country), NEUTRAL_V3_RULE
+def _by_id(payload, vid) -> tuple[str | None, str]:
+    """(the one country the by-id answer names, "") or (None, why it names none): the classes `intl-venue-by-id`
+    counts."""
+    if vb.refused_id(payload) is not None:
+        return None, "refused by id"
+    served = vb._served(payload, vid)
+    if not served:
+        return None, "not served by id"
+    named = {_norm(x.get("country")): x["country"] for x in served if _norm(x.get("country")) is not None}
+    if not named:
+        return None, "served by id without a country"
+    if len(named) > 1:
+        return None, "served by id under more than one country"
+    return next(iter(named.values())), ""
 
 
-def _pending_apply(vid, stored_rule: str | None, derived_rule: str) -> bool:
-    """A STORED row whose derivation the override table changes and that `intl-venue-override --apply` has not yet
-    re-derived: its venue is in the table, or its stored rule names an override (a lapsed or replaced entry), and its
-    stored rule is not the one derive() gives now. sync() leaves its flag to the receipted --apply."""
-    at_override = (vid is not None and vid in VENUE_COUNTRY_OVERRIDES) or OVERRIDE_TAG in (stored_rule or "")
-    return at_override and stored_rule != derived_rule
+def basis(vid, venue_country, src: Sources) -> str:
+    """Why a venue's country is what derive() takes it for: 480 item 1, read in its order."""
+    if vid is not None and vid in src.lines:
+        return LINE
+    if vid is None or _norm(venue_country) is None:
+        return NO_COUNTRY
+    if not vb.provider_id(vid):
+        return NOT_ID
+    if vid in (src.two_grounds or ()):
+        return TWO_GROUNDS
+    if vid not in src.answers:
+        return NOT_ASKED
+    country, why = _by_id(src.answers[vid], vid)
+    if country is None:
+        return why
+    return AGREES if _norm(country) == _norm(venue_country) else OTHER
+
+
+def derive(vid, venue_country, home_country, src: Sources) -> tuple[bool | None, str, str]:
+    """(neutral_v3, rule, basis) for one row. A line's country decides, UNKNOWN being unknown. With no line the stored
+    country stands where the by-id answer names the same one, under NEUTRAL_V3_RULE as it always was; anything else is
+    unknown, the cause in the rule."""
+    why = basis(vid, venue_country, src)
+    if why == LINE:
+        o = src.lines[vid]
+        return (provider_flag(o["country"], home_country), f"{NEUTRAL_V3_RULE} · {RULED_TAG}: venue {vid} -> "
+                f"{o['country'] or UNKNOWN} (addendum {o['addendum']}, ruled {o['ruled']})", why)
+    if why in (AGREES, NO_COUNTRY):
+        return provider_flag(venue_country, home_country), NEUTRAL_V3_RULE, why
+    return None, f"{NEUTRAL_V3_RULE} · {RULED_TAG}: venue {vid} unknown, no line ({why}; 480 item 1)", why
+
+
+def _one_ground(a: dict, b: dict) -> bool:
+    """Two rows of one id name one ground: every one of city and name that both serve is the same. Nothing to compare
+    is not the same ground (law 4)."""
+    both = [(_norm(a.get(k)), _norm(b.get(k))) for k in ("city", "name")]
+    same = [x == y for x, y in both if x is not None and y is not None]
+    return bool(same) and all(same)
+
+
+def two_grounds(venues_dir) -> dict[int, list[str]] | None:
+    """The ids the saved country answers (venues_<country>.json) name as different grounds under different countries
+    (433 item 1(e)), each with what they name it; None when the folder holds no such answer."""
+    files = sorted(glob.glob(os.path.join(str(venues_dir), "venues_*.json"))) if venues_dir else []
+    if not files:
+        return None
+    rows = defaultdict(list)
+    for f in files:
+        try:
+            with open(f) as fh:
+                for v in json.load(fh).get("response") or []:
+                    if v.get("id") is not None:
+                        rows[v["id"]].append(v)
+        except (OSError, ValueError, AttributeError) as err:
+            raise VenueError(f"REFUSED: the saved answer {f} cannot be read ({type(err).__name__}: {err})") from None
+    return {i: [f"{v.get('country')}: {v.get('name')}, {v.get('city')}" for v in vs] for i, vs in rows.items()
+            if any(_norm(a.get("country")) != _norm(b.get("country")) and not _one_ground(a, b)
+                   for n, a in enumerate(vs) for b in vs[n + 1:])}
+
+
+def by_id_folder(venues_dir, by_id_dir=None) -> str | None:
+    """Where the by-id answers are kept: --by-id-dir, else the folder by_id under --venues-dir."""
+    return str(by_id_dir) if by_id_dir else os.path.join(str(venues_dir), "by_id") if venues_dir else None
 
 
 def _to_come(kickoff, clock) -> bool:
@@ -132,7 +252,8 @@ def fixture_venues(save_dir: str) -> dict[str, int | None]:
 
 
 def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, max_calls: int = 230,
-         root: str | None = None, client=None, now=None) -> dict:
+         root: str | None = None, client=None, now=None, by_id_dir: str | None = None,
+         max_by_id_calls: int = 60) -> dict:
     """`now`: the run's clock (default utc_now_naive()), read once: a fixture whose stored kickoff is after it has not
     kicked off (ARCHITECT 2026-11-19, addendum 431 item 2(c))."""
     from sqlalchemy import select
@@ -143,19 +264,24 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
     from src.timeutil import utc_now_naive
 
     root = root or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    for d in (save_dir, venues_dir):
+    kept_in = by_id_folder(venues_dir, by_id_dir)
+    for d in (save_dir, venues_dir, kept_in):
         if d and os.path.abspath(d).startswith(os.path.join(root, "data")):
             raise VenueError("REFUSED: never write or read venue files under data/ (law 5)")
+    lines = load_lines()
+    clock = now or utc_now_naive()
     fv = fixture_venues(save_dir)
     codes = tuple(code for _, code in CODE_BY_NAME)
     with session_scope() as s:
         comps = [c.id for c in s.execute(select(Competition).where(Competition.code.in_(codes))).scalars()]
         area = {t.id: t.area for t in s.execute(select(Team)).scalars()}
+        stored = {mid: (vid, vc) for mid, vid, vc in s.execute(
+            select(IntlMatchVenue.match_id, IntlMatchVenue.venue_id, IntlMatchVenue.venue_country)).all()}
         rows = []
         for m in s.execute(select(Match).where(Match.competition_id.in_(comps))).scalars():
             sid = (m.external_ids or {}).get("api_football")
             if sid in fv:
-                rows.append((m.id, fv[sid], area.get(m.home_team_id), m.utc_date))
+                rows.append((m.id, fv[sid], area.get(m.home_team_id), _to_come(m.utc_date, clock)))
         s.rollback()
     countries = sorted({c for _, _, c, _ in rows if c})
     plan = {"matches": len(rows), "with_venue_id": sum(1 for _, v, _, _ in rows if v is not None),
@@ -192,44 +318,64 @@ def sync(save_dir: str, venues_dir: str | None = None, plan_only: bool = False, 
                 venue_country[v["id"]] = v.get("country")
     if venue_country and not {"id", "country"} <= set(keys):
         raise VenueError("REFUSED (law 1): /venues response lacks id/country; keys served: " + ", ".join(sorted(keys)))
-    out, out_future = Counter(), 0
-    with session_scope() as s:
-        clock = now or utc_now_naive()
-        for mid, vid, hc, kickoff in rows:
+    grounds = []                             # (match id, venue id, its country, home country, to come or a new row)
+    for mid, vid, hc, to_come in rows:
+        was, vc = stored.get(mid, (None, None))
+        if vid is None or was != vid or vc is None:              # else the country the row was stored with
             vc = venue_country.get(vid) if vid is not None else None
-            flag, rule = derive(vid, vc, hc)                 # addendum 160 item 2: the keyed override, if any
+        grounds.append((mid, vid, vc, hc, to_come or mid not in stored))
+    src, asked = _by_id_answers(grounds, Sources(lines, {}, two_grounds(venues_dir)), kept_in, max_by_id_calls, client)
+    out, table = Counter(), Counter()
+    with session_scope() as s:
+        for mid, vid, vc, hc, at_once in grounds:
+            flag, rule, why = derive(vid, vc, hc, src)
             r = s.get(IntlMatchVenue, mid)
             existing = r is not None
             if not existing:
                 r = IntlMatchVenue(match_id=mid, rule=rule)      # a new row: no stored flag to move
-            elif _pending_apply(vid, r.rule, rule):
-                if _to_come(kickoff, clock):
-                    # A fixture still to come: derived by derive() at once, as a new row is, whatever its stored
-                    # rule (ARCHITECT 2026-11-19, addendum 431 item 2(c): "A flag set before the kickoff is an input,
-                    # not a correction of history"); counted on a line of its own.
-                    out_future += 1
-                else:
-                    # A PLAYED stored row (or one with no stored kickoff) the override would move, not yet
-                    # re-derived by `intl-venue-override --apply`: the first change of its flag is the receipted,
-                    # guarded --apply's alone (160 item 2: "the re-derivation is receipted per row changed"; 160 item
-                    # 3's stop; 426 item 5(b); confirmed by 431 item 2(a)). Until then the daily run derives it as
-                    # main did (the provider's country), or, for a row already under another or a lapsed override,
-                    # keeps its flag and rule.
-                    flag, rule = ((provider_flag(vc, hc), NEUTRAL_V3_RULE) if OVERRIDE_TAG not in (r.rule or "")
-                                  else (r.neutral_v3, r.rule))
-                    out["override_pending_apply"] += 1
+            elif (flag, rule) != (r.neutral_v3, r.rule):
+                was = r.rule or ""
+                by_table = RULED_TAG in rule or RULED_TAG in was
+                late = r.neutral_v3 is None and why == AGREES and (RULED_TAG not in was or NOT_ASKED in was)
+                if at_once:
+                    table["to_come"] += by_table                 # derived at once, as a new row is (431 item 2(c))
+                elif (by_table or flag != r.neutral_v3) and not late:
+                    # A PLAYED row (or one with no stored kickoff): its flag and rule stay as stored until
+                    # `intl-venue-override --apply` moves and receipts them; the venue it is served is stored below.
+                    table["played_not_asked" if why == NOT_ASKED else "played_pending"] += 1
+                    flag, rule = r.neutral_v3, r.rule
             if existing and (r.venue_id, r.venue_country, r.home_country, r.neutral_v3, r.rule) != (
                     vid, vc, hc, flag, rule):
                 r.derived_at = utc_now_naive()               # the flag's ingest time moves only when the row does
             r.venue_id, r.venue_country, r.home_country, r.neutral_v3, r.rule = vid, vc, hc, flag, rule
             s.add(r)
             out["unknown" if flag is None else "neutral" if flag else "home"] += 1
-            if rule != NEUTRAL_V3_RULE:
-                out["venue_country_override"] += 1
             if vid is not None and vid not in venue_country:
                 out["venue_not_in_any_queried_country"] += 1
     return {"plan": plan, "calls": calls, "venue_keys": dict(keys), "venues_resolved": len(venue_country),
-            "neutral_v3": dict(out), "override_to_come": out_future}
+            "neutral_v3": dict(out), "lines": len(lines), "by_id": asked,
+            "table": {k: table[k] for k in ("to_come", "played_pending", "played_not_asked")}}
+
+
+def _by_id_answers(grounds, src: Sources, kept_in, cap, client) -> tuple[Sources, dict]:
+    """The by-id answers of one ingest: those kept on this machine for every ground in the rows, and one call, kept
+    before it is used, for each ground of a fixture still to come or of a new row that has none (cap calls a run). A
+    call that fails, or the cap, leaves the rest for the next run: unknown until then, and the run goes on."""
+    r = {"calls": 0, "kept": 0, "not_asked": 0, "stopped": None}
+    every = {vid for _, vid, vc, _, _ in grounds if basis(vid, vc, src) == NOT_ASKED}
+    ask = {vid for _, vid, _, _, at_once in grounds if at_once} & every
+    if ask and not kept_in:
+        raise VenueError(f"REFUSED: {len(ask)} grounds need the provider's answer by id (480 item 1(b)) and there is "
+                         "no folder to keep it in: name --venues-dir; nothing written")
+    if not every or not kept_in:
+        return src, r
+    try:
+        kept = vb.fetch(every, kept_in, plan_only=True)              # the kept answers; nothing asked
+        new = vb.fetch(ask - set(kept["answers"]), kept_in, max_calls=cap, client=client)
+    except vb.ByIdRefused as e:
+        raise VenueError(f"REFUSED: {e}") from None
+    r.update(calls=new["calls"], kept=len(kept["answers"]), not_asked=len(new["not_asked"]), stopped=new["stopped"])
+    return Sources(src.lines, {**kept["answers"], **new["answers"]}, src.two_grounds), r
 
 
 def _cohort_ids(s) -> tuple[set[int] | None, str]:
@@ -257,35 +403,39 @@ class OverrideRefused(VenueError):
         self.result = result
 
 
-def rederive(apply: bool = False, cohort_ids: set[int] | None = None, s=None) -> dict:
-    """THE RE-DERIVATION (addendum 160 item 2(a)(b)): every intl_match_venue row at an overridden venue id, or whose
-    rule names an override that is no longer in the table, re-derived by derive() from its stored venue country and
-    home country (the inputs the ingest stored; nothing is fetched). A row changes when its neutral_v3 or its rule
-    does. The receipt (b): "every row whose neutral_v3 changes, by competition-season, with the cohort fixtures among
-    them named", each with its flag before and after (ARCHITECT 2026-11-19, addendum 427 item 3(c)).
+def rederive(apply: bool = False, cohort_ids: set[int] | None = None, s=None, venues_dir=None, by_id_dir=None) -> dict:
+    """THE RE-DERIVATION (addendum 160 item 2(a)(b), on 480 item 1's table): every intl_match_venue row with a venue id,
+    or whose rule names the table, derived again by derive() from the countries the ingest stored, the ruled lines, and
+    the answers kept on this machine (nothing is fetched). A row changes when its neutral_v3 or its rule does. The
+    receipt (b): "every row whose neutral_v3 changes, by competition-season, with the cohort fixtures among them
+    named", each with its flag before and after (ARCHITECT 2026-11-19, addendum 427 item 3(c)).
+
+    A row whose ground has no by-id answer kept here is left as stored and counted, never read as unknown.
 
     `apply` False (the default): a DRY RUN, nothing written. `s`: a session to read through (`--db COPY`: the copy's
     mode=ro + immutable=1 session, addendum 346's fence); None reads the app's database. `apply` with `s` is refused:
-    a copy is never written. `apply` writes only after every row is read, and only when the cohort is known and at
-    most two cohort fixtures move (160 item 3: "If the receipt shows more than two cohort fixtures moving for any
-    reason, it comes to me before the read"); otherwise OverrideRefused and nothing is written. `cohort_ids` None:
+    a copy is never written. `apply` writes only after every row is read, and only when the cohort is known, at most
+    two cohort fixtures move (160 item 3: "If the receipt shows more than two cohort fixtures moving for any reason,
+    it comes to me before the read"), the saved country answers were read (480 item 1(d)) and every ground without a
+    line has its by-id answer (480 item 1(b)); otherwise OverrideRefused and nothing is written. `cohort_ids` None:
     read from the registry."""
     if apply and s is not None:
         raise OverrideRefused("--apply writes the app's database and never a copy: --apply with --db is refused; "
                               "nothing written")
+    folders = (venues_dir, by_id_folder(venues_dir, by_id_dir))
     if s is not None:
-        return _rederive(s, False, cohort_ids)
+        return _rederive(s, False, cohort_ids, *folders)
     from sqlalchemy.exc import DBAPIError
 
     from src.db import database as dbm
     try:
         if not apply:                                    # the dry run reads mode=ro: nothing created, nothing written
             with dbm.readonly_scope() as s2:
-                return _rederive(s2, False, cohort_ids)
+                return _rederive(s2, False, cohort_ids, *folders)
         dbm._readonly_engine().dispose()                 # --apply: the app's database file must exist (never created)
         with dbm.session_scope() as s2:
             try:
-                return _rederive(s2, True, cohort_ids)
+                return _rederive(s2, True, cohort_ids, *folders)
             except BaseException:
                 s2.rollback()
                 raise
@@ -295,27 +445,40 @@ def rederive(apply: bool = False, cohort_ids: set[int] | None = None, s=None) ->
         raise OverrideRefused(f"the app's database could not be read ({e.orig!r}); nothing written") from None
 
 
-def _rederive(s, apply: bool, cohort_ids: set[int] | None) -> dict:
+def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) -> dict:
     from sqlalchemy import or_, select
 
     from src.db.schema import Competition, IntlMatchVenue, Match, Team
     from src.timeutil import utc_now_naive
 
-    out = {"rows_read": 0, "flag_changed": [], "rule_only": 0, "unchanged": 0, "applied": False}
+    q = (select(IntlMatchVenue, Match, Competition.code)
+         .join(Match, Match.id == IntlMatchVenue.match_id)
+         .join(Competition, Competition.id == Match.competition_id)
+         .where(or_(IntlMatchVenue.venue_id.isnot(None), IntlMatchVenue.rule.contains(RULED_TAG)))
+         .order_by(Match.utc_date, Match.id))
+    try:
+        lines, rows = load_lines(), s.execute(q).all()
+        ids = {v.venue_id for v, _, _ in rows if v.venue_id is not None}
+        answers = vb.fetch(ids, kept_in, plan_only=True)["answers"] if kept_in else {}
+        src = Sources(lines, answers, two_grounds(venues_dir))
+    except (VenueError, vb.ByIdRefused) as e:
+        raise OverrideRefused(f"{str(e).removeprefix('REFUSED: ')}; nothing written") from None
+    out = {"rows_read": len(rows), "flag_changed": [], "rule_only": 0, "unchanged": 0, "applied": False,
+           "lines": lines, "bases": Counter(), "ids": defaultdict(set), "fails": defaultdict(Counter),
+           "kept_in": kept_in, "venues_dir": venues_dir, "two_grounds": src.two_grounds}
     if cohort_ids is None:
         cohort_ids, out["cohort"] = _cohort_ids(s)
     else:
         out["cohort"] = f"given ({len(cohort_ids)})"
-    q = (select(IntlMatchVenue, Match, Competition.code)
-         .join(Match, Match.id == IntlMatchVenue.match_id)
-         .join(Competition, Competition.id == Match.competition_id)
-         .where(or_(IntlMatchVenue.venue_id.in_(list(VENUE_COUNTRY_OVERRIDES)),
-                    IntlMatchVenue.rule.contains(OVERRIDE_TAG)))
-         .order_by(Match.utc_date, Match.id))
     names, writes = {}, []
-    for v, m, code in s.execute(q).all():
-        out["rows_read"] += 1
-        flag, rule = derive(v.venue_id, v.venue_country, v.home_country)
+    for v, m, code in rows:
+        flag, rule, why = derive(v.venue_id, v.venue_country, v.home_country, src)
+        out["bases"][why] += 1
+        out["ids"][why].add(v.venue_id)
+        if why in FAILS:
+            out["fails"][v.venue_id][why] += 1
+        if why == NOT_ASKED:                             # nothing is known of the condition: the row stays as stored
+            continue
         if flag == v.neutral_v3 and rule == v.rule:
             out["unchanged"] += 1
             continue
@@ -331,20 +494,31 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None) -> dict:
             "match_id": m.id, "code": code, "season": m.season, "kickoff": m.utc_date,
             "home": names[m.home_team_id], "away": names[m.away_team_id], "venue_id": v.venue_id,
             "venue_country": v.venue_country, "home_country": v.home_country, "before": v.neutral_v3,
-            "after": flag, "cohort": cohort_ids is not None and m.id in cohort_ids})
+            "after": flag, "basis": why, "cohort": cohort_ids is not None and m.id in cohort_ids})
+    out["lines_unused"] = sorted(set(lines) - ids)
+    spelled = {_norm(c) for v, _, _ in rows for c in (v.venue_country, v.home_country)}
+    out["lines_unmatched"] = sorted(i for i, o in lines.items() if o["country"] and _norm(o["country"]) not in spelled)
     out["cohort_known"] = cohort_ids is not None
     out["cohort_moving"] = sum(1 for x in out["flag_changed"] if x["cohort"])
     if not apply:
         s.rollback()
         return out
+    refused = None
     if not out["cohort_known"]:
+        refused = (f"the confirmation cohort could not be read ({out['cohort']}): --apply needs it to count the cohort "
+                   "fixtures that move (160 item 3)")
+    elif out["cohort_moving"] > 2:
+        refused = (f"{out['cohort_moving']} cohort fixtures move (more than two): to the architect before the read "
+                   "(addendum 160 item 3)")
+    elif src.two_grounds is None:
+        refused = (f"no saved country answer (venues_*.json) under {venues_dir}: which ids name different grounds "
+                   "cannot be read (480 item 1(d))")
+    elif out["ids"][NOT_ASKED]:
+        refused = (f"{len(out['ids'][NOT_ASKED])} venue ids have no line and no by-id answer kept under {kept_in} "
+                   "(480 item 1(b)): intl-venue-by-id asks and keeps them")
+    if refused:
         s.rollback()
-        raise OverrideRefused(f"the confirmation cohort could not be read ({out['cohort']}): --apply needs it to "
-                              "count the cohort fixtures that move (160 item 3); nothing written", result=out)
-    if out["cohort_moving"] > 2:
-        s.rollback()
-        raise OverrideRefused(f"{out['cohort_moving']} cohort fixtures move (more than two): to the architect before "
-                              "the read (addendum 160 item 3); nothing written", result=out)
+        raise OverrideRefused(f"{refused}; nothing written", result=out)
     now = utc_now_naive()
     for v, flag, rule in writes:
         v.neutral_v3, v.rule, v.derived_at = flag, rule, now        # the flag's ingest time moves with the row
@@ -356,17 +530,32 @@ def _flag(v) -> str:
     return "unknown" if v is None else "neutral" if v else "home"
 
 
+def _ids(xs) -> str:
+    return f"{len(xs)}" + (" (" + ", ".join(map(str, xs)) + ")" if xs else "")
+
+
 def rederive_lines(r: dict) -> list[str]:
-    L = [f"INTL-VENUE-OVERRIDE ({OVERRIDE_RULING}){'' if r['applied'] else ' · DRY RUN: nothing written'} · "
-         f"overrides {len(VENUE_COUNTRY_OVERRIDES)}:"]
-    for vid, o in sorted(VENUE_COUNTRY_OVERRIDES.items()):
-        L.append(f"  - venue {vid} -> {o['country'] or 'unknown (neutral_v3 NULL)'} · {o['ruling']} · ruled "
-                 f"{o['ruled']} · evidence: {o['evidence']}")
-    changed = r["flag_changed"]
-    n_cohort = r["cohort_moving"]
-    L.append(f"  rows at an overridden venue (or under a lapsed override) {r['rows_read']} · neutral_v3 changes "
-             f"{len(changed)} · rule text only {r['rule_only']} · unchanged {r['unchanged']} · the confirmation "
-             f"cohort: {r['cohort']} · cohort fixtures among the changes "
+    lines, changed, n_cohort = r["lines"], r["flag_changed"], r["cohort_moving"]
+    L = [f"INTL-VENUE-OVERRIDE ({TABLE_RULING}){'' if r['applied'] else ' · DRY RUN: nothing written'} · the ruled "
+         f"table has {len(lines)} lines:"]
+    for vid, o in sorted(lines.items()):
+        L.append(f"  - venue {vid} -> {o['country'] or UNKNOWN} · addendum {o['addendum']}, ruled {o['ruled']} · "
+                 f"{o['basis']}")
+    L.append(f"  lines at an id no stored row has: {_ids(r['lines_unused'])} · lines whose country no stored row "
+             f"spells so (every game there reads neutral; read the spelling): {_ids(r['lines_unmatched'])}")
+    L.append(f"  by-id answers read from {r['kept_in']} · saved country answers "
+             + (f"read from {r['venues_dir']}" if r["two_grounds"] is not None
+                else f"NOT READ, none under {r['venues_dir']}: ids that name different grounds are not known here"))
+    L.append(f"  rows with a venue id {r['rows_read']}: "
+             + " · ".join(f"{k} {r['bases'][k]} (ids {len(r['ids'][k])})"
+                          for k in (LINE, AGREES, NO_COUNTRY, *FAILS, NOT_ASKED) if r["bases"][k]))
+    L.append(f"  THE CONDITION FAILS AND NO LINE RULES IT (unknown): {len(r['fails'])} ids")
+    for vid, c in sorted(r["fails"].items()):
+        L.append(f"    - venue {vid} · " + ", ".join(f"{k}: {n} games" for k, n in sorted(c.items()))
+                 + (" · " + "; ".join(r["two_grounds"][vid]) if TWO_GROUNDS in c else ""))
+    L.append(f"  neutral_v3 changes {len(changed)} · rule text only {r['rule_only']} · unchanged {r['unchanged']} · "
+             f"left as stored, no by-id answer kept {r['bases'][NOT_ASKED]} · the confirmation cohort: {r['cohort']} "
+             "· cohort fixtures among the changes "
              + (str(n_cohort) if r["cohort_known"] else "UNKNOWN (cohort not read)"))
     by: dict = {}
     for x in changed:
@@ -375,7 +564,7 @@ def rederive_lines(r: dict) -> list[str]:
         L.append(f"  {code} {season}: {len(xs)}")
         for x in xs:
             L.append(f"    - match {x['match_id']} · {x['kickoff']:%Y-%m-%d} · {x['home']} v {x['away']} · venue "
-                     f"{x['venue_id']} (provider: {x['venue_country'] or 'none'}) · home country "
+                     f"{x['venue_id']} (provider: {x['venue_country'] or 'none'}; {x['basis']}) · home country "
                      f"{x['home_country'] or 'unknown'} · neutral_v3 {_flag(x['before'])} -> {_flag(x['after'])}"
                      + (" · COHORT FIXTURE" if x["cohort"] else ""))
     if r["cohort_known"] and n_cohort > 2:

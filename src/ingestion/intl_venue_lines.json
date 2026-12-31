@@ -1,0 +1,8 @@
+{
+  "ruling": "ARCHITECT 2026-11-23, addendum 480 item 1",
+  "changes": "The table changes only by an addendum that names the line (480 item 1(e)). No line is ever written from a score, a market price or a model's figure.",
+  "lines": [
+    {"venue_id": 2618, "country": "Andorra", "addendum": 160, "ruled": "2026-10-23", "basis": "Andorra's national stadium; the provider's own answer by id names Andorra (addendum 428 item 2(a))"},
+    {"venue_id": 3989, "country": "Spain", "addendum": 428, "ruled": "2026-11-19", "basis": "the provider's own answer by id names Spain; seven nations are listed at home at the one ground (addendum 428 item 2(c))"}
+  ]
+}

@@ -2333,18 +2333,27 @@ def intl_home_abroad_receipt_cmd(since, out_path):
 @click.option("--venues-dir", default=None, help="Save (and replay) the /venues responses here (never under data/).")
 @click.option("--plan", "plan_only", is_flag=True, help="Print the route-B call count; fetch nothing, write nothing.")
 @click.option("--max-calls", default=230, show_default=True, help="Refuse a plan needing more /venues calls.")
-def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls):
+@click.option("--by-id-dir", default=None, help="Where the by-id answers are kept and read (default: the folder by_id "
+              "under --venues-dir; never under data/).")
+@click.option("--max-by-id-calls", default=60, show_default=True, help="At most this many by-id calls a run, for the "
+              "grounds of fixtures still to come and of new rows; the rest wait for the next run, unknown until then.")
+def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, max_by_id_calls):
     """intl-neutral-v3 INGEST (intl-elo-v2 (b), ARCHITECT 2026-10-02): venue ids
     from the saved /fixtures, /venues?country=<home country> per distinct home
     country (route B), neutral_v3 = venue country != home country into
-    intl_match_venue (derived, labelled; never a provider fact). Take the
+    intl_match_venue (derived, labelled; never a provider fact). THE RULED
+    TABLE (addendum 480 item 1; src/ingestion/intl_venue_lines.json) decides a
+    venue it has a line for; elsewhere the stored country stands only where the
+    provider's by-id answer names the same one, else the flag is unknown. A
+    played fixture's flag moves only by intl-venue-override --apply. Take the
     .backup first. Upsert, never deletes."""
     from src.db.database import init_db
     from src.ingestion import intl_venues as iv
 
     init_db()   # additive: creates intl_match_venue if missing
     try:
-        r = iv.sync(save_dir, venues_dir=venues_dir, plan_only=plan_only, max_calls=max_calls)
+        r = iv.sync(save_dir, venues_dir=venues_dir, plan_only=plan_only, max_calls=max_calls, by_id_dir=by_id_dir,
+                    max_by_id_calls=max_by_id_calls)
     except iv.VenueError as e:
         click.echo(str(e))
         raise SystemExit(2)
@@ -2357,12 +2366,14 @@ def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls):
     click.echo(f"  provider calls this run {r['calls']} · venues resolved {r['venues_resolved']} · /venues keys "
                "(law 1): " + ", ".join(sorted(r["venue_keys"])))
     click.echo("  neutral_v3: " + " · ".join(f"{k} {v}" for k, v in sorted(r["neutral_v3"].items())))
-    # ARCHITECT 2026-11-19, addendum 431 item 2(c): "sync() counts those rows on a line of their own" (printed at 0
-    # too, so a run that counted none reads apart from a build without the count; law 2)
-    click.echo(f"  venue-country override, fixtures still to come derived under it at once (no --apply): "
-               f"{r['override_to_come']}")
-    click.echo(f"  venue-country override, played fixtures pending intl-venue-override --apply: "
-               f"{r['neutral_v3'].get('override_pending_apply', 0)}")
+    # 431 item 2(c): "sync() counts those rows on a line of their own"; every count prints at 0 too (law 2)
+    q, c = r["by_id"], r["table"]
+    click.echo(f"  by-id answers (480 item 1(b)): {q['kept']} kept before this run · {q['calls']} asked in it · "
+               f"{q['not_asked']} not yet asked (unknown until they are)"
+               + (f" · STOPPED: {q['stopped']}" if q["stopped"] else ""))
+    click.echo(f"  the ruled venue table: {r['lines']} lines · fixtures still to come derived under it at once "
+               f"{c['to_come']} · played fixtures pending intl-venue-override --apply {c['played_pending']} · played "
+               f"fixtures left as stored, no by-id answer kept {c['played_not_asked']}")
     click.echo(f"  RULE: {iv.NEUTRAL_V3_RULE}")
 
 
@@ -2427,45 +2438,30 @@ def intl_venue_resolve_cmd(save_dir, venues_dir, aliases_path, plan_only, max_ca
                    "--db): the dry run reads the copy, opened mode=ro + immutable=1, never created, refused under "
                    "data/, as the app's configured database, when missing, or with a -wal/-shm/-journal beside it; "
                    "its path and sha256 are printed. Never with --apply.")
+@click.option("--venues-dir", default="exports/intl_venues", show_default=True,
+              help="The saved /venues?country answers (intl-venue-sync --venues-dir): which ids name different "
+                   "grounds. A dry run says so when there are none; --apply is refused.")
+@click.option("--by-id-dir", default=None,
+              help="The kept by-id answers (venue_id_<id>.json, as intl-venue-by-id --out-dir keeps them). Default: "
+                   "the folder by_id under --venues-dir.")
 @click.option("--apply", "apply_", is_flag=True,
               help="Write the re-derived neutral_v3 to the app's database (on the host, by the architect's block, "
-                   "after the tag and a .backup). Refused with --db, when the confirmation cohort cannot be read, and "
-                   "when more than two cohort fixtures move. Without it nothing is written: the receipt only.")
-@click.option("--provider-check", is_flag=True,
-              help="Only ask the provider's /venues?id for every overridden venue id (one call each) and print its "
-                   "answer as served, with the keys it serves; saves nothing, reads no database.")
-def intl_venue_override_cmd(db, apply_, provider_check):
-    """VENUE-COUNTRY OVERRIDE (ARCHITECT 2026-10-23, addendum 160 item 2; built from #276 by addenda 426 item 5 and
-    429 item 1): re-derives neutral_v3 for every intl_match_venue row at a venue id in
-    intl_venues.VENUE_COUNTRY_OVERRIDES (2618 -> Andorra, 160 item 2; 3989 -> Spain, 428 item 2(c)), or under an
-    override no longer in the table, from the row's stored venue and home countries (nothing fetched), and prints the
-    receipt: every row whose neutral_v3 changes, with its flag before and after, by competition-season, the
-    confirmation cohort's fixtures among them named (more than two: STOP, to the architect). The stored venue_country
-    stays the provider's; the rule names the override. A DRY RUN unless --apply."""
+                   "after the tag and a .backup). Refused with --db, when the confirmation cohort cannot be read, when "
+                   "more than two cohort fixtures move, when no saved country answer is there, and while a venue id "
+                   "with no line has no by-id answer kept. Without it nothing is written: the receipt only.")
+def intl_venue_override_cmd(db, venues_dir, by_id_dir, apply_):
+    """THE RULED VENUE TABLE (ARCHITECT 2026-11-23, addendum 480 item 1; 160 item 2's keyed override): re-derives
+    neutral_v3 for every intl_match_venue row with a venue id from the row's stored countries, the ruled lines
+    (src/ingestion/intl_venue_lines.json) and the answers kept on this machine, and prints the receipt: the lines, the
+    ids where the condition fails and no line rules them, and every row whose neutral_v3 changes, with its flag before
+    and after, by competition-season, the confirmation cohort's fixtures among them named (more than two: STOP, to the
+    architect). It asks the provider nothing (intl-venue-by-id does) and reads no score. The stored venue_country stays
+    the provider's; the rule names the line or the cause. A DRY RUN unless --apply."""
     from src.ingestion import intl_venues as iv
 
-    if provider_check:
-        if apply_ or db:
-            click.echo("REFUSED: --provider-check only asks the provider (two calls); run it on its own. Nothing read, "
-                       "nothing written.")
-            raise SystemExit(2)
-        from src.adapters.api_football import APIFootballAdapter
-        try:
-            client = APIFootballAdapter()
-        except ValueError as e:
-            click.echo(f"REFUSED: {e}")
-            raise SystemExit(2)
-        for vid in sorted(iv.VENUE_COUNTRY_OVERRIDES):
-            served = (client._get("venues", {"id": vid}) or {}).get("response") or []
-            keys = sorted({k for v in served for k in v})
-            click.echo(f"PROVIDER /venues?id={vid} (as served, today; nothing saved): "
-                       + ("; ".join(f"id {v.get('id')} · {v.get('name')} · {v.get('city')} · {v.get('country')}"
-                                    for v in served) or "nothing served")
-                       + (f" · keys served: {', '.join(keys)}" if keys else ""))
-        return
     try:
         if db is None:
-            r = iv.rederive(apply=apply_)
+            r = iv.rederive(apply=apply_, venues_dir=venues_dir, by_id_dir=by_id_dir)
         else:
             if apply_:
                 raise iv.OverrideRefused("--apply writes the app's database and never a copy: --apply with --db is "
@@ -2485,7 +2481,7 @@ def intl_venue_override_cmd(db, apply_, provider_check):
                            f"{_mpg.COPY_URI_QUERY.lstrip('?')} (the app's database is not read)")
                 try:
                     with _mpg.readonly_session(copy) as _s:
-                        r = iv.rederive(s=_s)
+                        r = iv.rederive(s=_s, venues_dir=venues_dir, by_id_dir=by_id_dir)
                         try:                                   # only the two checks after the read (#940 item 2)
                             sha_after = us.copy_sha256(copy)
                             sides_after = us.copy_sidecars(copy)

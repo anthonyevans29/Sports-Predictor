@@ -167,6 +167,20 @@ def intake(page, path):
     return page.inner_text("#ledgerNote"), {c["id"]: c for c in calls}
 
 
+def counts(r):
+    """upsertCalls' four counts (it also answers with what a merge set aside: addendum 847)."""
+    return {k: r[k] for k in ("added", "updated", "kept", "repriced")}
+
+
+def seed(page, ledger):
+    """The page OPENED on this stored ledger (None: on none). Since #1409 (834 item 1) an open page keeps its own copy: a
+    text written under it is merged into what it holds, as another tab's save is, never taken in its place."""
+    page.evaluate("l => l ? localStorage.setItem('bd_ledger_v1', JSON.stringify(l)) : localStorage.removeItem('bd_ledger_v1')",
+                  ledger)
+    page.reload()
+    page.click("#tabLedger")
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="cockpit-redated-")
     path = os.path.join(tmp, "mlb_MLB_results_2026-10-18.json")
@@ -302,11 +316,10 @@ def main():
         check("the label text and the count line are redated.py's", jvc == [PLACEHOLDER_LABEL, void_counts(labs)],
               json.dumps(jvc))
 
-        relog = page.evaluate("""([c, lab]) => {
-            localStorage.setItem('bd_ledger_v1', JSON.stringify({meta:{policy_version:'v1.1'},
-              calls:[{...c, kickoff:'2026-10-17T00:00:00', status:'void', void_redated:lab}]}));
-            const L=loadLedger(); upsertCalls(L,[{...c}],{relog:true}); return L.calls; }""",
-                              [call("relog", *TB_CLE, "2026-10-18T21:00:00", "2026-10-16"), LABEL_50548])
+        moved = call("relog", *TB_CLE, "2026-10-18T21:00:00", "2026-10-16")
+        seed(page, {"meta": {"policy_version": "v1.1"}, "calls": [
+            {**moved, "kickoff": "2026-10-17T00:00:00", "status": "void", "void_redated": LABEL_50548}]})
+        relog = page.evaluate("c => { const L=loadLedger(); upsertCalls(L,[{...c}],{relog:true}); return L.calls; }", moved)
         check("a re-log reopens a void call at the fresh kickoff and drops the label",
               len(relog) == 1 and relog[0]["status"] == "open" and "void_redated" not in relog[0]
               and relog[0]["kickoff"] == "2026-10-18T21:00:00", json.dumps(relog)[:200])
@@ -316,7 +329,7 @@ def main():
         # was graded on the neighbour's game; now void, and graded at the intake that holds its own result
         series = {"meta": {"policy_version": "v1.1"}, "calls": [
             call("series_d1", "New York Mets", "Philadelphia Phillies", "2026-10-16T23:05:00", "2026-10-16")]}
-        page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", series)
+        seed(page, series)
         for day, date, hs in (("d2", "2026-10-17T23:05:00", 1), ("d1", "2026-10-16T23:05:00", 6)):
             f = os.path.join(tmp, f"series_{day}.json")
             with open(f, "w") as fh:
@@ -334,7 +347,7 @@ def main():
         # leg A is the series' game 2; intake 1 (the 10-16 slate) holds game 1, the only match for A: A is void and the
         # ticket settles on leg B alone. Intake 2 (the 10-17 slate) holds game 2, a loss: the settled ticket stands
         leg = functools.partial(call, call_type="parlay_leg", parlay_id="P-2026-10-16-Y", units=0.25, tier="parlay")
-        page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", {
+        seed(page, {
             "meta": {"policy_version": "v1.1"}, "calls": [
                 leg("leg_a", "New York Mets", "Philadelphia Phillies", "2026-10-17T23:05:00", "2026-10-16"),
                 leg("leg_b", "Milwaukee Brewers", "Los Angeles Dodgers", "2026-10-16T20:00:00", "2026-10-16")]})
@@ -374,7 +387,7 @@ def main():
         tor_sea = ("Toronto Blue Jays", "Seattle Mariners")
         lb = functools.partial(call, call_type="parlay_leg", parlay_id="P-2026-10-19-B2B", units=0.25, tier="parlay",
                                market_p=0.5)
-        page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", {
+        seed(page, {
             "meta": {"policy_version": "v1.1"}, "calls": [
                 lb("b2b_a", *tor_sea, "2026-10-20T00:08:00", "2026-10-19"),
                 lb("b2b_b", *NYM_PHI, "2026-10-20T20:08:00", "2026-10-19"),
@@ -407,7 +420,7 @@ def main():
         print("THE COCKPIT IMPORT (addendum 109 item 2 (a): the 50548 case, export file → call → results intake)")
         # the 50548 export rows at the old start (Friday's file) and at the new one (Sunday's), through #predFile: the
         # auto-claimed calls carry match_id 50548 and their kickoff; the results intake pairs each by the id
-        page.evaluate("localStorage.removeItem('bd_ledger_v1')")
+        seed(page, None)
         files = []
         for name, utc, at in (("mlb_fri.json", "2026-10-17T00:00:00", datetime(2026, 10, 16, 20, 0)),
                               ("mlb_sun.json", "2026-10-18T21:00:00", datetime(2026, 10, 18, 18, 0))):
@@ -445,7 +458,7 @@ def main():
 
         print("BY MATCH ID (addendum 109 item 2 (b): \"whatever the join window\")")
         oct15 = functools.partial(call, log_date="2026-10-15")
-        page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", {
+        seed(page, {
             "meta": {"policy_version": "v1.1"}, "calls": [
                 oct15("id_3d", "Boston Red Sox", "New York Yankees", "2026-10-15T23:00:00", match_id=50560),
                 call("legacy_3d", "Boston Red Sox", "New York Yankees", "2026-10-15T23:00:00", "2026-10-14",
@@ -513,7 +526,7 @@ def main():
         # the host and the laptop number matches apart (deploy/hosting/compare_exports.py) and the Cockpit claims from
         # either machine's files: a call claimed from a host file carries the host's id, graded against laptop results
         nfl = functools.partial(call, sport="NFL", stage=None)
-        page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", {
+        seed(page, {
             "meta": {"policy_version": "v1.1"}, "calls": [
                 nfl("kc_host", "Kansas City Chiefs", "Las Vegas Raiders", "2026-10-18T20:25:00", "2026-10-18",
                     match_id=50548),
@@ -560,7 +573,7 @@ def main():
 
         print("A LEGACY LEG GRADED, ITS TICKET WAITING (a re-log keeps the flag)")
         lz = functools.partial(call, call_type="parlay_leg", parlay_id="P-2026-10-16-Z", units=0.25, tier="parlay")
-        page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", {
+        seed(page, {
             "meta": {"policy_version": "v1.1"}, "calls": [
                 lz("lz1", *NYM_PHI, "2026-10-17T17:05:00", "2026-10-16"),
                 lz("lz2", "Chicago Cubs", "St. Louis Cardinals", "2026-10-19T00:05:00", "2026-10-16")]})
@@ -585,7 +598,7 @@ def main():
         tk = functools.partial(call, call_type="parlay_leg", units=0.25, tier="parlay")
         t3, lad_mil, bos_nyy = "P-2026-10-16-T3", ("Los Angeles Dodgers", "Milwaukee Brewers"), ("Boston Red Sox",
                                                                                                  "New York Yankees")
-        page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", {
+        seed(page, {
             "meta": {"policy_version": "v1.1"}, "calls": [
                 tk("t_a", *TB_CLE, "2026-10-17T00:00:00", "2026-10-16", parlay_id=t3, match_id=50548),
                 tk("t_b", *lad_mil, "2026-10-17T20:08:00", "2026-10-16", parlay_id=t3, match_id=50601, pick="AWAY",
@@ -611,7 +624,7 @@ def main():
             d2("t_c_d2", *NYM_PHI, "2026-10-17T23:05:00", match_id=50602, market_p=0.5)])
         check("a later-day re-log of the ticket with A at its new start: B and C reprice, A is kept, no ticket added "
               "(the moved game's fresh row is never a ticket of its own)",
-              later[0] == {"added": 0, "updated": 0, "kept": 1, "repriced": 2} and later[1] == []
+              counts(later[0]) == {"added": 0, "updated": 0, "kept": 1, "repriced": 2} and later[1] == []
               and later[2]["kickoff"] == "2026-10-17T00:00:00", json.dumps(later)[:300])
         sandbox = page.evaluate("""([legacy, relogL, series, relogS]) => {
             const run=(calls,fresh)=>{ const L={meta:{policy_version:'v1.1'},calls:JSON.parse(JSON.stringify(calls))};
@@ -628,8 +641,9 @@ def main():
              tk("sr_e2", *bos_nyy, "2026-10-18T23:00:00", "2026-10-17", parlay_id="P-2026-10-17-SR", match_id=50603)]])
         check("... a legacy ticket (no match id) the same: its sibling leg anchors it, the moved leg is kept, nothing added; "
               "a different match id (the series' next game) is never read as moved (added, as before)",
-              sandbox[0] == [{"added": 0, "updated": 0, "kept": 1, "repriced": 1}, []]
-              and sandbox[1] == [{"added": 1, "updated": 0, "kept": 0, "repriced": 1}, ["sr_d2"]], json.dumps(sandbox))
+              [[counts(r), ids] for r, ids in sandbox] == [
+                  [{"added": 0, "updated": 0, "kept": 1, "repriced": 1}, []],
+                  [{"added": 1, "updated": 0, "kept": 0, "repriced": 1}, ["sr_d2"]]], json.dumps(sandbox))
         t3_files = {}
         for day, rows in (("1", [res(50548, *TB_CLE, "2026-10-18T21:00:00", 5, 2),
                                  res(50601, *lad_mil, "2026-10-17T20:08:00", 1, 4)]),
@@ -702,7 +716,7 @@ def main():
             {**call("g_by_id", "Texas Rangers", "Houston Astros", "2026-10-16T23:00:00", "2026-10-16", match_id=50604),
              "status": "graded", "result": "loss", "graded_date": "2026-10-17", "units_returned": 0},
             call("g_open", "Toronto Blue Jays", "Seattle Mariners", "2026-10-19T20:00:00", "2026-10-18")]
-        page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", {
+        seed(page, {
             "meta": {"policy_version": "v1.1"}, "calls": [
                 tk("s_a", *TB_CLE, "2026-10-17T00:00:00", "2026-10-16", parlay_id="P-2026-10-16-T2", match_id=50548),
                 tk("s_b", *bos_nyy, "2026-10-17T23:00:00", "2026-10-16", parlay_id="P-2026-10-16-T2", match_id=50603,

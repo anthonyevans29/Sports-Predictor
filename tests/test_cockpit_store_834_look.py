@@ -27,7 +27,7 @@ S.unasked=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=mak
 // an old set that no header names is never taken up by itself
 S.oldset=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const L=JSON.stringify(book(["old1"],[],{rev:40})); db.docs.set("ledger_chunks/40_0_oldwriter00",{i:0,n:1,rev:40,writer:"oldwriter00",saved_at:"2026-11-09T09:00:00.000Z",data:L}); const T=makeTab(db); await settle(); add(T,"n1"); await T.drain(); add(T,"n2"); await T.drain(); return {held:await held(db),there:db.docs.has("ledger_chunks/40_0_oldwriter00")}; };
 // the look answered with nothing by an ordinary save, and naming at most thirty writers after forty of them
-S.ordinary=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); let most=0; for(let i=0;i<40;i++){ add(T,"n"+i); await T.drain(); } const qs=db.log.filter(x=>x[0]==="query"); for(const x of qs) for(const f of JSON.parse(x[2])) if(f[1]==="not-in") most=Math.max(most,f[2].length); return {sent:db.sent||0,looks:qs.length,most,kept:head(db).kept.length,calls:(await held(db)).calls.length}; };
+S.ordinary=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); let most=0; for(let i=0;i<40;i++){ add(T,"n"+i); await T.drain(); } const all=db.log.filter(x=>x[0]==="query"), qs=all.filter(x=>x[1]!=="cockpit/ledger/aside"); for(const x of qs) for(const f of JSON.parse(x[2])) if(f[1]==="not-in") most=Math.max(most,f[2].length); return {sent:db.sent||0,looks:qs.length,counts:all.length-qs.length,most,kept:head(db).kept.length,calls:(await held(db)).calls.length}; };
 // D3 in one browser: two tabs, one localStorage
 S.tabs=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const a=nap(), A=makeTab(hooked(db,{beforeSwitch:a.wait})); await settle(); const C=makeTab(db); share(A,C); await settle(); a.armed=true; add(A,"a1"); await A.fireTimers(); db.clock.now+=11000; add(C,"c2"); await C.fireTimers(); const stood=await held(db); a.wake(); await settle(); const mid=await held(db); await A.drain(); await C.drain(); return {stood,mid,held:await held(db),timers:A.timers.size+C.timers.size}; };
 // looks that go unanswered, B's own among them; then one that is answered: `miss` saves after the switch that went over B's
@@ -223,6 +223,7 @@ def test_c_an_old_set_no_header_names_never_comes_back_by_itself(run):
 def test_an_ordinary_save_is_answered_with_nothing(run):
     o = run("ordinary")
     assert o["sent"] == 0 and o["looks"] == 40 and o["most"] == 30 and (o["kept"], o["calls"]) == (40, 41)
+    assert o["counts"] == 1                                 # the versions set aside are counted once a page load (847 3(a)), not at every save
 
 
 def test_d3_in_two_tabs_of_one_browser(run):

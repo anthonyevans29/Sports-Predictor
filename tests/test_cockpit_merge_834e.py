@@ -211,7 +211,7 @@ GRADED = dict(status="graded", result="win", back=2)
 FILLED = dict(type="limit", fill=0.47)
 EARLY = dict(early=True, exec=0.44)
 STOOD = "1 differing version(s) decided by the newer updated_at, but 1 where a grade, a fill, an execution, a void leg or a closing reference stood over its absence"
-WHICH = "⚠ 1 other version(s) of a record, with a grade, a fill or an execution this ledger does not hold the same, set aside in "
+WHICH = "⚠ 1 other version(s) of a record, with a grade, a fill, an execution, a closing reference or a void leg this ledger does not hold the same, set aside in "
 ASIDE = WHICH + "the store (cockpit/ledger/aside: "
 
 

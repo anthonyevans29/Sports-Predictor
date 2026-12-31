@@ -141,6 +141,7 @@ def main():
         # AUTO-CLAIM (2026-10-03): loading a desk file claims its calls; the no-quotes
         # file is a render comparison only, so its claims are cleared before the real file.
         page.evaluate("localStorage.removeItem('bd_ledger_v1')")
+        page.reload()      # 834 item 1 (#1409): an open page keeps its own copy of the ledger; only a new page starts empty
         load("nfl.json")
         rows = table()
         s = next(v for k, v in rows.items() if "Seattle" in k)

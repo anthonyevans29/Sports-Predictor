@@ -217,7 +217,8 @@ def main(html):
         doubled["fills"] = L1["fills"] + [dict(L1["fills"][0])]
         want = len(relog) + 1 + 1
         page.evaluate("l => localStorage.setItem('bd_ledger_v1', JSON.stringify(l))", doubled)
-        page.evaluate("renderLedger()")
+        page.reload()      # a page OPENED on a doubled ledger (834 item 1, #1409: an open page merges a text written under it)
+        page.click("#tabLedger")
         warn = page.inner_text("#ledgerTotals")
         check("doubled ledger: Ledger tab warns before repair", "duplicate(s) in the stored ledger" in warn, warn.split("\n")[-1][:110])
         if has("#dedupeBtn"):

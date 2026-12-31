@@ -86,6 +86,7 @@ def main():
         page.route("https://api.github.com/**", handle)
         page.goto(f"http://127.0.0.1:{srv.server_address[1]}/cockpit.html")
         check("default repo is the exports mirror", page.input_value("#mirrorRepo") == "anthonyevans29/Sports-Predictor-exports")
+        page.click("details:has(#mirrorToken) > summary")      # the token box is the folded fallback (addendum 307 item 2, #909)
         page.fill("#mirrorToken", "github_pat_TEST")
         page.click("#mirrorBtn")
         page.wait_for_function("document.getElementById('mirrorNote').textContent.startsWith('Loaded')")

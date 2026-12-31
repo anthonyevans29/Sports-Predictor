@@ -3362,7 +3362,7 @@ const MODEL_COMPETITIONS={PL:{name:"Premier League",said:"the Premier League",ta
 const MODEL_RULES={SOCCER:{chance:5000,gap:4,thin:3,priced:4}};
 const MODEL_OLD_H=24, MODEL_NEAR=300;
 const MODEL_ROLE="host";
-let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelDrawn={}, modelTimer=null;
+let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelCardSaid={}, modelDrawn={}, modelTimer=null;
 function mvNum(v){ return typeof v==="number"&&isFinite(v)?v:null; }
 function mvInt(v){ return Number.isInteger(v)&&v>=0?v:null; }
 function mvTen(p){ const v=mvNum(p); return v==null?null:Math.round(v*10000); }   // a chance as whole ten-thousandths
@@ -3424,7 +3424,14 @@ function mvCalledOff(docs,cover){
 // calls this before the files loaded are replaced. Only a later comparison of the game itself lifts it (mvPickRow).
 function keepModelCalledOff(){ const key=o=>[o.id,o.comp,o.sport,o.status,o.at].join("|"), have=new Set(modelOff.map(key));
   try{ for(const o of mvCalledOff(modelDocs,coverageDoc)) if(!have.has(key(o))) modelOff.push(o); }catch(e){ console.log("model view", e); }
-  return modelOff; }
+  return modelOff.concat(Object.values(modelCardSaid).filter(o=>mvDead({p:o}))); }
+// 852 item 1(b): "Keeping the hourly card's statuses, so that a postponement is named before the start, is the Live board's".
+// Each game's newest word of a card stands, whichever card is loaded last: a later card that lists it again lifts it.
+function keepCardStatuses(doc,name){
+  const at=utcMs(doc&&doc.exported_at); if(!isFinite(at)||mvLaptop(name)) return;
+  for(const f of doc.fixtures) if(f&&typeof f==="object"&&f.match_id!=null){
+    const comp=String(f.competition||"").toUpperCase(), k=`${comp}|${f.match_id}`, had=modelCardSaid[k];
+    if(!had||at>=had.at) modelCardSaid[k]={id:f.match_id,comp,status:f.status,at}; } }
 function mvGames(rows,off){
   const games=[];
   for(const r of rows){ const g=games.find(x=>x.comp===r.comp&&x.rows.some(y=>mvSame(y.p,r.p))); if(g) g.rows.push(r); else games.push({comp:r.comp,rows:[r]}); }
@@ -3766,7 +3773,9 @@ const BOARD_COMPETITIONS=Object.fromEntries([
 const BOARD_DAY_PARTS=[["This morning",5,12],["This afternoon",12,17],["Tonight",17,29]];   // ET; a game before 5 a.m. is of the evening before
 const BOARD_OLD_H=24, BOARD_FRESH_H=4;   // (15) pinned to close.STALE_BOOK_H; and the card's longest wait for the next (no run at 04:05 and 05:05 UTC)
 let boardDoc=null, boardBad=false, boardLaptop=false, boardTimer=null;
-function takeBoard(doc,name){ boardDoc=doc; boardBad=!doc; boardLaptop=mvLaptop(name); if(!$("boardView").hidden) renderBoard(); }
+function takeBoard(doc,name){ boardDoc=doc; boardBad=!doc; boardLaptop=mvLaptop(name);
+  try{ keepCardStatuses(doc,name); }catch(e){ console.log("model view", e); }
+  if(!$("boardView").hidden) renderBoard(); if(!$("modelView").hidden) drawModelCards(); }
 function bdComp(code){ return BOARD_COMPETITIONS[code]||{name:`Competition ${code} (name not on file)`,region:"Other",books:true,at:false}; }
 // the reader's day turns at 5 a.m. ET: {day, hour} with the hour counted on past midnight
 function bdET(ms){
@@ -3783,14 +3792,14 @@ function bdRow(f,st){
   const p={home_team:f.home_team||"Team not named",away_team:f.away_team||"team not named",match_id:f.match_id,utc_date:f.utc_date};
   // a file newer than this card found the game off: the ids are the host's (mvPickRow's own rule)
   const later=st.off.find(o=>!st.laptop&&o.id===f.match_id&&(o.comp===code||o.sport===String(f.family||"").toUpperCase())&&o.at>at);
-  const gone=BD_WORDS[f.status]||(later?BD_WORDS[later.status]||BD_WORDS[String(later.status).toLowerCase()]:null)||null;
+  const word=later?String(later.status).toLowerCase():null, gone=BD_WORDS[f.status]||BD_WORDS[word]||null;
   const held=(typeof f.prediction_withheld==="string"&&f.prediction_withheld!=="")||st.held.some(g=>mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
   const fair=!gone&&f.market&&f.market.fair_prob||null, books={}, kal={}, kp=gone?null:kalFromFixture(f.kalshi,fair||{});
   for(const s of BD_SIDES){ books[s]=fair?mvTen(fair[s]):null; kal[s]=kp?mvTen(kp[s]):null; }
   const priced=BD_SIDES.some(s=>books[s]!=null), from=priced?books:kal, best=Math.max(...BD_SIDES.map(s=>from[s]??-1));
   const tied=BD_SIDES.filter(s=>from[s]!=null&&from[s]===best), fav=tied.length>1?tied.reduce((a,b)=>(kal[b]??-1)>(kal[a]??-1)?b:a):tied[0]||null;
   const age=priced?at-utcMs(f.market.source_updated_at):NaN;
-  return {f,p,code,c,kick,gone,held,books,kal,priced,fav,level:tied.length>1,kalshi:!!kp,
+  return {f,p,code,c,kick,gone,unlisted:f.status==="stale_orphan"||word==="stale_orphan",held,books,kal,priced,fav,level:tied.length>1,kalshi:!!kp,
     price:gone?null:!priced?(f.close_unpriced?"part":c.books?"none":"never"):!(age>=0)?"unknown":age>BOARD_OLD_H*3600000?"old":"dated",age,
     model:gone||held?null:bdModel(f,code,st.cover)};
 }
@@ -3823,7 +3832,7 @@ const BD_HEAD=["Start","Competition","Game","Favourite","Bookmakers","Kalshi","K
 function bdRowHTML(r,now){
   const f=r.fav, diff=f&&r.books[f]!=null&&r.kal[f]!=null?r.kal[f]-r.books[f]:null;
   const cell=(i,h,cls)=>`<td role="cell" data-l="${esc(BD_HEAD[i])}"${cls?` class="${cls}"`:""}>${h}</td>`;
-  const note=r.gone?`<div class="bd-say">${r.gone}</div>`:r.held?`<div class="bd-say">The forecast for this game is held: our data provider's listing and our own records disagree on which team is at home.</div>`:"";
+  const note=r.gone?`<div class="bd-say">${r.gone}</div>`:r.held?`<div class="bd-say">The forecast for this game is held: our data provider's listing and our own records do not agree on its teams.</div>`:"";
   return `<tr role="row" data-match="${esc(r.p.match_id)}" data-price="${r.price||"off"}">${cell(0,esc(bdStart(r,now)),"bd-start")}${cell(1,esc(r.c.name),"bd-comp")}`
     +cell(2,`<b>${esc(bdGame(r))}</b>${note}${bdMore(r)}`,"bd-game")+cell(3,f?(r.level?`None: level. Shown: ${esc(bdName(r,f))}`:esc(bdName(r,f))):"–")
     +cell(4,f?mvPct(r.books[f]):"–","bd-n")+cell(5,f?mvPct(r.kal[f]):"–","bd-n")+cell(6,mvSigned(diff),"bd-n")+cell(7,bdPriceSays(r),"bd-age")+`</tr>`;
@@ -3841,7 +3850,7 @@ function bdCounts(games,st,now){
 function bdHTML(st,now){
   const say=t=>`<div class="card mv-say">${esc(t)}</div>`;
   if(!st.doc) return say(st.bad?"The list of games could not be read.":"No list of games is loaded yet.");
-  const games=st.doc.fixtures.filter(f=>f&&typeof f==="object"&&f.status!=="stale_orphan").map(f=>bdRow(f,st)), at=utcMs(st.doc.exported_at), groups=new Map();
+  const games=st.doc.fixtures.filter(f=>f&&typeof f==="object").map(f=>bdRow(f,st)).filter(r=>!r.unlisted), at=utcMs(st.doc.exported_at), groups=new Map();
   const same=isFinite(at)&&bdET(at).day===bdET(now).day, head=`<p class="bd-up">${isFinite(at)?`Updated ${mvWhen(at,same)}`:"When this list was updated is not in the file."}</p>`;
   if(!games.length) return head+say("No game is on the list loaded.");
   const unnamed=[...new Set(games.filter(r=>r.model&&r.model.status==null).map(r=>r.code))].sort(), listed=st.cover&&Array.isArray(st.cover.competitions);

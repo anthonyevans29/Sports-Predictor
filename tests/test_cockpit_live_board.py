@@ -11,7 +11,7 @@ node, in a machine set to any zone."""
 import copy
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -24,8 +24,7 @@ from tests.test_window_card import _exports, seeded  # noqa: F401  (the fixture)
 
 AT = "2027-01-16T14:05:00.000000Z"            # Saturday, 9:05 a.m. in New York
 NOW = "2027-01-16T14:30:00Z"
-HELD = ("The forecast for this game is held: our data provider's listing and our own records disagree on which team is at "
-        "home.")
+HELD = "The forecast for this game is held: our data provider's listing and our own records do not agree on its teams."
 
 
 def row(mid, home, away, start, comp="NHL", family=None, books=(.56, .44), kalshi=(.52, .48), stamp="2027-01-16T11:00:00", **kw):
@@ -181,6 +180,42 @@ def test_a_newer_file_that_found_the_game_off_is_believed(tmp_path):
     for kw in (dict(docs=[closing("2027-01-16T14:00:00Z")]), dict(docs=[closing("2027-01-16T14:20:00Z", 2)]),
                dict(docs=[closing("2027-01-16T14:20:00Z")], name="laptop/latest/window_24h.json")):                    # the ids are the host's
         assert "Postponed" not in board(tmp_path, r, **kw)[0][1][2]
+    gone = {**COVER, "now": "2027-01-16T14:20:00Z", "competitions": [{"code": "PL", "status": "LIVE", "void": [[1, "STALE_ORPHAN"]]}]}
+    cells, _, top, _ = board(tmp_path, r, row(2, "C", "D", "2027-01-17T00:00:00"), cover=gone)
+    assert list(cells) == [2] and "1 game in" in top                                    # (21): not shown and not counted
+
+
+def test_a_postponement_on_the_hourly_card_is_named_on_the_model_view_before_the_start(tmp_path):
+    """852 item 1(b): "Keeping the hourly card's statuses, so that a postponement is named before the start, is the Live
+    board's". The slate's comparison is of 9:05 UTC; the game starts at 15:00 UTC."""
+    slate = desk([game(1, "Aldmere", "Brackwell", **GOOD)])
+    later = desk([game(1, "Aldmere", "Brackwell", **GOOD)], datetime(2027, 1, 16, 14, 10, tzinfo=timezone.utc))
+    said = {"postponed": "This game was postponed, so no forecast is shown.", "cancelled": "This game was called off, so no forecast is shown.",
+            "stale_orphan": "This game is no longer listed as one to be played, so no forecast is shown."}
+
+    def seen(steps, docs=(slate,), hidden="false"):
+        """`steps`: (the card's status, its time, its name, the competition); the view is open while they load."""
+        load = "\n".join(f"""takeBoard({json.dumps(card(row(1, "Aldmere", "Brackwell", "2027-01-16T15:00:00", comp, status=status), at=at))},"{name}");"""
+                         for status, at, name, comp in steps)
+        return words.shown(page(tmp_path, f"""modelDocs={json.dumps(list(docs))}.map((doc,i)=>({{name:"host/latest/f"+i,doc}})); coverageDoc={json.dumps(COVER)};
+          Date.now=()=>Date.parse("{NOW}"); $("boardView").hidden=true; $("modelView").hidden={hidden}; drawModelCards(); {load}
+          takeBoard(null,"host/latest/window_24h.json"); if({hidden}) drawModelCards(); say($("modelCards").innerHTML);""",
+                                stubs=_fn(_cockpit(), "kalNormalize") + "\n" + _fn(_cockpit(), "kalFromFixture")))
+    host, ten, two = "host/latest/window_24h.json", "2027-01-16T10:05:00.000000Z", "2027-01-16T14:05:00.000000Z"
+    for status, sentence in said.items():
+        for hidden in ("false", "true"):                                                 # and when the tab is opened after the load
+            out = seen([(status, two, host, "PL")], hidden=hidden)
+            assert sentence in out and "%" not in out
+    assert "61.2%" in seen([("scheduled", two, host, "PL")])
+    # each game's newest word stands, whichever card is loaded last
+    assert "postponed" in seen([("scheduled", ten, host, "PL"), ("postponed", two, host, "PL")])
+    assert "postponed" in seen([("postponed", two, host, "PL"), ("scheduled", ten, host, "PL")])
+    assert "61.2%" in seen([("postponed", ten, host, "PL"), ("scheduled", two, host, "PL")])
+    assert "61.2%" in seen([("scheduled", two, host, "PL"), ("postponed", ten, host, "PL")])
+    # a later comparison of the game, another competition's game of the same id, a laptop's card, a card with no time
+    assert "61.2%" in seen([("postponed", two, host, "PL")], docs=[slate, later])
+    for step in (("postponed", two, host, "NHL"), ("postponed", two, "laptop/latest/window_24h.json", "PL"), ("postponed", None, host, "PL")):
+        assert "61.2%" in seen([step])
 
 
 # ----------------------------------------------------------------------------------------- the model, held games, the counts

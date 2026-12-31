@@ -892,9 +892,9 @@ def test_review_two_flushes_from_one_header_both_survive(run):
     plus writer token), so the tab whose header was written over sees a header it did not write, reads it, merges by
     id and writes again: the store holds both edits with no further edit, and later edits on both tabs merge too."""
     o = run("collide")
-    assert o["afterBoth"] == {"rev": 6, "ids": ["a2", "b2", "c1"], "ok": True}
+    assert o["afterBoth"] == {"rev": 7, "ids": ["a2", "b2", "c1"], "ok": True}
     assert "read and merged again" in o["Anote"] + o["Bnote"]
-    assert o["chunksOfHead"] == 1 and o["chunks"] == 4      # 834 1(c): the replaced sets and the lost writes' stay 14 days
+    assert o["chunksOfHead"] == 1 and o["chunks"] == 5      # 834 1(c): the replaced sets and the lost writes' stay 14 days
     assert o["after"]["ids"] == ["a2", "a3", "b2", "b3", "c1"] and o["C"] == ["a2", "a3", "b2", "b3", "c1"]
 
 

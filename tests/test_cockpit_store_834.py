@@ -698,7 +698,7 @@ def test_d_every_saves_note_and_header_give_the_counts_before_and_after(run):
     assert "calls 2 → 3 · fills 1 → 1 · claim keys 2 → 2" in o["tab"]["note"]
     h = o["head"]
     assert (h["calls"], h["fills"], h["claims"]) == (3, 1, 2) and h["before"] == {"rev": 17, "calls": 2, "fills": 1, "claims": 2}
-    assert o["tab"]["hidden"] and h["warnings"] == []
+    assert o["tab"]["hidden"] and h["warnings"] == [] and h["found"] == []
 
 
 def test_d_a_fall_stands_on_the_tab_until_it_is_dismissed_and_the_header_carries_it(run):
@@ -917,6 +917,14 @@ def test_835_a_press_during_a_save_is_not_forgotten_with_the_page(run):
 
 def test_835_a_press_while_the_store_loads_is_saved_after_the_load(run):
     assert run("pressloading") == {"state": "loading", "shown": True, "hidden": True, "saves": 1, "head": [True], "otherStillShows": False}
+
+
+def test_c_a_save_that_slept_for_more_than_an_hour_starts_again(run):
+    """Its dates would be old, and once its chunks are past their 14 days its header would name a set that is gone."""
+    o = run("sleptsave")
+    assert o["40m"] == {"asleep": True, "min": 40, "slept": ["a1", "s1"], "held": ["a1", "a2", "s1"], "reads": True}
+    assert o["2h"] == {"asleep": True, "min": 0, "slept": ["a1", "s1"], "held": ["a1", "a2", "s1"], "reads": True}
+    assert o["16d"] == {"asleep": True, "min": 0, "slept": ["a1", "b1", "b2", "s1"], "held": ["a1", "a2", "b1", "b2", "s1"], "reads": True}
 
 
 def test_c_a_delete_the_store_refuses_does_not_hold_the_others_back(run):

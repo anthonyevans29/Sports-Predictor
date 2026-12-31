@@ -134,12 +134,27 @@ def test_e_a_copy_that_cannot_be_written_is_said_and_written_by_the_next_save(ru
     assert o["same"] and "was not written" not in o["note"]
 
 
+def test_e_a_header_put_back_by_hand_is_obeyed_where_it_names_every_newer_set(run):
+    o = run("handput")
+    for how in ("asis", "kept"):                       # the header as it stood with the old set's own fields, or those and `kept` alone
+        assert not o[how]["warn"] and o[how]["warnings"] == 0
+        _keeps(o[how]["held"], ["n1", "r1", "s1"])
+    _keeps(o["bare"]["held"], ["n1", "n2", "n3", "r1", "s1"])                   # nothing names them: merged back in
+
+
 def test_e_a_page_closed_at_its_look_has_left_its_warnings_and_dismissals_in_the_copy(run):
     assert run("copyfirst") == {"fall": [["fall", False], ["old_build", False]], "dismissal": [["fall", True], ["old_build", False]]}
 
 
 def test_e_with_the_copy_refused_this_browser_still_holds_its_part(run):
     assert run("copyrefused") == {"fall": {"head": [False], "left": False}, "dismissal": {"head": [True], "left": False}}
+
+
+def test_e_an_older_page_in_the_same_browser_does_not_reach_this_builds_sets(run):
+    """Its sweep deletes any other tab's set after ten minutes: a sleeping tab would then name chunks that are gone."""
+    o = run("oldshare")
+    assert o["asleep"]
+    _keeps(o["held"], ["n1", "n2", "p1", "r1", "s1"])
 
 
 def test_c_what_an_earlier_builds_journal_named_is_swept_by_the_14_day_rule(run):
@@ -153,14 +168,31 @@ def test_e_what_an_older_page_can_still_do(run):
     assert "n1" not in o["held"]["calls"] and o["tab"]["warn"]
 
 
+def test_e_a_warning_two_pages_date_differently_makes_no_save_of_its_own(run):
+    o = run("twodates")
+    assert o[0] == {"A": 2, "again": False}                                    # its own, and one for the save it had landed over
+    assert [(x["saves"], x["found"], x["again"]) for x in o[1:]] == [(1, False, False)] * 3
+
+
 def test_d_a_fall_that_stood_is_told_though_an_older_page_saved_before_it_was_confirmed(run):
     o = run("fallover")
     assert o["slept"] and o["stood"][0][0] == "fall" and "left fewer calls" in o["B"] and "stays in the store until" in o["B"]
     assert [w[0] for w in o["head"]] == ["fall", "old_build"]
 
 
+def test_e_a_copy_written_late_does_not_take_a_later_saves_warning_away(run):
+    o = run("latecopy")
+    assert o["stood"][0] == o["stood"][1] == o["late"][1] and o["stood"][0][0][0] == "fall" and not o["stood"][2] and o["more"] == 0
+    assert [w[0] for w in o["now"]] == ["fall", "old_build"]
+
+
 def test_e_no_warning_where_this_builds_first_save_lands_between_two_reads(run):
     assert run("firstrace") == {"before": [], "R": "", "head": []}
+
+
+def test_e_a_copy_that_is_refused_does_not_keep_a_found_save_from_being_merged(run):
+    o = run("latestray")
+    assert "did not say whether" not in o["note"] and o["held"] == ["d1", "n1", "s1", "t1", "z9"]
 
 
 def test_d_a_fall_whose_switch_stood_without_an_answer_stays_in_this_browser(run):
@@ -180,6 +212,23 @@ def test_e_a_copy_that_is_never_answered_does_not_hold_the_next_save_back(run):
 def test_835_lists_from_a_copy_the_browser_saved_earlier_are_no_whole_read(run):
     for how, o in run("cachedlists").items():
         assert not o["wrote"] and "did not confirm its answer" in o["note"], how
+
+
+def test_d_a_fall_in_the_copy_alone_outlives_the_later_saves_header(run):
+    o = run("fallkept")
+    assert o["slept"] and o["stood"][0][0] == "fall" and o["over"] == [] and not o["left"]
+    assert [w[0] for w in o["soon"]] == [w[0] for w in o["end"][0]] == [w[0] for w in o["end"][1]] == ["fall"]      # its own next save carries it
+
+
+def test_d_the_same_fall_when_the_page_closes_before_its_next_save(run):
+    o = run("fallkeptshut")
+    assert o["over"] == o["soon"] == [] and not o["left"] and [w[0] for w in o["end"][0]] == [w[0] for w in o["end"][1]] == ["fall"]
+
+
+def test_835_a_dismissal_in_the_copy_alone_outlives_the_later_saves_header(run):
+    o = run("diskept")
+    assert o["asleep"] and [bool(w[2]) for w in o["stood"]] == [True] and [bool(w[2]) for w in o["over"]] == [False]
+    assert [bool(w[2]) for w in o["end"][0] + o["end"][1]] == [True, True] and o["shown"] == ""
 
 
 def test_d_a_falls_line_says_where_the_save_before_it_is_from_the_first(run):

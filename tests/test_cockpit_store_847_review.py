@@ -38,7 +38,7 @@ Q.press=async()=>{ const o={}; for(const how of ["whole","torn"]){ const db=fres
   return o; };
 // 866 2(a): a press with nothing behind it reads the store too. T has been open since before the other device (D, or a store written
 // by hand) changed the bet; its row shows 0.500
-const KICK="2026-11-20T18:00:00Z", mode=c=>c&&[c.exec_mode,c.exec_market_p,c.status], tkt=(...ys)=>ys.map((y,i)=>leg({id:"L"+(i+1),game:`g${i} a @ g${i} h`,home:`g${i} h`,away:`g${i} a`,match_id:i+1,...y}));
+const KICK="2026-11-20T18:00:00Z", mode=c=>c&&[c.exec_mode,c.exec_market_p,c.status], tkt=(...ys)=>ys.map((y,i)=>leg({id:"L"+(i+1),game:`g${i} a @ g${i} h`,home:`g${i} h`,away:`g${i} a`,match_id:i+1,kalshi_exec_cost:0.52,...y}));
 Q.reads=async()=>{ const o={}, open=async(d,l)=>{ const db=fresh(); if(l) seedStore(db,l,15); const T=wtab(db); at(db,12); await settle(); at(db,20); if(d){ const D=wtab(db); await settle(); await d(D); await D.drain(); } at(db,30); return [db,T]; };
   const see=async(db,T,id)=>{ const done=await hit(T,id||"p"), cs=(await last(db)).calls, c=cs.find(x=>x.id===(id||"p"))||cs[0]; return {done,now:mode(c),here:mode(T.local().calls.find(x=>x.id===c.id)),said:line(T),ids:cs.map(x=>x.id),side:c.pick,when:c.executed_at,audit:c.tz_audit??null}; };
   // the store as another device left it, over what T's rows show
@@ -56,6 +56,7 @@ Q.reads=async()=>{ const o={}, open=async(d,l)=>{ const db=fresh(); if(l) seedSt
   // a file of the same day took the other side, under the same id; and the side pressed is there too, under another
   const away=x=>p({kickoff:KICK,pick:"AWAY",updated_at:AT(20),...x});
   o.side=await over("p",[p({kickoff:KICK})],[away()]); o.both=await over("p",[p({kickoff:KICK})],[away(),{...K,market_p:0.5,exec_market_p:0.5}]);
+  const L58={market_p:0.58,exec_market_p:0.58};
   // two games of one day under one id (#865): the other device's file holds the second. And the pressed game itself, its start
   // moved, or under another machine's number
   const G1="2026-11-09T17:05:00Z", G2="2026-11-09T23:05:00Z";
@@ -65,6 +66,9 @@ Q.reads=async()=>{ const o={}, open=async(d,l)=>{ const db=fresh(); if(l) seedSt
   o.unclear=await over("p",[p({kickoff:"2026-11-20",match_id:null})],[p({kickoff:"2026-11-20",updated_at:AT(20)})]);
   o.legame=await over("L2",tkt({kickoff:G1},{}),tkt({kickoff:G2,match_id:12,updated_at:AT(20)},{}));
   o.graded2=await over("p",[p({kickoff:G2,match_id:12})],[p({kickoff:G1,updated_at:AT(20),...GRADE})]);
+  // Kalshi's cost, shown on the row beside the price: another, none any more, one where none was shown, and both figures changed
+  for(const [k,a,b,y] of [["cost",0.52,0.6,{}],["costgone",0.52,null,{}],["costnew",null,0.6,{}],["costboth",0.52,0.6,L58]]) o[k]=(await over("p",[p({kalshi_exec_cost:a,exec_cost:a})],[p({kalshi_exec_cost:b,exec_cost:b,...y,updated_at:AT(20)})])).said;
+  o.costleg=(await over("L1",tkt({},{kalshi_exec_cost:0.52,exec_cost:0.52}),tkt({},{kalshi_exec_cost:0.6,exec_cost:0.6,updated_at:AT(20)}))).said;
   { const [db,T]=await open(); const done=await hit(T,"x",drawn(T).map(b=>({...b,dataset:{...b.dataset,id:"x",pos:"none"}}))); o.gone={done,said:line(T),now:mode(P(await last(db)))}; }
   // a read that does not come whole: nothing is executed, and the button works again
   { const db=fresh(), box={on:false}, T=wtab(hooked(db,{get:async q=>{ if(box.on&&q.startsWith("ledger_chunks/")) return GONE; }})); at(db,15); await settle(); const was=[text(T),docs(db)], rows=drawn(T); box.on=true; const done=await hit(T,"p",rows); o.torn={done,now:mode(P(await last(db))),here:mode(P(T.local())),said:line(T),off:rows[0].disabled,same:text(T)===was[0]&&docs(db)===was[1]}; box.on=false; await hit(T,"p",rows); o.torn.then=mode(P(await last(db))); }
@@ -207,6 +211,16 @@ def test_every_press_locks_the_price_the_store_holds(got):
     assert o["row"] == [["p", "0.500", "HOME"], ["n", "—", "HOME"], ["o", "", "AWAY"]] and "its row showed" not in o["unpriced"] + o["noexec"][1]    # "": the row shows no price of its execution
     assert o["noexec"][0] == ["operator_early", 0.4, "open"]
     assert o["nostore"] == [True, ["operator_early", 0.5, "open"], "Executed EARLY"]
+
+
+def test_a_press_names_a_kalshi_cost_that_its_row_did_not_show(got):
+    """867 item 1(h): "the note names a changed Kalshi cost as it names a changed reference price, since the press locks the cost
+    with the price"."""
+    o = _of(got, "reads")
+    for name, says in (("cost", "0.500 k 0.600 (⚠ its row showed k 0.520 at the press)"), ("costgone", "0.500 k — (⚠ its row showed k 0.520 at the press)"),
+                       ("costnew", "0.500 k 0.600 (⚠ its row showed k — at the press)"), ("costboth", "0.580 k 0.600 (⚠ its row showed 0.500 k 0.520 at the press)")):
+        assert f"p away @ p home @ {says} · edge" in o[name], (name, o[name])
+    assert "+ ticket (2 legs) @ 0.500 · g1 a @ g1 h @ 0.500 k 0.600 (⚠ its row showed k 0.520 at the press) · edge" in o["costleg"]
 
 
 def test_a_ticket_is_pressed_whole_at_the_prices_the_store_holds(got):

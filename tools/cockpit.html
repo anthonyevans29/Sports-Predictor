@@ -1917,7 +1917,7 @@ function renderLedger(){
       const dl=isDrawLadder(c);                   // #1201 (651 item 2): no instrument, never executed, never filled here
       const canExec=!early&&!isShadow(c)&&!dl&&!kickedOff({utc:c.kickoff},Date.now());
       // what this row shows, for a press (executeEarly): every row has it, one with no button too, as a ticket's other legs
-      return `<tr class="openRow" data-id="${esc(c.id)}" data-pos="${esc(instKey(c))}" data-pick="${esc(c.pick)}" data-px="${c.exec_mode?px(execP(c)):""}" data-mid="${esc(c.match_id)}" data-ko="${esc(c.kickoff)}"><td>${esc(c.log_date)}</td><td>${esc((c.kickoff||"").slice(0,16).replace("T"," "))}</td><td>${esc(c.sport)}</td><td>${esc(c.game)}</td><td>${esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick)}</td><td>${esc(c.engine)}</td><td>${esc(c.call_type)}</td><td>${esc(c.units)}</td>`
+      return `<tr class="openRow" data-id="${esc(c.id)}" data-pos="${esc(instKey(c))}" data-pick="${esc(c.pick)}" data-px="${c.exec_mode?px(execP(c)):""}" data-k="${c.exec_mode?px(c.exec_cost):""}" data-mid="${esc(c.match_id)}" data-ko="${esc(c.kickoff)}"><td>${esc(c.log_date)}</td><td>${esc((c.kickoff||"").slice(0,16).replace("T"," "))}</td><td>${esc(c.sport)}</td><td>${esc(c.game)}</td><td>${esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick)}</td><td>${esc(c.engine)}</td><td>${esc(c.call_type)}</td><td>${esc(c.units)}</td>`
       +`<td>${dl?'<span class="note">no instrument</span>':c.claim_at?`${px(c.claim_market_p)}${c.claim_exec_cost!=null?` <span class="note">k ${px(c.claim_exec_cost)}</span>`:""} <span class="note">${esc(hm(c.claim_at))}</span>`:'<span class="note">unknown (pre-rule)</span>'}</td>`
       +`<td>${auditCall(c).flagged?`<b class="caution">${TZ_FLAG}</b> `:""}${c.leg_check&&c.leg_check.status==="not_play"?`<b class="caution">${LEG_FLAG}</b> `:""}${dl?'<span class="note">no instrument</span>':c.exec_mode?`${early?"<b>early</b>":"at close"} ${px(execP(c))}${c.exec_cost!=null?` <span class="note">k ${px(c.exec_cost)}</span>`:""} <span class="note">${esc(hm(c.executed_at))}</span>`:'<span class="note">—</span>'}</td>`
       +`<td>${c.order_type?`${esc(c.order_type)} @ ${px(c.fill_price)}`:""}${dl?`<span class="note">${esc(DRAW_LADDER_LABEL)}: never executed; a contract bought by hand is the operator's own, outside the Desk</span>`:!isShadow(c)
@@ -1967,7 +1967,7 @@ function recordFill(id,type,priceText){
     +(c.exec_cost!=null?` · taker cost (ask+fee) at execution ${(+c.exec_cost).toFixed(3)}`:"")+dedupeNote(dd);
 }
 function executeEarly(id,seen){
-  // `seen`: the press's time, and what each open row showed then (its bet, side, price, match and start). The read can bring this
+  // `seen`: the press's time, and what each open row showed then (its bet, side, price, Kalshi's cost, match and start). The read can bring this
   // bet under another device's id, and another side or another game of the day (ledgerOneGame; #865) under this one: a bet is
   // its position (instKey), and what no row showed is not executed. A ticket's leg whose start moved between two days' logs has
   // neither its row's id nor its position: its row is the one that differs in the start alone
@@ -1993,8 +1993,10 @@ function executeEarly(id,seen){
     x.early_inputs={edge_pp:edge,qb_listed:(x.qb_listed||[]).slice(),quarantine:!!x.quarantine,
       marker_pp:EARLY_MARKER_PP,below_marker:edge==null?null:edge<EARLY_MARKER_PP};
   }
-  const dd=saveLedger(L), at3=x=>x.exec_market_p==null?"—":(+x.exec_market_p).toFixed(3);
-  const row=x=>{ const w=was(x); return w&&w.px&&w.px!==at3(x)?` (⚠ its row showed ${w.px} at the press)`:""; }, legs=group.filter(x=>x!==c&&row(x)).map(x=>` · ${x.game} @ ${at3(x)}${row(x)}`).join("");
+  // after the price locked, what the row showed where that was another: the price (866 2(a)), and Kalshi's cost, locked with it
+  // (ARCHITECT 2026-12-31 15:41 ET, addendum 867 item 1(h), in part: "the note names a changed Kalshi cost as it names a changed reference price")
+  const dd=saveLedger(L), p3=v=>v==null?"—":(+v).toFixed(3), at3=x=>p3(x.exec_market_p);
+  const row=x=>{ const w=was(x)||{}, now=p3(x.exec_cost), p=w.px&&w.px!==at3(x)?[w.px]:[], k=w.px&&w.k!==now?["k "+w.k]:[]; return (k.length?` k ${now}`:"")+(p.length||k.length?` (⚠ its row showed ${[...p,...k].join(" ")} at the press)`:""); }, legs=group.filter(x=>x!==c&&row(x)).map(x=>` · ${x.game} @ ${at3(x)}${row(x)}`).join("");
   const qb=group.flatMap(x=>x.qb_listed||[]);
   return `Executed EARLY (recorded as operator_early): ${c.game}${c.parlay_id?` + ticket (${group.length} legs)`:""} @ ${(+execP(c)).toFixed(3)}${row(c)}${legs}`
     +` · edge ${c.early_inputs.edge_pp==null?"—":(c.early_inputs.edge_pp>=0?"+":"")+c.early_inputs.edge_pp+"pp"} · QB listed: ${qb.length?qb.join(", "):"none"}`

@@ -3583,7 +3583,7 @@ function ledgerKeepLocal(L){ const d=_saveLedgerLocal(L); ledgerMine=JSON.string
 // opened, and ledgerRaw, the last text of the browser's copy that it wrote, found itself or merged into a save the browser
 // refused. While the browser holds
 // ledgerRaw, or nothing, nobody else has written there and ledgerMine is the answer. Any other text is another tab's: the
-// answer is the id-merge of the two, the later one's word on what is no record. Where the browser takes this page's
+// answer is the id-merge of the two, the later one's word on what is no record (in one millisecond: that tab's, which started from this page's text, unless the browser refused that). Where the browser takes this page's
 // saves that tab started from them, so a view also collapses the two as that tab did (else a call it collapsed would
 // count twice here) and the next store note says it: an edit starts from the view. A save collapses with the set-aside.
 let ledgerMine=null, ledgerRaw=null, ledgerSeen=null;      // ledgerSeen: the browser's text at the last read here
@@ -3592,7 +3592,7 @@ function ledgerLocalNow(view){
   let raw=null; try{ raw=localStorage.getItem(LEDGER_KEY); }catch(e){}
   ledgerSeen=raw; if(raw===ledgerMine) return L;
   const M=JSON.parse(ledgerMine); if(raw===null||raw===ledgerRaw) return labelLegacy(M);
-  const now=labelLegacy(((L.updated_at||"")>(M.updated_at||"")?ledgerMerge(M,L):ledgerMerge(L,M)).L);
+  const tl=L.updated_at||"", tm=M.updated_at||"", now=labelLegacy((tl>tm||(tl===tm&&storageOK)?ledgerMerge(M,L):ledgerMerge(L,M)).L);
   if(view&&storageOK){ const d=enforceLedger(now); if(d.total) ledgerTell(dedupeNote(d)+" between this tab and another of this browser"); }
   return now;
 }
@@ -3616,11 +3616,11 @@ function ledgerPick(s,l,kind){
   return {x,conflict:true};
 }
 function ledgerMergeList(sa,la,kind){
-  const out=[], at=new Map(), stored=new Set(), r={fromStore:0,fromLocal:0,conflicts:0,taken:0};
+  const out=[], at=new Map(), stored=new Set(), r={fromStore:0,fromLocal:0,conflicts:0,taken:0,later:0};      // later: the same record, the store's stamp
   for(const s of (sa||[])){ const k=ledgerRecKey(s,kind); if(!at.has(k)) at.set(k,out.length); stored.add(k); out.push(s); }
   const seen=new Set();
   for(const l of (la||[])){ const k=ledgerRecKey(l,kind);
-    if(at.has(k)&&!seen.has(k)){ seen.add(k); const i=at.get(k), p=ledgerPick(out[i],l,kind); if(p.conflict){ r.conflicts++; if(p.x!==l) r.taken++; } out[i]=p.x; }
+    if(at.has(k)&&!seen.has(k)){ seen.add(k); const i=at.get(k), p=ledgerPick(out[i],l,kind); if(p.conflict){ r.conflicts++; if(p.x!==l) r.taken++; } else if(p.x.updated_at!==l.updated_at) r.later++; out[i]=p.x; }
     else { out.push(l); if(!at.has(k)){ at.set(k,out.length-1); r.fromLocal++; } seen.add(k); } }   // a same-side duplicate is kept; enforceLedger decides it as always
   for(const k of stored) if(!seen.has(k)) r.fromStore++;
   return {out,r};
@@ -3632,7 +3632,7 @@ function ledgerMerge(S,Lc){
   if(sm.auto_claims||lm.auto_claims) L.meta.auto_claims=[...new Set([...(sm.auto_claims||[]),...(lm.auto_claims||[])])];
   if(sm.b_shadow||lm.b_shadow) L.meta.b_shadow={...(sm.b_shadow||{}),...(lm.b_shadow||{})};
   const c=ledgerMergeList(S.calls,Lc.calls,"calls"); L.calls=c.out;
-  let f={r:{fromStore:0,fromLocal:0,conflicts:0,taken:0}};
+  let f={r:{fromStore:0,fromLocal:0,conflicts:0,taken:0,later:0}};
   if(Array.isArray(S.fills)||Array.isArray(Lc.fills)){ f=ledgerMergeList(S.fills,Lc.fills,"fills"); L.fills=f.out; }
   const pk=g=>[g.sport,g.date,g.home,g.away].join("|"), more=(a,b)=>{ const s=new Set(b||[]); return (a||[]).some(x=>!s.has(x)); };
   if(Array.isArray(S.system_picks)||Array.isArray(Lc.system_picks)){       // a harvest cache keyed sport|date|home|away
@@ -3644,7 +3644,7 @@ function ledgerMerge(S,Lc){
   // ordinary save must not redraw the tab under a price being typed)
   const took=c.r.fromStore+c.r.taken+f.r.fromStore+f.r.taken>0||more(sm.auto_claims,lm.auto_claims)
     ||more(Object.keys(sm.b_shadow||{}),Object.keys(lm.b_shadow||{}))||more((S.system_picks||[]).map(pk),(Lc.system_picks||[]).map(pk));
-  return {L,calls:c.r,fills:f.r,took};
+  return {L,calls:c.r,fills:f.r,took,later:c.r.later+f.r.later>0};
 }
 function ledgerMergeText(m,hRev){
   return ` · merged with the store's rev ${hRev} by id: ${m.calls.fromStore} call(s) and ${m.fills.fromStore} fill(s) came from the store, `
@@ -3778,7 +3778,7 @@ const LEDGER_WARN_TEXT={
     return `The save of ${ledgerWhen(f.at)} left fewer calls, fills or claim keys in the store than it found (rev ${+f.rev_before||0} → ${+f.rev||0}): ${ledgerCountsText(f.before||{},f.after||{})}. `
       +(k?`The save before it stays in the store until ${ledgerWhen(ledgerDueAt(k))} or the first save after that.`:"The save before it is no longer kept."); },
   old_build:f=>`An older Cockpit saved last when this one looked (rev ${+f.rev||0}, saved ${ledgerWhen(f.saved_at)}). Reload every open Cockpit, on each device you opened it on: an older one deletes the save it replaces.`,
-  again:f=>`At ${ledgerWhen(f.at)} (rev ${+f.rev||0}) this page had saved ${LEDGER_AGAIN} times in a row for saves of another device, and it stopped there. What it found last goes to the store with this browser's next save. Reload or close the Cockpit on your other devices.`};
+  again:f=>`At ${ledgerWhen(f.at)} (rev ${+f.rev||0}) an open Cockpit had saved ${LEDGER_AGAIN} times in a row for saves of another device, and it stopped there. What it found last goes to the store with that browser's next save. Reload or close the Cockpit on every device you are not using.`};
 function ledgerStand(h){
   h=ledgerStandHead={...h,gone:ledgerGone(h),warnings:ledgerWarnOf(h)}; const kept=Array.isArray(h.kept)?h.kept:[], at=kept.map(k=>k.saved_at).filter(Boolean).sort();
   ledgerText("ledgerKept","Earlier saves kept in the store: "+(Array.isArray(h.kept)?(kept.length||"none")+(at.length?`, the oldest from ${ledgerWhen(at[0])}`:"")+". A replaced save stays 14 days."
@@ -3834,6 +3834,14 @@ async function ledgerCopyLists(w){
 async function ledgerCopyBack(w,h){
   ledgerStand(h); if(ledgerWarnSig(ledgerStandHead)!==ledgerWarnSig(h)) w.again=true;
   try{ const d=await ledgerWithin(ledgerLists()); if(d&&d.writer===w.head.writer) await ledgerWithin(dbNS.doc(LEDGER_LISTS).set({...h,warnings:ledgerStandHead.warnings,gone:ledgerStandHead.gone})); }
+  catch(e){ w.uncopied=e&&e.code||e&&e.message||String(e); }
+}
+// 835 1(a)(ii): a fourth save is called for and the page stops, so no save of its own carries this warning. It goes into the
+// copy of the lists at once: the next save of any device takes it from there, tells it and puts it in the header
+async function ledgerStop(w){
+  const f={id:ledgerToken(),kind:"again",at:new Date().toISOString(),rev:w.rev}; w.stop=true; ledgerWarnMade(f);
+  try{ const d=await ledgerWithin(ledgerLists())||w.head; await ledgerWithin(dbNS.doc(LEDGER_LISTS).set({...d,warnings:(d.warnings||[]).concat([f])}));
+    const h=await ledgerWithin(ledgerHead()).catch(()=>null); if(h&&h.writer!==w.head.writer) await ledgerCopyBack(w,h); }      // this write may have landed over a later save's copy, and no look follows it
   catch(e){ w.uncopied=e&&e.code||e&&e.message||String(e); }
 }
 // one question or write a save can do without must not hold it, or the next one, back
@@ -3914,9 +3922,9 @@ async function ledgerStrayTake(w,old){
       found=found.filter(s=>!on.includes(s.set.writer)); } }
   catch(e){ w.unasked=e&&e.code||e&&e.message||String(e); return; }
   found=ledgerUnmerged.filter(u=>!found.concat(w.head.kept.map(set=>({set}))).some(s=>s.set.writer===u.set.writer)).concat(found); ledgerUnmerged=[];
-  let was=w.L;
+  let was=w.L; const more=m=>m.took||m.later;      // a stamp alone too: it decides against a version that comes later
   for(const s of found){ try{ const Lc=ledgerLocalNow(), m=ledgerMerge(s.L,Lc), n=m.calls.conflicts+m.fills.conflicts;
-      let r=null; if(m.took||ledgerMerge(s.L,w.L).took){ r=ledgerMergeSave(s.L,Lc); w.again=true; }
+      let r=null; if(more(m)||more(ledgerMerge(s.L,w.L))){ r=ledgerMergeSave(s.L,Lc); w.again=true; }
       const came=ledgerCame(s.L,was,r?r.L:m.L); was=ledgerMerge(s.L,was).L;
       ledgerStrays.push({set:s.set,at:new Date().toISOString(),came});
       ledgerSay+=` · ${came.calls+came.fills+came.claims?"⚠ ":""}another device's save was found that no header named (rev ${s.set.rev}; it may also be one cut short): ${came.calls} call(s), ${came.fills} fill(s) and ${came.claims} claim key(s) came from it`
@@ -4007,7 +4015,8 @@ async function ledgerStoreSync(leased){
     if(w.lost){ changed++; w.changed=changed; if(!leased&&!w.unsure&&attempt<LEDGER_TRIES) continue; }
     else{ if(await ledgerCopyLists(w)) w.again=true;
       await ledgerStrayTake(w,h);        // before the sweep: a set it takes a record from outlives this save, and with no answer only the kept sets go
-      Object.assign(w,await ledgerSweep({...w.head,kept:w.head.kept.concat(w.found||[])},w.due,!!w.unasked||typeof dbNS.collection!=="function")); }
+      Object.assign(w,await ledgerSweep({...w.head,kept:w.head.kept.concat(w.found||[])},w.due,!!w.unasked||typeof dbNS.collection!=="function"));
+      if(w.again&&ledgerAgain>=LEDGER_AGAIN) await ledgerStop(w); }
     return w;
   }
 }
@@ -4087,14 +4096,14 @@ async function ledgerStoreFlush(verb){
         :w.leaseLost?`store: NOT SAVED — the store lease lapsed during this write and another tab holds it; nothing was switched; `
         :`store: NOT SAVED — the store's header changed under this write ${w.changed} time(s) (another tab or device writing); `)
       +`${ledgerHolds()}, and the next save reads the store and merges again`+ledgerSaid()+(w.noLease?NOLEASE:"")); }
-    else{ const stop=!!w.again&&ledgerAgain>=LEDGER_AGAIN; ledgerAgain=w.again&&!stop?ledgerAgain+1:0;      // 835 1(a)(ii)
+    else{ const stop=!!w.stop, edited=ledgerStorePending; ledgerAgain=w.again&&!stop?ledgerAgain+1:0;      // 835 1(a)(ii)
       if(w.again) ledgerStorePending=true;                       // #1399 D3: another device's save was merged: save again, and that save's note tells it
-      if(stop){ hold=true; ledgerWarnMade({id:ledgerToken(),kind:"again",at:new Date().toISOString(),rev:w.rev}); }
+      if(stop) hold=!edited;                                     // an edit or a press made meanwhile has its own save
       const adopted=ledgerPendingAdopted; ledgerPendingAdopted=[]; ledgerUnreadNote="";   // 834 1(b) "until a save goes through"
       ledgerPendingClear(ledgerStorePending||ledgerStoreTimer?adopted:adopted.concat([[LEDGER_TAB]]));   // the write landed
       storeNote(`store: the private store (owner only), ${verb||"saved"} ${new Date(w.at).toLocaleTimeString()} · rev ${w.rev} · ${w.n} chunk(s) · ${ledgerCountsText(w.before,w.after)} · `
       +ledgerCached()
-      +(w.changed?` · the store changed under this write ${w.changed} time(s) (another tab or device): read and merged again`:"")+(stop?` · ⚠ ${LEDGER_AGAIN} saves in a row were made for another device's: this page stops here, and the next edit saves again`+ledgerSaid():w.again?"":ledgerStorePending?ledgerSay:ledgerSaid())
+      +(w.changed?` · the store changed under this write ${w.changed} time(s) (another tab or device): read and merged again`:"")+(stop?` · ⚠ ${LEDGER_AGAIN} saves in a row were made for another device's: this page stops here, and the next edit saves again`+(hold?ledgerSaid():ledgerSay):w.again?"":ledgerStorePending?ledgerSay:ledgerSaid())
       +(w.unmerged||"")+(w.unasked?` · ⚠ the store did not say whether another device saved meanwhile (${w.unasked}); the next save asks again`:"")
       +(w.uncopied?` · the copy of this save's lists was not written (${w.uncopied}); the next save writes it again`:"")
       +(w.swept?` · ${w.swept} chunk set(s) more than 14 days old deleted`:"")

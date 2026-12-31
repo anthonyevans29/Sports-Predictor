@@ -254,6 +254,10 @@ S.dismissedback=async()=>{ const db=makeDb(); seeded(db,15,twice("s1"),["f1"]); 
 S.onerefused=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let no=null; const T=makeTab(hooked(db,{beforeDelete:async p=>{ if(p===no) throw down("permission_denied"); }})); await settle(); for(const n of ["n1","n2"]){ db.clock.now+=60000; add(T,n); await T.drain(); } const k=head(db).kept; no=chunkId(k[0],0); db.clock.now+=15*DAY; add(T,"n3"); await T.drain(); return {left:k.map(x=>db.docs.has(chunkId(x,0))),note:/1 chunk set\(s\) more than 14 days old deleted · 1 old chunk\(s\) not deleted/.test(T.note())}; };
 // a machine that sleeps between a save's chunks and its last look at the header: for forty minutes, two hours, sixteen days (another device saves twice meanwhile)
 S.sleptsave=async()=>{ const o={}; for(const [k,ms] of [["40m",2400000],["2h",7200000],["16d",16*DAY]]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let n=-1, wake=null; const A=makeTab(hooked(db,{get:async(p,d)=>{ if(p==="cockpit/ledger"&&n>=0&&n--===0){ const v=await d.get(); await new Promise(r=>wake=r); return v; } }})), B=makeTab(db); await settle(); n=1; add(A,"a1"); await A.fireTimers(); const asleep=!!wake; if(k==="16d"){ db.clock.now+=11000; add(B,"b1"); await B.drain(); } db.clock.now+=ms; if(k==="16d"){ add(B,"b2"); await B.drain(); } wake(); await settle(); await A.drain(); const slept=(await held(db)).calls, min=Math.round((db.clock.now-Date.parse(head(db).saved_at))/60000); db.clock.now+=60000; add(A,"a2"); await A.drain(); const N=makeTab(db); await settle(); o[k]={asleep,min,slept,held:(await held(db)).calls,reads:!/could not/.test(N.note())}; } return o; };
+// two tabs of one browser save within one millisecond: the later write is the browser's
+S.sametick=async()=>{ const db=makeDb(), pick=x=>({sport:"nfl",date:"2026-11-09",home:"h",away:"a",pick:x}); seeded(db,15,["s1"],["f1"],{system_picks:[pick("HOME")]}); const A=makeTab(db), B=makeTab(db); share(A,B); await settle(); A.edit(L=>{ L.calls.push(call("a1")); L.calls[0].market_p=0.51; }); B.edit(L=>{ L.system_picks[0].pick="AWAY"; L.calls[0].market_p=0.61; }); const of=L=>[L.system_picks[0].pick,L.calls.find(c=>c.id==="s1").market_p], tie=JSON.parse(A.ev("ledgerMine")).updated_at===A.local().updated_at, seen=[of(A.ev("loadLedger()")),of(B.ev("loadLedger()"))]; await A.drain(); await B.drain(); const r=await readStore(db); return {tie,seen,held:of(r.L),calls:ids(r.L)}; };
+// ... but not where the browser refused this page's text: then the browser's is no later one
+S.sametickfull=async()=>{ const o={}; for(const how of ["pick","grade"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"],{system_picks:[{sport:"nfl",date:"2026-11-09",home:"h",away:"a",pick:"HOME"}]}); const A=makeTab(db), B=makeTab(db); share(A,B); await settle(); if(how==="pick") B.edit(L=>{ L.system_picks[0].pick="AWAY"; }); A.ls.fail=()=>true; A.edit(L=>{ if(how==="pick") L.system_picks[0].pick="DRAW"; else L.calls[0].market_p=0.51; }); if(how==="grade") B.edit(L=>{ L.calls[0].status="graded"; L.calls[0].result="W"; }); const of=L=>[L.system_picks[0].pick,L.calls[0].result||null], seen=of(A.ev("loadLedger()")); await A.drain(); if(how==="grade") await B.drain(); o[how]={seen,held:of((await readStore(db)).L)}; } return o; };
 // a press while the store is still loading, and no edit after it
 S.pressloading=async()=>{ const db=makeDb(); seeded(db,15,twice("s1"),["f1"]); const T=makeTab(db); await settle(); T.edit(()=>{}); await T.drain(); const c=nap(); c.armed=true; const R=makeTab(hooked(db,{get:async p=>{ if(p.startsWith("ledger_chunks/")) await c.wait(); }})); await settle(); const state=R.ev("ledgerStoreState"), shown=!tab(R).hidden, s0=switches(db); await press(R,"ledgerWarnBtn"); c.wake(); await settle(); await R.drain(); for(const f of R.winL.pagehide) f(); await settle(); const R2=makeTab(db,{local:Object.fromEntries(R.store)}); await settle(); await R2.drain(); const D=makeTab(db); await settle(); return {state,shown,hidden:tab(R).hidden,saves:switches(db)-s0,head:head(db).warnings.map(f=>!!f.dismissed_at),otherStillShows:!tab(D).hidden}; };
 // a press while a save is on its way (its header out already), and the page closed there: this browser still knows it
@@ -929,3 +933,14 @@ def test_c_a_save_that_slept_for_more_than_an_hour_starts_again(run):
 
 def test_c_a_delete_the_store_refuses_does_not_hold_the_others_back(run):
     assert run("onerefused") == {"left": [True, False], "note": True}
+
+
+def test_a_two_tabs_of_one_browser_that_save_in_one_millisecond_keep_the_later_write(run):
+    o = run("sametick")
+    assert o["tie"] and o["seen"] == [["AWAY", 0.61], ["AWAY", 0.61]] and o["held"] == ["AWAY", 0.61] and o["calls"] == ["a1", "s1"]
+
+
+def test_a_the_tie_is_the_browsers_only_where_it_took_this_pages_last_save(run):
+    o = run("sametickfull")
+    assert o["pick"] == {"seen": ["DRAW", None], "held": ["DRAW", None]}
+    assert o["grade"] == {"seen": ["HOME", "W"], "held": ["HOME", "W"]}

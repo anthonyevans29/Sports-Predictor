@@ -59,6 +59,13 @@ S.copyhang=async()=>{ const o={}; for(const k of ["get","set"]){ const db=makeDb
   for(const n of ["n2","n3","n4"]){ db.clock.now+=60000; add(T,n); await T.drain(); } o[k]={held:(await held(db)).calls,saving:T.ev("ledgerStoreSaving"),note:T.note().slice(0,60)}; } return o; };
 // after the older page's save the lists come from a copy the browser saved earlier: that is no whole read (835 1(d))
 S.cachedlists=async()=>{ const o={}; for(const how of ["stale","absent"]){ const db=makeDb(); seeded(db,15,twice("s1"),["f1"]); const P=open(db,null,{page:OLD}), T=open(db); await settle(); await save(db,T,"n1"); const stale={exists:true,data:()=>({build:head(db).build,newest:head(db).build,kept:[],warnings:[],gone:[],found:[]})}; for(const n of ["n2","n3"]) await save(db,T,n); const was=[head(db).kept.length,head(db).warnings.map(f=>f.kind)]; await save(db,P,"p1"); const rev=head(db).rev; const R=makeTab(cached(db,p=>p===COPY?(how==="stale"?stale:GONE):null)); await settle(); await R.drain(); await save(db,R,"r1"); const h=head(db); o[how]={was,wrote:h.rev!==rev,kept:(h.kept||[]).length,warnings:(h.warnings||[]).map(f=>f.kind),note:R.note().slice(0,200)}; } return o; };
+// the stop's write of the copy lands after another device's whole save (a fall, or a press on Dismiss); then an older page saves
+S.stoplate=async()=>{ const o={}; for(const how of ["fall","dismissed"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const P=open(db,null,{page:OLD}); let wake=null, armed=true, n=4;
+  const slow=Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return Object.assign({},d,{set:async x=>{ if(p===COPY&&armed&&(x.warnings||[]).some(f=>f.kind==="again")){ armed=false; await new Promise(r=>wake=r); } return d.set(x); }}); }});
+  const T=open(hooked(slow,{look:async()=>{ if(n>0){ const h=head(db), L=book(["s1","x"+n],["f1"],{rev:h.rev}); db.docs.set(`ledger_chunks/${h.rev}_0_pl${n}`,{i:0,n:1,rev:h.rev,writer:"pl"+n--,saved_at:new Date(db.clock.now).toISOString(),data:JSON.stringify(L)}); } }})), D0=open(db); await settle();
+  if(how==="dismissed"){ await save(db,D0,"d0"); dupe(db); db.clock.now+=60000; D0.edit(()=>{}); await D0.drain(); }
+  db.clock.now+=60000; add(T,"n1"); for(let k=0;k<40&&!wake&&T.timers.size;k++) await T.drain(1); const slept=!!wake; db.clock.now+=11000; const D=open(db,D0); await settle(); if(how==="dismissed") await press(D,"ledgerWarnBtn"); else { dupe(db); D.edit(()=>{}); } await D.drain(); if(wake) wake(); await settle(); await T.drain(); const kept=[head(db).kept.length,db.docs.get(COPY).kept.length];
+  await save(db,P,"p1"); const D2=open(db,D); await settle(); await D2.drain(); await save(db,D2,"d2"); o[how]={slept,kept,end:wl(db).map(f=>[f[0],f[2]]).sort()}; } return o; };
 // a header put back by hand: `kept` names every newer set, or nothing names them
 S.handput=async()=>{ const o={}; for(const how of ["asis","kept","bare"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=open(db); await settle(); for(const n of ["n1","n2","n3"]) await save(db,T,n); const h=head(db), k=h.kept[1], live={rev:h.rev,writer:h.writer,chunks:h.chunks,saved_at:h.saved_at,replaced_at:h.saved_at,calls:h.calls,fills:h.fills,claims:h.claims};
   db.docs.set("cockpit/ledger",Object.assign(how==="asis"?{...h}:{},{rev:k.rev,writer:k.writer,chunks:k.chunks,length:db.docs.get(chunkId(k,0)).data.length,saved_at:k.saved_at,calls:k.calls,fills:k.fills,claims:k.claims},how!=="bare"?{kept:h.kept.filter(x=>x.rev>k.rev).concat([live])}:{})); const R=open(db); await settle(); const warn=sees(R).warn; await save(db,R,"r1"); o[how]={warn,held:await held(db),warnings:head(db).warnings.length}; } return o; };
@@ -235,3 +242,10 @@ def test_d_a_falls_line_says_where_the_save_before_it_is_from_the_first(run):
     o = run("unsurefall")
     assert o["was"] in o["kept"] and "left fewer calls" in o["falls"]
     assert "stays in the store until" in o["falls"] and "no longer kept" not in o["falls"]
+
+
+def test_835_the_stops_late_write_of_the_copy_takes_no_list_of_a_later_save(run):
+    o = run("stoplate")
+    for how, x in o.items():
+        assert x["slept"] and x["kept"][0] == x["kept"][1], (how, x)
+        assert x["end"] == [["again", False], ["fall", how == "dismissed"], ["old_build", False]], (how, x)

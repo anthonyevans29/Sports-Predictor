@@ -105,8 +105,18 @@ S.foundhead=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=m
 S.foundnothing=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); plant(db,17,[]); const s0=switches(db); add(T,"n1"); await T.drain(); const note=T.note(), saves=switches(db)-s0; add(T,"n2"); await T.drain(); return {note,saves,found:head(db).found}; };
 // another device whose set turns up at every look: `n` of them
 const stubborn=(db,o)=>hooked(db,{look:async()=>{ if(o.n>0){ o.n--; o.k=(o.k||0)+1; plant(db,head(db).rev,["x"+o.k]); } }});
-S.again=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const o={n:4}, T=makeTab(stubborn(db,o)); await settle(); const s0=switches(db); add(T,"n1"); await T.drain(); const out={saves:switches(db)-s0,note:T.note(),tab:tab(T),pending:T.store.has("bd_ledger_v1_store_pending"),local:ids(T.local()),held:await held(db)};
+S.again=()=>again(false); S.againother=()=>again(true);
+const again=async other=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const o={n:4}, T=makeTab(stubborn(db,o)); await settle(); const s0=switches(db); add(T,"n1"); await T.drain(); const fresh=async()=>{ const F=makeTab(db); await settle(); add(F,"y1"); await F.drain(); return {falls:tab(F).falls,warnings:head(db).warnings.map(f=>f.kind)}; }; const copy=(db.docs.get("cockpit/ledger/lists/last")||{warnings:[]}).warnings.map(f=>f.kind); if(other) return {copy,other:await fresh()}; const out={saves:switches(db)-s0,note:T.note(),tab:tab(T),pending:T.store.has("bd_ledger_v1_store_pending"),local:ids(T.local()),held:await held(db)};
   const R=makeTab(db,{local:Object.fromEntries(T.store)}); await settle(); await R.drain(); out.reload={tab:tab(R),held:await held(db),warnings:head(db).warnings}; await press(R,"ledgerWarnBtn"); add(R,"r1"); await R.drain(); out.pressed={left:R.store.has("bd_ledger_v1_store_warnings"),hidden:tab(R).hidden,dismissed:head(db).warnings.map(f=>!!f.dismissed_at)}; return out; };
+// an edit, or a press on Dismiss, while the stop waits for the copy: the answer comes after 3 seconds, or never
+const shortest=async T=>{ const [id,x]=[...T.timers.entries()].sort((a,b)=>a[1].ms-b[1].ms)[0]; T.timers.delete(id); T.clock.now+=x.ms||0; x.f(); await settle(); };
+S.stopwait=async()=>{ const o={}; for(const how of ["edit","edit, no answer","press"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let T, asked=0; const told=()=>/3 times in a row/.test(T.el("ledgerWarnText").textContent), D=Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return p!=="cockpit/ledger/lists/last"?d:Object.assign({},d,{get:async()=>{ if(told()&&!asked++) await new Promise(r=>{ if(how!=="edit, no answer") T.ctx.setTimeout(r,3000); }); return d.get(); }}); }});
+  T=makeTab(stubborn(D,{n:4})); await settle(); add(T,"n1"); for(let k=0;k<60&&!told()&&T.timers.size;k++) await shortest(T); const saving=T.ev("ledgerStoreSaving"); if(how==="press") await press(T,"ledgerWarnBtn"); else add(T,"later"); for(let k=0;k<60&&T.timers.size;k++) await shortest(T); o[how]={saving,asked,held:(await held(db)).calls.includes("later"),head:head(db).warnings.map(f=>[f.kind,!!f.dismissed_at]),hidden:tab(T).hidden,told:/another device's save was found/.test(T.note())}; } return o; };
+// the stop's own read and write of the copy, the seventh and the fifth: a fall in it, none yet, no answer, a refusal
+S.stopcopy=async()=>{ const o={}, P="cockpit/ledger/lists/last"; for(const how of ["fall","absent","read hangs","write hangs","refused","header hangs"]){ const db=makeDb(); seeded(db,15,how==="fall"?twice("s1"):["s1"],["f1"]); let g=0, s=0; const D=stubborn(Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return p!==P?Object.assign({},d,{get:async()=>{ if(p==="cockpit/ledger"&&how==="header hangs"&&s===5) await new Promise(()=>{}); return d.get(); }}):Object.assign({},d,{get:async()=>{ if(++g===7&&how==="read hangs") await new Promise(()=>{}); return d.get(); },set:async x=>{ s++; if(s===5&&how==="write hangs") await new Promise(()=>{}); if(s===5?how==="refused":how==="absent"&&s<5) throw down(); return d.set(x); }}); }}),{n:4}), T=makeTab(D); await settle(); T.edit(L=>{ if(how!=="fall") L.calls.push(call("n1")); }); await T.drain(); o[how]={copy:((db.docs.get(P)||{}).warnings||[]).map(f=>f.kind),asked:[g,s],saving:T.ev("ledgerStoreSaving"),saved:/^store: the private store/.test(T.note()),told:/copy of this save's lists was not written/.test(T.note())}; } return o; };
+// the store and this page hold a version of T1; a found set holds the same with T3's stamp; another device then brings a different one of T2
+S.laterstamp=()=>laterstamp(3,1); S.laterfill=()=>laterstamp(1,3);
+const laterstamp=async(n,m)=>{ const db=makeDb(), s1=(p,at)=>call("s1",{market_p:p,updated_at:"2026-11-0"+at+"T00:00:00.000Z"}), f1=at=>[{id:"f1",ticker:"Tf1",qty:1,updated_at:"2026-11-0"+at+"T00:00:00.000Z"}]; seeded(db,15,[s1(0.5,1)],[],{fills:f1(1)}); const T=makeTab(db); await settle(); const rev=16, d=JSON.stringify(book([s1(0.5,n)],[],{rev,fills:f1(m)})); db.docs.set(`ledger_chunks/${rev}_0_other`,{i:0,n:1,rev,writer:"other",saved_at:new Date(db.clock.now).toISOString(),data:d}); const s0=switches(db); add(T,"n1"); await T.drain(); const of=async()=>{ const c=(await readStore(db)).L.calls.find(c=>c.id==="s1"); return [c.market_p,c.updated_at.slice(0,10),(await readStore(db)).L.fills[0].updated_at.slice(0,10)]; }, after=await of(), saves=switches(db)-s0; db.clock.now+=60000; const D=makeTab(db,{local:{[KEY]:JSON.stringify(book([s1(0.6,2)],[],{fills:f1(1),rev:head(db).rev+5}))}}); await settle(); add(D,"d1"); await D.drain(); return {saves,after,then:await of(),found:head(db).found.map(f=>f.writer)}; };
 S.againreset=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const o={n:0}, T=makeTab(stubborn(db,o)), saves=[]; await settle(); for(const [k,n] of [["a",3],["b",0],["c",3]]){ o.n=n; const s0=switches(db); add(T,k); await T.drain(); saves.push(switches(db)-s0); } return {saves,hidden:tab(T).hidden}; };
 // `kept` names a newer set before an older one (a stalled device's list, put back); both come due at one save, and the newer holds `bad`, taken out of the store by hand since
 S.dueorder=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let T=makeTab(db); await settle(); add(T,"bad"); await T.drain(); add(T,"n1"); await T.drain(); const h=head(db), c=db.docs.get(chunkId(h,0)), L=JSON.parse(c.data); L.calls=L.calls.filter(c=>c.id!=="bad"); const x=JSON.stringify(L); db.docs.set(chunkId(h,0),{...c,data:x}); db.docs.set("cockpit/ledger",{...h,length:x.length,kept:h.kept.slice().reverse()});
@@ -532,3 +542,32 @@ def test_835_a_dropped_fall_does_not_come_back_with_a_stalled_header(run):
 
 def test_835_the_header_says_what_was_found_for_14_days_from_the_find(run):
     assert run("foundlate") == {"foundOnTheDay": [[17, 1]], "adayandahalflater": [[17, 1]]}
+
+
+def test_835_the_warning_of_the_stop_reaches_the_other_devices(run):
+    """835 1(a)(ii): the page stops there, so no save of its own carries the warning. The copy of the lists does."""
+    o = run("againother")
+    assert o["copy"] == ["again"] and o["other"]["warnings"] == ["again"] and "an open Cockpit had saved 3 times in a row" in o["other"]["falls"]
+
+
+def test_835_a_found_save_with_the_same_record_and_a_later_stamp_keeps_that_stamp(run):
+    o = run("laterstamp")
+    assert o["after"] == o["then"] == [0.5, "2026-11-03", "2026-11-01"] and o["found"] == ["other"] and o["saves"] == 2
+    o = run("laterfill")                                                        # a fill's alone
+    assert o["after"] == [0.5, "2026-11-01", "2026-11-03"] and o["then"][2] == "2026-11-03" and o["saves"] == 2
+
+
+def test_835_the_stop_does_not_hang_on_the_copy_and_keeps_what_is_in_it(run):
+    o = run("stopcopy")
+    assert {how: x["copy"] for how, x in o.items()} == {"fall": ["fall", "again"], "absent": ["again"], "read hangs": [], "write hangs": [], "refused": [], "header hangs": ["again"]}
+    for how, x in o.items():
+        assert x["asked"] == ([7, 4] if how == "read hangs" else [7, 5]) and not x["saving"] and x["saved"], how
+        assert x["told"] == (how in ("absent", "read hangs", "write hangs", "refused")), how
+
+
+def test_835_an_edit_or_a_press_while_the_stop_waits_has_its_own_save(run):
+    o = run("stopwait")
+    assert all(x["saving"] and x["asked"] for x in o.values()), o
+    assert o["edit"]["held"] and o["edit, no answer"]["held"]
+    assert o["press"]["head"] == [["again", True]] and o["press"]["hidden"]
+    assert all(x["told"] for x in o.values())                                  # what the stop's look found stands in the last note

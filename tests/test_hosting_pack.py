@@ -53,6 +53,10 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.delenv("SP_PRIVATE_DIR", raising=False)
     monkeypatch.delenv(pst.HELD_ENV, raising=False)
     monkeypatch.setattr(pst, "PRIVATE_BACKUP_DIR", str(tmp_path / "no-private-backups"))
+    # the backup pull's new door (845 item 2): this machine's own switch file is never read, so no test goes that way
+    # unless it makes one
+    monkeypatch.setattr(pull_backup, "DOOR_DIR", tmp_path / "no-door")
+    monkeypatch.setattr(pull_backup, "SWITCH", tmp_path / "no-door" / "config")
     monkeypatch.setenv("SP_RECEIPTS", str(tmp_path / "log" / "receipts.jsonl"))
     monkeypatch.setenv("SP_LOCK", str(tmp_path / "lib" / "db.lock"))
     monkeypatch.setenv("SP_BACKUP_DIR", str(tmp_path / "backups"))
@@ -643,9 +647,10 @@ def test_a_failed_pull_removes_every_partial(sandbox, monkeypatch):
             return types.SimpleNamespace(returncode=0, stderr="", stdout="0" * 64 + "  sports_2026-10-15.db\n")
         return types.SimpleNamespace(returncode=1, stderr="scp: failed", stdout="")    # scp fails
     monkeypatch.setattr(pull_backup.subprocess, "run", run)
+    _fake_sftp(monkeypatch, lambda argv, batch, cwd: (1, "", "sftp: failed"))
     _quiet_pages(monkeypatch)
     assert pull_backup.main(["--dest", str(dest)]) == 1
-    assert sorted(x.name for x in dest.iterdir()) == ["sports_2026-10-14.db"]
+    assert _files(dest) == ["sports_2026-10-14.db"]
     assert [r for r in receipts(sandbox) if r["kind"] == "pull"][-1]["stage"] == "copy"
 
 
@@ -673,10 +678,37 @@ def _held(dest: Path, *names: str) -> None:
         (dest / f"{n}.sha256").write_text("0" * 64 + f"  {n}\n")
 
 
+def _files(dest: Path) -> list[str]:
+    """The backup folder's files, without the pull's lock file (845 item 1: the system's lock is held on it)."""
+    return sorted(x.name for x in dest.iterdir() if x.name != pull_backup.LOCK_NAME)
+
+
+def _fake_sftp(monkeypatch, answer):
+    """sftp answered here, so no test can reach a host: `answer(argv, batch, cwd)` gives (exit, stdout, stderr); any
+    other program runs for real."""
+    real = pull_backup.subprocess.Popen
+
+    class Answered:
+        pid, returncode = None, None            # never a number: _end would signal that group (0 is our own)
+
+        def __init__(self, argv, cwd):
+            self.argv, self.cwd = list(argv), Path(cwd)
+
+        def communicate(self, batch=None, timeout=None):
+            self.returncode, out, err = answer(self.argv, batch, self.cwd)
+            return out, err
+
+        def poll(self):
+            return self.returncode or 0                 # it has always ended: there is nothing to end
+
+    monkeypatch.setattr(pull_backup.subprocess, "Popen", lambda cmd, *a, **k: (
+        Answered(cmd, k["cwd"]) if cmd[0] == "sftp" else real(cmd, *a, **k)))
+
+
 def _fake_host(monkeypatch, sandbox, name="sports_2026-11-25.db", fail=None):
-    """ssh and scp answered here; anything else (git, for the receipt's release) runs for real. The pulled bytes are
-    the sandbox's own SQLite file, so the copy verifies. `fail`: (stage, 'timeout' or a return code, stderr). Returns
-    the list of (argv, kill seconds) asked."""
+    """ssh, sftp and scp answered here; anything else (git, for the receipt's release) runs for real. The pulled bytes
+    are the sandbox's own SQLite file, so the copy verifies. `fail`: (stage, 'timeout' or a return code, stderr); at
+    the copy sftp and scp fail alike. Returns the list of (argv, kill seconds) asked."""
     src = (sandbox / "live" / "sports.db").read_bytes()
     import hashlib
     digest = hashlib.sha256(src).hexdigest()
@@ -699,9 +731,18 @@ def _fake_host(monkeypatch, sandbox, name="sports_2026-11-25.db", fail=None):
             return types.SimpleNamespace(returncode=0, stderr="", stdout=f"{digest}  {name}\n")
         dst = Path(cmd[-1])
         assert dst.parent.is_relative_to(sandbox)                # the fake writes nowhere but the sandbox
-        dst.write_bytes(src) if not dst.name.endswith(".sha256.partial") else dst.write_text(f"{digest}  {name}\n")
+        dst.write_bytes(src)
         return types.SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    def sftp(argv, batch, cwd):
+        calls.append((argv, None))
+        assert cwd.is_relative_to(sandbox) and batch.startswith(f"reget {pull_backup.REMOTE_DIR}/{name} ")
+        if fail and fail[0] == "copy":
+            return (1, "", "") if fail[1] == "timeout" else (fail[1], "", fail[2])
+        (cwd / batch.split()[2]).write_bytes(src)
+        return 0, "", ""
     monkeypatch.setattr(pull_backup.subprocess, "run", run)
+    _fake_sftp(monkeypatch, sftp)
     return calls
 
 
@@ -722,15 +763,15 @@ def test_1053_ssh_and_scp_carry_a_connect_timeout_below_the_kill_and_a_good_pull
     sent = _quiet_pages(monkeypatch)
     dest = sandbox / "pulled"
     assert _pull(dest) == 0
-    assert [a[0] for a, _ in calls] == ["ssh", "ssh", "scp", "scp"]
+    assert [a[0] for a, _ in calls] == ["ssh", "ssh", "sftp"]   # 845 item 2: the copy by sftp, no call after it
     for argv, kill in calls:
         assert argv[argv.index("ConnectTimeout=15") - 1] == "-o" and "BatchMode=yes" in argv
-        assert 15 < kill and kill in (60, 1800)                 # 552 item 3(f): below the 60-second kill
+        assert kill == (60 if argv[0] == "ssh" else None)       # 552 item 3(f): below the 60-second kill
     r = _last(sandbox)
     assert r["exit"] == 0 and r["stage"] == "done" and r["integrity"] == "ok" and "error" not in r
     assert r["newest_copy"] == {"name": "sports_2026-11-25.db", "age_hours": 22.0, "age_days": 0.92}
     assert _notices(sandbox) == [] and sent == []              # a fresh copy tells nothing
-    assert sorted(x.name for x in dest.iterdir()) == ["sports_2026-11-25.db", "sports_2026-11-25.db.sha256"]
+    assert _files(dest) == ["sports_2026-11-25.db", "sports_2026-11-25.db.sha256"]
     assert _pull(dest) == 0 and _last(sandbox)["note"] == "already present"
     assert _last(sandbox)["stage"] == "done" and _last(sandbox)["newest_copy"]["name"] == "sports_2026-11-25.db"
 
@@ -781,7 +822,7 @@ def test_1053_every_stage_is_named_where_the_run_ended(sandbox, monkeypatch):
     assert _pull(sandbox / "c") == 1
     r = _last(sandbox)
     assert r["stage"] == "verify" and r["error"] == "PullError at verify" and r["reason"].startswith("integrity_check")
-    assert sorted(x.name for x in (sandbox / "c").iterdir()) == []              # every partial removed
+    assert _files(sandbox / "c") == []                                          # every partial removed
     monkeypatch.setattr(c, "copy_integrity", real_integrity)
 
     held = sandbox / "e"                                          # a copy already here whose hash cannot be read
@@ -5640,7 +5681,7 @@ def test_the_ruled_private_folders_are_one_value_in_every_copy():
     assert sp_migrate.PRIVATE_DIR_RULED == RULED_STORES and sp_migrate.PRIVATE_BACKUP_DIR == RULED_BACKUPS
 
 
-# --- pull_backup: pins only, no code change
+# --- pull_backup: pins
 
 def test_pull_backup_carrier_pins():
     """Spec section 1: pull_backup's REMOTE_DIR and its daily pattern; it lists that one folder (`ls -1 REMOTE_DIR`)
@@ -5651,7 +5692,10 @@ def test_pull_backup_carrier_pins():
     assert pull_backup.DAILY.pattern == r"^sports_\d{4}-\d{2}-\d{2}(_\d{6})?\.db$"
     src = inspect.getsource(pull_backup)
     assert re.findall(r"add_argument\(\"(--?[\w-]+)\"", src) == ["--host", "--user", "--dest"]
-    assert 'f"ls -1 {REMOTE_DIR}"' in inspect.getsource(pull_backup.main)
+    assert 'f"ls -1 {REMOTE_DIR}"' in inspect.getsource(pull_backup.Present.choose)
+    # the new door (845 item 2) names no folder at all: its session starts in the one it is held in
+    assert '"ls -ln\\n"' in inspect.getsource(pull_backup.Door.choose)
+    assert "REMOTE_DIR" not in inspect.getsource(pull_backup.Door)
     assert not pst.inside(RULED_BACKUPS, pull_backup.REMOTE_DIR)
     assert not pst.inside(RULED_STORES, pull_backup.REMOTE_DIR)
     assert RULED_BACKUPS.startswith(pull_backup.REMOTE_DIR)          # why a string prefix would be wrong (F4)

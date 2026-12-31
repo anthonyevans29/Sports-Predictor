@@ -19,7 +19,10 @@ Prints, for one competition (default NCAA, source api_american_football):
      whose two full scores differ — so a 0 from the dedupe is explained, not
      assumed;
   3. rows with no twin by id class and status (the orphan count: an old-class
-     row that is SCHEDULED with its kickoff in the past is stale);
+     row that is SCHEDULED with its kickoff in the past is stale); a stale row
+     with the placeholder team on a side is counted apart, by the guard's own
+     function (addendum 842 item 1(b)(iii)): with no live id in its set the
+     orphan pass refuses it before any date search and marks none an orphan;
   4. the export window (now .. +days): rows vs distinct natural keys — two
      rows per game means duplicates are still in the window;
   5. --ids: each row's ext ids, _prev, status, kickoff, odds / snapshot rows;
@@ -56,13 +59,16 @@ Opens the DB read-only; writes nothing. --db (addendum 582 item 4): the app's co
 file's alone); any other file is a copy opened mode=ro&immutable=1 through src/walters/db_copy.py, no fallback, refused
 (exit 2, nothing read) under data/, with a -wal/-shm/-journal sidecar beside it, absent, empty, or unreadable through
 immutable=1; a machine whose configuration is not loaded reads its own live file as a copy under data/ and refuses
-(addendum 582 item 4).
+(addendum 582 item 4). A copy that opens and cannot be read whole (a column is missing, or a stored value is not of
+its column's type: a sport our enum lacks, text that is not UTF-8, ids that are not JSON) is refused in one line too,
+exit 2, no count printed (addendum 842 item 1(b)(i)).
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -297,6 +303,16 @@ def open_copy(p: Path):
     return con
 
 
+def unreadable_copy(p: Path, e: Exception) -> str:
+    """The one line for a copy that opened and cannot be read whole (addendum 842 item 1(b)(i)): the path, the error's
+    class and SQLite's words where they name a missing table or column alone (its undecodable-text message quotes the
+    stored value); never a statement or a stored value."""
+    err = getattr(e, "orig", None) or e
+    said = f": {err}" if re.fullmatch(r"no such (table|column): [\w.]+", str(err)) else ""
+    return (f"REFUSED: --db {p}: the copy cannot be read whole ({type(err).__name__}{said}); no fallback; "
+            "no count printed")
+
+
 def twin_group(rows_of_pair, start) -> list:
     """The connected component of `start` in the twin graph (kickoffs within TWIN_H, different ids)."""
     seen, todo = {start["id"]}, [start]
@@ -316,7 +332,6 @@ def parse_plan(path) -> dict:
     `[merge] id X sid Y … {'twin': T, 'twin_sid': S, 'keeper': K}` lines — BOTH row ids and BOTH
     provider ids, so a plan naming a different merged row cannot pass (#277 review)."""
     import ast
-    import re
     out = {}
     for ln in Path(path).read_text(errors="replace").splitlines():
         m = re.search(r"\[merge\] id (\d+) sid (\S+) .*?(\{.*\})\s*$", ln)
@@ -543,9 +558,16 @@ def main(argv=None) -> int:
     except db_copy.CopyRefused as e:
         print(e)
         return db_copy.EXIT_REFUSED
+    from sqlalchemy.exc import SQLAlchemyError
     try:
         rows = load(con, a.competition, a.source)
         p_ids = placeholder_ids(con, a.competition, a.source)
+    except (sqlite3.Error, SQLAlchemyError, LookupError, ValueError) as e:
+        # SQLAlchemy raises LookupError itself for a name no enum of ours holds; a KeyError or IndexError is our own bug
+        if kind == "live" or isinstance(e, (KeyError, IndexError)):
+            raise
+        print(unreadable_copy(p, e))
+        return db_copy.EXIT_REFUSED
     finally:
         con.close()
     form = "read-only" if kind == "live" else "read-only, copy: mode=ro&immutable=1"
@@ -568,11 +590,15 @@ def main(argv=None) -> int:
             for x in xs:
                 print(f"      {show(x)}")
     lone = [r for r in rows if r["id"] not in in_cluster]
-    stale = [r for r in lone if r["status"] == "SCHEDULED" and r["utc"] and r["utc"] < now - timedelta(hours=6)]
+    past = [r for r in lone if r["status"] == "SCHEDULED" and r["utc"] and r["utc"] < now - timedelta(hours=6)]
+    held = [r for r in past if _has_placeholder_side(r["guard"], p_ids)]    # the guard's third place, the orphan pass
+    stale = [r for r in past if not _has_placeholder_side(r["guard"], p_ids)]
     print(f"3. rows with no twin: {len(lone)} by id class/status "
           f"{dict(Counter((_sid_class(r['sid']), r['status']) for r in lone).most_common(10))}")
     print(f"   of which SCHEDULED with kickoff >6h past (stale; orphan candidates): {len(stale)} "
           f"by id class {dict(Counter(_sid_class(r['sid']) for r in stale))}")
+    print(f"   counted apart, the same but with the placeholder team on a side (the twin guard: no date search, no orphan "
+          f"mark): {len(held)} by id class {dict(Counter(_sid_class(r['sid']) for r in held))}")
     win = [r for r in rows if r["utc"] and now <= r["utc"] <= now + timedelta(days=a.days)]
     keys = {(r["home"], r["away"], r["utc"].date()) for r in win}
     print(f"4. export window {now:%Y-%m-%d} .. +{a.days}d: rows {len(win)} · distinct games (home, away, date) "

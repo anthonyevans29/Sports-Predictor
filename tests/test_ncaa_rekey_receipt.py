@@ -4,6 +4,7 @@ re-keyed-in-place rows counted, stale orphans named, duplicates in the export wi
 against the throwaway test DB (conftest), opened read-only."""
 import os
 import sys
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -420,3 +421,59 @@ def test_the_twin_guards_two_refusals_are_counted_apart_as_find_pairs_counts_the
         with session_scope() as s:
             s.query(Match).filter(Match.competition_id == cid).delete(synchronize_session=False)
             s.query(Team).filter(Team.name.like("RR781 %")).delete(synchronize_session=False)
+
+
+def test_a_stale_row_with_the_placeholder_on_a_side_is_counted_apart_as_the_orphan_pass_refuses_it(capsys):
+    """Addendum 842 item 1(b)(iii): "the orphan pass refuses a row with the placeholder on a side, and section 3 still
+    counts such a row among its candidates; it is counted apart, by the guard's own function". Held to the orphan pass
+    itself on the same rows, no id live at the provider: what it would mark is section 3's candidates, what the guard
+    refuses is the count apart. Under a source the guard does not serve, no row is apart."""
+    from src.ingestion import match_dedupe as md
+    from src.ingestion.placeholder import PLACEHOLDER_TEAM_ID
+
+    class Absent:                                                         # every id gone, every day of the search empty
+        def get_game(self, sid, comp):
+            return False, None
+
+        def list_matches(self, comp, date_from=None, date_to=None):
+            return []
+
+    other = "api_hockey"
+    init_db()
+    with session_scope() as s:
+        c = Competition(sport=Sport.NFL, code="RR842", name="RR842", area="US", type="LEAGUE")
+        ts = [Team(sport=Sport.NFL, name=f"RR842 T{i}", external_ids={SRC: f"rr842{i}", other: f"rr842{i}"})
+              for i in range(4)]
+        ts.append(Team(sport=Sport.NFL, name="RR842 P", external_ids={SRC: PLACEHOLDER_TEAM_ID,
+                                                                  other: PLACEHOLDER_TEAM_ID}))
+        s.add(c)
+        s.add_all(ts)
+        s.flush()
+        t = [x.id for x in ts]
+
+        def m(h, a, sid, dh, status=MatchStatus.SCHEDULED):
+            s.add(Match(sport=Sport.NFL, competition_id=c.id, season="2092", utc_date=NOW + timedelta(hours=dh),
+                        status=status, home_team_id=t[h], away_team_id=t[a], external_ids={SRC: sid, other: sid}))
+
+        m(0, 1, "22842", -72)                                             # stale, two real sides: a candidate
+        m(2, 4, "22843", -72), m(4, 3, "23842", -96), m(1, 4, "23843", -120)     # P away, home, away: apart
+        m(3, 4, "23844", 72)                                              # P, still to come: neither
+        m(0, 4, "23845", -72, MatchStatus.FINISHED)                       # P, played: neither
+        cid = c.id
+    db = os.environ["DATABASE_URL"][len("sqlite:///"):]
+    try:
+        for source, stale, held in ((SRC, "1 by id class {'22xxx': 1}", "3 by id class {'22xxx': 1, '23xxx': 2}"),
+                                    (other, "4 by id class {'22xxx': 2, '23xxx': 2}", "0 by id class {}")):
+            plan = md.orphans("RR842", Absent(), source=source, now=NOW)["plan"]
+            assert Counter(p["action"] for p in plan) == Counter({"orphan": int(stale[0]), "refused": int(held[0])})
+            assert {p["why"] for p in plan if p["action"] == "refused"} <= {md.PLACEHOLDER_REFUSAL}
+            assert rr.main(["--competition", "RR842", "--source", source, "--db", db, "--now", NOW.isoformat()]) == 0
+            out = capsys.readouterr().out
+            assert "3. rows with no twin: 6 by id class/status" in out
+            assert f"SCHEDULED with kickoff >6h past (stale; orphan candidates): {stale}\n" in out
+            assert ("   counted apart, the same but with the placeholder team on a side (the twin guard: no date search, no "
+                    f"orphan mark): {held}\n") in out
+    finally:
+        with session_scope() as s:
+            s.query(Match).filter(Match.competition_id == cid).delete(synchronize_session=False)
+            s.query(Team).filter(Team.name.like("RR842 %")).delete(synchronize_session=False)

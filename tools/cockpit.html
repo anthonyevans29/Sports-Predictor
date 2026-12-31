@@ -962,7 +962,8 @@ function dedupeNote(d){
 // added twice. opts.incoming: an imported call meets the stored one by the
 // store merge's own rule (834 1(e), ledgerPick): the later stamp, and a grade,
 // a fill or an execution never goes back; here a grade, on either side, stands
-// over a void too, as before. Equal stamps, or none: the file's (a ledger
+// over a void too, as before (a parlay ticket that both settled stands as the
+// later one did, whole). Equal stamps, or none: the file's (a ledger
 // corrected by hand in its export). `lost`: the versions not kept that held one
 // of these.
 function upsertCalls(L,fresh,opts){
@@ -970,7 +971,7 @@ function upsertCalls(L,fresh,opts){
   const idx=new Map(), pos=new Map();
   L.calls.forEach((c,i)=>{ const k=callKey(c); if(!idx.has(k)) idx.set(k,i);
     const p=instKey(c); if(!pos.has(p)) pos.set(p,i); });
-  let added=0,updated=0,kept=0,repriced=0; const lost=[];
+  let added=0,updated=0,kept=0,repriced=0; const lost=[], whole=opts.incoming?ledgerTickets(fresh,L.calls):null;
   // addendum 114 item 1 ("never substituted into the ticket"), on a later-day re-log of a stored ticket: a fresh leg that
   // misses the position index because its game moved more than the hour (movedLeg) is that leg's moved game, never a
   // ticket of its own (P-<day2>-<the same signature>). Its stored leg: the same game, pick and ticket signature, and the
@@ -994,7 +995,7 @@ function upsertCalls(L,fresh,opts){
       idx.set(k,L.calls.length); pos.set(instKey(c),L.calls.length);
       L.calls.push(opts.relog?stampTiming(c,c,true):c); added++; continue; }
     const i=idx.get(k), cur=L.calls[i], hold=(cur.status==="graded"||pushedLeg(cur)||movedLeg(cur,c))&&c.status!=="graded";   // graded history is never rewritten
-    if(opts.incoming){ const f={...c,id:cur.id}, p=ledgerPick(f,cur,"calls",hold?cur:c.status==="graded"&&cur.status!=="graded"?f:null); lost.push(...p.lost);
+    if(opts.incoming){ const f={...c,id:cur.id}, p=ledgerPick(f,cur,"calls",hold?cur:c.status==="graded"&&cur.status!=="graded"?f:null,whole.get(c.parlay_id)); lost.push(...p.lost);
       if(ledgerRecBody(p.x)===ledgerRecBody(cur)) kept++; else { L.calls[i]=p.x; updated++; } }      // its stamp is the later of the two (#1399): the save stamps it later still
     else if(hold){kept++;}
     else {L.calls[i]=reopened(stampTiming({...cur,...c,id:cur.id},c,false));updated++;}
@@ -3629,7 +3630,10 @@ function ledgerParse(text){ let L; try{ L=JSON.parse(text); }catch(e){ return nu
 // writes an execution made before it. A leg void as re-dated stands over an open one, as at a re-log and an import
 // (pushedLeg): its ticket may have settled without it.
 // One id can name two bets (callKey has no pick and no match id, #865): nothing is carried between those, and an open one
-// that gives way to the other's grade is set aside too.
+// that the stamp alone would have kept is set aside where the other's grade stands over it.
+// A parlay ticket is one bet: it settles, fills and executes on all its legs at once. So where a side holds it settled,
+// every leg is that side's (both settled: the later one's, by its legs' last stamp), and of two fills or executions every
+// leg takes the later ticket's.
 const LEDGER_FILL=["order_type","fill_price","fill_recorded_at"], LEDGER_EARLY=["exec_mode","executed_at","exec_market_p","exec_cost","exec_cost_maker","early_inputs"],
   LEDGER_GRADE=["result","ticket_result","units_returned","claim_units_returned","shadow_returned","claim_shadow_returned"], LEDGER_FEE=["open_fee","close_fee"],
   LEDGER_CLAIM=["claim_at","claim_market_p","claim_model_p","claim_exec_cost","claim_exec_cost_maker"];
@@ -3637,9 +3641,10 @@ function ledgerFilled(c){ return c.order_type!=null||c.fill_price!=null; }
 function ledgerEarly(c){ return c.exec_mode==="operator_early"; }
 function ledgerSettled(c){ return c.status==="graded"||c.result!=null||c.ticket_result!=null; }
 // a match id is machine-local (the host and the laptop number the same game apart, and a page claims from either's files):
-// two ids are one game when the recorded starts are within the hour, as redatedLabel reads a move
+// two ids are one game when the recorded starts are within the hour, as redatedLabel reads a move. A parlay leg is its
+// ticket's, whose id names the day, the teams and the picks
 function ledgerOneBet(a,b){ const at=c=>/T\d\d:\d\d/.test(String(c.kickoff||""))&&!isPlaceholderKickoff(c.kickoff)?utcMs(c.kickoff):NaN;
-  return a.pick===b.pick&&(a.match_id==null||b.match_id==null||a.match_id===b.match_id||Math.abs(at(a)-at(b))<=REDATED_DRIFT_MS); }
+  return a.pick===b.pick&&((a.parlay_id&&a.parlay_id===b.parlay_id)||a.match_id==null||b.match_id==null||a.match_id===b.match_id||Math.abs(at(a)-at(b))<=REDATED_DRIFT_MS); }
 function ledgerAlike(a,b,keys){ return keys.every(k=>JSON.stringify(a[k]??null)===JSON.stringify(b[k]??null)); }
 // does y hold a grade (or a waiting leg's result), a fill, an early execution or a fee that x does not hold the same?
 function ledgerLoses(x,y,kind){
@@ -3649,20 +3654,29 @@ function ledgerLoses(x,y,kind){
   return (y.status==="graded"?x.status!=="graded"||!ledgerAlike(x,y,LEDGER_GRADE):["result","ticket_result"].some(k=>y[k]!=null&&y[k]!==x[k]))
     ||["order_type","fill_price"].some(k=>y[k]!=null&&y[k]!==x[k])||(ledgerEarly(y)&&!ledgerAlike(x,y,LEDGER_EARLY));
 }
-// `stay`: the version an import keeps whatever the stamps say (a graded call, a leg that is void or whose game moved)
-function ledgerPick(s,l,kind,stay){
+// the tickets both lists hold: which side settled it (`side`), which side is later (`lead`)
+function ledgerTickets(sa,la){
+  const by=cs=>{ const m=new Map(); for(const c of (cs||[])) if(c.call_type==="parlay_leg"&&c.parlay_id) m.set(c.parlay_id,(m.get(c.parlay_id)||[]).concat([c])); return m; };
+  const S=by(sa), T=new Map(), last=legs=>Math.max(0,...legs.map(c=>Date.parse(c.updated_at)||0));
+  for(const [id,ll] of by(la)){ const sl=S.get(id); if(!sl) continue; const ss=ticketSettled(sl), ls=ticketSettled(ll), lead=last(ll)>last(sl)?"l":"s";
+    T.set(id,{lead,side:ss&&ls?lead:ss?"s":ls?"l":null}); }
+  return T;
+}
+// `stay`: the version an import keeps whatever the stamps say (a graded call, a leg that is void or whose game moved);
+// `t`: the leg's ticket, as ledgerTickets reads it
+function ledgerPick(s,l,kind,stay,t){
   const ts=Date.parse(s&&s.updated_at), tl=Date.parse(l&&l.updated_at); let late;
   if(ledgerRecBody(s)===ledgerRecBody(l)) return {x:isFinite(tl)&&!(isFinite(ts)&&tl<=ts)?l:s,conflict:false,lost:[]};
   if(isFinite(ts)&&isFinite(tl)) late=tl>ts?l:s;
   else if(isFinite(tl)) late=l;
   else if(isFinite(ts)) late=s;
   else late=kind==="calls"?better(s,l):s;
-  const old=late===s?l:s, put={}, take=keys=>{ for(const k of keys){ const v=late[k]??old[k]; if(v!=null&&v!==x[k]) put[k]=v; } };
+  const old=late===s?l:s, lead=t?(t.lead==="s"?s:l):late, put={}, take=keys=>{ for(const k of keys){ const v=lead[k]??(lead===s?l:s)[k]; if(v!=null&&v!==x[k]) put[k]=v; } };
   const one=kind==="fills"||ledgerOneBet(s,l), leg=pushedLeg(old)&&old.match_id!=null&&one&&late.status==="open"&&!late.result;
-  const base=stay||(kind==="calls"&&(leg||(old.status==="graded"&&late.status!=="graded"&&late.status!=="void"))?old:late); let x=base;
+  const base=t&&t.side?(t.side==="s"?s:l):stay||(kind==="calls"&&(leg||(old.status==="graded"&&late.status!=="graded"&&late.status!=="void"))?old:late); let x=base;
   if(kind==="fills") take(LEDGER_FEE);
   else if(one){ take(LEDGER_FILL);
-    const y=x===s?l:s; if(s.status!=="graded"&&l.status!=="graded"&&ledgerEarly(y)&&!ledgerEarly(x))
+    const y=ledgerEarly(lead)?lead:lead===s?l:s; if(!(t&&t.side)&&s.status!=="graded"&&l.status!=="graded"&&ledgerEarly(y)&&!ledgerAlike(x,y,LEDGER_EARLY))
       for(const k of LEDGER_EARLY.concat(y.claim_at&&(!x.claim_at||y.claim_at<x.claim_at)?LEDGER_CLAIM:[])) put[k]=y[k]; }
   const stood=x!==late||Object.keys(put).length>0;
   if(stood){ x={...x,...put}; if(late.updated_at) x.updated_at=late.updated_at; }
@@ -3671,9 +3685,9 @@ function ledgerPick(s,l,kind,stay){
 function ledgerMergeList(sa,la,kind){
   const out=[], at=new Map(), stored=new Set(), lost=[], r={fromStore:0,fromLocal:0,conflicts:0,stood:0,taken:0,later:0};      // later: the same record, the store's stamp
   for(const s of (sa||[])){ const k=ledgerRecKey(s,kind); if(!at.has(k)) at.set(k,out.length); stored.add(k); out.push(s); }
-  const seen=new Set();
+  const seen=new Set(), whole=kind==="calls"?ledgerTickets(sa,la):null;
   for(const l of (la||[])){ const k=ledgerRecKey(l,kind);
-    if(at.has(k)&&!seen.has(k)){ seen.add(k); const i=at.get(k), p=ledgerPick(out[i],l,kind); if(p.conflict){ r.conflicts++; if(p.stood) r.stood++; lost.push(...p.lost); }
+    if(at.has(k)&&!seen.has(k)){ seen.add(k); const i=at.get(k), p=ledgerPick(out[i],l,kind,null,whole&&whole.get(l.parlay_id)); if(p.conflict){ r.conflicts++; if(p.stood) r.stood++; lost.push(...p.lost); }
       if(p.conflict&&ledgerRecBody(p.x)!==ledgerRecBody(l)) r.taken++; else if(p.x.updated_at!==l.updated_at) r.later++; out[i]=p.x; }
     else { out.push(l); if(!at.has(k)){ at.set(k,out.length-1); r.fromLocal++; } seen.add(k); } }   // a same-side duplicate is kept; enforceLedger decides it as always
   for(const k of stored) if(!seen.has(k)) r.fromStore++;
@@ -3707,7 +3721,8 @@ function ledgerMergeText(m,hRev){
 }
 function ledgerStoodText(m){ const n=m.calls.stood+m.fills.stood; return n?`, but ${n} where a grade, a fill or an execution stood over its absence`:""; }
 // records kept aside in this browser, never in the store, never silently gone: added to an earlier set-aside by record key
-// (a later copy of a record replaces its earlier one, unless that one held a grade, a fill or an execution it lacks: 834 1(e)).
+// (a later copy of a record replaces its earlier one, unless that one held a grade, a fill or an execution it lacks, or was
+// another bet: 834 1(e)).
 // ADDENDUM 316 ITEM 2 (ARCHITECT 2026-11-09 19:00 ET, verbatim): "records count as set aside only after the set-aside
 // write returns; on failure they stay in the ledger and the note reads "SET-ASIDE FAILED (browser storage full) — N
 // records kept in the ledger"; nothing is reported kept that was not written." So this returns {n, failed}: failed is
@@ -3717,7 +3732,7 @@ function ledgerAsideStore(aside,meta){
   if(!n) return {n:0,failed:false};
   try{ let prev=null; try{ prev=JSON.parse(localStorage.getItem(LEDGER_SET_ASIDE_KEY)||"null"); }catch(e){ prev=null; }
     const out={};
-    for(const kind of ["calls","fills"]){ const m=new Map(); for(const x of ((prev&&Array.isArray(prev[kind]))?prev[kind]:[]).concat(aside[kind])){ const k=ledgerRecKey(x,kind); m.set(k,(m.get(k)||[]).filter(y=>ledgerLoses(x,y,kind)).concat([x])); } out[kind]=[].concat(...m.values()); }
+    for(const kind of ["calls","fills"]){ const m=new Map(); for(const x of ((prev&&Array.isArray(prev[kind]))?prev[kind]:[]).concat(aside[kind])){ const k=ledgerRecKey(x,kind); m.set(k,(m.get(k)||[]).filter(y=>ledgerLoses(x,y,kind)||(kind==="calls"&&!ledgerOneBet(x,y))).concat([x])); } out[kind]=[].concat(...m.values()); }
     localStorage.setItem(LEDGER_SET_ASIDE_KEY,JSON.stringify({set_aside_at:new Date().toISOString(),...meta,...out})); }
   catch(e){ return {n,failed:true}; }
   return {n,failed:false};
@@ -3732,7 +3747,8 @@ const ledgerTabAside=new Set();
 function ledgerAsideTabs(lost){
   const id=(x,kind)=>kind+"|"+ledgerRecKey(x,kind)+"|"+ledgerRecBody(x), now={}; for(const kind of ["calls","fills"]) now[kind]=lost[kind].filter(x=>!ledgerTabAside.has(id(x,kind)));
   const a=ledgerAsideStore(now,{reason:"another tab of this browser held another grade, fill or execution"}); if(!a.n) return;
-  if(a.failed){ ledgerTell(` · ⚠ ${a.n} other version(s) of a grade, a fill or an execution between this tab and another could NOT be set aside (browser storage full): Export the ledger in both`); return; }
+  if(a.failed){ for(const kind of ["calls","fills"]) for(const x of now[kind]) ledgerHeld.delete(kind+"|"+ledgerRecKey(x,kind));      // still in the store: the next save sets it aside, or stops (316 item 2)
+    ledgerTell(` · ⚠ ${a.n} other version(s) of a grade, a fill or an execution between this tab and another could NOT be set aside (browser storage full): Export the ledger in both`); return; }
   for(const kind of ["calls","fills"]) for(const x of now[kind]) ledgerTabAside.add(id(x,kind));
   ledgerTell(ledgerAsideText(now)+" between this tab and another of this browser");
 }

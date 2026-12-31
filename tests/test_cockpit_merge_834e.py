@@ -115,7 +115,8 @@ S.mixed=async()=>{ const db=makeDb(); seedStore(db,book([pos(FILL),twin("K2","20
 // the page's own acts on one ledger are no other version (1(e)): one page corrects its own fill, twice, and presses the same
 // price again; another device's save of another call in between changes nothing of that
 S.own=async()=>{ const db=makeDb(); seedStore(db,book([pos(FILL)],[],{rev:15}),15); const T=makeTab(db), D=makeTab(db); await settle(); acts(T); const o=[], r0=T.calls.renderLedger; for(const p of ["0.49","0.51","0.51"]){ later(db); T.ev(`recordFill("s1","limit","${p}")`); await T.drain(); o.push([(await stored(db)).fill,/differing|⚠/.test(T.note())]); }
-  const drawn=T.calls.renderLedger-r0; later(db); add(D,"d1"); await D.drain(); later(db); T.ev('recordFill("s1","limit","0.53")'); await T.drain(); return {o,drawn,met:(await held(db)).calls.includes("d1"),s:await stored(db),aside:aside(T),note:T.note()}; };
+  const drawn=T.calls.renderLedger-r0; later(db); add(D,"d1"); await D.drain(); later(db); T.ev('recordFill("s1","limit","0.53")'); await T.drain(); const S1=await end(db,T);
+  for(const fee of [0.17,0.2]){ later(db); T.edit(L=>{ L.fills=[{id:"k1",ticker:"T",qty:1,open_fee:fee}]; }); await T.drain(); } return {o,drawn,...S1,fee:[(await readStore(db)).L.fills[0].open_fee,aside(T),/⚠/.test(T.note())],met:(await held(db)).calls.includes("d1")}; };
 // ... and with the browser's storage full, in all or for the set-aside alone: its next saves still reach the store (#1399 A3)
 S.ownfull=async()=>{ const o={}; for(const [k,f] of [["all",()=>true],["aside",q=>q===ASIDE]]){ const db=makeDb(); seedStore(db,book([pos(FILL)],[],{rev:15}),15); const T=makeTab(db); await settle(); acts(T); T.ls.fail=f; for(const p of ["0.49","0.51"]){ later(db); T.ev(`recordFill("s1","limit","${p}")`); await T.drain(); } later(db); add(T,"n1"); await T.drain(); o[k]=[(await held(db)).calls,(await stored(db)).fill]; } return o; };
 // another device's price: told by the save that meets it, not again by the next one after a failed write; and the device whose own price gave way says it too
@@ -124,7 +125,26 @@ S.toldonce=async()=>{ const {db,A,B}=await two(); later(db); A.edit(L=>grade(L,F
 S.machine=async()=>{ const o={}; for(const [k,x] of [["host",{match_id:12}],["claim",{match_id:12,claim_at:AT(1),claim_market_p:0.6,claim_model_p:0.7,claim_exec_cost:0.62,claim_exec_cost_maker:0.61}]]){ const {db,A,B}=await two({match_id:11,...(k==="claim"?{claim_at:AT(-90),claim_market_p:0.5,claim_model_p:0.68,claim_exec_cost:0.52,claim_exec_cost_maker:0.51}:{})}); acts(A); later(db); A.ev('recordFill("s1","limit","0.47"); executeEarly("s1")'); await A.drain(); later(db);
   B.edit(L=>Object.assign(L.calls[0],{market_p:0.6,exec_market_p:0.6,executed_at:AT(1),...x})); await B.drain(); const c=(await readStore(db)).L.calls[0]; o[k]={...await end(db,B),claim:[c.claim_at,c.claim_market_p,c.claim_model_p,c.claim_exec_cost,c.claim_exec_cost_maker],mid:c.match_id}; } return o; };
 // two games of one day under one id: the graded one stands, and the other, open and bare, is set aside
-S.othergame=async()=>{ const {db,A,B}=await two({match_id:11}); later(db); A.edit(L=>grade(L)); await A.drain(); later(db); B.edit(L=>Object.assign(L.calls[0],{match_id:12,kickoff:"2026-11-20T23:00:00Z"})); await B.drain(); return end(db,B); };
+// a parlay ticket's two legs on two devices, each case merged with either side as the store's, and brought in by an import
+S.ticket=async()=>{ const V={status:"void",void_redated:"void: re-dated",match_id:1}, W={status:"graded",result:"win",ticket_result:"win",units_returned:1.9,ticket_legs:1}, N={status:"graded",ticket_result:"loss",units_returned:0}, E={...EARLY,exec_market_p:0.44}, at=m=>({updated_at:AT(m)});
+  const cases={ single:[[{...V,...at(1)},{...W,...at(1)}],[{...FILL,...E,...at(5)},{...FILL,...E,...at(5)}]],
+    settled:[[{...N,result:"loss",...at(1)},{...N,result:"win",...at(1)}],[{...V,...at(5)},{...W,...at(5)}]],
+    settledlast:[[{...V,...at(1)},{...W,...at(6)}],[{...N,result:"loss",...at(5)},{...N,result:"win",...at(5)}]],
+    otherleg:[[{...FILL,...E,match_id:1,...at(1)},{...FILL,...E,match_id:2,...at(1)}],[{match_id:71,kickoff:"2026-11-20T01:00:00Z",market_p:0.4,...at(5)},{match_id:72,market_p:0.4,...at(5)}]],
+    waiting:[[{...FILL,...E,result:"win",...at(9)},{...FILL,...E,...at(1)}],[{...FILL,fill_price:0.41,...E,exec_market_p:0.3,...at(5)},{...FILL,fill_price:0.41,...E,exec_market_p:0.3,...at(5)}]],
+    half:[[{...FILL,...E,...at(9)},{...FILL,...E,...at(1)}],[at(5),at(5)]] };
+  const T=makeTab(makeDb()), o={}; await settle(); const row=c=>[c.status,c.result??null,c.fill_price??null,c.exec_market_p,c.units_returned??null].join(" "), legs=x=>x.map((y,i)=>pos({id:"L"+i,game:"g"+i+" a @ h",call_type:"parlay_leg",parlay_id:"P-2026-11-09-Z",...y}));
+  for(const [k,[a,b]] of Object.entries(cases)){ T.ctx.__a=book(legs(a),[]); T.ctx.__b=book(legs(b),[]); const m=T.ev("[ledgerMerge(__a,__b),ledgerMerge(__b,__a)]").map(m=>({s:m.L.calls.map(row),lost:m.lost?m.lost.calls.map(row).sort():null}));
+    const db=makeDb(); seedStore(db,book(legs(b),[],{rev:15}),15); const D=makeTab(db); await settle(); bring(D,legs(a)); o[k]={m,imp:D.local().calls.map(row),aside:((JSON.parse(D.store.get(ASIDE)||"null")||{}).calls||[]).map(row).sort()}; } return o; };
+const GAME2={match_id:12,kickoff:"2026-11-20T23:00:00Z",market_p:0.61}, mids=T=>((JSON.parse(T.store.get(ASIDE)||"null")||{}).calls||[]).map(c=>[c.match_id,c.status,c.fill_price??null]);
+S.othergame=async()=>{ const o={}; for(const k of ["gradefirst","gradelater"]){ const {db,A,B}=await two({match_id:11}), g=()=>A.edit(L=>grade(L)), x=()=>B.edit(L=>Object.assign(L.calls[0],GAME2)), [P,Q]=k==="gradefirst"?[A,B]:[B,A];
+  later(db); (P===A?g:x)(); await P.drain(); later(db); (Q===A?g:x)(); await Q.drain(); o[k]=await end(db,Q,{kept:mids(Q)}); if(k==="gradefirst"){ later(db); bring(B,[pos({match_id:11,...FILL,...EARLY})]); await B.drain(); o.next=mids(B); } } return o; };
+// two tabs of one browser whose storage has no room left: the store's price is on one, the other prices the same call
+S.tabsroom=async()=>{ const db=makeDb(); seedStore(db,book([pos()],[],{rev:15}),15); const B=makeTab(db), T1=makeTab(db); await settle(); const T2=makeTab(db); share(T1,T2); await settle(); [B,T1,T2].forEach(acts);
+  const KS=[KEY,ASIDE,"bd_ledger_v1_store_sets","bd_ledger_v1_store_pending"], size=q=>(T1.store.get(q)||"").length, max=KS.reduce((a,q)=>a+size(q),0)+400, set=T1.store.set.bind(T1.store); let room=true;
+  T1.ls.fail=T2.ls.fail=()=>false; T1.store.set=(k,v)=>{ if(room&&KS.reduce((a,q)=>a+(q===k?String(v).length:size(q)),0)>max) throw new Error("QuotaExceededError"); return set(k,v); };
+  later(db); B.ev('recordFill("s1","limit","0.49")'); for(let i=0;i<3;i++) add(B,"b"+i); await B.drain(); later(db); T1.edit(L=>{ L.calls[0].model_note="x"; }); await T1.drain(); later(db); T2.ev('recordFill("s1","limit","0.47")'); await T2.drain();
+  later(db); add(T1,"n1"); await T1.drain(); const o={full:await end(db,T1)}; room=false; later(db); add(T1,"n2"); await T1.drain(); o.room=await end(db,T1); later(db); add(T1,"n3"); await T1.drain(); o.after=T1.note(); return o; };
 // a found save's open version, later than this page's grade: its stamp alone came
 S.foundstamp=async()=>{ const db=makeDb(); seedStore(db,book([pos()],[],{rev:15}),15); const a=nap(), A=makeTab(hooked(db,{beforeSwitch:a.wait})), B=makeTab(hooked(db,{look:()=>new Promise(()=>{})})); await settle(); a.armed=true; A.edit(L=>grade(L)); await A.fireTimers(); db.clock.now+=11000; B.edit(L=>{ L.calls[0].market_p=0.55; }); await B.fireTimers(); db.clock.now+=1000; a.wake(); await settle(); await A.drain(); return {...await end(db,A),found:(head(db).found||[]).map(f=>f.calls)}; };
 // a found save that holds the fill as this page last read it, corrected here while this page's own save slept
@@ -427,6 +447,7 @@ def test_the_pages_own_acts_on_one_ledger_are_no_other_version(run):
     """1(e): "The page's own acts on one ledger ... are not under this rule"."""
     o = run("own")
     assert o["o"] == [[0.49, False], [0.51, False], [0.51, False]] and o["drawn"] == 0
+    assert o["fee"] == [0.2, None, False]                                  # a Kalshi fill's fee that this page changed
     assert o["met"] and o["s"]["fill"] == 0.53 and o["aside"] is None and "other version(s)" not in o["note"]
     for k, f in run("foundown").items():
         assert f["found"] == 1 and f["held"] == (["a1", "b1", "s1"] if k == "more" else ["a1", "s1"])
@@ -453,9 +474,19 @@ def test_one_game_under_two_machines_match_ids_is_one_bet(run):
 
 def test_another_bet_that_gives_way_to_a_grade_is_set_aside(run):
     old, new = run("othergame", "before"), run("othergame")
-    assert old["s"]["status"] == "open" and old["aside"] is None
-    _is(new["s"], **GRADED)
-    assert [c["status"] for c in new["aside"]["calls"]] == ["open"] and ASIDE + "s1 of 2026-11-" in new["note"]
+    assert old["gradefirst"]["s"]["status"] == "open" and old["gradelater"]["aside"] is None and old["next"] == []
+    _is(new["gradefirst"]["s"], **GRADED)
+    assert new["gradefirst"]["kept"] == [[12, "open", None]] and ASIDE + "s1 of 2026-11-" in new["gradefirst"]["note"]
+    assert new["gradelater"] == old["gradelater"]                          # the later stamp, as it was: nothing of 1(e) is in it
+    assert new["next"] == [[12, "open", None], [11, "open", 0.47]]         # the next version set aside does not replace it
+
+
+def test_what_two_tabs_could_not_set_aside_is_not_written_over_in_the_store(run):
+    assert run("tabsroom", "before")["full"]["s"]["fill"] == 0.47
+    o = run("tabsroom")
+    assert o["full"]["s"]["fill"] == 0.49 and "SET-ASIDE FAILED" in o["full"]["note"]     # 316 item 2: nothing was saved
+    assert o["room"]["s"]["fill"] == 0.47 and [c["fill"] for c in o["room"]["aside"]["calls"]] == [0.49]
+    assert ASIDE + "s1 of 2026-11-" in o["room"]["note"] and "⚠" not in o["after"]
 
 
 def test_a_stamp_alone_that_came_from_a_found_save_is_not_counted(run):
@@ -481,6 +512,24 @@ def test_every_record_of_one_merge_goes_by_the_rule_and_every_version_is_counted
     assert (s["n"], s["stood"]) == (6, 2)
     i = o["imp"]
     assert [c[2] for c in i["s"]] == [0.43, 0.49, 0.49] and [c[2] for c in i["aside"]["c"]] == [0.47, 0.47, 0.41] and i["n"] == 3
+
+
+def test_a_parlay_ticket_is_decided_as_one_bet(run):
+    """It settles, fills and executes on all its legs at once: no merge or import takes one leg from each side."""
+    old, new = run("ticket", "before"), run("ticket")
+    want = {  # the legs that stand (status, result, fill, execution price, return), the versions set aside
+        "single": (["void  0.47 0.5 ", "graded win 0.47 0.5 1.9"], ["open  0.47 0.44 "] * 2),      # settled as a single, over open: the fill is taken, its own execution stays
+        "settled": (["void   0.5 ", "graded win  0.5 1.9"], ["graded loss  0.5 0", "graded win  0.5 0"]),
+        "settledlast": (["void   0.5 ", "graded win  0.5 1.9"], ["graded loss  0.5 0", "graded win  0.5 0"]),
+        "otherleg": (["open  0.47 0.44 "] * 2, []),                        # the other machine's file, one game moved
+        "waiting": (["open win 0.47 0.44 ", "open  0.47 0.44 "], ["open  0.41 0.3 "] * 2),
+        "half": (["open  0.47 0.44 "] * 2, [])}
+    for k, (s, aside) in want.items():
+        for side in new[k]["m"]:
+            assert side == {"s": s, "lost": aside}, k
+        assert (new[k]["imp"], new[k]["aside"]) == (s, aside), k
+    assert old["settledlast"]["m"][0]["s"] == ["graded loss  0.5 0", "graded win  0.5 1.9"]        # one leg from each
+    assert old["waiting"]["m"][0]["s"] == ["open win 0.47 0.44 ", "open  0.41 0.3 "]
 
 
 def test_what_a_view_with_no_store_a_load_and_two_bets_of_one_id_set_aside(run):

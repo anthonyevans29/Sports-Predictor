@@ -65,7 +65,7 @@ def _page_code():
     b = html.index('setTab("desk");\n', html.index("THE PRIVATE LEDGER STORE"))
     fns = "\n".join(_fn(html, n) for n in ("utcMs", "execP", "auditCall", "markAudit", "emptyLedger", "loadLedger",
                                            "labelLegacy", "saveLedger", "callKey", "instKey", "parlaySig", "better",
-                                           "enforceLedger", "dedupeNote", "pushedLeg", "isPlaceholderKickoff"))
+                                           "enforceLedger", "dedupeNote", "pushedLeg", "ticketSettled", "isPlaceholderKickoff"))
     return "\n".join([_line(html, "const COCKPIT_BUILD="), _line(html, "const REDATED_DRIFT_MS="), _line(html, 'const LEDGER_KEY="bd_ledger_v1"'), "let storageOK=true;",
                       _line(html, "const TZ_FLAG="), fns, html[a:b]])
 

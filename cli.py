@@ -2342,9 +2342,9 @@ def intl_home_abroad_receipt_cmd(since, out_path):
 @click.option("--by-id-dir", default=None, help="Where the by-id answers are kept and read (default: the folder by_id "
               "under --venues-dir; never under data/).")
 @click.option("--max-by-id-calls", default=60, show_default=True, help="At most this many by-id calls a run, for the "
-              "grounds of fixtures still to come, of new rows and of rows not asked yet, the soonest kickoff first; "
-              "last, for a ruled ground listed under several countries, to choose the one to store. The rest wait for "
-              "the next run, a flag kept at its ground until then.")
+              "grounds of fixtures still to come, of new rows and of rows an earlier run stored as not asked, the "
+              "soonest kickoff first; last, for a ruled ground listed under several countries, to choose the one to "
+              "store. The rest wait for the next run, a flag kept at its ground until then.")
 def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, max_by_id_calls):
     """intl-neutral-v3 INGEST (intl-elo-v2 (b), ARCHITECT 2026-10-02): venue ids
     from the saved /fixtures, /venues?country=<home country> per distinct home
@@ -2467,7 +2467,8 @@ def intl_venue_resolve_cmd(save_dir, venues_dir, aliases_path, plan_only, max_ca
               help="Write the re-derived neutral_v3 to the app's database (on the host, by the architect's block, "
                    "after the tag and a .backup). Refused with --db, when the confirmation cohort cannot be read, when "
                    "more than two cohort fixtures move, when no saved country answer is there, and while a row "
-                   "reads as not asked (its ground needs a by-id answer and none is kept). Without it nothing is written: the receipt only.")
+                   "reads as not asked (its ground needs a by-id answer and none is kept). Without it nothing is "
+                   "written: the receipt only.")
 def intl_venue_override_cmd(db, venues_dir, by_id_dir, apply_):
     """THE RULED VENUE TABLE (ARCHITECT 2026-11-23, addendum 480 item 1; 160 item 2's keyed override): re-derives
     neutral_v3 for every intl_match_venue row with a venue id or a flag from its stored countries, the ruled lines
@@ -2475,8 +2476,8 @@ def intl_venue_override_cmd(db, venues_dir, by_id_dir, apply_):
     ids where the condition fails and no line rules them, and every row whose neutral_v3 changes, with its flag before
     and after, by competition-season, the confirmation cohort's fixtures among them named (more than two: STOP, to the
     architect). It asks the provider nothing (intl-venue-by-id does) and reads no score. The stored venue_country stays
-    the provider's; the rule names the line or the cause. The receipt holds the provider's rows, so it goes to the
-    architect and never on an Issue or a PR (480 item 2). A DRY RUN unless --apply."""
+    the provider's; the rule names the line, or the cause of an unknown. The receipt holds the provider's rows, so it goes
+    to the architect and never on an Issue or a PR (480 item 2). A DRY RUN unless --apply."""
     from src.ingestion import intl_venues as iv
 
     try:

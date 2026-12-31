@@ -361,14 +361,38 @@ def test_841_a_good_ref_swapped_for_a_mistyped_one_still_returns_the_card():
     assert proj.status == {"item-I620": "Queue"}
 
 
-def test_841_an_edit_to_a_closed_pr_moves_no_card():
+def test_841_an_edit_to_a_closed_pr_sets_no_card_in_progress():
     """Without it an edit after the close would set In progress again, and nothing would ever return the card."""
-    gh, proj = BoardGH(_open(431, 620)), _board_of(I431="Queue", I620="In progress")
+    gh, proj = BoardGH(_open(431)), _board_of(I431="Queue")
     assert L.handle(gh, proj, TAX, "pull_request", _pr("edited", "Closes #431", changes={
-        "body": {"from": "Closes #620"}})) == []
-    assert proj.status == {"item-I431": "Queue", "item-I620": "In progress"}
+        "body": {"from": "x"}})) == []
+    assert proj.status == {"item-I431": "Queue"}
     # the PR reopened: the card moves again
     assert L.handle(gh, proj, TAX, "pull_request", _pr("reopened", "Closes #431", state="open")) == ["#431:In progress"]
+
+
+@pytest.mark.parametrize("changes,body,gone", [
+    ({"title": {"from": "x"}}, "Closes #431\nCloses #700", False),                 # any edit, the title's too
+    ({"body": {"from": "Closes #431\nCloses #700"}}, "Closes #700", True)])        # it takes a line out itself
+def test_846_an_edit_of_a_closed_unmerged_pr_returns_what_the_dropped_close_did_not(changes, body, gone):
+    """An edit, a close without merging, another edit inside one run's length: the close's run is dropped (#632's
+    own fault again). The next edit's run returns the cards, under the same guards."""
+    issues = {**_open(431), **_open(700, labels=LIM)}
+    gh, proj = BoardGH(issues), _board_of(I431="In progress", I700="In progress")
+    got = L.handle(gh, proj, TAX, "pull_request", _pr("edited", body, changes=changes))
+    assert got == ["#431:Queue", "#700:Waiting on condition"]
+    assert proj.status == {"item-I431": "Queue", "item-I700": "Waiting on condition"}
+    # the guards: another open PR declares it; the card reads something else; the Issue is closed
+    gh, proj = BoardGH(issues, prs={8: "Closes #431"}), _board_of(I431="In progress", I700="Done")
+    got = L.handle(gh, proj, TAX, "pull_request", _pr("edited", body, changes=changes))
+    assert got == ["#431:kept In progress (another open PR declares it)"]
+    assert proj.status == {"item-I431": "In progress", "item-I700": "Done"}
+    # a MERGED PR's edit returns nothing: its Issues were closed by the merge, or are the replay's to close
+    ev = _pr("edited", body, changes=changes)
+    ev["pull_request"]["merged"] = True
+    gh, proj = BoardGH(issues), _board_of(I431="In progress", I700="In progress")
+    assert L.handle(gh, proj, TAX, "pull_request", ev) == []
+    assert proj.status == {"item-I431": "In progress", "item-I700": "In progress"} and gh.calls == []
 
 
 @pytest.mark.parametrize("code", [404, 410])
@@ -403,12 +427,18 @@ def test_841_a_merge_without_the_phrase_returns_the_limitation_to_waiting():
     got = L.handle(gh, proj, TAX, "pull_request", {"action": "closed", "pull_request": {
         **pr, "body": "Closes #96. Resolves limitation."}})
     assert got == ["#96:closed", "#96:Done"]
-    # a mistyped ref beside them stops neither the return nor a later close
-    gh, proj = BoardGH({**_open(96, labels=LIM), **_open(111)}), _board_of(I96="In progress", I111="In progress")
-    got = L.handle(gh, proj, TAX, "pull_request", {"action": "closed", "pull_request": {
-        **pr, "body": "Closes #96\nCloses #100\nCloses #111"}})
-    assert got == ["#96:limitation kept open", "#100:no such Issue", "#111:closed", "#111:Done",
-                   "#96:Waiting on condition"]
+
+
+def test_846_a_mistyped_number_at_a_merge_stops_nothing_and_then_fails_the_run_by_name():
+    """846 item 1(b): "the later closes and the returns all finish. Then the run fails, naming the number." """
+    pr = {"number": 5, "merged": True, "state": "closed", "body": "Closes #96\nCloses #100\nCloses #111"}
+    for proj in (_board_of(I96="In progress", I111="In progress"), None):          # with the board token and without
+        gh = BoardGH({**_open(96, labels=LIM), **_open(111)})
+        with pytest.raises(RuntimeError, match=r"PR #5 merged .* names no Issue: #100\. The rest was done: "):
+            L.handle(gh, proj, TAX, "pull_request", {"action": "closed", "pull_request": pr})
+        assert [c[1] for c in gh.calls if c[0] == "PATCH"] == ["repos/o/r/issues/111"]
+        if proj:
+            assert proj.status == {"item-I96": "Waiting on condition", "item-I111": "Done"}
 
 
 @pytest.mark.parametrize("closer,labels,prs,to", [
@@ -428,7 +458,8 @@ def test_841_a_close_the_bot_undoes_keeps_a_card_an_open_pr_declares(closer, lab
                                            (LIM, {8: "Closes #322"}, "In progress"),
                                            (LANE, {8: "Refs #322"}, "Queue")])
 def test_841_a_reopened_issues_card_leaves_done(labels, prs, to):
-    """#322: Done at #326's merge, reopened on 2026-10-09, and the ledger answered []."""
+    """#322: Done at #326's merge, reopened on 2026-10-09, and the ledger answered []. 846 item 1(a): no open Issue's
+    card rests in Done, one set there by hand included, so a label change or an edit moves it as well."""
     for action in ("reopened", "labeled", "edited"):    # a waiting run is dropped for a newer one: any event will do
         gh, proj = BoardGH(_open(322), prs=prs), _board_of(I322="Done")
         got = L.handle(gh, proj, TAX, "issues", {"action": action, "issue": _iss(322, labels)})

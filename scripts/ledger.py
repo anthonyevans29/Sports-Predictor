@@ -24,10 +24,10 @@ event:
                          class:limitation.
   issues.labeled/...     board fields follow the labels; class:limitation
                          routes a Queue card to Waiting on condition.
-  issues.reopened        an open Issue's card that reads Done leaves it: to In
-                         progress where an open PR declares the Issue, else to
-                         Queue / Waiting. Any later event on the Issue does the
-                         same, for a waiting run is dropped when a newer one comes.
+  issues.*               no open Issue's card rests in Done (addendum 846 item
+                         1(a)): at a reopening, a label change or an edit it goes
+                         to In progress where an open PR declares the Issue, else
+                         to Queue / Waiting, a card set to Done by hand included.
   issues.closed          closed by a PR or commit -> Done, EXCEPT a
                          class:limitation Issue whose closing PR body lacks
                          "Resolves limitation" (reopened, Waiting). Closed by
@@ -35,11 +35,14 @@ event:
                          ARCHITECT ruling (rule 2).
   pull_request.opened... title prefix "[K2] ..." -> track:K on the PR;
                          "Closes #N" -> card N moves to In progress (an open PR
-                         only: an edit to a closed one moves nothing).
+                         only).
   pull_request.closed    unmerged: each card it declares goes back (return_cards).
-  pull_request.edited    a "Closes #N" the edit took out: card N goes back.
+  pull_request.edited    a "Closes #N" the edit took out: card N goes back. On
+                         a PR closed unmerged, every card it declares does, for
+                         the close's own run is dropped when an edit follows it.
   A merge against a limitation without the phrase: its card goes back too.
-  (ARCHITECT 2026-12-31, addendum 841 item 3(a); #1405.)
+  A merge's closing line that names no Issue: the rest is done, then the run fails.
+  (ARCHITECT 2026-12-31, addenda 841 item 3(a) and 846 item 1; #1405.)
 
 Standard library only (no dependency for a CI job).
 """
@@ -448,9 +451,12 @@ def handle(gh: GH, proj: Project | None, tax: dict, name: str, ev: dict, log=pri
             if want and not set(want) <= have:
                 gh.rest("POST", f"repos/{repo}/issues/{pr['number']}/labels", {"labels": want})
                 done.append(f"labels:{','.join(want)}")
-            if proj is not None and pr.get("state", "open") == "open":   # an edit to a closed PR moves no card
-                before = ((ev.get("changes") or {}).get("body") or {}).get("from")     # sent only when the body changed
-                gone = sorted(set(closes_refs(before)) - set(closes_refs(pr.get("body"))))
+            before = ((ev.get("changes") or {}).get("body") or {}).get("from")         # sent only when the body changed
+            gone = sorted(set(closes_refs(before)) - set(closes_refs(pr.get("body"))))
+            if pr.get("state", "open") != "open":        # 846 item 1(c): the close's own run may have been dropped
+                if not pr.get("merged"):
+                    done += return_cards(gh, proj, repo, sorted({*gone, *closes_refs(pr.get("body"))}), pr["number"])
+            elif proj is not None:
                 done += return_cards(gh, proj, repo, gone, pr["number"])      # first: a mistyped new ref stops the loop
                 for n in closes_refs(pr.get("body")):
                     iss = gh.rest("GET", f"repos/{repo}/issues/{n}")
@@ -535,13 +541,15 @@ def close_on_merge(gh: GH, proj: "Project | None", repo: str, pr: dict) -> list[
     when the PR body says "Resolves limitation"; otherwise it stays open and
     its card goes back to Waiting (return_cards, 841 item 3(a)). The bot's own
     close uses GITHUB_TOKEN, which starts no workflow, so the manual-close
-    guard (issues.closed) is untouched for human closes."""
-    done, kept = [], []
+    guard (issues.closed) is untouched for human closes. A number that names no
+    Issue stops none of that and then fails the run, by name (846 item 1(b))."""
+    done, kept, wrong = [], [], []
     body = pr.get("body") or ""
     for n in closes_refs(body):
         iss = live_issue(gh, repo, n)
         if iss is None:                                   # a mistyped ref holds up no other close, and no return
             done.append(f"#{n}:no such Issue")
+            wrong.append(f"#{n}")
             continue
         if "pull_request" in iss:
             continue
@@ -565,7 +573,11 @@ def close_on_merge(gh: GH, proj: "Project | None", repo: str, pr: dict) -> list[
             if item is not None:
                 proj.set(item, "Status", "Done")
                 done.append(f"#{n}:Done")
-    return done + return_cards(gh, proj, repo, kept, pr["number"])      # last: it holds up no close
+    done += return_cards(gh, proj, repo, kept, pr["number"])            # last: it holds up no close
+    if wrong:                                                           # the red run is the only notice there is
+        raise RuntimeError(f"PR #{pr['number']} merged with a closing line that names no Issue: {', '.join(wrong)}. "
+                           f"The rest was done: {done}")
+    return done
 
 
 # ----------------------------------------------------------- discussions --

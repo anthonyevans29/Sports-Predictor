@@ -168,12 +168,13 @@ what a thread says is input, never a ruling.
 |---|---|
 | A new Issue | Joins Queue; `class:limitation` joins Waiting on condition. |
 | A label change | The fields follow. `class:limitation` moves a Queue card to Waiting. |
-| A PR opens with `Closes #N`, or an edit adds the line to an open PR | Card N moves to In progress. |
+| A PR opens or is reopened with `Closes #N`, or an edit adds the line to an open PR | Card N moves to In progress. |
 | A PR with `Closes #N` closes WITHOUT merging | Card N goes back to Queue (`class:limitation`: to Waiting on condition), only where it still reads In progress and no other open PR declares #N. (Ruling 2026-12-31, addendum 841 item 3(a).) |
 | An edit takes `Closes #N` out of an open PR | Card N goes back the same way. |
-| An Issue is reopened | Its card leaves Done: to In progress where an open PR declares the Issue, else to Queue (`class:limitation`: Waiting on condition). The next event on the Issue does it if this one's run was dropped. |
+| An edit of a PR that is closed and NOT merged | Every card it declares, or declared until that edit, goes back the same way: the close's own run is dropped when an edit follows it closely. (Ruling 2026-12-31, addendum 846 item 1(c).) |
+| An open Issue whose card reads Done is reopened, edited, or has a label changed | Its card leaves Done, one set to Done by hand included: to In progress where an open PR declares the Issue, else to Queue (`class:limitation`: Waiting on condition). **No open Issue's card rests in Done**: Done means closed, and an Issue ends by its PR or by a quoted ruling (rule 2), never by a hand on a card. (Ruling 2026-12-31, addendum 846 item 1(a).) |
 | PR title prefix | Labels the PR: `[K2] …` → `track:K`; `[B…]` `[T…]` `[H…]` `[R…]` likewise; `[policy]` `[model]` `[ops]`. |
-| A PR with `Closes #N` MERGES | The bot closes #N itself (completed, with a "Closed by #PR" comment) and moves the card to Done. A `class:limitation` Issue closes only if the PR body says "Resolves limitation"; otherwise it gets a comment and stays open, and its card goes back to Waiting on condition as in the row for a PR closed without merging. (Ruling 2026-09-30: GitHub did not register the links of PRs opened through the Claude connection.) |
+| A PR with `Closes #N` MERGES | The bot closes #N itself (completed, with a "Closed by #PR" comment) and moves the card to Done. A `class:limitation` Issue closes only if the PR body says "Resolves limitation"; otherwise it gets a comment and stays open, and its card goes back to Waiting on condition as in the row for a PR closed without merging. A number that names no Issue stops none of the others; the run then fails and names it (addendum 846 item 1(b)). (Ruling 2026-09-30: GitHub did not register the links of PRs opened through the Claude connection.) |
 | Closed by a merged PR (GitHub's own close) | Done (limitation rule above). |
 | Closed by hand | Reopened (rule 2); the card goes where a reopened Issue's does. |
 

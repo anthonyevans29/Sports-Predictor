@@ -1388,7 +1388,10 @@
           "what": "the first PAPER record: the first KXATPMATCH / KXWTAMATCH event the chain captures on or after 12-28 (269 item 2; the United Cup's own series KXUNITEDCUPMATCH is out of scope); the first host tennis PAPER page on a tag that carries the wiring PR, its deploy receipt (the chain's timer enabled by the architect's block)",
           "owner": "operator",
           "due": "2027-01-11",
-          "done": null
+          "done": {
+            "date": "2026-12-31",
+            "receipt": "both halves on 2026-12-31, on the host at v1.6.16: the chain's first run captured its first events at 12:20Z, 15 matches, 1 ATP and 14 WTA (addendum 838 items 1(c) and 4, #1092 comment 8253872720), and the 24-hour page exported at 13:06:29Z is the first host page that carries a tennis row. Done-marked by ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 5 (#1092 comment 8256648968), verbatim: \"5. TENNIS (838 item 4): THE FIRST HOST PAGE WITH A TENNIS ROW is the 24-hour page exported at 13:06:29Z today: 13 WTA rows, each with the venue's price and no call. The page of 14:06Z holds one ATP row beside them. Both halves of the roadmap's step are met on 2026-12-31. DEV 4 \u2014 mark it by a roadmap PR.\""
+          }
         },
         {
           "what": "Form A (#838, 7150800815 (h)): a declaration with its name, cohort, bar and interval written before any result, or a written no (addendum 695 item 7(b))",

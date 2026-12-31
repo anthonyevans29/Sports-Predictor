@@ -31,7 +31,35 @@ const P=L=>L.calls.find(c=>c.match_id===11), last=async db=>(await readStore(db)
 Q.press=async()=>{ const o={}; for(const how of ["whole","torn"]){ const db=fresh(), [z,T]=slow(db,how); at(db,15); await settle(); z.armed=true; const d=start(desk(T,14,0.56)); await settle(); const b=button("p"), x=start(Promise.resolve(click(T,".execBtn",b))); await settle();
     const mid=[b.disabled,P(T.local()).exec_mode]; z.armed=false; z.wake(); await settle(); await T.drain(); const c=P(await last(db)); o[how]={mid,ended:d()&&x(),mode:c.exec_mode,exec:c.exec_market_p,off:b.disabled,said:line(T)};
     if(how==="whole"){ await run(T,pick(T,"resultsFile",RES([11,"p"]))); o.back=P(await last(db)).units_returned; } }
-  { const db=fresh(), T=wtab(db); at(db,15); await settle(); click(T,".execBtn",button("p")); o.idle=[P(T.local()).exec_mode,line(T).slice(0,40)]; } return o; };
+  return o; };
+// 866 2(a): a press with nothing behind it reads the store too. T has been open since before the other device (D, or a store written
+// by hand) changed the bet; its row shows 0.500
+const shown=(id,p)=>button(id,{dataset:{id,px:p||"0.500"}}), hit=async(T,b)=>{ const d=start(Promise.resolve(click(T,".execBtn",b))); await settle(); await T.drain(); return d(); };
+const KICK="2026-11-20T18:00:00Z", mode=c=>c&&[c.exec_mode,c.exec_market_p,c.status];
+Q.reads=async()=>{ const o={}, open=async(d,l)=>{ const db=fresh(); if(l) seedStore(db,l,15); const T=wtab(db); at(db,12); await settle(); at(db,20); if(d){ const D=wtab(db); await settle(); await d(D); await D.drain(); } at(db,30); return [db,T]; };
+  const see=async(db,T,b)=>{ const done=await hit(T,b||shown("p")), c=P(await last(db)); return {done,now:mode(c),here:mode(P(T.local())),said:line(T),off:(b||{}).disabled??null}; };
+  { const [db,T]=await open(D=>desk(D,20,0.58)); o.newer=await see(db,T); await run(T,pick(T,"resultsFile",RES([11,"p"]))); o.newer.back=P(await last(db)).units_returned; o.newer.aside=((setAside(T)||{}).calls||[]).length; }
+  { const [db,T]=await open(); o.same=await see(db,T); }
+  { const [db,T]=await open(D=>pick(D,"resultsFile",RES([11,"p"]))); const was=JSON.stringify(P(await last(db))); o.graded={...await see(db,T),kept:JSON.stringify(P(await last(db)))===was}; }
+  { const [db,T]=await open(async D=>{ await desk(D,20,0.58); await hit(D,shown("p","0.580")); }); const was=JSON.stringify(P(await last(db))); o.pressed={...await see(db,T),kept:JSON.stringify(P(await last(db)))===was}; }
+  // the bet logged a day earlier on another device, under that day's id: one position, and the press is on it
+  { const [db,T]=await open(null,book([p({kickoff:KICK,log_date:"2026-11-09"})],[],{rev:15})); seedStore(db,book([p({id:"K",kickoff:KICK,log_date:"2026-11-08",market_p:0.6,exec_market_p:0.6,updated_at:AT(20)})],[],{rev:40}),40); const x=await see(db,T); o.twin={...x,ids:(await last(db)).calls.map(c=>c.id)}; }
+  { const [db,T]=await open(null,book([p()],[],{rev:15})); seedStore(db,book([p({status:"void",void_redated:"void: re-dated",updated_at:AT(20)})],[],{rev:40}),40); o.void=await see(db,T); }
+  // a read that does not come whole: nothing is executed, and the button works again
+  { const db=fresh(), box={on:false}, T=wtab(hooked(db,{get:async q=>{ if(box.on&&q.startsWith("ledger_chunks/")) return GONE; }})), b=shown("p"); at(db,15); await settle(); const was=[text(T),docs(db)]; box.on=true; o.torn={...await see(db,T,b),same:text(T)===was[0]&&docs(db)===was[1]}; box.on=false; o.torn.then=mode((await see(db,T,shown("p")),P(await last(db)))); }
+  // pressed twice while the store is read: one execution, and its words stay
+  { const db=fresh(), [z,T]=slow(db); at(db,15); await settle(); z.armed=true; const a=start(Promise.resolve(click(T,".execBtn",shown("p")))); await settle(); const mid=[mode(P(T.local())),line(T)], b=start(Promise.resolve(click(T,".execBtn",shown("p")))); z.armed=false; z.wake(); await settle(); await T.drain(); o.twice={mid,done:a()&&b(),said:line(T),now:mode(P(await last(db)))}; }
+  // a view without the store: on this browser's copy, as before
+  { const T=wtab(null,{clock:{now:Date.parse(AT(12))},local:mine(15)}); await settle(); const d=await hit(T,shown("p")); o.nostore=[d,mode(P(T.local())),line(T).slice(0,14)]; }
+  // a ticket: each leg at the price the ledger holds, and each row that showed another is named
+  { const two=(x,y)=>[leg({id:"L1",...x}),leg({id:"L2",game:"g1 a @ g1 h",match_id:2,...y})], db=makeDb(); seedStore(db,book(two(),[],{rev:15}),15); const T=wtab(db); at(db,12); await settle(); seedStore(db,book(two({},{market_p:0.61,exec_market_p:0.61,updated_at:AT(20)}),[],{rev:40}),40); at(db,30);
+    const b=shown("L1"), qs=T.document.querySelectorAll; T.document.querySelectorAll=s=>s==="#openList .execBtn"?[b,shown("L2")]:qs(s); await hit(T,b); T.document.querySelectorAll=qs; o.ticket={now:(await last(db)).calls.map(mode),said:line(T)}; }
+  // ... pressed on the leg whose price moved; and on a leg whose result another device's save brings, its ticket still open
+  { const two=y=>[leg({id:"L1"}),leg({id:"L2",game:"g1 a @ g1 h",match_id:2,...y})]; for(const [k,y] of [["moved",{market_p:0.61,exec_market_p:0.61,updated_at:AT(20)}],["played",{result:"win",graded_date:"2026-11-09",updated_at:AT(20)}]]){ const db=makeDb(); seedStore(db,book(two(),[],{rev:15}),15); const T=wtab(db); at(db,12); await settle(); seedStore(db,book(two(y),[],{rev:40}),40); at(db,30);
+    await hit(T,shown("L2")); o[k]={now:(await last(db)).calls.map(mode),said:line(T)}; } }
+  // the price a row shows is on its button; a bet with no price says nothing of one
+  { const db=makeDb(); seedStore(db,book([p(),call("n",{market_p:null,exec_mode:"close_default",exec_market_p:null}),call("o",{market_p:0.4})],[],{rev:15}),15); const T=wtab(db); at(db,12); await settle(); T.ev("renderLedger()"); o.row=[...T.el("openList").innerHTML.matchAll(/execBtn" data-id="([a-z]+)" data-px="([^"]*)"/g)].map(m=>[m[1],m[2]]); await hit(T,shown("n","—")); o.unpriced=line(T); }
+  return o; };
 // the same file chosen again after a refusal is a change again: the control is emptied; after a load that was written it is as it was
 Q.again=async()=>{ const o={}; for(const [id,txt] of [["predFile",DESK(10,0.52)],["resultsFile",RES([11,"p"])]]){ const db=fresh(), box={on:true}, T=wtab(hooked(db,{get:async q=>{ if(box.on&&q===H) throw down("permission_denied"); }}),{local:{[KEY]:JSON.stringify(book([p()],[],{rev:15}))}}); at(db,12); await settle();
     const t={value:"C:\\f.json",files:[{name:"f.json",text:async()=>txt}]}, go=async()=>{ t.value="C:\\f.json"; const d=start(T.el(id).listeners.change[0]({target:t})); await settle(); await T.drain(); return [t.value==="",d()]; }; const a=await go(); box.on=false; o[id]=[a,await go()]; } return o; };
@@ -71,6 +99,8 @@ Q.look=async()=>{ const db=seedOf(s1()), see=()=>Object.keys(head(db).look_unans
 const LOST={...GRADE,result:"loss",units_returned:0,claim_units_returned:0}, PUSHED={...GRADE,result:"push",units_returned:1,claim_units_returned:1}, VOID={status:"void",void_redated:"void: re-dated",ticket_result:"push",units_returned:1,claim_units_returned:1};
 const legs=(...xs)=>xs.map((x,i)=>leg({id:"L"+(i+1),game:`g${i} a @ g${i} h`,match_id:i+1,...CL,...x})), EXEC={exec_mode:"close_default"};
 Q.old=async()=>{ const o={}; for(const [k,a,b] of [["loss",s1({...LOST,...closing(0.55)}),s1(EARLY)],["push",s1({...PUSHED,...closing(0.55)}),s1(EARLY)],["win",s1(GR),s1(EARLY)],["ticket",legs({...LOST,ticket_result:"loss"},{...LOST,ticket_result:"loss",result:"win"}),legs(EARLY,EARLY)],["moved",legs(VOID,VOID),legs(EARLY,EARLY)]]) o[k]=await meet(a,b); return o; };
+// one ticket on two devices: one settled it with no press; the other had pressed the leg still open once leg 1 was void there
+Q.oneleg=()=>{ const q={units:0.25}, open={ticket_result:undefined,units_returned:undefined,claim_units_returned:undefined}, won={...GRADE,...q,ticket_result:"win",units_returned:1,claim_units_returned:1}; return meet(legs(won,won),legs({...VOID,...q,...open},{...q,...EARLY,exec_market_p:0.4})); };
 // one ticket on two devices: this one settled it with its own press on both legs; the other pressed (and filled) what was left once
 // leg 1 was void there, later. `ids`: under one ticket id, and under two (claimed two days before: the copies meet in the collapse)
 Q.whole=async()=>{ const o={}, by=(px,h)=>({...EARLY,exec_market_p:px,executed_at:AT(h)}), F=makeTab(makeDb()).ev("ticketReturns"), WIN={status:"graded",result:"win",graded_date:"2026-11-10"};
@@ -119,7 +149,7 @@ def _of(got, name):
 
 def test_a_press_waits_for_the_claims_of_the_file_loaded_before_it(got):
     """850 1(b): a load's "writes to the ledger wait for the store's read". Execute now, pressed meanwhile, locks the price of
-    that file, as before; pressed too early it locked the older price for good, and the bet was graded at it."""
+    that file; pressed too early it locked the older price for good, and the bet was graded at it."""
     o = _of(got, "press")
     assert o["whole"]["mid"] == [True, "close_default"] and o["whole"]["ended"]              # it waited, its button off
     assert (o["whole"]["mode"], o["whole"]["exec"], o["back"]) == ("operator_early", 0.56, 1.7857)
@@ -128,7 +158,48 @@ def test_a_press_waits_for_the_claims_of_the_file_loaded_before_it(got):
     assert (o["torn"]["mode"], o["torn"]["exec"], o["torn"]["off"]) == ("close_default", 0.5, False)
     assert o["torn"]["said"] == ("Execute now failed: the act before it was not run, so the price here may be an older one. "
                                  "Nothing was executed; press it again")
-    assert o["idle"][0] == "operator_early" and o["idle"][1].startswith("Executed EARLY")     # nothing waits: at once
+
+
+def test_every_press_locks_the_price_the_store_holds(got):
+    """866 item 2(a): "every press goes through it. It reads the store, then locks the price the ledger holds then, the last
+    file's on any device; where that is not the price the row showed at the press, the note says both." The run of the read:
+    the store holds the bet at 0.50, another device re-logs it at 0.58, and a page open since before presses."""
+    o = _of(got, "reads")
+    new = o["newer"]
+    assert new["now"] == new["here"] == ["operator_early", 0.58, "open"] and new["back"] == 1.7241 and new["done"]        # 2 at the older price
+    assert "@ 0.580 (its row showed 0.500 at the press) · edge" in new["said"] and new["aside"] == 0
+    assert o["same"]["now"] == ["operator_early", 0.5, "open"] and "@ 0.500 · edge" in o["same"]["said"]                  # nothing behind it, nothing newer
+    assert o["twin"]["ids"] == ["K"] and o["twin"]["now"] == ["operator_early", 0.6, "open"] and "@ 0.600 (its row showed 0.500" in o["twin"]["said"]
+    tick = o["ticket"]
+    assert tick["now"] == [["operator_early", 0.5, "open"], ["operator_early", 0.61, "open"]]
+    assert "+ ticket (2 legs) @ 0.500 · g1 a @ g1 h @ 0.610 (its row showed 0.500 at the press) · edge" in tick["said"]
+    assert o["moved"]["now"] == tick["now"] and "+ ticket (2 legs) @ 0.610 (its row showed 0.500 at the press) · edge" in o["moved"]["said"]
+    assert o["row"] == [["p", "0.500"], ["n", "—"], ["o", ""]] and "its row showed" not in o["unpriced"]        # "": the row shows no price of its execution
+    assert o["nostore"] == [True, ["operator_early", 0.5, "open"], "Executed EARLY"]
+
+
+def test_a_press_on_a_bet_another_device_settled_or_pressed_executes_nothing(got):
+    """866 item 2(a): "On a call another device has graded it says there is nothing to execute"."""
+    o = _of(got, "reads")
+    assert o["graded"]["said"] == "Nothing to execute: the bet is graded already." and o["graded"]["kept"]
+    assert o["graded"]["now"] == o["graded"]["here"] == ["close_default", 0.5, "graded"]
+    assert o["pressed"]["said"] == "Nothing to execute: it is executed already, @ 0.580." and o["pressed"]["kept"]
+    assert o["played"]["said"] == "Nothing to execute: the bet is graded already." and o["played"]["now"] == [["close_default", 0.5, "open"]] * 2
+    assert o["void"]["said"] == "Nothing to execute: the bet is void already." and o["void"]["now"][0] == "close_default"
+
+
+def test_a_press_whose_read_does_not_come_whole_executes_nothing(got):
+    """866 item 2(a): "Where the read does not come whole it is not run and says so (834 item 1(b))"."""
+    o = _of(got, "reads")["torn"]
+    assert o["done"] and o["same"] and o["now"] == o["here"] == ["close_default", 0.5, "open"] and o["off"] is False
+    assert o["said"].startswith("⚠ Execute now was NOT run: the store could not be read whole (") and "Nothing of it was written. Press it again when the store answers." in o["said"]
+    assert o["then"] == ["operator_early", 0.5, "open"]
+
+
+def test_a_second_press_while_the_store_is_read_adds_nothing(got):
+    o = _of(got, "reads")["twice"]
+    assert o["mid"] == [["close_default", 0.5, "open"], "Execute now: reading the store first … (nothing of it is written yet)"]
+    assert o["done"] and o["now"] == ["operator_early", 0.5, "open"] and o["said"].startswith("Executed EARLY")
 
 
 @pytest.mark.parametrize("control", ["predFile", "resultsFile"])
@@ -198,6 +269,17 @@ def test_a_settled_bet_that_takes_the_press_sets_its_old_version_aside(got, bet,
     n = 2 if bet in ("ticket", "moved") else 1
     assert [c["early"] for c in o["s"]] == [True] * n and [c["early"] for c in o["aside"]] == [False] * n
     assert [c["exec"] for c in o["aside"]] == [0.5] * n and f"{n} other version(s) of a record" in o["said"]
+
+
+@pytest.mark.parametrize("way", ["save", "file", "older", "tabs"])
+def test_a_settled_ticket_takes_a_press_on_the_one_leg_it_was_recorded_on(got, way):
+    """866 item 2(c): a ticket whose one leg was void on the device that pressed, settled whole by another device: "the settled
+    ticket stands (850 item 1(d)) and takes the press on the leg it was recorded on, that leg at the press's price and the
+    other at its own. On the invented ticket it returns 1.25 where no press gives 1.00". "Nothing is written on a leg that
+    nobody recorded.\""""
+    o = _of(got, "oneleg")[way]
+    assert [(c["status"], c["result"], c["early"], c["exec"], c["back"]) for c in o["s"]] == [("graded", "win", False, 0.5, 1.25), ("graded", "win", True, 0.4, 1.25)]
+    assert sorted((c["id"], c["status"], c["early"], c["back"]) for c in o["aside"]) == [("L1", "graded", False, 1), ("L1", "void", False, None), ("L2", "graded", False, 1)]
 
 
 @pytest.mark.parametrize("ids", ["one", "two"])

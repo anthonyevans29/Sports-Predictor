@@ -1925,7 +1925,7 @@ function renderLedger(){
           ?` <select class="fillType" data-id="${esc(c.id)}"><option value="">—</option><option value="limit">limit</option><option value="market">market</option></select>`
             +`<input class="fillPx" data-id="${esc(c.id)}" size="5" placeholder="${c.kalshi_join_bid!=null?(+c.kalshi_join_bid).toFixed(2):"—"}"><button class="ghost fillBtn" data-id="${esc(c.id)}">Record fill</button>`
           :'<span class="note">shadow — never filled</span>'}</td>`
-      +`<td>${canExec?`<button class="ghost execBtn" data-id="${esc(c.id)}">Execute now</button>`:""}</td></tr>`;}).join("")
+      +`<td>${canExec?`<button class="ghost execBtn" data-id="${esc(c.id)}" data-px="${c.exec_mode?px(execP(c)):""}">Execute now</button>`:""}</td></tr>`;}).join("")
     +"</tbody></table></div>":'<div class="note">No unmatched open calls.</div>');
   $("realized").innerHTML=realizedHTML(L);
   $("pnlBlock").textContent=pnlBlock(L);
@@ -1965,9 +1965,13 @@ function recordFill(id,type,priceText){
     +(c.exec_cost_maker!=null?` · maker cost at execution ${(+c.exec_cost_maker).toFixed(3)}`:"")
     +(c.exec_cost!=null?` · taker cost (ask+fee) at execution ${(+c.exec_cost).toFixed(3)}`:"")+dedupeNote(dd);
 }
-function executeEarly(id){
-  const L=loadLedger(), c=L.calls.find(x=>x.id===id);
-  if(!c||c.status!=="open"||c.exec_mode==="operator_early") return "Nothing to execute.";
+// `seen` (866 item 2(a)): the bet as this page held it at the press, and the price each row showed then. The store's read comes
+// between the press and this: the bet can be there under another device's id (the same position), settled, or at another price
+function executeEarly(id,seen){
+  const {was,px={}}=seen||{}, L=loadLedger(), c=L.calls.find(x=>x.id===id)||(was&&L.calls.find(x=>instKey(x)===instKey(was)));
+  if(!c) return "Nothing to execute: the bet is no longer in the ledger.";
+  if(c.status!=="open"||c.result) return `Nothing to execute: the bet is ${c.status==="void"?"void":"graded"} already.`;
+  if(c.exec_mode==="operator_early") return `Nothing to execute: it is executed already, @ ${(+execP(c)).toFixed(3)}.`;
   if(isDrawLadder(c)) return "Nothing to execute: "+DRAW_LADDER_LABEL+".";   // #1201 (651 item 2)
   if(kickedOff({utc:c.kickoff},Date.now())) return "Past kickoff — not executable.";
   const at=new Date().toISOString();
@@ -1980,25 +1984,32 @@ function executeEarly(id){
     x.early_inputs={edge_pp:edge,qb_listed:(x.qb_listed||[]).slice(),quarantine:!!x.quarantine,
       marker_pp:EARLY_MARKER_PP,below_marker:edge==null?null:edge<EARLY_MARKER_PP};
   }
-  const dd=saveLedger(L);
+  const dd=saveLedger(L), at3=x=>x.exec_market_p==null?"—":(+x.exec_market_p).toFixed(3);
+  const row=(x,i)=>px[i]&&px[i]!==at3(x)?` (its row showed ${px[i]} at the press)`:"", legs=group.filter(x=>x!==c&&row(x,x.id)).map(x=>` · ${x.game} @ ${at3(x)}${row(x,x.id)}`).join("");
   const qb=group.flatMap(x=>x.qb_listed||[]);
-  return `Executed EARLY (recorded as operator_early): ${c.game}${c.parlay_id?` + ticket (${group.length} legs)`:""} @ ${(+execP(c)).toFixed(3)}`
+  return `Executed EARLY (recorded as operator_early): ${c.game}${c.parlay_id?` + ticket (${group.length} legs)`:""} @ ${(+execP(c)).toFixed(3)}${row(c,id)}${legs}`
     +` · edge ${c.early_inputs.edge_pp==null?"—":(c.early_inputs.edge_pp>=0?"+":"")+c.early_inputs.edge_pp+"pp"} · QB listed: ${qb.length?qb.join(", "):"none"}`
     +(c.early_inputs.below_marker?` · below the provisional ${EARLY_MARKER_PP}pp marker (recorded, not enforced)`:"")
     +(qb.length?" · ⚠ outside the doctrine's input-stable condition (recorded as such)":"")+dedupeNote(dd);
 }
+const execPress=new Set();       // the bets whose press waits for the store's read: a second press adds nothing
 $("openList").addEventListener("click",e=>{
   const f=e.target.closest(".fillBtn");
   if(f){ const id=f.dataset.id, q=sel=>Array.from(document.querySelectorAll(sel)).find(x=>x.dataset.id===id);
     $("ledgerNote").textContent=recordFill(id,q(".fillType").value,q(".fillPx").value); renderLedger(); return; }
   const b=e.target.closest(".execBtn"); if(!b) return;
-  const id=b.dataset.id, go=()=>{ $("ledgerNote").textContent=executeEarly(id); renderLedger(); };
-  if(ledgerActDone===ledgerActN) return go();
-  // a file's claims still wait for the store (850 1(b)): the press waits for them, so that it locks the price of the last file
-  // loaded, as it did; and it locks none where they were refused
-  const bad=ledgerActBad; b.disabled=true;
-  return ledgerAct("ledgerNote","Execute now",()=>{ if(ledgerActBad!==bad) throw new Error("the act before it was not run, so the price here may be an older one. Nothing was executed; press it again"); go(); })
-    .then(ok=>{ if(!ok) b.disabled=false; });
+  // EVERY PRESS READS THE STORE FIRST (ARCHITECT 2026-12-31 14:35 ET, addendum 866 item 2(a), verbatim): "every press goes
+  // through it. It reads the store, then locks the price the ledger holds then, the last file's on any device; where that is
+  // not the price the row showed at the press, the note says both." A page open since before another device's re-log locked
+  // the older price, and its save, the later one, took the newer price out of the ledger. It waits for the acts before it
+  // (a load's claims, 850 1(b)), and it locks none where one of them was refused
+  const id=b.dataset.id; if(execPress.has(id)) return;
+  const bad=ledgerActBad, was=loadLedger().calls.find(x=>x.id===id), px={};
+  for(const x of (document.querySelectorAll?Array.from(document.querySelectorAll("#openList .execBtn")):[]).concat(b)) px[x.dataset.id]=x.dataset.px;
+  b.disabled=true; execPress.add(id);
+  return ledgerAct("ledgerNote","Execute now",()=>{ if(ledgerActBad!==bad) throw new Error("the act before it was not run, so the price here may be an older one. Nothing was executed; press it again");
+      $("ledgerNote").textContent=executeEarly(id,{was,px}); renderLedger(); })
+    .then(ok=>{ if(!ok) b.disabled=false; }).finally(()=>execPress.delete(id));
 });
 $("copyPnlBtn").addEventListener("click",async()=>{
   const txt=pnlBlock(loadLedger()); $("pnlBlock").textContent=txt;

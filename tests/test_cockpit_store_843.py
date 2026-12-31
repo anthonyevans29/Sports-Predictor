@@ -57,6 +57,12 @@ S.notime=async()=>{ const o={}; for(const how of ["no lease","no end"]){ const d
   const D=Object.assign({},db,{clock:db.clock,doc:p=>{ const d=Object.assign({},db.doc(p)); if(how==="no lease") delete d.acquire; else { const f=d.acquire; d.acquire=async a=>{ const r=await f(a); delete r.expiresAt; return r; }; } return d; }});
   const T=makeTab(D); await settle(); add(T,"a1"); await T.drain(); const a={...lists(db),note:T.note()}; db.clock.now+=60000; const R2=makeTab(db); await settle(); add(R2,"r1"); await R2.drain(); const b={...lists(db),note:R2.note()};
   db.clock.now+=14*DAY; add(R2,"r2"); await R2.drain(); o[how]={a,b,c:{...lists(db),note:R2.note()},held:await held(db)}; } return o; };
+// ... and a set that came due and whose delete failed (the journal's mark), dated by the store, 20 days on: swept by a save that
+// knows the store's time, by no save that does not, whatever the device's clock says
+S.journaltime=async()=>{ const o={}; for(const how of ["no lease","no end","known"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const R=makeTab(hooked(db,{beforeSwitch:()=>new Promise(()=>{})})); await settle(); add(R,"n1"); await R.fireTimers();
+  const kept=JSON.parse(R.store.get("bd_ledger_v1_store_sets")).map(e=>({...e,due:true})), keys=setKeys(db).filter(k=>kept.some(e=>k.includes(e.w))); db.leases.clear(); db.clock.now+=20*DAY;
+  const D=Object.assign({},db,{clock:db.clock,doc:p=>{ const d=Object.assign({},db.doc(p)); if(how==="no lease") delete d.acquire; else if(how==="no end"){ const f=d.acquire; d.acquire=async a=>{ const r=await f(a); delete r.expiresAt; return r; }; } return d; }});
+  const T=makeTab(D,{local:{...Object.fromEntries(R.store),bd_ledger_v1_store_sets:JSON.stringify(kept)}}); await settle(); add(T,"a1"); await T.drain(); o[how]={marks:kept.map(e=>e.clock),was:keys.length,there:setKeys(db).filter(k=>keys.includes(k)).length,saved:(await held(db)).calls.includes("a1"),clock:head(db).clock}; } return o; };
 // lists of PR A's build: no mark, and dates of a device 15 days behind
 S.unmarked=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const R=makeTab(db); await settle(); for(const n of ["n1","n2"]){ add(R,n); await R.drain(); } const h=head(db), old=new Date(db.clock.now-15*DAY).toISOString(); delete h.clock; h.build="1409 · 2026-12-30"; h.kept=h.kept.map(k=>{ const x=Object.assign({},k,{replaced_at:old,saved_at:old}); delete x.clock; return x; }); db.docs.set("cockpit/ledger",h);
   const T=makeTab(db); await settle(); const line=tab(T); add(T,"t1"); await T.drain(); const a=lists(db); db.clock.now+=13.9*DAY; add(T,"t2"); await T.drain(); const b=lists(db); db.clock.now+=0.1*DAY; add(T,"t3"); await T.drain(); return {line,a,b,c:lists(db)}; };
@@ -193,6 +199,13 @@ def test_c_a_save_that_does_not_know_the_stores_time_deletes_nothing(run):
         assert [k[1] for k in b["kept"]] == ["store", "store"] and b["sets"] == 3 and "not known to this save" not in b["note"], how
         assert len(c["kept"]) == 1 and c["sets"] == 2 and "2 chunk set(s) more than 14 days old deleted" in c["note"], how
         assert o["held"]["calls"] == ["a1", "n1", "n2", "r1", "r2", "s1"], how
+
+
+def test_c_a_set_of_the_journal_stays_until_a_save_that_knows_the_stores_time(run):
+    """843 2(c): "a save that does not know the store's time deletes nothing": the sweep's own guard, on a set the store dated."""
+    o = run("journaltime")
+    for how, clock, there in (("no lease", "device", 1), ("no end", "device", 1), ("known", "store", 0)):
+        assert o[how] == {"marks": ["store"], "was": 1, "there": there, "saved": True, "clock": clock}, how
 
 
 def test_c_the_dates_of_an_earlier_build_start_at_the_first_save_that_knows_the_stores_time(run):

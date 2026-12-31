@@ -9,6 +9,11 @@ equals the fair the page's close reads, digit for digit: that equality is the wh
 game no longer rolls back the run: the other games of the run are written, and the PR body names this as a change of
 behaviour. (iii) Where no session is written, the exit and every count of the summary are what they were."
 
+ARCHITECT 2026-12-31 09:48 ET, addendum 844 item 2(a), amends point 10(ii), verbatim in part: "A SERVED PRICE AT OR
+BELOW ZERO IS NO PRICE AND IS NOT STORED. The writer leaves that row out, whatever its market; names the game once in a
+progress line, never the book; and lists the game in the result under a key of its own. The game's other rows and the
+run's other games are written, as 10(ii) has it."
+
 Synthetic offers on the throwaway database (tests/conftest.py), a fake provider and a fake clock in a year no other
 test uses; no network. Every row a test creates is removed after it."""
 import itertools
@@ -289,20 +294,73 @@ def test_a_leg_the_adapter_drops_leaves_its_book_incomplete(world, monkeypatch):
 
 
 def test_a_zero_in_one_game_no_longer_rolls_back_the_run(world):
-    """763 item 2 point 10(ii). The pooled pass divided by every price, so one zero raised and the whole run's rows
-    were rolled back. The close's rule leaves the leg out: its book is incomplete, every other game is written."""
+    """763 item 2 point 10(ii), as 844 item 2(a) amends it. The pooled pass divided by every price, so one zero raised
+    and the whole run's rows were rolled back. The zero is no price and is not stored: its book is incomplete, every
+    other row and every other game is written."""
     first, zero, last, only = (world.game() for _ in range(4))
     world.serve(first, _two(A, 1.80, 2.10))
     world.serve(zero, _two(A, 0.0, 2.10) + _two(B, 1.70, 2.30))
     world.serve(last, _two(A, 1.60, 2.50))
     world.serve(only, _two(A, 0.0, 2.10))
     r, _ = world.run()
-    assert (r["created"], r["games"], r["snapshots"]) == (10, 4, 6)
+    assert (r["created"], r["games"], r["snapshots"]) == (8, 4, 6)
     for mid, want in ((first, (1.80, 2.10)), (zero, (1.70, 2.30)), (last, (1.60, 2.50))):
         (g,) = _sessions(mid)
         assert g["fair"] == pytest.approx(_fair(want), abs=1e-12) and g["n_books"] == {1}
     assert _sessions(only) == [] and r["no_session"] == {"no complete book": [only]}
-    assert (A, "1X2", "HOME", 0.0) in [x[:4] for x in _board(zero)]           # stored as served, as the general writer
+    assert sorted(r["not_a_price"]) == sorted([zero, only]) and r["not_priced"] == {}
+    assert [(b, sel, px) for b, _, sel, px, _ in _board(zero)] == [
+        (A, "AWAY", 2.10), (B, "HOME", 1.70), (B, "AWAY", 2.30)]
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.5], ids=["zero", "below zero"])
+def test_no_row_at_or_below_zero_is_stored_and_the_session_still_equals_the_page(world, bad):
+    """844 item 2(a), verbatim: "Tests: a zero in one book among several leaves no stored row of that fetch at or below
+    zero, and the session's fair still equals the page's on the stored rows". In every market; every other row stays."""
+    mid, clean = world.game(), world.game()
+    good = (_two(A, 1.80, 2.10) + _two(C, 1.67, 2.35) + _two(A, 1.9, 1.95, market="SPREADS", line=-3.5)
+            + [_o(A, "OVER", 1.87, market="TOTALS", line=44.5)])
+    world.serve(mid, good[:2] + _two(B, 1.50, bad) + good[2:] + [
+        _o(B, "HOME", bad, market="SPREADS", line=-3.5), _o(B, "UNDER", bad, market="TOTALS", line=44.5)])
+    world.serve(clean, _two(A, 1.80, 2.10))
+    r, msgs = world.run()
+    assert [x[:4] for x in _board(mid)] == [
+        (o["bookmaker"], o["market"], o["selection"], o["price_decimal"])
+        for o in good[:2] + [_o(B, "HOME", 1.50)] + good[2:]]
+    assert min(x[3] for x in _board(mid)) > 0
+    (g,) = _sessions(mid)
+    assert g["fair"] == _page_fair(mid) == pytest.approx(_fair((1.80, 2.10), (1.67, 2.35)), abs=1e-12)
+    assert g["n_books"] == {2} and r["no_session"] == {} and r["not_priced"] == {}
+    assert r["not_a_price"] == [mid] and (r["created"], r["games"], r["snapshots"]) == (10, 2, 4)
+    with session_scope() as s:
+        m = s.get(Match, mid)
+        teams = f"{m.away_team.name} @ {m.home_team.name}"
+    assert [x for x in msgs if "zero" in x] == [
+        f"    · CRN: 3 served price(s) at or below zero not stored for {teams}"]      # the game once, and no book
+    assert not [x for x in msgs for b in BOOKS if b in x]
+
+
+def test_a_zero_in_a_games_one_book_writes_no_session_and_says_why(world):
+    """844 item 2(a), verbatim: "a zero in a game's one book writes no session and says why"."""
+    mid = world.game()
+    world.serve(mid, _two(A, 1.80, 0.0))
+    r, msgs = world.run()
+    assert _sessions(mid) == [] and [x[:4] for x in _board(mid)] == [(A, "1X2", "HOME", 1.80)]
+    assert r["no_session"] == {"no complete book": [mid]} and r["not_a_price"] == [mid] and r["not_priced"] == {}
+    assert sum("no 1X2 session" in x and "(no complete book; its odds rows are stored)" in x for x in msgs) == 1
+
+
+def test_an_answer_with_no_price_above_zero_is_an_answer_with_no_rows(world):
+    """The stored board and its session stay, as after an empty answer; the game is counted as not priced."""
+    mid = world.game()
+    world.serve(mid, _two(A, 1.80, 2.10), _two(A, 0.0, 0.0))
+    world.run()
+    board, session = _board(mid), _sessions(mid)
+    world.now += timedelta(hours=1)
+    r, _ = world.run()
+    assert _board(mid) == board and _sessions(mid) == session and len(board) == 2 and len(session) == 1
+    assert r["not_a_price"] == [mid] and r["not_priced"] == {"no rows": [mid]} and r["no_session"] == {}
+    assert (r["created"], r["games"], r["snapshots"]) == (0, 0, 0)
 
 
 def test_a_reversed_row_beside_a_one_sided_book_is_priced_into_our_orientation(world):

@@ -3123,6 +3123,12 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     progress line names the competition and the teams and never a book, and the ids are returned under "no_session" by
     cause. Sessions stored before this rule pooled every offer (average, then normalise) and stay as they are.
 
+    A SERVED PRICE AT OR BELOW ZERO IS NO PRICE (ARCHITECT 2026-12-31, addendum 844 item 2(a), law 4; #1141): "A SERVED
+    PRICE AT OR BELOW ZERO IS NO PRICE AND IS NOT STORED." Its row is left out, whatever its market; the game's other
+    rows are written. One progress line names the competition and the teams and never a book, and the ids are returned
+    under "not_a_price". An answer that holds no other row is an answer with no rows: the stored board stays, and the
+    game is under "not_priced" ("no rows").
+
     THE PRICE BELONGS TO THE TEAM (ARCHITECT 2026-11-08, addendum 295 item 5(b), #885): on a row whose
     external_ids["provider_orientation"] is "reversed" (the upsert's record, item 5(a)) the provider's HOME selection
     is stored as AWAY and the mirror (moneyline and spread; a spread's line travels with its price; totals as served),
@@ -3172,6 +3178,7 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     # addendum 763 item 2 points 1 and 2: reason -> [stored match ids] of every game whose rows were stored and whose
     # fetch wrote no 1X2 session (such a game is priced, so it is never in not_priced)
     no_session: dict[str, list] = {}
+    not_a_price: list[int] = []     # addendum 844 item 2(a): the ids served a price at or below zero, that row left out
     created = games = snapshots = 0
     deferred_total = recovered = 0
     games_by_comp: dict[str, int] = {}
@@ -3243,7 +3250,14 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
         recovered = sum(1 for _, _, r, _ in fetched if r > 0)
         recovered_label = by_comp([x for x, _, r, _ in fetched if r > 0])
         deferred_label = by_comp(deferred_first)
-        for m, rows, _, fetched_at in fetched:
+        for m, served, _, fetched_at in fetched:
+            # A SERVED PRICE AT OR BELOW ZERO IS NO PRICE AND IS NOT STORED (addendum 844 item 2(a), law 4): readers
+            # outside this writer divide by every stored price
+            rows = [ow for ow in served if ow.price_decimal > 0]
+            if len(rows) < len(served):
+                not_a_price.append(m.id)
+                report(f"    · {comp_of(m)}: {len(served) - len(rows)} served price(s) at or below zero not stored "
+                       f"for {m.away_team.name} @ {m.home_team.name}")
             if not rows:
                 report(f"    · {comp_of(m)}: no odds yet for {m.away_team.name} @ {m.home_team.name}")
                 not_priced.setdefault("no rows", []).append(m.id)
@@ -3302,4 +3316,6 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
             # addendum 502 Q7: every game left unpriced, by cause (football_not_priced_line)
             "not_priced": not_priced,
             # addendum 763: every game whose rows were stored and whose fetch wrote no 1X2 session, by cause
-            "no_session": no_session}
+            "no_session": no_session,
+            # addendum 844 item 2(a): every game served a price at or below zero (that row is not stored)
+            "not_a_price": not_a_price}

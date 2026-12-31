@@ -17,7 +17,20 @@
   >    each other (731 item 2(b)). The fragment and the release record name the cut; the release record names
   >    the deploy's instant.
 
-- **What changes:** `sync_odds_nfl` (src/ingestion/service.py) calls `close.close_1x2` over the fetch's Odds rows as stored, as `sync_odds` and the MLB writer already do. It alone passes our kickoff as the cutoff, strictly before. A session is written only where a complete book stands; n_books counts complete books; one book's two bets count once.
+- **The fix round (ARCHITECT 2026-12-31 09:48 ET, addendum 844 item 2(a)), verbatim, whole:**
+
+  > (a) THE ONE THING THAT BLOCKS, and it comes from my own order. 763 point 10(ii) had a zero in one game no
+  >     longer roll back the run. Built as ordered, the zero is now STORED as a price, where on main the whole
+  >     run rolled back and nothing of it was stored; and three readers outside your fence divide by every
+  >     stored price: the web app's competition page, odds-audit and spread-fallback-check. My order did not
+  >     see that. RULED, by law 4: A SERVED PRICE AT OR BELOW ZERO IS NO PRICE AND IS NOT STORED. The writer
+  >     leaves that row out, whatever its market; names the game once in a progress line, never the book; and
+  >     lists the game in the result under a key of its own. The game's other rows and the run's other games
+  >     are written, as 10(ii) has it. Tests: a zero in one book among several leaves no stored row of that
+  >     fetch at or below zero, and the session's fair still equals the page's on the stored rows; a zero in a
+  >     game's one book writes no session and says why.
+
+- **What changes:** `sync_odds_nfl` (src/ingestion/service.py) calls `close.close_1x2` over the fetch's Odds rows as stored, as `sync_odds` and the MLB writer already do. It alone passes our kickoff as the cutoff, strictly before. A session is written only where a complete book stands; n_books counts complete books; one book's two bets count once. A served price at or below zero is not stored; the ids come back under `not_a_price`.
 - **THE CUT:** every session `sync_odds_nfl` stored before the tag that carries this PR is pooled (every 1X2 offer, normalised once) and stays as stored. Both kinds sit under one source string with no marker. A hand-run `sync-odds --competition NFL` or `NCAA` already stored its sessions by the close's rule under the same string, and no column tells them apart. There is no backfill.
 - **A finding, not changed here:** `sync_odds`, the general writer, passes no cutoff. A game whose fetch lands after its kickoff inside a run gets a session stamped after kickoff. The MLB writer refuses such a game whole. 763 item 2 point 1 gives the Issue to DEV 1.
 - No bar, no date and no held timer moves; no prediction changes. close.py is imported, not edited. Refs #1141.

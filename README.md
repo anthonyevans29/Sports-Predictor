@@ -1,3 +1,5 @@
+<img src="docs/assets/logo.svg" alt="The Sports Predictor logo: the letters S and P, with an arrow rising through the P" width="120">
+
 # Sports Predictor
 
 Each statement here names its receipt: a path, a command, an addendum or an

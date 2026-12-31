@@ -424,10 +424,12 @@ def test_836_no_module_but_its_own_reads_the_store():
     """1(f): "Nothing prices from this store and no line-up reader sees it [...] No export, page, bulletin or Desk rule
     reads the store." Every source file on disk that names the table or its class, or imports the module, and why each
     may: the table's definition (schema.py), its own module, its command (cli.py), its migration (a count and a time),
-    drop_db's marker line (database.py), and a comment (migrate_availability_record.py). A file that only mentions the
-    store is added here; a file that would READ it needs a ruling first. The check is per file: it does not see a new
-    reader inside a file already listed, nor the generic walks over every table (dedupe-matches re-points a retired
-    row's observations as it does every table's; the deploy's row counts)."""
+    drop_db's marker line (database.py), a comment (migrate_availability_record.py), and dedupe-matches (match_dedupe.py,
+    addendum 842 item 4(d), #1408: it reads the kickoffs of a pair's polls, and only to refuse the pair). A file that
+    only mentions the store is added here; a file that would READ it needs a ruling first. The check is per file: it
+    does not see a new reader inside a file already listed, nor the generic walks over every table (dedupe-matches
+    re-points the observations of a retired row it does not refuse, as it does every table's; the deploy's row
+    counts)."""
     import re
     from pathlib import Path
     imports = re.compile(r"cup_lineups_live\s+import\b|\bimport\s+(?:[\w.]+\.)?cup_lineups_live\b")
@@ -442,7 +444,8 @@ def test_836_no_module_but_its_own_reads_the_store():
         if "CupLineupObservation" in text or live.TABLE in text or imports.search(text):
             named.add(p.relative_to(root).as_posix())
     assert named == {"cli.py", "migrate_availability_record.py", "migrate_cup_lineup_observations.py",
-                     "src/db/database.py", "src/db/schema.py", "src/ingestion/cup_lineups_live.py"}
+                     "src/db/database.py", "src/db/schema.py", "src/ingestion/cup_lineups_live.py",
+                     "src/ingestion/match_dedupe.py"}
 
 
 # --- THE LOCK (ARCHITECT 2026-12-31, addendum 842 item 4(b); #1406) ---------------------------------------------------

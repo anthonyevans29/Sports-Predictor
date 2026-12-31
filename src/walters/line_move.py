@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from src.walters.venue import ONE_CAPTURE_RULE
+
 LINE_MOVE_PP = 6.0
 LINE_MOVE_WINDOW_H = 3
 LATE_NEWS_FLAG = "late-news?"
@@ -33,7 +35,9 @@ def _series(snaps, venue: str, kickoff: datetime, now: datetime,
     Kalshi: sides are stored separately, so each capture time uses the
     latest price per side as of then, normalized over the full outcome set
     (HOME+AWAY; soccer: HOME+DRAW+AWAY — CORRECTION #117, 2026-09-30), and
-    only once every leg exists."""
+    only once every leg exists. ONE CAPTURE (ARCHITECT 2026-12-20, addendum 736 item 4(b), venue.ONE_CAPTURE_RULE):
+    with the rule on, each Kalshi point is ONE capture holding every leg with a price, its legs read from that
+    capture alone; no leg is carried forward from an older capture."""
     rows = [x for x in snaps
             if x.captured_at is not None and x.captured_at < kickoff and x.captured_at <= now
             and ((x.source == "kalshi") == (venue == "kalshi"))
@@ -50,6 +54,16 @@ def _series(snaps, venue: str, kickoff: datetime, now: datetime,
                 out.append((t, h / tot))
         return out
     legs = {"HOME", "DRAW", "AWAY"} if three_way else {"HOME", "AWAY"}
+    if ONE_CAPTURE_RULE["on"]:
+        for t in sorted({x.captured_at for x in rows}):
+            at = {}
+            for x in rows:
+                if x.captured_at == t and x.selection in legs and x.devig_prob is not None:
+                    at[x.selection] = x.devig_prob
+            tot = sum(at.values())
+            if set(at) == legs and tot > 0:
+                out.append((t, at["HOME"] / tot))
+        return out
     latest: dict[str, float] = {}
     for t in sorted({x.captured_at for x in rows}):
         for x in rows:
@@ -59,6 +73,15 @@ def _series(snaps, venue: str, kickoff: datetime, now: datetime,
         if set(latest) == legs and tot > 0:
             out.append((t, latest["HOME"] / tot))
     return out
+
+
+def _kalshi_board_at(snaps, kickoff: datetime, now: datetime, three_way: bool = False):
+    """The board's capture as of `now` (736 item 4(b)): the newest captured_at before kickoff and at or before `now`
+    that holds any Kalshi leg of the game, priced or not. None when there is none."""
+    legs = {"HOME", "DRAW", "AWAY"} if three_way else {"HOME", "AWAY"}
+    ts = [x.captured_at for x in snaps if getattr(x, "source", None) == "kalshi" and x.selection in legs
+          and x.captured_at is not None and x.captured_at < kickoff and x.captured_at <= now]
+    return max(ts) if ts else None
 
 
 def _home_ticker(snaps, at: datetime, kickoff: datetime, tickers: dict | None) -> str | None:
@@ -96,8 +119,15 @@ def line_move(snaps, kickoff: datetime, now: datetime,
         ser = _series(snaps, venue, kickoff, now, three_way=three_way)
         before = [p for p in ser if p[0] <= start]
         inside = [p for p in ser if p[0] > start]
+        if venue == "kalshi" and before and ONE_CAPTURE_RULE["on"] \
+                and before[-1][0] != _kalshi_board_at(snaps, kickoff, start, three_way):
+            before = []       # 736 item 4(b): the board as of the window's start lacks a leg; no price there, and no
+            #                   older complete capture stands in: the first point inside the window is the reference
         ref = before[-1] if before else (inside[0] if inside else None)
         cur = ser[-1] if ser else None
+        if venue == "kalshi" and cur is not None and ONE_CAPTURE_RULE["on"] \
+                and cur[0] != _kalshi_board_at(snaps, kickoff, now, three_way):
+            cur = None        # 736 item 4(b): the board's capture lacks a leg; no older complete capture stands in
         if ref is None or cur is None or cur[0] <= ref[0]:
             continue
         mv = round((cur[1] - ref[1]) * 100, 1)

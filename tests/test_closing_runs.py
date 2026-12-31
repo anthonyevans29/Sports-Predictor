@@ -1711,33 +1711,79 @@ def _stale_draw_leg(box):
     return step
 
 
-def test_a5_a_stale_kalshi_leg_the_desk_did_not_read_is_listed_and_fails_nothing(box, monkeypatch):
+MORNING = "2026-10-11T13:25:00Z"      # the box's seeded Kalshi capture, before the run's start
+
+
+def _one_capture(rule):
+    """736 item 4: the one-capture rule as merged ("on") or held off ("off", the reading before it)."""
+    from src.walters.venue import one_capture_rule_off
+    return contextlib.nullcontext() if rule == "on" else one_capture_rule_off()
+
+
+@pytest.mark.parametrize("rule", ["on", "off"])
+def test_a5_a_stale_kalshi_leg_the_desk_did_not_read_is_listed_and_fails_nothing(box, monkeypatch, rule):
     """A5 (addendum 23): "Where a market has more than one Kalshi leg, the legs that must be fresh are the legs the
     Desk read for that row [...] A stale leg the Desk did not read does not fail the run; it is listed in the
     receipt." PL: the DRAW leg skipped as wide keeps an older snapshot; no row's call, order or value shadow is on the
-    draw. Fails on 488db59 (the run failed as stale prices)."""
+    draw. Fails on 488db59 (the run failed as stale prices). 736 item 4, both arms: this page shows the DRAW leg as
+    the reading before the rule wrote it; under the rule the board's capture (HOME and AWAY at the run) lacks DRAW, so
+    price_captures reads no DRAW row and the leg is listed with no capture time. A page the export writes under the
+    rule does not show the leg at all (test_a5_under_the_one_capture_rule_a_page_as_the_export_writes_it_lists_no_
+    leg_the_board_lacks)."""
     for p in box.docs["SOCCER"]["predictions"]:
         assert p["desk"].get("reference") != "kalshi_only"
         assert (p["desk"].get("value_shadow") or {}).get("side") != "DRAW" and p["desk"]["pick"] != "DRAW"
     monkeypatch.setattr(mc, "run_step", _stale_draw_leg(box))
-    assert mc.run("SOCCER", start=at(35), now=NOW) == 0
+    with _one_capture(rule):
+        assert mc.run("SOCCER", start=at(35), now=NOW) == 0
     r = runs()[-1]
     assert sorted((x["match_id"], x["leg"]) for x in r["stale_legs_not_read"]) == [(401, "DRAW"), (402, "DRAW")]
     assert all(x["read_by_desk"] is False for x in r["stale_legs_not_read"]) and len(call_pages(box)) == 1
+    stamp = None if rule == "on" else MORNING
+    assert [x["captured_at"] for x in r["stale_legs_not_read"]] == [stamp, stamp]
 
 
-def test_a5_a_stale_leg_the_desk_read_fails_the_run(box, monkeypatch):
+def test_a5_under_the_one_capture_rule_a_page_as_the_export_writes_it_lists_no_leg_the_board_lacks(box, monkeypatch):
+    """736 item 4(b), "a leg it lacks is absent": under the rule the export writes no DRAW leg where the board's capture
+    (HOME and AWAY at the run) lacks it (test_736_one_capture r3/r7: the export's legs equal price_captures'), so A5
+    has no DRAW leg to list and the run is clean. With the rule held off, the same stored rows list the DRAW leg at
+    its morning capture, as before."""
+    for p in box.docs["SOCCER"]["predictions"]:
+        p["kalshi_legs"].pop("DRAW")
+    monkeypatch.setattr(mc, "run_step", _stale_draw_leg(box))
+    assert mc.run("SOCCER", start=at(35), now=NOW) == 0
+    r = runs()[-1]
+    assert r["exit"] == 0 and "stale_legs_not_read" not in r and "stale" not in r and len(call_pages(box)) == 1
+    caps = {}
+    con = c.ro_connect(c.db_path())
+    try:
+        start = mc.parse_utc(at(35))
+        caps["on"] = mc.price_captures(con, 401, start)["kalshi_legs"]
+        with _one_capture("off"):
+            caps["off"] = mc.price_captures(con, 401, start)["kalshi_legs"]
+    finally:
+        con.close()
+    assert sorted(caps["on"]) == ["AWAY", "HOME"] and sorted(caps["off"]) == ["AWAY", "DRAW", "HOME"]
+    assert mc.iso_z(caps["off"]["DRAW"]) == MORNING
+
+
+@pytest.mark.parametrize("rule", ["on", "off"])
+def test_a5_a_stale_leg_the_desk_read_fails_the_run(box, monkeypatch, rule):
     """A5: a value shadow on the draw reads the DRAW leg (exec_block -> side_quotes): stale there fails the run; and
-    a row whose reference is Kalshi reads every leg."""
+    a row whose reference is Kalshi reads every leg. 736 item 4, both arms: a page showing a DRAW leg the board's
+    capture lacks fails as before; under the rule the leg has no capture time (price_captures reads the board's)."""
     for p in box.docs["SOCCER"]["predictions"]:
         if p["match_id"] == 402:
             p["desk"]["value_shadow"] = {"side": "DRAW", "units": 0.25, "edge_pp": 5.0, "exec": {"edge_pp": 4.0}}
     monkeypatch.setattr(mc, "run_step", _stale_draw_leg(box))
-    assert mc.run("SOCCER", start=at(35), now=NOW) == 1
+    with _one_capture(rule):
+        assert mc.run("SOCCER", start=at(35), now=NOW) == 1
     r = runs()[-1]
     assert r["failed"] == "stale prices"
     assert [(x["match_id"], x["price"], x["leg"]) for x in r["stale"]] == [(402, "kalshi", "DRAW")]
     assert [(x["match_id"], x["leg"]) for x in r["stale_legs_not_read"]] == [(401, "DRAW")]
+    stamp = None if rule == "on" else MORNING
+    assert r["stale"][0]["captured_at"] == r["stale_legs_not_read"][0]["captured_at"] == stamp
     row = {"desk": {"reference": "kalshi_only"}, "kalshi_legs": {"HOME": {}, "AWAY": {}}}
     assert mc.desk_read_legs(row) is None                                              # every leg
 
@@ -1931,7 +1977,8 @@ def _stale_leg(box, mid, leg):
     return step
 
 
-def test_25_ii_4232307584_a_ladder_with_no_home_ticker_names_no_order_leg(box, monkeypatch):
+@pytest.mark.parametrize("rule", ["on", "off"])
+def test_25_ii_4232307584_a_ladder_with_no_home_ticker_names_no_order_leg(box, monkeypatch, rule):
     """Codex 4232307584 (addendum 25 2(ii)): "With no HOME ticker the Desk wrote no order and read no leg; _order_leg
     names HOME all the same and a stale HOME snapshot fails the run. [...] Name a leg only when the order carries its
     ticker." A PL LADDER on AWAY (X2 = NO on HOME) with no HOME ticker: the order desk_policy writes carries no ticker;
@@ -1943,9 +1990,11 @@ def test_25_ii_4232307584_a_ladder_with_no_home_ticker_names_no_order_leg(box, m
     p["desk"].update(call="LADDER", pick="AWAY", units=0.5, order=o, value_shadow=None)
     assert mc._order_leg(p, p["desk"]) is None and "HOME" not in mc.desk_read_legs(p)
     monkeypatch.setattr(mc, "run_step", _stale_leg(box, 402, "HOME"))
-    assert mc.run("SOCCER", start=at(35), now=NOW) == 0
+    with _one_capture(rule):          # 736 item 4: under the rule the HOME leg is not in the board's capture
+        assert mc.run("SOCCER", start=at(35), now=NOW) == 0
     r = runs()[-1]
     assert r["exit"] == 0 and [(x["match_id"], x["leg"]) for x in r["stale_legs_not_read"]] == [(402, "HOME")]
+    assert r["stale_legs_not_read"][0]["captured_at"] == (None if rule == "on" else MORNING)
     lines = call_pages(box)[-1]["body"].splitlines()
     i = lines.index("Fulham Visitors @ Fulham · LADDER Fulham Visitors 0.5u")
     assert lines[i + 1].startswith("  no order: no Kalshi ticker on file for the HOME leg")

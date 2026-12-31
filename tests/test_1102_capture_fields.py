@@ -291,10 +291,20 @@ def test_the_nfl_file_carries_the_same_fields(iso, tmp_path):
     assert doc["run_started_at"] == run and list(doc).index("run_started_at") == 1     # verbatim, beside exported_at
     assert row["market"]["books_captured_at"] == mc.iso_z(caps["books"]) == mc.iso_z(h(62))
     assert row["market"]["books_source_updated_at"] == mc.iso_z(ko - timedelta(hours=26))
+    # ONE CAPTURE (addendum 736 item 4(b)): the board's capture is T-40, which holds HOME alone; the AWAY leg (T-41)
+    # is not read, by the export or by the closing watch (R7 follows the export)
     assert row["kalshi_legs_captured_at"] == {sel: mc.iso_z(t) for sel, t in caps["kalshi_legs"].items()} == {
-        "AWAY": mc.iso_z(h(41)), "HOME": mc.iso_z(h(40))}
+        "HOME": mc.iso_z(h(40))}
+    assert row["kalshi_missing_legs"] == ["AWAY"] and row["kalshi_prob"] is None
     plain = json.loads(open(export_nfl_predictions(days_ahead=8, out_dir=str(tmp_path / "p"))).read())
     assert "run_started_at" not in plain
+    from src.walters.venue import one_capture_rule_off
+    with one_capture_rule_off():                                           # the arm before the rule: each leg's last
+        off = {r["match_id"]: r for r in json.loads(open(export_nfl_predictions(
+            days_ahead=8, out_dir=str(tmp_path / "o"))).read())["predictions"]}[mid]
+        caps_off = _captures(iso, mid, ko)
+    assert off["kalshi_legs_captured_at"] == {sel: mc.iso_z(t) for sel, t in caps_off["kalshi_legs"].items()} == {
+        "AWAY": mc.iso_z(h(41)), "HOME": mc.iso_z(h(40))}
 
 
 # ------------------------------------------------------------------------------------------------------------- F1 ---

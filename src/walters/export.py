@@ -217,6 +217,10 @@ def _collect_rows(
             per_match = kalshi_by_match.setdefault(snap.match_id, {})
             if snap.selection not in per_match:
                 per_match[snap.selection] = snap
+        # ONE CAPTURE (ARCHITECT 2026-12-20, addendum 736 item 4(b)): each game's legs are those of its board's capture,
+        # the newest among its legs' latest rows; a leg that capture lacks is absent, never an older capture's row
+        from src.walters.venue import one_capture as _one_capture
+        kalshi_by_match = {mid: _one_capture(legs) for mid, legs in kalshi_by_match.items()}
         # LEGS OF TWO EVENTS ARE NEVER A PAIR (ARCHITECT 2026-10-10, addendum 37 item 3): a game whose current legs
         # name two events, or whose event's legs sit on another game, is read as mismatched: its legs are dropped
         # here, so nothing is computed from them, and the row names the events.
@@ -1373,6 +1377,9 @@ def _fixture_row(s, m, competition_code: str, labels, counts: dict) -> dict:
         if snap.captured_at is not None and snap.captured_at >= m.utc_date:
             continue
         kal.setdefault(snap.selection, snap)
+    from src.walters.venue import ONE_CAPTURE_RULE as _OCR
+    from src.walters.venue import one_capture as _one_capture
+    kal = _one_capture(kal)          # 736 item 4(b): the legs of the board's capture alone
     # addendum 37 item 3: mismatched legs are never read as a set; nothing is computed from them
     from src.walters import kalshi_legs as _kl
     _mm = _kl.mismatched(s, [m.id]).get(m.id)
@@ -1393,7 +1400,11 @@ def _fixture_row(s, m, competition_code: str, labels, counts: dict) -> dict:
     elif kal:
         kalshi = {"status": kal_status,
                   "prob": {k: round(v.devig_prob, 4) for k, v in kal.items()},
-                  "captured_at": max(v.captured_at for v in kal.values()).isoformat()}
+                  "captured_at": max(v.captured_at for v in kal.values()).isoformat(),
+                  # 736 item 4(e)1: the row says which leg the board's capture lacks (the predictions export's form);
+                  # with the rule off the block is today's, key for key
+                  **({"missing_legs": sorted(_legs - set(kal))}
+                     if _OCR["on"] and not _legs <= set(kal) else {})}
     row = {
         "match_id": m.id,
         # DELINEATION (ARCHITECT 2026-10-07): every row names its competition;
@@ -1451,7 +1462,8 @@ def export_fixtures(
     1X2 consensus but SPREADS present -> fair_prob derived from the median
     book home spread via the normal-margin transform (spread_fallback.py);
     every market block carries fair_source "1X2" | "spread_derived".
-    Kalshi: latest pre-kickoff OddsSnapshot(source="kalshi") per selection;
+    Kalshi: the legs of the board's capture (736 item 4(b), venue.one_capture: each selection's latest pre-kickoff
+    OddsSnapshot(source="kalshi"), then only the legs of the newest capture among them);
     status two_sided / one_sided / absent (the predictions export's vocabulary).
     `receipts`, if given, is filled with counts for the CLI to print —
     including the odds (market, selection) labels actually seen (law 1).

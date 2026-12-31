@@ -873,7 +873,7 @@ def test_the_view_reads_a_declared_list_of_fields(tmp_path):
 
 
 def test_the_view_writes_nothing_and_names_nothing_fenced():
-    src = region()
+    src = region().split("// THE LIVE BOARD (#1266;")[0]          # the board has its own: tests/test_cockpit_live_board.py
     code = re.sub(r"//.*", "", src)
     assert not re.search(r"localStorage|saveLedger|loadLedger|gradeLedger|storeSet|window\.storage|sendPrompt|sampleNS|\brows\b\s*=[^>=]", code)
     for key in ("home_names", "away_names", "shadow_units", "value_shadow", "kalshi_legs", "SP_ODDS_CAPTURE", "odds_capture",

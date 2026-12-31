@@ -18,7 +18,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cockpit</title>
-<meta name="claude:search" content="A one-page cockpit for a sports prediction desk: it reads the day's exported model forecasts and market prices and applies a written policy to each game, showing a call or a pass with its reasons. A person loads the export files or the exports mirror, reads the today, upcoming, model, desk, ledger and card tabs, checks the shadow models, suggested parlays and profit and loss, and can tune the policy's knobs. It looks like a plain report: tabs over white cards of tables and short text on a warm off-white background, with a dark theme that follows the device.">
+<meta name="claude:search" content="A one-page cockpit for a sports prediction desk: it reads the day's exported model forecasts and market prices and applies a written policy to each game, showing a call or a pass with its reasons. A person loads the export files or the exports mirror, reads the today, upcoming, model, live board, desk, ledger and card tabs, checks the shadow models, suggested parlays and profit and loss, and can tune the policy's knobs. It looks like a plain report: tabs over white cards of tables and short text on a warm off-white background, with a dark theme that follows the device.">
 <style>
 :root{
   box-sizing:border-box;
@@ -148,6 +148,29 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 .mv-more{margin-top:9px;font-size:13px}
 .mv-more summary{cursor:pointer;color:var(--accent)}
 .mv-more ul{margin:4px 0;padding-left:18px}
+/* THE LIVE BOARD (#1266): a table on a wide screen; on a phone each game is a block that names its own figures */
+.bd-up{font-size:15px;font-weight:600;margin:4px 0 10px}
+.bd-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:14px}
+.bd-tile{margin:0;font-size:13.5px}
+.bd-tile b{font-size:22px;font-variant-numeric:tabular-nums}
+.bd-group{margin:18px 0}
+.bd-group h2{font-size:16px;margin:0}
+.bd-table{margin-top:6px}
+.bd-table th{text-transform:none;letter-spacing:0;white-space:normal;vertical-align:bottom}
+.bd-table td{white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.bd-table .bd-start{white-space:nowrap}
+.bd-table .bd-n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bd-say{font-size:13px;margin-top:3px}
+@media (max-width:760px){
+  .bd-table,.bd-table tbody,.bd-table td{display:block}
+  .bd-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .bd-table tr{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .bd-table td{border:0;padding:2px 0;white-space:normal}
+  .bd-table td:nth-child(n+4)::before{content:attr(data-l);display:block;color:var(--muted);font-size:11.5px}
+  .bd-table .bd-start{grid-column:1}
+  .bd-table .bd-comp{grid-column:2/4;color:var(--muted)}
+  .bd-table .bd-game,.bd-table td:nth-child(4),.bd-table .bd-age{grid-column:1/4}
+}
 .mv-more p{margin:4px 0}
 .mv-last h2{margin-top:0}
 .mv-res td,.mv-res th{padding:5px 8px 5px 0}
@@ -157,11 +180,12 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 </style>
 </head>
 <body>
-<h1>Cockpit <span class="chip">today + next 24h + model + desk + ledger + card · policy v1.2 · reads the mirror through your GitHub connector</span> <span class="chip" id="buildChip"></span></h1>
+<h1>Cockpit <span class="chip">today + next 24h + model + live board + desk + ledger + card · policy v1.2 · reads the mirror through your GitHub connector</span> <span class="chip" id="buildChip"></span></h1>
 <div class="row" style="margin-bottom:10px">
   <button id="tabToday" class="ghost">Today</button>
   <button id="tabNext" class="ghost">Next 24h</button>
   <button id="tabModel" class="ghost">Model</button>
+  <button id="tabBoard" class="ghost">Live board</button>
   <button id="tabDesk">Desk</button>
   <button id="tabLedger" class="ghost">Ledger</button>
   <button id="tabCard" class="ghost">Card</button>
@@ -299,6 +323,10 @@ details.sig pre{max-height:220px;margin:6px 0 0}
   <div id="modelCards"></div>
   <div id="modelLastDay"></div>
 </div>
+
+<!-- THE LIVE BOARD (#1266; addendum 646 item 3, its points ruled by addendum 834 item 3): the next 24 hours' games in a
+     reader's words. It reads the card the Next 24h tab shows and writes nothing. -->
+<div id="boardView" hidden><div id="boardBody"></div></div>
 
 <div id="ledgerView" hidden>
   <div class="card">
@@ -3312,11 +3340,11 @@ $("windowFile").addEventListener("change",async e=>{
   ingestWindowText(await f.text());
   e.target.value="";
 });
-function ingestWindowText(text){
+function ingestWindowText(text,name){
   try{ const doc=JSON.parse(text);
     if(!doc.window||!Array.isArray(doc.fixtures)) throw new Error("not a window card (needs window + fixtures)");
-    renderWindow(doc); return true;
-  }catch(err){ $("nextSummary").textContent="Could not read window card: "+err.message; $("nextTable").hidden=true; return false; }
+    renderWindow(doc); takeBoard(doc,name); return true;
+  }catch(err){ takeBoard(null,name); $("nextSummary").textContent="Could not read window card: "+err.message; $("nextTable").hidden=true; return false; }
 }
 
 // =====================================================================
@@ -3703,6 +3731,125 @@ function renderModelView(){
 }
 $("modelLastDay").addEventListener("click",e=>{ if(e.target&&e.target.id==="mvFind") modelFindLast(); });
 
+
+// =====================================================================
+// THE LIVE BOARD (#1266; ARCHITECT 2026-12-03 addendum 646 item 3; its points ruled by addendum 834 item 3, (15) to
+// (24)). Every game of the next 24 hours' card, as a sports page groups them: the part of the day and the region.
+// READ-ONLY: it reads the one card the page has loaded (the one the Next 24h tab shows), by an explicit list of fields,
+// and writes nothing. It gives no recommendation, and reads no price of an order, no injury name and no arm a forecast
+// carries beside the live one (646 item 5(d)). A missing price is a dash and says why (646 item 3(d)); amber is an old
+// bookmaker price and nothing else. "On now" and the score come later, on the operator's word (834 item 3(20)).
+// (16) Names and regions are declared here, never worked out from a code: tests/test_cockpit_live_board.py fails where a
+// code an adapter can store is not in the table. `short`: the name in "None stored for"; `books:false`: no bookmaker
+// price is ever stored for it; `at:true`: the visitors are named first.
+const BOARD_COMPETITIONS=Object.fromEntries([
+  ["Europe",{PL:"Premier League",ELC:"Championship",EL1:"League One",EL2:"League Two",FAC:"FA Cup",EFL:"EFL Cup",CS:"Community Shield",
+    CL:"Champions League",UEL:"Europa League",EL:"Europa League",UECL:"Conference League",UNL:"Nations League",
+    NED:"Eredivisie",POR:"Primeira Liga",BEL:"Belgian Pro League",SCO:"Scottish Premiership",TUR:"Süper Lig",AUT:"Austrian Bundesliga",
+    SUI:"Swiss Super League",GRE:"Greek Super League",CZE:"Czech First League",PD:"La Liga",SA:"Serie A",BL1:"Bundesliga",FL1:"Ligue 1",
+    UEFA_EURO:"European Championship",UEFA_EURO_Q:"European Championship qualifying",WCQ_EU:"World Cup qualifying — Europe"}],
+  ["North America",{NHL:{name:"NHL",at:true},NFL:{name:"NFL",at:true},NCAA:{name:"College football",at:true},NBA:{name:"NBA",at:true,books:false},
+    NCAAMB:{name:"Men's college basketball",at:true,books:false},MLB:{name:"MLB",at:true},MLB_SPRING:{name:"MLB spring training",at:true},
+    CNL:"CONCACAF Nations League",CNL_Q:"CONCACAF Nations League qualifying",WCQ_NA:"World Cup qualifying — North and Central America"}],
+  ["Worldwide",{WC:"World Cup",WCQ_SA:"World Cup qualifying — South America",WCQ_AF:"World Cup qualifying — Africa",WCQ_AS:"World Cup qualifying — Asia",
+    WCQ_OC:"World Cup qualifying — Oceania",WCQ_IC:"World Cup qualifying — play-offs between continents",FRIENDLIES_INT:"International friendlies"}],
+  ["Tennis",{ATP:{name:"ATP Tour",books:false},WTA:{name:"WTA Tour",books:false}}],
+].flatMap(([region,cs])=>Object.entries(cs).map(([code,c])=>[code,Object.assign({region,books:true,at:false},typeof c==="string"?{name:c}:c)])));
+const BOARD_DAY_PARTS=[["This morning",5,12],["This afternoon",12,17],["Tonight",17,29]];   // ET; a game before 5 a.m. is of the evening before
+const BOARD_OLD_H=24, BOARD_FRESH_H=4;   // (15) pinned to close.STALE_BOOK_H; and the card's longest wait for the next (no run at 04:05 and 05:05 UTC)
+let boardDoc=null, boardBad=false, boardLaptop=false, boardTimer=null;
+function takeBoard(doc,name){ boardDoc=doc; boardBad=!doc; boardLaptop=mvLaptop(name); if(!$("boardView").hidden) renderBoard(); }
+function bdComp(code){ return BOARD_COMPETITIONS[code]||{name:`Competition ${code} (name not on file)`,region:"Other",books:true,at:false}; }
+// the reader's day turns at 5 a.m. ET: {day, hour} with the hour counted on past midnight
+function bdET(ms){
+  const o={}; for(const x of new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit"}).formatToParts(new Date(ms))) o[x.type]=x.value;
+  const h=+o.hour, day=`${o.year}-${o.month}-${o.day}`, first=BOARD_DAY_PARTS[0][1];
+  return h>=first?{day,hour:h}:{day:new Date(Date.parse(`${day}T12:00:00Z`)-86400000).toISOString().slice(0,10),hour:h+24};
+}
+function bdPart(ms,now){ const g=bdET(ms); if(g.day===bdET(now).day) return BOARD_DAY_PARTS.find(p=>g.hour>=p[1]&&g.hour<p[2])[0];
+  return new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"long"}).format(new Date(`${g.day}T12:00:00Z`)); }
+const BD_WORDS={postponed:"Postponed",cancelled:"Called off",settled_scalar:"Settled without a winner"};
+const BD_SIDES=["HOME","AWAY","DRAW"];
+function bdRow(f,st){
+  const code=String(f.competition||"?").toUpperCase(), c=bdComp(code), kick=utcMs(f.utc_date), at=utcMs(st.doc.exported_at);
+  const p={home_team:f.home_team||"Team not named",away_team:f.away_team||"team not named",match_id:f.match_id,utc_date:f.utc_date};
+  // a file newer than this card found the game off: the ids are the host's (mvPickRow's own rule)
+  const later=st.off.find(o=>!st.laptop&&o.id===f.match_id&&(o.comp===code||o.sport===String(f.family||"").toUpperCase())&&o.at>at);
+  const gone=BD_WORDS[f.status]||(later?BD_WORDS[later.status]||BD_WORDS[String(later.status).toLowerCase()]:null)||null;
+  const held=(typeof f.prediction_withheld==="string"&&f.prediction_withheld!=="")||st.held.some(g=>mvSame(p,g.newest.p)&&!(g.newest.at<at));   // the mark is read again at each card
+  const fair=!gone&&f.market&&f.market.fair_prob||null, books={}, kal={}, kp=gone?null:kalFromFixture(f.kalshi,fair||{});
+  for(const s of BD_SIDES){ books[s]=fair?mvTen(fair[s]):null; kal[s]=kp?mvTen(kp[s]):null; }
+  const priced=BD_SIDES.some(s=>books[s]!=null), from=priced?books:kal, best=Math.max(...BD_SIDES.map(s=>from[s]??-1));
+  const tied=BD_SIDES.filter(s=>from[s]!=null&&from[s]===best), fav=tied.length>1?tied.reduce((a,b)=>(kal[b]??-1)>(kal[a]??-1)?b:a):tied[0]||null;
+  const age=priced?at-utcMs(f.market.source_updated_at):NaN;
+  return {f,p,code,c,kick,gone,held,books,kal,priced,fav,level:tied.length>1,kalshi:!!kp,
+    price:gone?null:!priced?(f.close_unpriced?"part":c.books?"none":"never"):!(age>=0)?"unknown":age>BOARD_OLD_H*3600000?"old":"dated",age,
+    model:gone||held?null:bdModel(f,code,st.cover)};
+}
+// (18): the games the Model view's rule would show, by the card's own mark that the model is certified
+function bdModel(f,code,cover){
+  const m=f.model; if(!m||m.certification!=="certified"||!m.desk||["market_only","shadow_league","host_fence"].includes(m.desk.pass_kind)) return null;
+  return {m,status:mvStatus(cover,code)}; }
+function bdName(r,s){ return s==="DRAW"?"The draw":s==="HOME"?r.p.home_team:r.p.away_team; }
+function bdGame(r){ return r.c.at?`${r.p.away_team} at ${r.p.home_team}`:`${r.p.home_team} v ${r.p.away_team}`; }
+function bdPriceSays(r){
+  if(r.price==null) return "–";
+  if(r.price==="old") return `<span class="mv-old">Old: updated ${mvCount(Math.floor(r.age/86400000),"day","days")} before this list</span>`;
+  return {none:"No prices yet",never:`None stored for ${esc(r.c.name)}`,part:"Bookmaker prices incomplete",unknown:"Update time unknown"}[r.price]||`Updated ${mvSpan(r.age)} before this list`;
+}
+function bdMore(r){
+  const xs=[], all=o=>BD_SIDES.slice().sort((a,b)=>"HDA".indexOf(a[0])-"HDA".indexOf(b[0])).filter(s=>o[s]!=null).map(s=>`${esc(bdName(r,s))} ${mvPct(o[s])}`).join(", ");
+  if(r.gone) return "";
+  if(r.priced){ const n=mvInt(r.f.market.bookmaker_count);
+    xs.push(`${n===1?"One bookmaker, its margin removed":`Bookmakers${n==null?"":`, the average of ${n}`}, their margin removed`}: ${all(r.books)}.`);
+    if(r.price==="unknown"){ const t=mvWhen(utcMs(r.f.market.captured_at)); xs.push(`${t?`We last fetched these at ${t}`:"We did not record when we fetched these"}; the bookmakers' own update time is not recorded for them.`); } }
+  if(r.kalshi) xs.push(`Kalshi, scaled to add up to 100%: ${all(r.kal)}. The newest price was read ${mvWhen(utcMs(r.f.kalshi.captured_at))||"at a time not recorded"}.`);
+  if(r.model&&r.model.status==="LIVE"){ const m=r.model.m, t=mvTen(m.top_pick_prob), when=mvWhen(utcMs(m.exported_at));
+    if(t!=null&&BD_SIDES.includes(m.top_pick)) xs.push(`The model's most likely outcome: ${esc(mvOutcome(r.p,m.top_pick))}, ${mvPct(t)}. ${when?`Forecast made ${when}.`:"When the forecast was made is not in the list."}`); }
+  return xs.length?`<details class="mv-more" data-k="${esc(`${r.code} ${r.p.match_id} more`)}"><summary>More on these prices</summary>${mvList(xs)}</details>`:"";
+}
+function bdStart(r,now){
+  if(!isFinite(r.kick)||r.f.time_flag) return "Time to be confirmed";
+  const t=mvWhen(r.kick,true); return r.gone?t:now>=r.kick?`Started ${t}`:t; }
+const BD_HEAD=["Start","Competition","Game","Favourite","Bookmakers","Kalshi","Kalshi minus bookmakers, in points","Bookmaker prices"];
+function bdRowHTML(r,now){
+  const f=r.fav, diff=f&&r.books[f]!=null&&r.kal[f]!=null?r.kal[f]-r.books[f]:null;
+  const cell=(i,h,cls)=>`<td role="cell" data-l="${esc(BD_HEAD[i])}"${cls?` class="${cls}"`:""}>${h}</td>`;
+  const note=r.gone?`<div class="bd-say">${r.gone}</div>`:r.held?`<div class="bd-say">The forecast for this game is held: our data provider's listing and our own records disagree on which team is at home.</div>`:"";
+  return `<tr role="row" data-match="${esc(r.p.match_id)}" data-price="${r.price||"off"}">${cell(0,esc(bdStart(r,now)),"bd-start")}${cell(1,esc(r.c.name),"bd-comp")}`
+    +cell(2,`<b>${esc(bdGame(r))}</b>${note}${bdMore(r)}`,"bd-game")+cell(3,f?(r.level?`None: level. Shown: ${esc(bdName(r,f))}`:esc(bdName(r,f))):"–")
+    +cell(4,f?mvPct(r.books[f]):"–","bd-n")+cell(5,f?mvPct(r.kal[f]):"–","bd-n")+cell(6,mvSigned(diff),"bd-n")+cell(7,bdPriceSays(r),"bd-age")+`</tr>`;
+}
+function bdCounts(games,st,now){
+  const n=t=>games.filter(t).length, tile=(v,a,b)=>`<div class="card bd-tile"><b>${v}</b> ${a}<div class="note">${b}</div></div>`;
+  const hours=mvInt((st.doc.window||{}).hours), at=utcMs(st.doc.exported_at), listed=st.cover&&Array.isArray(st.cover.competitions);
+  const span=hours==null?"on this list":now-at<=BOARD_FRESH_H*3600000?`in the next ${hours} hours`:`in the ${hours} hours after this update`;
+  const comps=new Set(games.map(r=>r.code)).size, sports=new Set(games.map(r=>String(r.f.family||"?").toUpperCase())).size, live=n(r=>r.model&&r.model.status==="LIVE");
+  return `<div class="bd-tiles">${tile(games.length,`${games.length===1?"game":"games"} ${span}`,listed?`${live} with a model forecast`:"How many have a model forecast is not known: the list of competitions with a live model was not loaded.")}`
+    +tile(comps,comps===1?"competition":"competitions",mvCount(sports,"sport","sports"))
+    +tile(n(r=>r.kalshi),"with a price on Kalshi, a market where people trade on the result",`${n(r=>r.priced)} with bookmaker prices`)
+    +tile(n(r=>r.price==="old"),`with bookmaker prices more than ${BOARD_OLD_H} hours old`,`${n(r=>r.price==="unknown")} with bookmaker prices whose update time is unknown`)+`</div>`;
+}
+function bdHTML(st,now){
+  const say=t=>`<div class="card mv-say">${esc(t)}</div>`;
+  if(!st.doc) return say(st.bad?"The list of games could not be read.":"No list of games is loaded yet.");
+  const games=st.doc.fixtures.filter(f=>f&&typeof f==="object"&&f.status!=="stale_orphan").map(f=>bdRow(f,st)), at=utcMs(st.doc.exported_at), groups=new Map();
+  const same=isFinite(at)&&bdET(at).day===bdET(now).day, head=`<p class="bd-up">${isFinite(at)?`Updated ${mvWhen(at,same)}`:"When this list was updated is not in the file."}</p>`;
+  if(!games.length) return head+say("No game is on the list loaded.");
+  const unnamed=[...new Set(games.filter(r=>r.model&&r.model.status==null).map(r=>r.code))].sort(), listed=st.cover&&Array.isArray(st.cover.competitions);
+  const notes=!listed?[]:unnamed.map(code=>`The list of live models loaded is for ${mvDay(st.cover.date)||"a day it does not name"}. It names only competitions with a game that day, and ${(MODEL_COMPETITIONS[code]||{}).said||bdComp(code).name} is not on it, so its forecasts are not counted.`);
+  const order=(a,b)=>(isFinite(a.kick)?a.kick:Infinity)-(isFinite(b.kick)?b.kick:Infinity)||a.c.name.localeCompare(b.c.name)||bdGame(a).localeCompare(bdGame(b));
+  for(const r of games.sort(order)){ const k=`${isFinite(r.kick)?bdPart(r.kick,now):"Time to be confirmed"} · ${r.c.region}`; groups.set(k,(groups.get(k)||[]).concat([r])); }
+  return head+bdCounts(games,st,now)+notes.map(say).join("")+Array.from(groups,([k,rs])=>{
+    const ks=rs.filter(r=>isFinite(r.kick)&&!r.f.time_flag).map(r=>r.kick), a=mvWhen(Math.min(...ks),true), b=mvWhen(Math.max(...ks),true);
+    return `<section class="bd-group"><h2>${esc(k)}</h2><div class="note">${mvCount(rs.length,"game","games")}${ks.length?a===b?`, ${a}`:`, ${a.replace(/ ET$/,"")} to ${b}`:""}</div>`
+      +`<table class="bd-table" role="table"><thead role="rowgroup"><tr role="row">${BD_HEAD.map(h=>`<th scope="col" role="columnheader">${h}</th>`).join("")}</tr></thead><tbody role="rowgroup">${rs.map(r=>bdRowHTML(r,now)).join("")}</tbody></table></section>`; }).join("");
+}
+function boardState(){ return {doc:boardDoc,bad:boardBad,laptop:boardLaptop,cover:coverageDoc,off:keepModelCalledOff(),held:mvGames(mvRows(modelDocs)).filter(g=>g.held)}; }
+function renderBoard(){
+  mvGuard("boardBody",()=>bdHTML(boardState(),Date.now()));
+  if(!boardTimer) boardTimer=setInterval(()=>{ if(!$("boardView").hidden) renderBoard(); },60000);   // a start passes with the tab open
+}
 function setTab(mode){
   if(mode===true) mode="card"; if(mode===false) mode="desk";
   $("cardView").hidden=mode!=="card";
@@ -3711,14 +3858,17 @@ function setTab(mode){
   $("nextView").hidden=mode!=="next";
   $("todayView").hidden=mode!=="today";
   $("modelView").hidden=mode!=="model";
+  $("boardView").hidden=mode!=="board";
   $("tabCard").className=mode==="card"?"":"ghost";
   $("tabDesk").className=mode==="desk"?"":"ghost";
   $("tabLedger").className=mode==="ledger"?"":"ghost";
   $("tabNext").className=mode==="next"?"":"ghost";
   $("tabToday").className=mode==="today"?"":"ghost";
   $("tabModel").className=mode==="model"?"":"ghost";
+  $("tabBoard").className=mode==="board"?"":"ghost";
   if(mode==="ledger") renderLedger();
   if(mode==="model") renderModelView();
+  if(mode==="board") renderBoard();
 }
 $("tabCard").addEventListener("click",()=>setTab("card"));
 $("tabDesk").addEventListener("click",()=>setTab("desk"));
@@ -3726,6 +3876,7 @@ $("tabLedger").addEventListener("click",()=>setTab("ledger"));
 $("tabNext").addEventListener("click",()=>setTab("next"));
 $("tabToday").addEventListener("click",()=>setTab("today"));
 $("tabModel").addEventListener("click",()=>setTab("model"));
+$("tabBoard").addEventListener("click",()=>setTab("board"));
 
 // =====================================================================
 // THE GITHUB CONNECTOR (ARCHITECT 2026-11-09): the exports mirror is read through the VIEWER'S OWN claude.ai GitHub
@@ -3896,7 +4047,7 @@ async function ghApplyLoad(folder,got,total,folded,failedNames,partial,seq){
   modelNewLoad();                               // the Model view (#1266)
   if(desk.length) did=await loadDocs(desk);
   if(res.length) await ingestResultsDocs(res);
-  let winOK=0; for(const w of win) if(ingestWindowText(w.text)) winOK++;
+  let winOK=0; for(const w of win) if(ingestWindowText(w.text,w.name)) winOK++;
   const failed=failedNames.length;
   // 2(d) "the note then says "PARTIAL" in the summary line"
   ghNote((partial?`PARTIAL — the operator loaded the ${got.length} that read, knowingly: `:"")

@@ -223,11 +223,12 @@ become MORE binding under an income goal, never less."
   SP_SKIP_FAMILIES and the sync hold: quiet only while no unfinished MLB
   game is stored on the host (533 item 4(d)). The hold stood on v1.6.14,
   production from 2026-12-01 14:58Z: "the MLB sync hold's line still names
-  MLB alone" (addendum 622 item 1(c)). Production is v1.6.15 from
+  MLB alone" (addendum 622 item 1(c)). Production was v1.6.15 from
   2026-12-20 18:33Z (addendum 741 item 2(c)); of the hold, 741 item 2(i):
   "its line named MLB alone at 16:39Z, on v1.6.14, by the operator's read;
   the deploy writes no setting. I read the line on v1.6.15 at Monday's
-  sitting."
+  sitting." Production is v1.6.16 from 2026-12-27 19:12Z (addendum 817
+  item 1); of its deploy, 817 item 4: "no setting was written".
   MLB 2027 (addendum 744): MARKET-ONLY, no Desk call from v2, by a typed
   Desk rule in the NFL's form (its PR's head 2027-01-08). v2 is the frozen
   reference arm a successor is measured against: pitcher-less (601) and,
@@ -244,7 +245,10 @@ become MORE binding under an income goal, never less."
   the book close) was read at n=60 on 2026-12-21 on the host's record: 21
   hits (35.0%), where the close implied 32.7% and the model 45.4%; it hits
   at the market's rate, not the model's (addendum 745); no policy change;
-  the next read is pre-registered at n=120.
+  the next read is pre-registered at n=120; the unstaked NO-side shadow
+  desk-no-side-shadow-v1 (addendum 716) was read once at its gate on
+  2026-12-24: 64 members, 42 hits, z 1.719 against 1.96: REJECTED and
+  closed (addendum 787); no policy change.
   soccer-v23 (the joint log-linear successor, declared by addendum 449) ran
   ONCE through its UNCHANGED gate on 11-27 and was REJECTED: +0.005817 against
   v22 re-walked on 14,887 matches, which held, and +0.002675 and +0.000689
@@ -437,12 +441,15 @@ board, never from chat. The pre-board queue text is history (git log).
   full-season weekly. The O(n^2) match-sync was fixed via a per-sync
   prefetch cache — do not regress it.
 - api_american_football reuses game ids across seasons (11-09, #902): every lookup by provider id is scoped to the season.
-- **College dedupe (ARCHITECT 2026-11-25 11:01 ET, addendum 533 item 1,
-  standing until the twin guard merges):** "STANDING UNTIL IT MERGES: no
-  dedupe-matches --apply, plain or --orphans, on the college competition
-  on either machine. The dry run goes on." The twin guard is DEV 1's own
-  PR after #1119 is on main, a reviewable head by 2026-12-22 12:00 ET
-  (#1108).
+- **College dedupe (ARCHITECT 2026-12-24 15:59 ET, addendum 781 item 4;
+  the twin guard, #1303, merged 2026-12-24):** "(a) 533 item 1's
+  hold ends with the merge, as it says. In its place stand 500 Q6 and 601
+  item 5 Q5: an apply of dedupe-matches on the college competition, plain
+  or with --orphans, runs only by my block, on either machine, and none is
+  ordered. (b) The dry run goes on in the routine. From the merge it may
+  name a placeholder row as refused; it writes nothing. (c) The pair of
+  703 item 5 stays as stored on both machines. Nothing is deleted or
+  edited by hand (703 item 5(c))." (#1108)
 - sync-competitions must run before a new sport's first team/match
   sync (the NHL bootstrap lesson).
 - sync-teams before sync-matches for EVERY new competition-season.

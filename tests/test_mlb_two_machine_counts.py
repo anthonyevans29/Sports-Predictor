@@ -628,7 +628,12 @@ def test_no_name_no_score_no_price_and_no_probability_is_printed(pair):
         _planted_predictions(s)
         patch(s, 1, home_score=RUNS)
         s.add(Odds(match_id=1, bookmaker="SecretBook", market="ML", selection="HOME", price_decimal=1.98765))
-    _, text = run(pair(host=host))
+    paths = pair(host=host)
+    _, text = run(paths)
+    for p in paths.values():        # 64 digits that differ at each run: they can hold "7777" by chance, and once did
+        sha = hashlib.sha256(p.read_bytes()).hexdigest()
+        assert text.count(sha) == 1
+        text = text.replace(sha, "")
     for word in (SECRET, "Club ", str(RUNS), str(PROB), "0.38", "SecretBook", "1.98765", "$"):
         assert word not in text
 

@@ -177,6 +177,9 @@ def test_nothing_of_a_row_is_printed(tmp_path):
     db = _copy(tmp_path)
     code, text = run(["--db", str(db), "--after", "2026-10-01"])
     assert code == 0
+    sha = hashlib.sha256(db.read_bytes()).hexdigest()
+    assert text.count(sha) == 1
+    text = text.replace(sha, "")            # 64 digits that differ at each run: they can hold "8010" by chance (#1415)
     assert SECRET_TEAM not in text and "Club 1" not in text and "Nation" not in text
     assert "2026020001" not in text and "8010" not in text      # no NHL game id, no goalie id
 

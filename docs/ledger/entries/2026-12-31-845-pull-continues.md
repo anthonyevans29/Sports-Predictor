@@ -1,4 +1,4 @@
-**2026-12-31 — #1053: the backup pull goes on from where a broken copy stopped, and learns a second way in (ARCHITECT 2026-12-31 09:53 ET, addendum 845 items 1, 2 and 5). DEV 4 (Lane D), #NNNN.**
+**2026-12-31 — #1053: the backup pull goes on from where a broken copy stopped, and learns a second way in (ARCHITECT 2026-12-31 09:53 ET, addendum 845 items 1, 2 and 5). DEV 4 (Lane D), #1433.**
 - **The order, verbatim (845 item 2(b) and (c)):**
 
   > (b) Q2, THE RECEIPT: YES. 826 item 3(e) said the receipts stay as 552 item 3 has them. They do, and what

@@ -47,7 +47,7 @@ const down=(code)=>{ const e=new Error(code||"no answer"); e.code=code||"unavail
 // one tab's view of the store with hooks on the header and the chunks
 const hooked=(db,hk)=>Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p), H=p==="cockpit/ledger"; return Object.assign({},d,{
   get:async()=>{ const r=hk.get?await hk.get(p,d):undefined; return r!==undefined?r:d.get(); },
-  set:async x=>{ if(H&&hk.beforeSwitch) await hk.beforeSwitch(x); await d.set(x); if(H&&hk.afterSwitch) await hk.afterSwitch(x); },
+  set:async x=>{ if(hk.noSet&&hk.noSet(p)) throw down(); if(H&&hk.beforeSwitch) await hk.beforeSwitch(x); await d.set(x); if(H&&hk.afterSwitch) await hk.afterSwitch(x); },
   delete:async()=>{ if(hk.beforeDelete) await hk.beforeDelete(p); return d.delete(); } }); },
   collection:p=>{ const wrap=q=>Object.assign({},q,{where:(...a)=>wrap(q.where(...a)),limit:n=>wrap(q.limit(n)),get:async()=>{ if(hk.look) await hk.look(); return q.get(); }}); return wrap(db.collection(p)); }});
 // ... and one whose answers can come from a copy the browser saved earlier (metadata.fromCache), path by path
@@ -159,12 +159,12 @@ S.meanwhile=async()=>{ const o={}; for(const at of ["read","write","switch"]){ c
 // Dismiss pressed while a save waits on its switch
 S.pressed=async()=>{ const db=makeDb(); seeded(db,15,twice(),["f1"]); const a=nap(), T=makeTab(hooked(db,{beforeSwitch:a.wait})); await settle(); T.edit(()=>{}); await T.drain(); a.armed=true; add(T,"n1"); await T.fireTimers(); const asleep=!a.armed; await dismiss(T); const b=tab(T).hidden; a.wake(); await settle(); await T.drain(); const c=tab(T).hidden; const R=makeTab(db,{local:Object.fromEntries(T.store)}); await settle(); const r=tab(R).hidden; add(T,"n2"); await T.drain(); return {asleep,b,c,r,d:tab(T).hidden,at:!!head(db).warnings[0].dismissed_at}; };
 // an edit whose browser ends before the timer and with no pagehide
-S.ended=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); add(T,"q1"); const O=makeTab(db); await settle(); add(O,"o1"); await O.drain(); add(O,"o2"); await O.drain(); const R=makeTab(db,{local:Object.fromEntries(T.store)}); await settle(); await R.drain(); return {held:await held(db),aside:R.store.has("bd_ledger_v1_set_aside")}; };
+S.ended=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); add(T,"q1"); const O=makeTab(db); await settle(); add(O,"o1"); await O.drain(); add(O,"o2"); await O.drain(); const R=makeTab(db,{local:Object.fromEntries(T.store)}); await settle(); await R.drain(); return {held:await held(db),aside:!!setAside(R)}; };
 // an edit made while the store loads: the load fails and the page is opened again; or the view has no store at all, and another device saves twice meanwhile
 S.early=async()=>{ const o={}; { const db=makeDb(); seeded(db,15,["s1"],["f1"]); let open; const gate=new Promise(r=>open=r); let bad=true; const T=makeTab(hooked(db,{get:async()=>{ if(bad) throw down(); }}),{gate}); await settle(); add(T,"q1"); open(); await settle(); await T.drain(); const note=T.note(); bad=false;
-    const R=makeTab(db,{local:Object.fromEntries(T.store)}); await settle(); await R.drain(); o.failed={note,held:await held(db),aside:R.store.has("bd_ledger_v1_set_aside")}; }
+    const R=makeTab(db,{local:Object.fromEntries(T.store)}); await settle(); await R.drain(); o.failed={note,held:await held(db),aside:!!setAside(R)}; }
   { const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); const N=makeTab(null,{local:Object.fromEntries(T.store),clock:db.clock}); await settle(); N.edit(L=>{ L.calls.push(call("q1")); L.meta.auto_claims.push("kq"); }); const O=makeTab(db); await settle(); add(O,"o1"); await O.drain(); add(O,"o2"); await O.drain();
-    const R=makeTab(db,{local:Object.fromEntries(N.store)}); await settle(); await R.drain(); o.nostore={held:await held(db),aside:R.store.has("bd_ledger_v1_set_aside")}; } return o; };
+    const R=makeTab(db,{local:Object.fromEntries(N.store)}); await settle(); await R.drain(); o.nostore={held:await held(db),aside:!!setAside(R)}; } return o; };
 // two devices change one record; this page's later stamp stands
 S.overruled=async()=>{ const db=makeDb(); seeded(db,15,[call("s1",{market_p:0.5})],["f1"]); const A=makeTab(db), B=makeTab(db); await settle(); B.edit(L=>{ L.calls[0].market_p=0.55; }); await B.drain(); db.clock.now+=60000; A.edit(L=>{ L.calls[0].market_p=0.6; }); await A.drain(); const a=A.note(); db.clock.now+=60000; A.edit(L=>{ L.calls[0].market_p=0.61; }); await A.drain(); return {a,b:A.note(),p:(await readStore(db)).L.calls[0].market_p}; };
 // one kind of answer from a saved copy: the header's alone (another device saved since; the older set still reads), the headless question's alone
@@ -223,19 +223,19 @@ S.twotabs=async()=>{ const db=makeDb(), g=p=>({sport:"NFL",date:"2026-11-08",hom
 S.refusedwords=async()=>{ const o={}; for(const k of ["busy","failed","unsure","moved"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let on=false; const T=makeTab(hooked(db,{beforeSwitch:async()=>{ if(on&&k==="unsure") throw down("deadline_exceeded"); },afterSwitch:async()=>{ if(on&&k==="moved") db.docs.set("cockpit/ledger",Object.assign(head(db),{rev:99,writer:"other"})); }})); await settle(); T.ls.fail=()=>true; on=true;
   if(k==="busy") db.leases.set("cockpit/ledger",{holder:"other",exp:db.clock.now+3600000}); if(k==="failed") db.failSet=p=>p.startsWith("ledger_chunks/"); add(T,"n1"); await T.drain(); o[k]={note:T.note(),browser:ids(T.local())}; if(k==="failed"){ db.failSet=null; for(const f of T.winL.pagehide) f(); await settle(); o[k].closed=await held(db); } } return o; };
 // ... and the load's own notes: no store in this view, a store that does not read, a set-aside refused too
-S.loadwords=async()=>{ const o={}; for(const k of ["nostore","unread","aside"]){ const db=makeDb(); seeded(db,15,["s1",twin("A","2026-11-08")],["f1"]); if(k==="unread") db.docs.delete("ledger_chunks/15_0"); let open; const gate=new Promise(r=>open=r), T=makeTab(k==="nostore"?null:db,{gate,clock:db.clock,lsFail:()=>true}); await settle(); T.edit(L=>L.calls.push(call("q1"),twin("B","2026-11-09"))); open(); await settle(); await T.drain(); o[k]={note:T.note(),browser:T.local(),page:ids(T.ev("loadLedger()"))}; } return o; };
+S.loadwords=async()=>{ const o={}; for(const k of ["nostore","unread","aside"]){ const db=makeDb(); seeded(db,15,["s1",twin("A","2026-11-08")],["f1"]); if(k==="unread") db.docs.delete("ledger_chunks/15_0"); if(k==="aside") db.failSet=p=>p.startsWith(ASIDES); let open; const gate=new Promise(r=>open=r), T=makeTab(k==="nostore"?null:db,{gate,clock:db.clock,lsFail:()=>true}); await settle(); T.edit(L=>L.calls.push(call("q1"),twin("B","2026-11-09"))); open(); await settle(); await T.drain(); o[k]={note:T.note(),browser:T.local(),page:ids(T.ev("loadLedger()"))}; } return o; };
 // an edit the browser refused, the page gone before it was sent: the next page does not say it was merged; with an earlier edit the browser did take, that one is merged
 S.refusedflag=async()=>{ const o={}; for(const k of ["one","two"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); if(k==="two") add(T,"e0"); T.ls.fail=x=>x===KEY; add(T,"e1"); const O=makeTab(db); await settle(); add(O,"o1"); await O.drain(); const R=makeTab(db,{local:Object.fromEntries(T.store)}); await settle(); await R.drain(); o[k]={note:R.note(),held:await held(db)}; } return o; };
 // a set-aside the load's own merge makes: its write goes through, meets a busy store, no answer for the lease, a refused chunk, an unanswered switch
 S.loadaside=async()=>{ const o={}; for(const how of ["ok","busy","lease","chunk","unsure"]){ const db=makeDb(); seeded(db,15,["s1",twin("A","2026-11-08")],["f1"]); let bad=how; if(how==="chunk") db.failSet=p=>p.startsWith("ledger_chunks/"); if(how==="busy") db.leases.set("cockpit/ledger",{holder:"other",exp:db.clock.now+60000});
   const D=Object.assign({},db,{doc:p=>{ const d=db.doc(p); return Object.assign({},d,{acquire:async a=>{ if(bad==="lease") throw down(); return d.acquire(a); },set:async x=>{ if(bad==="unsure"&&p==="cockpit/ledger") throw down(); return d.set(x); }}); }}), T=makeTab(D,{local:{[KEY]:JSON.stringify(book(["s1",twin("B","2026-11-09"),"d1"],["f1"],{rev:22}))}}); await settle(); await T.drain();
-  const said=n=>n.split("set aside in this browser").length-1, first=said(T.note()); bad=null; db.failSet=null; db.clock.now+=120000; add(T,"n1"); await T.drain(); o[how]={first,next:said(T.note()),held:await held(db)}; } return o; };
+  const said=n=>n.split("set aside in the store").length-1, first=said(T.note()); bad=null; db.failSet=null; db.clock.now+=120000; add(T,"n1"); await T.drain(); o[how]={first,next:said(T.note()),held:await held(db)}; } return o; };
 // the kept line after a page of the earlier build saved last; a standing warning over a store emptied by hand; one set never listed twice, though two reads were answered with an older header
 S.oldheadline=async()=>{ const db=makeDb(); seeded(db,30,["s1"],["f1"]); const T=makeTab(db); await settle(); const first=T.el("ledgerKept").textContent; add(T,"n1"); await T.drain(); return {first,then:T.el("ledgerKept").textContent}; };
 S.emptied=async()=>{ const db=makeDb(); seeded(db,15,twice(),["f1"]); const T=makeTab(db); await settle(); T.edit(()=>{}); await T.drain(); db.docs.clear(); add(T,"n1"); await T.drain(); return {hidden:tab(T).hidden,falls:head(db).warnings.length,held:await held(db)}; };
 S.listedonce=async()=>{ const db=makeDb(); seeded(db,30,["s1"],["f1"]); const old=head(db); let late=0; const T=makeTab(hooked(db,{get:async p=>{ if(p==="cockpit/ledger"&&late>0){ late--; return {exists:true,data:()=>clone(old)}; } }})); await settle(); add(T,"n1"); await T.drain(); late=3; add(T,"n2"); await T.drain(); add(T,"n3"); await T.drain(); return {kept:head(db).kept.map(k=>k.rev),held:await held(db)}; };
 // two tabs of one browser: T logs X, U's save collapses it for its own Y; T's save sets X aside, tells it and draws the tab again. `later`: T's own refused save is the later one, and its harvested pick stands
-S.tabaside=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); const U=makeTab(db); share(T,U); await settle(); T.edit(L=>L.calls.push(twin("X","2026-11-09"))); db.clock.now+=1000; U.edit(L=>L.calls.push(twin("Y","2026-11-08"))); const r0=T.calls.renderLedger; await T.drain(); return {aside:JSON.parse(T.store.get("bd_ledger_v1_set_aside")||'{"calls":[]}').calls.map(c=>c.id),drawn:T.calls.renderLedger-r0,note:T.note(),held:await held(db)}; };
+S.tabaside=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); const U=makeTab(db); share(T,U); await settle(); T.edit(L=>L.calls.push(twin("X","2026-11-09"))); db.clock.now+=1000; U.edit(L=>L.calls.push(twin("Y","2026-11-08"))); const r0=T.calls.renderLedger; await T.drain(); return {aside:(setAside(T)||{calls:[]}).calls.map(c=>c.id),drawn:T.calls.renderLedger-r0,note:T.note(),held:await held(db)}; };
 S.laterpick=async()=>{ const db=makeDb(), g=p=>({sport:"NFL",date:"2026-11-08",home:"H",away:"A",pick:p}); seeded(db,15,["s1"],["f1"],{system_picks:[g("HOME")]}); const T=makeTab(db); await settle(); const U=makeTab(db); share(T,U); await settle(); db.clock.now+=1000; add(U,"u1"); db.clock.now+=1000; T.ls.fail=k=>k===KEY; T.edit(L=>{ L.system_picks[0]=g("AWAY"); }); const view=T.ev("loadLedger()").system_picks[0].pick; await T.drain(); return {view,after:(await readStore(db)).L.system_picks[0].pick}; };
 // the browser's text at the opening is no ledger; an edit made while the store loads, over a copy older than the store's grade; the label a read puts on, in a browser that refuses the ledger
 S.opencut=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let go; const gate=new Promise(r=>go=r), T=makeTab(db,{local:{[KEY]:'{"calls":[{"id":"x'},gate}); await settle(); T.store.delete(KEY); add(T,"n1"); go(); await settle(); await T.drain(); return held(db); };
@@ -244,13 +244,13 @@ S.legacy=async()=>{ const db=makeDb(); seeded(db,15,[call("s1",{status:"graded",
 // the load gets no answer and the store's last save is an earlier build's; then the store answers
 S.failedload=async()=>{ const db=makeDb(); seeded(db,30,["s1"],["f1"]); let bad=true; const T=makeTab(hooked(db,{get:async()=>{ if(bad) throw down(); }})); await settle(); await T.drain(); bad=false; add(T,"n1"); await T.drain(); return {held:await held(db),note:T.note()}; };
 // what a note and the kept line say: the set-aside refused at a save; the line before this page's first save went through, and after an empty store's first
-S.asideword=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db), O=makeTab(db); await settle(); O.edit(L=>L.calls.push(twin("A","2026-11-08"))); await O.drain(); db.clock.now+=60000; T.ls.fail=()=>true; T.edit(L=>L.calls.push(twin("B","2026-11-09"))); await T.drain(); return {note:T.note(),browser:ids(T.local())}; };
+S.asideword=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db), O=makeTab(db); await settle(); O.edit(L=>L.calls.push(twin("A","2026-11-08"))); await O.drain(); db.clock.now+=60000; T.ls.fail=()=>true; db.failSet=p=>p.startsWith(ASIDES); T.edit(L=>L.calls.push(twin("B","2026-11-09"))); await T.drain(); return {note:T.note(),browser:ids(T.local())}; };
 S.keptwords=async()=>{ const db=makeDb(); seeded(db,30,["s1"],["f1"]); const T=makeTab(db); await settle(); db.failSet=p=>p.startsWith("ledger_chunks/"); add(T,"n1"); await T.drain(); const db2=makeDb(), U=makeTab(db2); await settle(); add(U,"n1"); await U.drain(); return {old:T.el("ledgerKept").textContent,first:U.el("ledgerKept").textContent}; };
 // two tabs of one browser: U's text holds X, T logs Y of the same position and the browser refuses T's ledger, then every key; then T is closed
 S.tabtwin=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); const U=makeTab(db); share(T,U); await settle(); db.clock.now+=1000; U.edit(L=>L.calls.push(twin("X","2026-11-09"))); await U.drain(); db.clock.now+=60000; T.ls.fail=k=>k===KEY; T.edit(L=>L.calls.push(twin("Y","2026-11-08"))); await T.drain(); const view=ids(T.ev("loadLedger()")); T.ls.fail=()=>true; db.clock.now+=60000; const r0=T.calls.renderLedger; add(T,"n2"); await T.drain(); return {view,drawn:T.calls.renderLedger-r0,note:T.note(),held:await held(db)}; };
 // one browser: C opens over A's unsent edit; A logs x1 with its claim key while C saves, and is closed while it waits for C's lease; another device saves twice
 S.flagclose=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const c=nap(), A=makeTab(db); await settle(); add(A,"a1"); const C=makeTab(hooked(db,{beforeSwitch:c.wait}),{local:Object.fromEntries(A.store)}); share(A,C); c.armed=true; await settle(); const asleep=!c.armed; db.clock.now+=1000; A.edit(L=>{ L.calls.push(call("x1")); L.meta.auto_claims.push("kx"); }); await A.fireTimers(); c.wake(); await settle(); for(const f of A.winL.pagehide) f(); await settle();
-  const left=Object.fromEntries(A.store), O=makeTab(db); for(const n of ["o1","o2"]){ db.clock.now+=60000; await settle(); add(O,n); await O.drain(); } db.clock.now+=60000; const R=makeTab(db,{local:left}); await settle(); await R.drain(); return {asleep,held:await held(db),aside:R.store.has("bd_ledger_v1_set_aside")}; };
+  const left=Object.fromEntries(A.store), O=makeTab(db); for(const n of ["o1","o2"]){ db.clock.now+=60000; await settle(); add(O,n); await O.drain(); } db.clock.now+=60000; const R=makeTab(db,{local:left}); await settle(); await R.drain(); return {asleep,held:await held(db),aside:!!setAside(R)}; };
 // a page left open: another device dismisses the fall and saves, and its save fifteen days later drops it; then the open page saves
 S.dismissedback=async()=>{ const db=makeDb(); seeded(db,15,twice("s1"),["f1"]); const T=makeTab(db); await settle(); T.edit(()=>{}); await T.drain(); db.clock.now+=60000; const D=makeTab(db); await settle(); await dismiss(D); add(D,"d1"); await D.drain(); const at=!!head(db).warnings[0].dismissed_at; db.clock.now+=15*DAY; add(D,"d2"); await D.drain(); const gone=head(db).warnings.length; add(D,"d3"); await D.drain(); db.clock.now+=60000; add(T,"t1"); await T.drain(); return {at,gone,falls:head(db).warnings.length,hidden:tab(T).hidden}; };
 // two sets come due and the store refuses to delete one, with an answer: the other goes at that same save
@@ -275,19 +275,19 @@ S.dismissedlate=async()=>{ const o={}; for(const [k,days] of [["dismissed",0.001
 // the unread line stands while the browser's answer changes: it took the first edit and refuses the second, or the other way round
 S.unreadwords=async()=>{ const o={}; for(const k of ["refused","taken"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let bad=false; const T=makeTab(hooked(db,{get:async()=>{ if(bad) throw down(); }})); await settle(); bad=true; T.ls.fail=k==="taken"?()=>true:null; add(T,"n1"); await T.drain(); bad=false; T.ls.fail=k==="refused"?()=>true:null; db.leases.set("cockpit/ledger",{holder:"other",exp:db.clock.now+3600000}); add(T,"n2"); await T.drain(); o[k]={note:T.note(),browser:ids(T.local())}; } return o; };
 // an edit the browser first refuses and then takes inside the save itself; the store refuses that save and the page is killed; another device saves twice
-S.takenlate=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); let left=1; T.ls.fail=k=>k===KEY&&left-->0; T.edit(L=>{ L.calls.push(call("n1")); L.meta.auto_claims.push("k3"); }); db.failSet=p=>p.startsWith("ledger_chunks/"); await T.fireTimers(); const files=Object.fromEntries(T.store); db.failSet=null; const O=makeTab(db); await settle(); for(const n of ["o1","o2"]){ db.clock.now+=60000; add(O,n); await O.drain(); } db.clock.now+=60000; const R=makeTab(db,{local:files}); await settle(); await R.drain(); return {held:await held(db),aside:R.store.has("bd_ledger_v1_set_aside")}; };
+S.takenlate=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); let left=1; T.ls.fail=k=>k===KEY&&left-->0; T.edit(L=>{ L.calls.push(call("n1")); L.meta.auto_claims.push("k3"); }); db.failSet=p=>p.startsWith("ledger_chunks/"); await T.fireTimers(); const files=Object.fromEntries(T.store); db.failSet=null; const O=makeTab(db); await settle(); for(const n of ["o1","o2"]){ db.clock.now+=60000; add(O,n); await O.drain(); } db.clock.now+=60000; const R=makeTab(db,{local:files}); await settle(); await R.drain(); return {held:await held(db),aside:!!setAside(R)}; };
 // a closed page's unsaved change to a record, which wins or loses against another device's: the next page tells it, once, though its first try finds the store busy
 S.closedover=async()=>{ const o={}; for(const how of ["loses","wins"]) for(const busy of [false,true]){ const db=makeDb(); seeded(db,15,[call("s1",{market_p:0.5,updated_at:"2026-11-09T09:00:00.000Z"})],["f1"]); const A=makeTab(db), B=makeTab(db); await settle(); const set=(T,p)=>T.edit(L=>{ L.calls[0].market_p=p; }); db.clock.now+=60000; if(how==="loses") set(A,0.41); else set(B,0.45); db.clock.now+=60000; if(how==="loses") set(B,0.45); else set(A,0.41); await B.drain(); const files=Object.fromEntries(A.store); db.clock.now+=60000;
   if(busy) db.leases.set("cockpit/ledger",{holder:"other",exp:db.clock.now+3600000}); const Z=makeTab(db,{local:files}), N=[]; { const e=Z.el("ledgerStoreNote"); let v=e.textContent; Object.defineProperty(e,"textContent",{get:()=>v,set:x=>{ v=x; N.push(x); }}); } await settle(); await Z.drain(); if(busy){ db.clock.now+=3600001; add(Z,"z1"); await Z.drain(); } o[how+(busy?" busy":"")]={p:(await readStore(db)).L.calls.find(c=>c.id==="s1").market_p,told:N.filter(x=>x.includes("1 differing version(s) decided by the newer updated_at")).length}; } return o; };
 // U's call X is in the browser's copy alone; T, refused, logs the same position; then the browser takes T's saves again and T's text goes over U's
-S.tabover=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); const U=makeTab(db); share(T,U); await settle(); db.clock.now+=60000; U.edit(L=>L.calls.push(twin("X","2026-11-09"))); T.ls.fail=k=>k===KEY; db.clock.now+=60000; T.edit(L=>L.calls.push(twin("Y","2026-11-08"))); await T.drain(); const note=T.note(); T.ls.fail=null; add(T,"t2"); await T.drain(); return {aside:JSON.parse(T.store.get("bd_ledger_v1_set_aside")||'{"calls":[]}').calls.map(c=>c.id),note,held:await held(db)}; };
+S.tabover=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); const U=makeTab(db); share(T,U); await settle(); db.clock.now+=60000; U.edit(L=>L.calls.push(twin("X","2026-11-09"))); T.ls.fail=k=>k===KEY; db.clock.now+=60000; T.edit(L=>L.calls.push(twin("Y","2026-11-08"))); await T.drain(); const note=T.note(); T.ls.fail=null; add(T,"t2"); await T.drain(); return {aside:(setAside(T)||{calls:[]}).calls.map(c=>c.id),note,held:await held(db)}; };
 // a save that sets a call aside, and an edit made while it is under way: the next save's note follows at once, whether the first one stands or fails
 S.toldagain=async()=>{ const o={}; for(const how of ["saved","failed"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let bad=false; const O=makeTab(db), a=nap(), T=makeTab(hooked(db,{beforeSwitch:async()=>{ await a.wait(); if(bad){ bad=false; throw down("resource_exhausted"); } }})); await settle(); O.edit(L=>L.calls.push(twin("A","2026-11-08"))); await O.drain(); db.clock.now+=60000; T.edit(L=>L.calls.push(twin("B","2026-11-09"))); a.armed=true; bad=how==="failed"; await T.fireTimers(); const asleep=!a.armed; add(T,"n1"); await T.fireTimers(); a.wake(); await settle(); const at=T.note(); await T.drain(); o[how]={asleep:asleep&&!bad,at,note:T.note(),held:await held(db)}; } return o; };
 // the load's merge sets one call aside; another device saves before the load's own write, and the write's merge sets a second aside
 S.asidetwice=async()=>{ const pos=(id,g,ld)=>call(id,{game:g+" away @ "+g+" home",home:g+" home",away:g+" away",log_date:ld}), db=makeDb(); seeded(db,15,["s1",pos("P8","P","2026-11-08")],["f1"]); const O=makeTab(db); await settle(); let arm=true; const D=Object.assign({},db,{doc:p=>{ const d=db.doc(p); return Object.assign({},d,{acquire:async a=>{ if(arm){ arm=false; O.edit(L=>L.calls.push(pos("Q8","Q","2026-11-08"))); await O.fireTimers(); db.clock.now+=11000; } return d.acquire(a); }}); }});
   const T=makeTab(D,{local:{[KEY]:JSON.stringify(book(["s1",pos("P9","P","2026-11-09"),pos("Q9","Q","2026-11-09")],["f1"],{rev:22}))}}); for(let i=0;i<6;i++) await settle(); await T.drain(); await settle(); return {note:T.note(),held:await held(db)}; };
 // an import over a call whose stored stamp is ahead of this clock (a device's clock was put right, or runs behind): the import stands after the save's merge
-S.importbehind=async()=>{ const db=makeDb(); seeded(db,15,[call("s1",{updated_at:"2026-11-09T12:05:00.000Z"})],["f1"]); const T=makeTab(db); await settle(); T.ev(IMPORT); T.ctx.__inc={calls:[call("s1",{updated_at:"2026-11-09T12:01:00.000Z",fill_price:0.47})]}; T.ev("importLedgerDoc(__inc)"); const r=T.el("ledgerNote").textContent; await T.drain(); const c=(await readStore(db)).L.calls[0]; return {r,fill:c.fill_price||null,later:c.updated_at>"2026-11-09T12:05:00.000Z",local:T.local().calls[0].fill_price||null}; };
+S.importbehind=async()=>{ const db=makeDb(); seeded(db,15,[call("s1",{updated_at:"2026-11-09T12:05:00.000Z"})],["f1"]); const T=makeTab(db); await settle(); T.ev(IMPORT); T.ctx.__inc={calls:[call("s1",{updated_at:"2026-11-09T12:01:00.000Z",fill_price:0.47})]}; await T.ev("importLedgerDoc(__inc)"); const r=T.el("ledgerNote").textContent; await T.drain(); const c=(await readStore(db)).L.calls[0]; return {r,fill:c.fill_price||null,later:c.updated_at>"2026-11-09T12:05:00.000Z",local:T.local().calls[0].fill_price||null}; };
 // a view with no store whose browser refuses the ledger: the line says that nothing holds the edit, and stops saying so once the browser takes it
 S.nostorefull=async()=>{ const T=makeTab(null,{lsFail:()=>true,clock:{now:Date.parse("2026-11-09T12:00:00Z")}}); await settle(); const boot=T.note(); add(T,"n1"); const full=T.note(); T.ls.fail=null; add(T,"n2"); return {boot,full,then:T.note(),local:ids(T.local())}; };
 """
@@ -308,10 +308,13 @@ def runner(tmp_path_factory, scenarios):
     html = base._html()
     csv = html[html.index('$("kalshiCsvFile").addEventListener("change"'):]
     csv = csv[:csv.index("\n});") + 4]
-    was = csv.replace("const t=await f.text(), L=loadLedger(); const r=importKalshiCSV(t,L);",
-                      "const L=loadLedger(); const r=importKalshiCSV(await f.text(),L);")
-    assert was != csv
-    imports = "\n".join(base._fn(html, n) for n in ("pushedLeg", "movedLeg", "upsertCalls", "importLedgerDoc"))
+    was = csv
+    for new, old in (("const t=await f.text(); await ledgerAct(\"ledgerNote\",\"Kalshi CSV import\",()=>{ const L=loadLedger(), r=",
+                      "const L=loadLedger(), t=await f.text(); { const r="),
+                     ("},\"Choose the file again\");\n", "}\n")):
+        assert was.count(new) == 1
+        was = was.replace(new, old)
+    imports = "\n".join(base._fn(html, n) for n in ("pushedLeg", "movedLeg", "upsertCalls", "importLedgerDoc", "importApply"))
     for page, control in (("after", csv), ("before", was)):
         (d / f"harness_{page}.js").write_text(f"const CSV_CONTROL={json.dumps(control)}, IMPORT={json.dumps(imports)};\n" + lib + scenarios + tail,
                                               encoding="utf-8")
@@ -474,7 +477,7 @@ def test_a3_a_browsers_older_copy_is_not_merged_back_at_every_read(run):
 
 def test_a2_the_older_copys_record_set_aside_at_the_load_stays_aside(run):
     o = run("nearfull")
-    assert "1 record(s) of this browser's older copy (rev 9 ≤ 15) the store does not hold were set aside" in o["note"]
+    assert "1 record(s) of this browser's older copy (rev 9 ≤ 15) the store's ledger does not hold were set aside in the store" in o["note"]
     assert o["view"] == ["s1", "s2"]
     _keeps(o["held"], ["n1", "s1", "s2"])
 
@@ -560,7 +563,7 @@ def test_b_a_text_that_is_no_ledger_and_a_runtime_that_reads_no_collection(run):
 
 def test_b_a_store_that_does_not_answer_the_lease_and_one_passing_refusal(run):
     o = run("down")
-    lease = "did not give this page its lease, by which one page writes at a time (no answer): it was not read, and nothing was sent to it"   # 843 item 2(e)
+    lease = "did not give this page its lease, by which one page writes at a time (no answer): nothing was sent to it"   # 843 item 2(e)
     assert lease in o["a"]["note"] and "could not be read whole" not in o["a"]["note"] and o["a"]["pending"]
     _keeps(o["held"], ["n1", "s1"])
     assert "could not be read whole" not in o["note"]
@@ -796,7 +799,7 @@ def test_a_set_aside_the_load_made_is_named_once_whatever_became_of_its_save(run
 
 def test_a_set_aside_is_named_though_the_save_that_made_it_failed(run):
     o = run("asidesaid")
-    assert "SAVE FAILED (unavailable)" in o["a"] and "1 duplicate(s) collapsed" in o["a"] and "set aside in this browser" in o["a"]
+    assert "SAVE FAILED (unavailable)" in o["a"] and "1 duplicate(s) collapsed" in o["a"] and "set aside in the store" in o["a"]
     assert "collapsed" not in o["b"]
     assert "merged with the store's rev 17 by id" in o["a"]
 
@@ -814,7 +817,7 @@ def test_the_ruling_is_quoted_where_each_part_is_built():
 
 def test_a_what_another_tab_collapsed_is_set_aside_by_the_save_and_not_only_told(run):
     o = run("tabaside")
-    assert o["aside"] == ["X"] and o["drawn"] == 1 and "set aside in this browser" in o["note"]
+    assert o["aside"] == ["X"] and o["drawn"] == 1 and "set aside in the store" in o["note"]
     _keeps(o["held"], ["Y", "s1"])
     assert base._html().count("ledgerLocalNow(true)") == 1                      # the view alone collapses; a save sets aside
     assert run("laterpick") == {"view": "AWAY", "after": "AWAY"}
@@ -884,19 +887,19 @@ def test_a_a_closed_pages_overruled_version_is_told(run):
 
 def test_a3_another_tabs_unsent_call_is_set_aside_before_its_text_is_written_over(run):
     o = run("tabover")
-    assert o["aside"] == ["X"] and "(X) set aside in this browser" in o["note"]
+    assert o["aside"] == ["X"] and "(X) set aside in the store" in o["note"]
     _keeps(o["held"], ["Y", "s1", "t2"])
 
 
 def test_a_the_note_of_a_save_that_follows_at_once_tells_the_set_aside_too(run):
     for how, o in run("toldagain").items():
-        assert o["asleep"] and o["note"].count("(B) set aside in this browser") == 1, how
+        assert o["asleep"] and o["note"].count("(B) set aside in the store") == 1, how
         _keeps(o["held"], ["A", "n1", "s1"])
 
 
 def test_a_two_set_asides_before_one_note_are_both_told(run):
     o = run("asidetwice")
-    assert "(P9) set aside in this browser" in o["note"] and "(Q9) set aside in this browser" in o["note"]
+    assert "(P9) set aside in the store" in o["note"] and "(Q9) set aside in the store" in o["note"]
     _keeps(o["held"], ["P8", "Q8", "s1"])
 
 

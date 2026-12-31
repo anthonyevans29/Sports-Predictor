@@ -144,7 +144,7 @@ function makeTab(db, opts={}){
   const claude = { use: async name => { if(name==="db"){ await gate; return db; } if(name==="mcp") return opts.mcp||null; return null; } };
   const ctx = vm.createContext({ console, JSON, Math, Promise, Map, Set, Array, Object, String, Number, Error, isFinite,
     TextDecoder, Uint8Array, atob, setImmediate, Date:FakeDate, localStorage, window, document, claude, setTimeout, clearTimeout,
-    $: el, renderProgress:()=>({}), renderLedger:()=>{ calls.renderLedger++; },
+    $: el, renderProgress:()=>({}), modelNewLoad:()=>{}, renderLedger:()=>{ calls.renderLedger++; },
     loadDocs: async fs=>{ calls.loadDocs.push(fs.map(f=>f.name)); return {coverage:0,refused:[]}; },
     ingestResultsDocs: async fs=>{ calls.ingestResultsDocs.push(fs.map(f=>f.name)); },
     ingestWindowText: t=>{ calls.ingestWindowText.push(t.length); return true; } });

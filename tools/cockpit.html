@@ -3535,11 +3535,14 @@ function ledgerToken(){ return Math.random().toString(36).slice(2,8)+Date.now().
 const LEDGER_TAB=ledgerToken();   // this page load (a journal entry of another tab may still be mid-write)
 // 834 1(b) (verbatim): "The browser keeps its copy; the note says the store could not be read whole and that nothing was
 // sent to it, and it stays until a save goes through." So it is added to whatever the note says until then.
-let ledgerUnreadNote="";
-function storeNote(t){ const el=$("ledgerStoreNote"); if(el) el.textContent=t+(ledgerUnreadNote?` · ${ledgerUnreadNote()}`:""); }
-function ledgerUnreadSet(e){ const at=new Date().toLocaleTimeString(); ledgerUnreadNote=()=>`⚠ ${at}: the store could not be read whole (${e&&e.message||e&&e.code||e}): nothing was sent to it, and `
+// 843 2(b) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "Each such request gets a time limit; when it passes, the save reads NOT
+// SAVED with the line that stays." So the line says what happened (`stay`) for each of these, not for an unread store alone.
+let ledgerStayNote="";
+function storeNote(t){ const el=$("ledgerStoreNote"); if(el) el.textContent=t+(ledgerStayNote?` · ${ledgerStayNote()}`:""); }
+function ledgerStaySet(stay,byHand){ const at=new Date().toLocaleTimeString(); ledgerStayNote=()=>`⚠ ${at}: ${stay}, and `
   +(storageOK?"this browser keeps its copy. The next edit or a reload asks again":"this browser refused the copy too: only this open page holds the last edits, so do not close it. The next edit asks again")
-  +`, and this line stays until a save goes through; a store that will not read is mended by hand. Export the ledger to keep a copy`; }
+  +`, and this line stays until a save goes through`+(byHand?"; a store that will not read is mended by hand":"")+`. Export the ledger to keep a copy`; }
+function ledgerUnreadSet(e){ ledgerStaySet(`the store could not be read whole (${e&&e.message||e&&e.code||e}): nothing was sent to it`,true); }
 function ledgerHolds(){ return storageOK?"this browser's copy stands":"this browser refused the copy too: only this open page holds the last edits, so do not close it"; }
 function ledgerCached(){ return storageOK?"cached in this browser":"NOT cached in this browser (its storage refused the local save; the store holds this rev) — Export the ledger to keep a copy"; }
 // what a merge brought, overruled or set aside, until a note has told it (2(a) "never a silent drop"): the save that made
@@ -3790,10 +3793,10 @@ function ledgerRerender(){ try{ renderProgress(); if(typeof renderLedger==="func
 // "a cached snapshot can also be older than what another device saved". It is asked for again, then it is no answer.
 const LEDGER_ASKS=3, LEDGER_ASK_WAIT=500;
 async function ledgerGet(ref){
-  let again=true;
+  let again=true; const get=()=>ledgerNeed(ref.get());
   for(let k=1;;k++){ let s;
     // "`unavailable` — a transient platform condition. Verbs: retry once after a short randomized delay."
-    try{ s=await ref.get(); }catch(e){ if(!(again&&e&&e.code==="unavailable")) throw e; again=false; await ledgerWait(200+300*Math.random()); s=await ref.get(); }
+    try{ s=await get(); }catch(e){ if(!(again&&e&&e.code==="unavailable")) throw e; again=false; await ledgerWait(200+300*Math.random()); s=await get(); }
     if(!(s&&s.metadata&&s.metadata.fromCache)) return s;
     if(k>=LEDGER_ASKS) throw new Error("the store did not confirm its answer: it may be a copy this browser saved earlier");
     await ledgerWait(LEDGER_ASK_WAIT); }
@@ -3949,8 +3952,14 @@ async function ledgerStop(w){
   catch(e){ w.uncopied=e&&e.code||e&&e.message||String(e); }
 }
 // one question or write a save can do without must not hold it, or the next one, back
-function ledgerWithin(p){ let t; return Promise.race([p,new Promise((_,no)=>{ t=setTimeout(()=>no(new Error("no answer in 10 seconds")),LEDGER_WAIT); })]).finally(()=>clearTimeout(t)); }
 const LEDGER_WAIT=10000, LEDGER_SLOW=60*60*1000;
+function ledgerWithin(p,ms=LEDGER_WAIT){ let t; return Promise.race([p,new Promise((_,no)=>{ t=setTimeout(()=>no(Object.assign(new Error(`no answer in ${ms/1000} seconds`),{silent:true})),ms); })]).finally(()=>clearTimeout(t)); }
+// 843 2(b): and one it needs (the lease, each read, each chunk, the switch, the look back) gets three times as long, since a
+// slow line that still gets there must go on saving. A request that is late may still land: a chunk is this write's own, a
+// lease lapses, and after a late switch the page saves again (ledgerStorePut).
+const LEDGER_NEED=30000;
+function ledgerNeed(p){ return ledgerWithin(p,LEDGER_NEED); }
+function ledgerNotSaved(stay){ return Object.assign(new Error(stay),{stay}); }
 // the journal of chunk sets this browser wrote (2(e)'s orphans): read, written and swept here only. Its key is new with
 // 834: a page of an earlier build still open in this browser deletes any set the old key names after ten minutes, a kept
 // one or a sleeping tab's among them, so what it named is moved over here once, when a page opens
@@ -4071,19 +4080,23 @@ async function ledgerStorePut(L,old,opts){
   for(let i=0;i<n;i++){
     if(renew&&i>0&&!(await renew())) return lose({leaseLost:true});
     const put=()=>dbNS.doc(ledgerChunkId(rev,i,w)).set({i,n,rev,writer:w,saved_at:at,data:txt.slice(i*LEDGER_CHUNK,(i+1)*LEDGER_CHUNK)});
-    try{ await put(); }catch(e){ const old=due.filter(k=>named.has(k.w)); if(!(e&&e.code==="quota_exceeded"&&old.length)) throw e; await ledgerSweep(head,old,true); await put(); } }
+    try{ await ledgerNeed(put()); }catch(e){ const old=due.filter(k=>named.has(k.w)); if(!(e&&e.code==="quota_exceeded"&&old.length)) throw e; await ledgerSweep(head,old,true); await ledgerNeed(put()); } }
   if(renew&&!(await renew())) return lose({leaseLost:true});
   if(ledgerHeadId(await ledgerHead())!==ledgerHeadId(old)) return lose();
   // a machine that slept in the middle of a save: its dates are old by then, and past 14 days its chunks can be gone
   if(Date.now()-now>=LEDGER_SLOW) throw Object.assign(new Error("this save stood still for more than an hour"),{slow:true});
   // a switch the store refused outright throws; one whose answer was lost may stand: the re-read below decides
-  let sent=null; try{ await dbNS.doc("cockpit/ledger").set(head); }catch(e){ if(e&&LEDGER_REFUSED.includes(e.code)) throw e; sent=e||{}; }
+  // (843 2(b): a switch given up on can land after this page's next save, over it; once it has settled, the page saves again)
+  const sw=dbNS.doc("cockpit/ledger").set(head);
+  let sent=null; try{ await ledgerNeed(sw); }catch(e){ if(e&&LEDGER_REFUSED.includes(e.code)) throw e; sent=e||{}; if(sent.silent) sw.then(scheduleLedgerStore,scheduleLedgerStore); }
+  // 843 2(b): no answer to the switch, or to the look back at it: this page cannot say that the save stands, nor that it does not
+  const mute=e=>e&&e.silent?ledgerNotSaved(`the store did not say whether it took this save (${e.message}): it may or may not stand`):null;
   const fell=()=>{ for(const f of warnings) if(f.id===w) ledgerWarnMade(f); };      // a fall is this browser's too until the copy carries it
   if(!sent){ ledgerStandHead={...ledgerStandHead,kept}; fell(); }
   // 316 item 1 "then ONE re-read of the header to confirm the switch landed (the belt to the lease's braces; if it moved
   // anyway — a writer not using acquire — merge again on the next save, never drop)"
-  let now2; try{ now2=ledgerHeadId(await ledgerHead()); }catch(e){ return lose({unsure:e&&e.code||e&&e.message||String(e)}); }
-  if(now2!==ledgerHeadId(head)) return lose(sent?{unsure:sent.code||sent.message||String(sent)}:{});
+  let now2; try{ now2=ledgerHeadId(await ledgerHead()); }catch(e){ if(mute(e)) throw mute(e); return lose({unsure:e&&e.code||e&&e.message||String(e)}); }
+  if(now2!==ledgerHeadId(head)){ if(mute(sent)) throw mute(sent); return lose(sent?{unsure:sent.code||sent.message||String(sent)}:{}); }
   ledgerJournalDrop(rev,w); ledgerStoreRev=rev; ledgerSeenHead=ledgerHeadId(head); ledgerStrays=[]; const put=JSON.parse(txt); ledgerHeld=ledgerBodies(put);
   ledgerStand(head); fell();
   return {at,n,bytes:txt.length,rev,head,L:put,before,after,due};
@@ -4149,7 +4162,7 @@ const LEDGER_LEASE_TTL=10000, LEDGER_LEASE_RETRIES=5, LEDGER_LEASE_WAIT=2000;
 let ledgerLeaseAt=0;
 function ledgerHasLease(){ try{ return typeof dbNS.doc("cockpit/ledger").acquire==="function"; }catch(e){ return false; } }
 async function ledgerLeaseAcquire(){
-  const r=(await dbNS.doc("cockpit/ledger").acquire({holder:LEDGER_TAB,ttlMs:LEDGER_LEASE_TTL}))||{acquired:false};
+  const r=(await ledgerNeed(dbNS.doc("cockpit/ledger").acquire({holder:LEDGER_TAB,ttlMs:LEDGER_LEASE_TTL})))||{acquired:false};
   if(r.acquired) ledgerLeaseAt=Date.now();
   return r;
 }
@@ -4204,7 +4217,7 @@ async function ledgerStoreFlush(verb){
     else{ const stop=!!w.stop, edited=ledgerStorePending; ledgerAgain=w.again&&!stop?ledgerAgain+1:0;      // 835 1(a)(ii)
       if(w.again) ledgerStorePending=true;                       // #1399 D3: another device's save was merged: save again, and that save's note tells it
       if(stop) hold=!edited;                                     // an edit or a press made meanwhile has its own save
-      const adopted=ledgerPendingAdopted; ledgerPendingAdopted=[]; ledgerUnreadNote="";   // 834 1(b) "until a save goes through"
+      const adopted=ledgerPendingAdopted; ledgerPendingAdopted=[]; ledgerStayNote="";   // 834 1(b) "until a save goes through"
       ledgerPendingClear(ledgerStorePending||ledgerStoreTimer?adopted:adopted.concat([[LEDGER_TAB]]));   // the write landed
       storeNote(`store: the private store (owner only), ${verb||"saved"} ${new Date(w.at).toLocaleTimeString()} · rev ${w.rev} · ${w.n} chunk(s) · ${ledgerCountsText(w.before,w.after,w.head.left)} · `
       +ledgerCached()
@@ -4217,7 +4230,9 @@ async function ledgerStoreFlush(verb){
   catch(e){
     if(e&&e.asideFailed){ hold=true; ledgerStorePending=true;
       storeNote(`store: ${e.message} · nothing was merged or written: the store keeps its own version, and ${ledgerHolds()}; the next save reads the store and merges again`+ledgerSaid()); }
-    else if(e&&e.unread){ hold=true; ledgerStorePending=true; ledgerUnreadSet(e); storeNote("store: NOT SAVED"+ledgerSaid()); }
+    else if(e&&(e.unread||e.stay||e.silent)){ hold=!ledgerStorePending; ledgerStorePending=true;       // an edit made meanwhile, which can be a long while now, is tried at once
+      if(e.unread) ledgerUnreadSet(e); else ledgerStaySet(e.stay||`the store did not answer this save (${e.message}): nothing was switched, and it keeps its last whole save`);
+      storeNote("store: NOT SAVED"+(e.stay?", as far as this page can tell":"")+(hold?ledgerSaid():ledgerSay)); }
     else{ hold=!ledgerStorePending&&!(e&&e.slow); ledgerStorePending=true;       // an edit made meanwhile, or a save that slept, is tried at once; else the next edit, or the page's close, tries again
       storeNote(`store: SAVE FAILED (${e&&e.code||e&&e.message||e}) — ${ledgerHolds()} (the store keeps its last whole rev); Export the ledger to keep it`+(hold?ledgerSaid():ledgerSay)); } }
   ledgerStoreSaving=false; if(ledgerStorePending&&!hold) ledgerStoreFlush();

@@ -153,7 +153,8 @@ function makeTab(db, opts={}){
   return { ctx, ev, els, el, store, ls, timers, clock, calls, winL, docL, document,
     note: ()=>el("ledgerStoreNote").textContent, gh: ()=>el("ghNote").textContent,
     local: ()=>JSON.parse(store.get("bd_ledger_v1")||"null"),
-    fireTimers: async()=>{ const all=[...timers.entries()]; for(const [id,t] of all){ timers.delete(id); t.f(); } await settle(); },
+    // the time limit of a request a save needs (30 seconds, addendum 843 item 2(b)) is no short timer: drain reaches it
+    fireTimers: async()=>{ const all=[...timers.entries()].filter(([,t])=>!(t.ms>=30000)); for(const [id,t] of all){ timers.delete(id); t.f(); } await settle(); },
     // fire timers until none is left, each moving the clock by its own delay (the lease's busy retries wait on these)
     drain: async(max=40)=>{ for(let k=0;k<max&&timers.size;k++){ const all=[...timers.entries()];
       for(const [id,t] of all){ timers.delete(id); clock.now += t.ms||0; t.f(); } await settle(); } },

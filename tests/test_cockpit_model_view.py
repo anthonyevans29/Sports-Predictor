@@ -646,6 +646,20 @@ def test_a_card_that_lists_the_game_at_another_start_lifts_nothing_said_of_the_o
     assert OFF in after(tmp_path, (hourly(TEN, status="postponed"), HOST), (new, HOST))
     assert HELD in after(tmp_path, (hourly(TEN, mark="reversed"), HOST), (new, HOST))
     assert OFF in after(tmp_path, (hourly(start="2027-01-16T17:30:00", status="postponed"), HOST))       # off, and given its new start
+    held = after(tmp_path, (hourly(start="2027-01-16T17:30:00", mark="reversed"), HOST))
+    assert HELD in held and "%" not in held                             # and so with a mark: it holds the game at whatever start it names
+
+
+def test_the_start_that_counts_is_the_newest_comparisons(tmp_path):
+    """The day's list has the old start and a later comparison the new one. The hour's card without the mark lifts the hold where it
+    lists the game at the new start, and lifts nothing where it still has the old one."""
+    old, new, one = KO.isoformat(), "2027-01-16T17:30:00", "2027-01-16T13:05:00Z"
+    slate = [compared(9, 5), compared(12, 0, ko=datetime.fromisoformat(new))]
+    for docs in (slate, slate[::-1]):
+        out = after(tmp_path, (hourly(one, start=old, mark="reversed"), HOST), (hourly(start=new), HOST), docs=docs)
+        assert HELD not in out and "61.2%" in out
+        out = after(tmp_path, (hourly(one, start=new, mark="reversed"), HOST), (hourly(start=old), HOST), docs=docs)
+        assert HELD in out and "%" not in out
 
 
 def test_a_card_that_the_other_tab_cannot_draw_still_holds_its_game(tmp_path):
@@ -665,6 +679,69 @@ def test_a_card_this_view_cannot_read_stops_nothing_else(tmp_path):
                stubs="const drawn=[]; function renderWindow(d){ drawn.push(d.fixtures.length); }\n" + _fn(html, "ingestWindowText"))
     assert got == [True, False, True, [4, 1], 2]
     assert "ingestWindowText(w.text,w.name)" in html                             # a load passes the folder, which says whose ids they are
+
+
+def ways_in(tmp_path, way, *loads, cover=COVER):
+    """The page's own `loadDocs` behind each of the two ways in that take every file at once: the prediction-file picker, and the button
+    that reads with a token. Each load is {name: document or text}. After each: (what the view shows, the button's note, the
+    Next 24h line, the tab the page lands on, the files refused, the slate's rows, the summary line)."""
+    html = _cockpit()
+    picker = re.search(r'\$\("predFile"\)\.addEventListener\("change",.*?\n\}\);', html, re.S).group(0)
+    text = [{n: d if isinstance(d, str) else json.dumps(d) for n, d in files.items()} for files in loads]
+    press = """for(const files of loads){ tab=null; $("mirrorNote").textContent="";
+      if(way==="picker") await $("predFile").on.change({target:{files:Object.entries(files).map(([name,t])=>({name,text:async()=>t}))}});
+      else{ served=files; await loadLatestFromHost(); }
+      drawModelCards(); out.push([$("modelCards").innerHTML,$("mirrorNote").textContent,$("nextSummary").textContent||"",tab,refusedFiles.slice(),rows.length,$("summary").textContent||""]); }"""
+    got = page(tmp_path, f"""const loads={json.dumps(text)}, way={json.dumps(way)}, out=[]; let served={{}}; coverageDoc={json.dumps(cover)}; Date.now=()=>Date.parse("2027-01-16T14:30:00Z");
+      for(const x of ["mirrorToken","mirrorRepo"]) $(x).value=""; globalThis.fetch=async url=>{{ const n=decodeURIComponent(url.split("/").pop()), list=Object.keys(served).map(name=>({{type:"file",name}}));
+        return n==="latest"?{{ok:true,json:async()=>list}}:{{ok:served[n]!=="gone",text:async()=>served[n]}}; }};
+      (async()=>{{ {press} say(out); }})();""", stubs="""let rows=[], shadowRows=[], fileParlays=null, refusedFiles=[], fileMetas=[], sampleNS=null, sportLabel="", tab=null, coverageName="", coverageNote="";
+      function lsGet(k){ return k==="bd_mirror_token"?"t":null; } function lsSet(){} const MIRROR_TOKEN_KEY="bd_mirror_token", MIRROR_REPO_KEY="r", MIRROR_REPO_DEFAULT="o/r";
+      function normalize(d){ return (d.predictions||d.fixtures||[]).map(p=>({fileDesk:p.desk,sport:d.sport})); } function normalizeShadow(){ return []; } function autoClaim(){ return null; }
+      function renderLedgerExportsLine(){} function policy(){} function renderCard(){} function renderShadow(){} function renderToday(){} function todayFailed(){} function setTab(m){ tab=m; }
+      function renderWindow(d){ d.fixtures.map(f=>f.market); $("nextSummary").textContent=d.fixtures.length+" games"; }
+    """ + "\n".join(_fn(html, n) for n in ("ingestWindowText", "takeWindowCards", "takeCoverage", "loadDocs", "loadLatestFromHost")) + picker)
+    return [[words.shown(x[0]), *x[1:]] for x in got]
+
+
+@pytest.mark.parametrize("way", ["picker", "token"])
+@pytest.mark.parametrize("mark", ["reversed", "mismatch"])
+def test_a_hold_that_only_the_card_carries_is_seen_on_every_way_in(tmp_path, way, mark):
+    """867 item 1(d): "THE TOKEN BUTTON AND THE PREDICTION-FILE PICKER HAND AN HOURLY CARD TO THE CARD's OWN READER, as the
+    connector's buttons do, so that a hold which only the card carries is seen on every way in." Whatever its place among the files."""
+    slate, held, clear = compared(9, 5), hourly(mark=mark), hourly()
+    for files in ({"soccer_PL.json": slate, "window_24h.json": held}, {"window_24h.json": held, "soccer_PL.json": slate}):
+        shown, note, line, tab, refused, n, _ = ways_in(tmp_path, way, files)[0]
+        assert HELD in shown and "%" not in shown and "Recommendation:" not in shown
+        assert (line, tab, refused, n) == ("1 games", True, [], 1)
+        assert "refused" not in note and (way == "picker" or note.endswith(" · window card 1"))
+    shown = ways_in(tmp_path, way, {"soccer_PL.json": slate, "window_24h.json": clear})[0][0]
+    assert HELD not in shown and "61.2%" in shown
+
+
+@pytest.mark.parametrize("way", ["picker", "token"])
+def test_a_card_loaded_by_itself_leaves_the_slate_and_opens_its_own_tab(tmp_path, way):
+    slate = {"soccer_PL.json": compared(9, 5)}
+    cover = {**COVER, "kind": "coverage_v1"}
+    got = ways_in(tmp_path, way, slate, {"window_24h.json": hourly(mark="reversed")}, {"window_24h.json": hourly(), "coverage.json": cover})
+    assert [x[3] for x in got] == [True, "next", "today"] and [x[5] for x in got] == [1, 1, 1]
+    assert "61.2%" in got[0][0] and HELD in got[1][0]
+
+
+@pytest.mark.parametrize("way", ["picker", "token"])
+def test_what_is_no_card_goes_where_it_went(tmp_path, way):
+    """A file without the Desk's blocks is refused as before, whatever its name; and a card that was not read is not counted."""
+    bare = {"sport": "nhl", "fixtures": [{"home_team": "a", "away_team": "b"}]}
+    for name in ("soccer_PL.json", "window_24h.json"):                  # a file that is no JSON stops the load and is named, a card's too
+        assert name in ways_in(tmp_path, way, {name: "{torn"})[0][-1]
+    got = ways_in(tmp_path, way, {"window_24h.json": bare, "soccer_PL.json": compared(9, 5)}, {"soccer_PL.json": compared(9, 5), "window_24h.json": "gone"},
+                  {"soccer_PL.json": compared(9, 5), "window_24h.json": {"window": {}, "fixtures": {}}})
+    assert [x.split("/")[-1] for x in got[0][4]] == ["window_24h.json"] and "61.2%" in got[0][0]
+    assert [x[2] for x in got] == ["", "", ""] and (way == "picker" or all(x[1].count(" · window card 0") == 1 for x in got))
+    torn = {"window": {}, "fixtures": [None]}                           # the Next 24h tab could not draw it: it says so, and it is not counted
+    got = ways_in(tmp_path, way, {"soccer_PL.json": compared(9, 5), "window_24h.json": torn})[0]
+    assert got[2].startswith("Could not read window card") and "61.2%" in got[0] and (way == "picker" or " · window card 0" in got[1])
+    assert "ingestWindowText(f.text,f.name)" in _fn(_cockpit(), "takeWindowCards")      # the folder goes with it: it says whose ids they are
 
 
 def sitting(tmp_path, *steps, now="2027-01-16T15:45:00Z", cover=COVER):
@@ -704,6 +781,19 @@ def test_a_held_game_stays_held_when_the_file_that_said_it_is_replaced(tmp_path)
     assert HELD not in other[0] and WAS_HELD not in other[1]            # another machine's id is another game's
 
 
+def test_a_file_without_comparisons_stops_no_other_files_word(tmp_path):
+    """The files stand in the folder's order, and the first may be a list without a model, a shadow's or the laptop's."""
+    marked = run_of(25, "reversed")
+    for first in ({"sport": "nhl", "fixtures": []}, {"predictions": None}, None, {**compared(9, 5), "engine": "model_shadow"}):
+        got = sitting(tmp_path, ({"host/latest/a.json": first or {}, **DAY, **marked}, None, None), ({**DAY, **NEXT}, None, None))
+        assert HELD in got[1][0], first
+    got = sitting(tmp_path, ({"laptop/latest/a.json": compared(9, 5), **DAY, **marked}, None, None), ({**DAY, **NEXT}, None, None))
+    assert HELD in got[1][0]
+    one = run_of(25, "reversed")["closing_SOCCER.json"]
+    one["predictions"].insert(0, None)                                  # nor does a row that is none
+    assert HELD in sitting(tmp_path, ({"closing_SOCCER.json": one}, None, None), ({**DAY, **NEXT}, None, None))[1][0]
+
+
 @pytest.mark.parametrize("before", ["card", "run"])
 def test_what_lifted_a_hold_is_kept_as_the_hold_is(tmp_path, before):
     """The run before kick-off read the sides again and priced the game. The next kick-off's file takes its place: the hold it
@@ -729,6 +819,12 @@ def test_the_last_match_day_goes_by_the_newest_word_on_the_mark(tmp_path):
     late = (hourly(TWO, start=moved.isoformat()), HOST)
     got = sitting(tmp_path, (DAY, (hourly(TEN, mark="mismatch"), HOST), None), (DAY, late, None), (DAY, None, there), (SUNDAY, None, there), now="2027-01-16T21:00:00Z")
     assert [WAS_HELD in x[1] for x in got] == [False] * 4 and "61.2%" in got[2][1] and "61.2%" in got[3][1]
+    # the result is the held game by its id, though it was played at another start; or by its teams and start, though the id is another
+    for mid, start in ((1, KO + timedelta(hours=3)), (71, KO)):
+        done = results([result(mid, "Aldmere", "Brackwell", GOOD["p"], (2, 1), date=start.isoformat())], "2027-01-16")
+        assert WAS_HELD in sitting(tmp_path, (DAY, held, None), (SUNDAY, None, done))[1][1]
+    done = results([result(71, "Aldmere", "Brackwell", GOOD["p"], (2, 1), date=(KO + timedelta(hours=3)).isoformat())], "2027-01-16")
+    assert WAS_HELD not in sitting(tmp_path, (DAY, held, None), (SUNDAY, None, done))[1][1]
     elsewhere = (hourly(TWO, mark="reversed", home="Garston", away="Hexby"), HOST)
     assert WAS_HELD not in sitting(tmp_path, (DAY, elsewhere, None), (SUNDAY, None, PLAYED))[1][1]
 

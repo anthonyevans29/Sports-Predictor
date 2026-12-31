@@ -70,6 +70,13 @@ Q.look=async()=>{ const db=seedOf(s1()), see=()=>Object.keys(head(db).look_unans
 const LOST={...GRADE,result:"loss",units_returned:0,claim_units_returned:0}, PUSHED={...GRADE,result:"push",units_returned:1,claim_units_returned:1}, VOID={status:"void",void_redated:"void: re-dated",ticket_result:"push",units_returned:1,claim_units_returned:1};
 const legs=(...xs)=>xs.map((x,i)=>leg({id:"L"+(i+1),game:`g${i} a @ g${i} h`,match_id:i+1,...CL,...x})), EXEC={exec_mode:"close_default"};
 Q.old=async()=>{ const o={}; for(const [k,a,b] of [["loss",s1({...LOST,...closing(0.55)}),s1(EARLY)],["push",s1({...PUSHED,...closing(0.55)}),s1(EARLY)],["win",s1(GR),s1(EARLY)],["ticket",legs({...LOST,ticket_result:"loss"},{...LOST,ticket_result:"loss",result:"win"}),legs(EARLY,EARLY)],["moved",legs(VOID,VOID),legs(EARLY,EARLY)]]) o[k]=await meet(a,b); return o; };
+// one ticket on two devices: this one settled it with its own press on both legs; the other pressed (and filled) what was left once
+// leg 1 was void there, later. `ids`: under one ticket id, and under two (claimed two days before: the copies meet in the collapse)
+Q.whole=async()=>{ const o={}, by=(px,h)=>({...EARLY,exec_market_p:px,executed_at:AT(h)}), F=makeTab(makeDb()).ev("ticketReturns"), WIN={status:"graded",result:"win",graded_date:"2026-11-10"};
+  for(const [k,x] of [["one",{}],["two",{id2:"P-2026-11-07-g0+g1",log_date:"2026-11-07",claim_at:AT(-2900)}]]) for(const [who,m] of [["later",30],["older",-30]]){ const mine=legs({...WIN,...by(0.57,-90),updated_at:AT(0)},{...WIN,...by(0.59,-90),updated_at:AT(0)}), {id2,...y}=x; for(const c of mine) Object.assign(c,F(mine));
+    const its=legs({...y,...VOID,ticket_result:undefined,units_returned:undefined,claim_units_returned:undefined,updated_at:AT(m)},{...y,...by(0.58,-20),order_type:"limit",fill_price:0.35,fill_recorded_at:AT(-10),updated_at:AT(m)}).map((c,i)=>id2?{...c,parlay_id:id2,id:"T"+i}:c);
+    const db=seedOf(mine), T=wtab(db); await settle(); at(db,12); T.ctx.__inc={calls:its}; await run(T,T.ev("importLedgerDoc(__inc)")); const L=await last(db), f=c=>[c.exec_mode==="operator_early",c.exec_market_p,c.units_returned]; T.ctx.__l=JSON.parse(JSON.stringify(L.calls));
+    o[k+" "+who]={paid:F(mine).units_returned,now:L.calls.map(f),ids:new Set(L.calls.map(c=>c.parlay_id)).size,again:T.ev("ticketReturns(__l).units_returned"),aside:((setAside(T)||{}).calls||[]).map(c=>[c.exec_market_p,c.void_redated?"void":c.status])}; } return o; };
 // a Kalshi fill corrected by hand in the export: one version whole, the other set aside
 Q.fee=async()=>{ const o={}, F=x=>({id:"k1",ticker:"T",qty:10,updated_at:AT(0),open_fee:1.7,close_fee:0,fees:1.7,pnl_pre:5,pnl_net:3.3,...x}); for(const [k,x] of [["all",{open_fee:0.17,fees:0.17,pnl_net:4.83}],["net",{pnl_net:4.83}],["older",{open_fee:0.17,fees:0.17,pnl_net:4.83,updated_at:AT(-9)}],["same",{}]]){
     const db=makeDb(); seedStore(db,Object.assign(book([],[],{rev:15}),{fills:[F()]}),15); const T=makeTab(db); await settle(); const t=await bring(T,[],[F(x)]); await T.drain(); const f=y=>[y.open_fee,y.fees,y.pnl_net]; o[k]={now:(await last(db)).fills.map(f),aside:((setAside(T)||{}).fills||[]).map(f),told:/took a fee or a corrected figure/.test(t)}; } return o; };
@@ -189,6 +196,16 @@ def test_a_settled_bet_that_takes_the_press_sets_its_old_version_aside(got, bet,
     n = 2 if bet in ("ticket", "moved") else 1
     assert [c["early"] for c in o["s"]] == [True] * n and [c["early"] for c in o["aside"]] == [False] * n
     assert [c["exec"] for c in o["aside"]] == [0.5] * n and f"{n} other version(s) of a record" in o["said"]
+
+
+@pytest.mark.parametrize("ids", ["one", "two"])
+@pytest.mark.parametrize("stamp", ["later", "older"])
+def test_a_settled_ticket_keeps_one_devices_press_on_every_leg(got, ids, stamp):
+    """847 2(g): "A TICKET IS ONE BET". The other device pressed what was left of it once a leg was void there: that press is no
+    whole ticket's, so the settled one keeps its own, its return with it, and the other is set aside."""
+    o = _of(got, "whole")[f"{ids} {stamp}"]
+    assert o["now"] == [[True, 0.57, 2.9735], [True, 0.59, 2.9735]] and o["paid"] == o["again"] == 2.9735 and o["ids"] == 1
+    assert sorted(o["aside"]) == [[0.5, "void"], [0.58, "open"]]
 
 
 def test_a_fill_corrected_by_hand_comes_in_whole(got):

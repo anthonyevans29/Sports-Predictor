@@ -4164,11 +4164,16 @@ function ledgerLoses(x,y,kind){
 }
 // the tickets both lists hold: which side settled it (`side`), which side is later (`lead`)
 function ledgerLast(legs){ return Math.max(0,...legs.map(c=>Date.parse(c.updated_at)||0)); }
+// whose fill and whose execution a ticket takes: the later side's where every leg still in the ticket holds one there, else
+// the other's (a leg void on one device before the press has none there): never one leg from each. `settled`: the legs of
+// the side that settled it, which say what legs are still in it
+function ledgerTicketLead(sl,ll,settled){ const leg=c=>c.sport+"|"+c.game, on={s:sl,l:ll}, lead=ledgerLast(ll)>ledgerLast(sl)?"l":"s", legs=settled||sl.concat(ll), out=new Set(legs.filter(c=>c.void_redated).map(leg)),
+  whole=has=>[lead,lead==="s"?"l":"s"].find(w=>legs.every(c=>out.has(leg(c))||on[w].some(x=>leg(x)===leg(c)&&has(x))))||lead; return {lead,fill:whole(ledgerFilled),early:whole(ledgerEarly)}; }
 function ledgerTickets(sa,la){
   const by=cs=>{ const m=new Map(); for(const c of (cs||[])) if(c.call_type==="parlay_leg"&&c.parlay_id) m.set(c.parlay_id,(m.get(c.parlay_id)||[]).concat([c])); return m; };
-  const S=by(sa), T=new Map(), last=ledgerLast;
-  for(const [id,ll] of by(la)){ const sl=S.get(id); if(!sl) continue; const ss=ticketSettled(sl), ls=ticketSettled(ll), lead=last(ll)>last(sl)?"l":"s";
-    T.set(id,{lead,side:ss&&ls?lead:ss?"s":ls?"l":null}); }
+  const S=by(sa), T=new Map();
+  for(const [id,ll] of by(la)){ const sl=S.get(id); if(!sl) continue; const ss=ticketSettled(sl), ls=ticketSettled(ll), side=ss&&ls?ledgerTicketLead(sl,ll).lead:ss?"s":ls?"l":null;
+    T.set(id,{...ledgerTicketLead(sl,ll,side&&(side==="s"?sl:ll)),side}); }
   return T;
 }
 // `stay`: the version that is kept whatever the stamps say (a leg whose game moved, at an import; the copy the collapse
@@ -4181,14 +4186,14 @@ function ledgerPick(s,l,kind,stay,t){
   else if(isFinite(tl)) late=l;
   else if(isFinite(ts)) late=s;
   else late=kind==="calls"?better(s,l):s;
-  const old=late===s?l:s, lead=t&&t.lead?(t.lead==="s"?s:l):late, next=lead===s?l:s, one=kind==="fills"||ledgerOneBet(s,l), settled=!!(t&&t.side);
+  const old=late===s?l:s, lead=t&&t.lead?(t.lead==="s"?s:l):late, next=lead===s?l:s, of=k=>t&&t[k]?(t[k]==="s"?s:l):lead, one=kind==="fills"||ledgerOneBet(s,l), settled=!!(t&&t.side);
   // (c): a grade over an open copy or a void; a leg void as re-dated over one still in its ticket (one with no match id is
   // asked again at each intake while its ticket is open, gradeLedger, so there a result goes by the stamp: 856 item 3(a))
   const stands=kind==="calls"&&late.status!=="graded"&&(old.status==="graded"||(one&&pushedLeg(old)&&!pushedLeg(late)&&(old.match_id!=null||late.result==null)));
   const base=settled?(t.side==="s"?s:l):stay||(stands?old:late); let x=base, plain=null;
-  const take=(keys,from)=>{ for(const k of keys){ const v=from?from[k]:lead[k]??next[k]; if(from?v!==x[k]:v!=null&&v!==x[k]) x={...x,[k]:v}; } };
+  const take=(keys,from)=>{ for(const k of keys){ const f=keys===LEDGER_FILL?of("fill"):lead, v=from?from[k]:f[k]??(f===s?l:s)[k]; if(from?v!==x[k]:v!=null&&v!==x[k]) x={...x,[k]:v}; } };
   if(kind==="fills") take(LEDGER_FEE);
-  else if(one){ const leg=x.call_type==="parlay_leg", single=x.status==="graded"&&!leg, done=leg&&(settled||ticketSettled([x])), w=x===s?l:s, y=ledgerEarly(lead)?lead:next, r=lead.close_ref||next.close_ref;
+  else if(one){ const leg=x.call_type==="parlay_leg", single=x.status==="graded"&&!leg, done=leg&&(settled||ticketSettled([x])), w=x===s?l:s, e=of("early"), y=ledgerEarly(e)?e:e===s?l:s, r=lead.close_ref||next.close_ref;
     take(LEDGER_FILL);
     if(leg&&!done&&x.status==="open"&&x.result==null&&w.result!=null&&ledgerOneGame(s,l)!==false) take(["result","graded_date","legacy_join"].filter(k=>w[k]!=null),w);      // (iii)
     const close=single&&!!r&&ledgerClose(r)!==ledgerClose(x.close_ref), press=ledgerEarly(y)&&!ledgerAlike(x,y,LEDGER_EARLY);
@@ -4370,9 +4375,10 @@ function ledgerAsideTabs(lost,gone){
 // page's own save, Dedupe) stays as it was (#1294). `gone`: the copies dropped; `lost`: a kept one's version with its old
 // figures; `names`: which was kept over which
 function ledgerCollapse(L){
-  const gone=[], lost=[], names=[], again=new Map(), own=new Map(), fills=(L.fills||[]).slice(), last=id=>ledgerLast(L.calls.filter(c=>c.parlay_id===id)); let untold=0;
+  const gone=[], lost=[], names=[], again=new Map(), own=new Map(), fills=(L.fills||[]).slice(), legs=id=>L.calls.filter(c=>c.parlay_id===id); let untold=0;
   const d=enforceLedger(L,(keep,other)=>{
-    const was=again.get(keep), mine=own.get(keep)||keep, p=ledgerPick(keep,other,"calls",keep,keep.parlay_id?{lead:last(other.parlay_id)>last(keep.parlay_id)?"l":"s"}:null);
+    const was=again.get(keep), mine=own.get(keep)||keep, kl=keep.parlay_id&&legs(keep.parlay_id),
+      p=ledgerPick(keep,other,"calls",keep,kl?ledgerTicketLead(kl,legs(other.parlay_id),ticketSettled(kl)?kl:null):null);
     gone.push(other); names.push(`${keep.id} over ${other.id}`+(other.log_date&&other.id===keep.id?` of ${other.updated_at||"no stamp"}`:"")); own.set(p.x,mine); if(!p.conflict) return p.x;      // `own`: of three copies, the kept one as it was held
     if(ledgerUntold(keep,other)) untold++; if(p.lost.includes(keep)&&!lost.includes(mine)) lost.push(mine);
     if(p.plain||was) again.set(p.x,{plain:was&&was.plain||p.plain,s:was?was.s:keep,l:other});

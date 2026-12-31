@@ -3499,6 +3499,7 @@ def test_review_round_five_same_commit_order_renames_and_locked_validation(sandb
     assert plan["run"] == [] and plan["undetermined"] == ["migrate_a_consumer.py", "migrate_z_prerequisite.py"]
     assert plan["renamed"] == {"migrate_new_name.py": "migrate_old_name.py"}
     assert "migrate_new_name.py" not in plan["new"] and "migrate_new_name.py" in plan["modified"]
+    assert "migrate_old_name.py" not in plan["modified"]                  # a rename's source is gone (820 item 3(c))
     seen = []
     real_lock = c.db_lock
 
@@ -4880,6 +4881,74 @@ def test_950_a_new_migration_in_the_range_clears_the_warning_and_a_modified_one_
     monkeypatch.setattr(c, "REPO", repo2)
     mod = sp_deploy.migration_plan(base2, g2("rev-parse", "HEAD"), ["migrate_old.py", "src/db/schema.py"])
     assert mod["modified"] == ["migrate_old.py"] and mod["run"] == [] and mod["schema_changed_no_migration"] is True
+
+
+def test_820_a_migration_the_range_deletes_is_named_on_the_deletion_line_alone(sandbox, monkeypatch):
+    """ARCHITECT 2026-12-28, addendum 820 item 3(c) (#1392): the planner's list of migrations MODIFIED held the files a
+    range deleted, so the deploy announced a deleted file twice, once wrongly (v1.6.16..358fd2cf: the eleven of 768 on
+    the deletion line and again as MODIFIED). `changed` here is the deploy's own `git diff --name-only`. A deleted
+    migration is on the deletion line alone; a migration the range changed and kept is still MODIFIED, a deleted-then-
+    re-added one included; the lineage rule is untouched (any deletion still sets lineage unknown)."""
+    import subprocess
+
+    import sp_deploy
+
+    def mk(name):
+        repo = sandbox / name
+        repo.mkdir()
+
+        def g(*a):
+            return subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                                  check=True, capture_output=True, text=True).stdout.strip()
+        g("init", "-q", "-b", "main")
+        (repo / "migrate_gone.py").write_text("print('gone')\n")
+        (repo / "migrate_kept.py").write_text("print('kept')\n")
+        (repo / "migrate_same.py").write_text("print('same')\n")
+        g("add", "-A")
+        g("commit", "-q", "-m", "base")
+        return repo, g, g("rev-parse", "HEAD")
+
+    def plan(repo, g, base):
+        head = g("rev-parse", "HEAD")
+        monkeypatch.setattr(c, "REPO", repo)
+        return sp_deploy.migration_plan(base, head, g("diff", "--name-only", base, head).splitlines())
+
+    repo, g, base = mk("only-deleted")                                   # a range whose one migration change is a delete
+    g("rm", "-q", "migrate_gone.py")
+    g("commit", "-q", "-m", "delete")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == [] and p["new"] == [] and p["run"] == [] and p["forward"]
+
+    repo, g, base = mk("deleted-and-modified")                           # a delete beside a modified migration
+    g("rm", "-q", "migrate_gone.py")
+    (repo / "migrate_kept.py").write_text("print('kept, edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "delete one, edit one")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == ["migrate_kept.py"] and p["new"] == [] and p["run"] == []
+
+    repo, g, base = mk("odd-name")                                       # a name the deletion line cannot carry
+    (repo / "migrate_odd-name.py").write_text("print('odd')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "odd")
+    base = g("rev-parse", "HEAD")
+    (repo / "migrate_odd-name.py").write_text("print('odd, edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "edit odd")
+    p = plan(repo, g, base)
+    assert p["modified"] == ["migrate_odd-name.py"] and p["deleted_migrations"] == []     # never dropped in silence
+
+    repo, g, base = mk("deleted-then-readded")                           # present at both ends: still modified
+    g("rm", "-q", "migrate_gone.py")
+    g("commit", "-q", "-m", "delete")
+    (repo / "migrate_gone.py").write_text("print('gone, back and edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "re-add")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == ["migrate_gone.py"] and p["new"] == [] and p["run"] == []
 
 
 def test_950_no_schema_change_never_runs_the_ancestry_check_on_the_empty_path(sandbox, monkeypatch):

@@ -133,7 +133,7 @@ sp-pl-midweek-grade (addendum 669 item 3) and the template sp-inferred@ (634
 item 5) among them, each to the architect's own
 enabling block. `sp-availability-daily`,
 `sp-nba-daily` and `sp-tennis-daily` reached `main` after v1.6.4; their enablement
-is the architect's block (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
+is the architect's block, sp-tennis-daily's on 2026-12-31 (addendum 838) (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
 addendum 271 item 3(h); addendum 284 item 1(b)).
 
 | Timer | Runs | When |
@@ -146,7 +146,7 @@ addendum 271 item 3(h); addendum 284 item 1(b)).
 | sp-nfl-lines · sp-nfl-grade · sp-nfl-prematch | chains of those names | daily 15:00 · Mon, Tue, Fri 10:00 · Thu 18:00, Sun 14:00 |
 | sp-nhl-daily · sp-intl-daily · sp-availability-daily | chains of those names | 16:00 · 07:20 · 08:45 |
 | sp-nba-daily | chain nba-daily | 06:47 |
-| sp-tennis-daily | chain tennis-daily | 06:53 |
+| sp-tennis-daily | chain tennis-daily (enabled on the host 2026-12-31 by the architect's block, addendum 838) | 06:53 |
 | sp-ncaa-market · sp-ncaa-schedule · sp-mlb-history | chains of those names | Tue-Fri 16:00, Sat 13:00 · 10:35, 22:35 · 10:30 |
 | sp-weekly-fullseason · sp-exports-squash | chain weekly-fullseason · mirror squash | Sun 06:00 · Sun 06:10 |
 | sp-window · sp-cup-observe · sp-closing-watch | chain window · `observe-cup-lineups` · closing watch | :05 · every 5 min (both in hours 00-03, 06-23) · every minute |

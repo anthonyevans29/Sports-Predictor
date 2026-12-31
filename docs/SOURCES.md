@@ -152,7 +152,7 @@ its catch-up with --apply on the laptop.
   variants, sync-matches ATP and WTA, kalshi-probe, kalshi-replay and kalshi-history
   (src/ingestion/kalshi_sync.py, src/ingestion/kalshi_history.py). No key.
 - **Host:** the soccer, NFL, NHL, NBA and NCAA chains, the window, the freshen chains and the closings;
-  ncaamb-daily from 2026-12-04 (addendum 648 item 1(e)); tennis-daily is held; the bootstrap's run (deploy/hosting/bootstrap.py) by hand.
+  ncaamb-daily from 2026-12-04 (addendum 648 item 1(e)); tennis-daily from 2026-12-31 (addendum 838); the bootstrap's run (deploy/hosting/bootstrap.py) by hand.
 - **Laptop:** routine steps 5 and 14.1 to 15.2; mlb-closing's sync-kalshi.
 - **By hand:** scripts/kalshi_event_probe.py, scripts/kalshi_history_probe.py, scripts/basketball_source_probe.py
   (section iii), scripts/tennis_source_probe.py, scripts/tennis_certification_receipt.py, and

@@ -348,6 +348,9 @@ def test_346_record_on_a_copy_writes_the_two_registry_files_and_never_touches_th
     """The read is the COPY's: the app's store is changed after the copy is taken (after3 back to SCHEDULED, so a read
     of it would be incomplete and refused), and the record still completes on the copy. The registry files are the
     ledger and ids/intl-elo-v2.confirm.txt (tmp paths here); the copy's bytes are the same before and after."""
+    from src.ingestion import intl_venues as iv
+    (tmp_path / "lines.json").write_text('{"lines": []}')       # with a ruled line --record needs --before (#336)
+    monkeypatch.setattr(iv, "LINES_PATH", tmp_path / "lines.json")
     ids = sorted([world["after1"], world["after2"], world["after3"]])
     reg_dir = tmp_path / "registry"
     ids_dir = reg_dir / "ids"

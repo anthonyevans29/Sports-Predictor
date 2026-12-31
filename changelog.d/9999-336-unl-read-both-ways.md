@@ -1,0 +1,8 @@
+## 2026-12-31 (#9999: 336-unl-read-both-ways — intl-elo-v2's confirmation read is reported both ways, and its provenance receipt (ARCHITECT 2026-10-23, addenda 159 item 2, 160 item 3; 2026-12-31, addendum 857 item 1(i); #336, #220))
+- **cli.py `intl-elo-confirm --before COPY [--venues-dir DIR] [--by-id-dir DIR]`:** the read BOTH WAYS. The stored side is the `neutral_v3` column of a copy made before `intl-venue-override --apply`, as it stands there; the corrected side is the store that is read.
+  - It prints each line whole with its own naive rates, how many cohort fixtures the two price differently and the largest single difference, the flags that differ, and any game that differs in more than its flag.
+  - `--record` takes the corrected line. While the ruled venue table holds a line it is refused without `--before`; with it, it is refused while a flag the read uses is not the one the table gives.
+  - Without `--before` the console is what it was, byte for byte.
+- **cli.py `unl-provenance-receipt --export-dir DIR [...] [--db COPY]`:** new, read-only: the read's inputs per cohort fixture, the last shadow file before each kickoff, the fixtures whose stored flag changed after it with the replayed price beside the saved one, and the missing files.
+- **src/walters/intl_both_ways.py, src/walters/intl_provenance.py:** new. **src/walters/intl_shadow.py:** the walk and the read of a copy are functions of their own, which both commands use; the frozen method is untouched. **src/ingestion/intl_venues.py:** the re-derivation's result lists the rows it leaves as stored.
+- **tests/test_unl_read_both_ways.py:** 29 cases, with invented countries, grounds and games. Nothing was run on a stored game.

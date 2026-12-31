@@ -612,7 +612,7 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
         src = Sources(lines, answers, two_grounds(lists))
     except (VenueError, vb.ByIdRefused) as e:
         raise OverrideRefused(f"{str(e).removeprefix('REFUSED: ')}; nothing written") from None
-    out = {"rows_read": len(rows), "flag_changed": [], "rule_only": 0, "unchanged": 0, "applied": False,
+    out = {"rows_read": len(rows), "flag_changed": [], "left": [], "rule_only": 0, "unchanged": 0, "applied": False,
            "lines": lines, "bases": Counter(), "ids": defaultdict(set), "fails": defaultdict(Counter),
            "kept_in": kept_in, "venues_dir": venues_dir, "two_grounds": src.two_grounds}
     if cohort_ids is None:
@@ -636,7 +636,8 @@ def _rederive(s, apply: bool, cohort_ids: set[int] | None, venues_dir, kept_in) 
         if why in FAILS:
             out["fails"][v.venue_id][why] += 1
         if why == NOT_ASKED:
-            continue                                   # nothing is known of the condition yet: the row stays as stored
+            out["left"].append(mid)                    # nothing is known of the condition yet: the row stays as stored
+            continue
         if flag == v.neutral_v3 and rule == v.rule:
             out["unchanged"] += 1
             continue

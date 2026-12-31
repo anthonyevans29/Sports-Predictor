@@ -6806,6 +6806,47 @@ def unl_shadow_grade_cmd(days):
         print(f"             {_vs_line(b.get('vs_close'))}")
 
 
+@cli.command("unl-provenance-receipt")
+@click.option("--export-dir", "export_dirs", multiple=True, required=True,
+              help="A folder of unl_shadow_*.json files, flat or with dated <YYYY-MM-DD>/ folders; give it once per "
+                   "place the files are in (429 item 1(c)). A latest/ folder is refused (232 item 2(c)).")
+@click.option("--db", "db", default=None,
+              help="A .backup copy of the database OUTSIDE data/ (law 5; addendum 346's fence, as intl-elo-confirm "
+                   "--db): opened mode=ro + immutable=1, its path and sha256 printed. Without it the app's database is "
+                   "read mode=ro.")
+def unl_provenance_receipt_cmd(export_dirs, db):
+    """THE UNL PROVENANCE RECEIPT (ARCHITECT 2026-10-23, addendum 159 item 2; #336), read-only: per fixture of the
+    intl-elo-v2 confirmation cohort the stored result, the stored neutral_v3 and its ingest time, and the last shadow
+    file written before the kickoff with the flag it priced on; the fixtures whose stored flag changed after that file,
+    with the frozen method's replayed price beside the saved one; the missing files. A material difference is named TO
+    THE ARCHITECT ("nobody picks the better set"). It runs by the architect's block, on a pulled copy. It holds results
+    and provider flags, so it goes to the architect and never on an Issue or a PR."""
+    from src.walters import intl_provenance as ip
+    from src.walters import intl_shadow as us
+    from src.walters import registry as reg
+
+    try:
+        if db is not None:
+            r, _ = us.read_on_copy(db, lambda s: ip.receipt(s, export_dirs), nothing="no receipt printed",
+                                   echo=click.echo)
+        else:
+            from sqlalchemy.exc import DBAPIError as _DBAPIError
+
+            from src.db.database import ReadOnlyRefused, readonly_scope
+            try:
+                with readonly_scope() as s:
+                    r = ip.receipt(s, export_dirs)
+            except ReadOnlyRefused as e:
+                raise us.ShadowRefused(str(e).removeprefix("REFUSED: ")) from None
+            except _DBAPIError as e:
+                raise us.ShadowRefused(f"the app's database could not be read ({e.orig!r})") from None
+    except (us.ShadowRefused, reg.RegistryError) as e:
+        click.echo(f"REFUSED: {e}")
+        raise SystemExit(2)
+    for line in ip.lines(r):
+        click.echo(line)
+
+
 @cli.command("intl-elo-confirm")
 @click.option("--freeze-cohort", is_flag=True,
               help="Freeze the first 60 eligible fixture ids into the registry (once; needs >= 60 stored).")
@@ -6823,7 +6864,18 @@ def unl_shadow_grade_cmd(days):
                    "opened mode=ro + immutable=1, never created, refused under data/, as the app's configured "
                    "database, when missing, or with a -wal/-shm/-journal beside it; its path and sha256 are printed. "
                    "Serves the no-flag read and --record only (--freeze-cohort and --substitute are refused with it).")
-def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db):
+@click.option("--before", "before_db", default=None,
+              help="The read BOTH WAYS (160 item 3; 857 item 1(i)): a .backup copy made before intl-venue-override "
+                   "--apply, under --db's fence. Its flags give the stored side; the flags of the store that is read "
+                   "(--db, or the app's database) are the corrected side, which --record takes. --record needs it "
+                   "while the ruled venue table holds a line. Refused with --freeze-cohort and --substitute.")
+@click.option("--venues-dir", default="exports/intl_venues", show_default=True,
+              help="With --before: the saved /venues?country answers, as intl-venue-override reads them, for the guard "
+                   "that every flag the read uses is the ruled table's.")
+@click.option("--by-id-dir", default=None,
+              help="With --before: the kept by-id answers, as intl-venue-override reads them. Default: the folder "
+                   "by_id under --venues-dir.")
+def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db, before_db, venues_dir, by_id_dir):
     """intl-elo-v2 CONFIRMATION READ (doctrine #212, ARCHITECT 2026-10-02): the
     first 60 senior competitive national-team matches after the verdict,
     priced predict-then-update, scored by the plan (log-loss <= ln 3 AND <
@@ -6841,11 +6893,20 @@ def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db
     mlb_pitchers_gate.readonly_session (mode=ro + immutable=1), the copy's path and sha256 printed first; the registry
     write of --record lands in this checkout's docs/registry/ as before (commit it in a PR). With --db, --freeze-cohort
     and --substitute are REFUSED: "they are registry decisions made on the writer of record's own store, not on a
-    copy". Without --db nothing changes."""
+    copy". Without --db nothing changes.
+    --before COPY (#336; ARCHITECT 2026-10-23, addendum 160 item 3; 2026-12-31, addendum 857 item 1(i)): the read
+    reported BOTH ways, with or without --db (intl_both_ways). It adds the same read on the flags of a copy made before
+    intl-venue-override --apply, each line whole with its own naive rates, how many cohort fixtures the two price
+    differently and the largest difference, the flags that differ, and whether every flag the read uses is the one the
+    ruled venue table gives. --record stands on the corrected flags, the store's own: while the table holds a line it
+    is refused without --before, and with --before while a flag the read uses is not the table's (429 item 1(d)).
+    Without --before the read prints what it always did."""
     from collections import Counter
 
     from src.db.database import session_scope
     from src.timeutil import utc_now_naive
+    from src.ingestion import intl_venues as iv
+    from src.walters import intl_both_ways as bw
     from src.walters import intl_elo as ie
     from src.walters import intl_shadow as us
     from src.walters import registry as reg
@@ -6853,6 +6914,11 @@ def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db
         click.echo(f"REFUSED: --db reads a copy; {'--freeze-cohort' if freeze_cohort else '--substitute'} is a "
                    "registry decision made on the writer of record's own store, never on a copy (addendum 346 item "
                    "1). Nothing was read or written.")
+        raise SystemExit(2)
+    if before_db is not None and (freeze_cohort or substitute):
+        click.echo("REFUSED: --before is the read both ways' stored side; "
+                   f"{'--freeze-cohort' if freeze_cohort else '--substitute'} takes no copy. Nothing was read or "
+                   "written.")
         raise SystemExit(2)
     try:
         if freeze_cohort:
@@ -6905,38 +6971,18 @@ def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db
                            f"({rep['code']} {iso(rep['kickoff'])})")
             click.echo("  commit docs/registry/ in a PR")
             return
+        both, sha_before = {}, None
+        if before_db is not None:                      # the stored side first: its flags as that copy holds them
+            games, sha_before = us.read_on_copy(before_db, lambda s: ie.load(s, rule="v3")[0], option="--before",
+                                                note="the stored side: its flags alone are used", echo=click.echo)
+            both = {"before": games, "venues_dir": venues_dir, "by_id_dir": by_id_dir}
         if db is None:
-            r = us.confirmation_read()
+            r = us.confirmation_read(**both)
         else:
-            from sqlalchemy.exc import DBAPIError as _DBAPIError
-
-            from src.walters import mlb_pitchers_gate as _mpg
-            copy = us.check_copy(db)
-            try:
-                sha_before = us.copy_sha256(copy)
-            except OSError as err:
-                raise us.ShadowRefused(f"--db {copy}: the copy could not be hashed ({err!r}); nothing read, nothing "
-                                       "written")
-            click.echo(f"--db {copy} · sha256 {sha_before} · a .backup copy, opened "
-                       f"{_mpg.COPY_URI_QUERY.lstrip('?')} (the app's database is not read)")
-            try:
-                with _mpg.readonly_session(copy) as _s:
-                    r = us.confirmation_read(s=_s)
-                    try:                                   # only the two checks after the read (#940 item 2): a
-                        sha_after = us.copy_sha256(copy)   # registry read error inside confirmation_read is not the
-                        sides_after = us.copy_sidecars(copy)   # copy's, and surfaces as it does without --db
-                    except OSError as err:                 # deleted or unreadable mid-run (Codex P2, #938)
-                        raise us.ShadowRefused(f"--db {copy}: the copy could not be re-read after the read ({err!r}); "
-                                               "nothing recorded") from None
-            except _DBAPIError as err:
-                raise us.ShadowRefused(f"--db {copy}: the copy could not be read ({err.orig!r}); nothing recorded")
-            if sides_after:                                # committed pages the immutable open ignored (Codex P2, #938)
-                raise us.ShadowRefused(f"--db {copy} changed during the read: {', '.join(sides_after)} appeared "
-                                       "beside it, which immutable=1 ignores; nothing recorded")
-            if sha_after != sha_before:
-                raise us.ShadowRefused(f"--db {copy} changed during the read (sha256 {sha_before[:16]}… before, "
-                                       f"{sha_after[:16]}… after): the read is not tied to the printed copy; "
-                                       "nothing recorded")
+            r, sha = us.read_on_copy(db, lambda s: us.confirmation_read(s=s, **both), echo=click.echo)
+            if sha == sha_before:
+                raise us.ShadowRefused("--before and --db are the same copy: the stored side is a copy made before "
+                                       "intl-venue-override --apply (857 item 1(i)); nothing recorded")
     except (us.ShadowRefused, reg.RegistryError) as e:
         click.echo(f"REFUSED: {e}")
         raise SystemExit(2)
@@ -6949,6 +6995,9 @@ def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db
     if r["n"]:
         click.echo(f"  so far: log-loss {r['log_loss']:.4f} · naive {r['naive_log_loss']:.4f} · reference (naive − 0.010) "
                    f"{r['reference_log_loss']:.4f} · bar {r['bar']:.4f} — not a verdict until the cohort is complete")
+    if "both" in r:
+        for line in bw.lines(r["both"], r["n_games"], r["bar"]):
+            click.echo(line)
     if not record:
         return
     if not ruling:
@@ -6957,6 +7006,14 @@ def intl_elo_confirm_cmd(freeze_cohort, substitute, record, ruling, no_fetch, db
     if not r["complete"]:
         click.echo("REFUSED: the read is incomplete — " + ("the cohort is not frozen (--freeze-cohort)"
                    if r["cohort_state"] != "frozen" else f"{len(r['pending'])} cohort fixture(s) lack a label"))
+        raise SystemExit(2)
+    try:                                               # the record stands on the ruled table's flags (161 item 2)
+        n_lines = len(iv.load_lines())
+        why = (bw.refusal(r["both"]) if "both" in r else bw.NEEDS_BEFORE.format(n=n_lines) if n_lines else None)
+    except iv.VenueError as err:
+        why = str(err).removeprefix("REFUSED: ")
+    if why:
+        click.echo(f"REFUSED: {why}; nothing recorded")
         raise SystemExit(2)
     try:
         e = reg.record_confirmation(ie.EID_V2, r["scored_ids"], {

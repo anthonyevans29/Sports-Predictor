@@ -901,7 +901,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1437 · 2026-12-31";
+const COCKPIT_BUILD="1445 · 2026-12-31";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -3314,10 +3314,10 @@ $("windowFile").addEventListener("change",async e=>{
   ingestWindowText(await f.text());
   e.target.value="";
 });
-function ingestWindowText(text){
+function ingestWindowText(text,name){
   try{ const doc=JSON.parse(text);
     if(!doc.window||!Array.isArray(doc.fixtures)) throw new Error("not a window card (needs window + fixtures)");
-    renderWindow(doc); return true;
+    renderWindow(doc); takeCardStatuses(doc,name); return true;
   }catch(err){ $("nextSummary").textContent="Could not read window card: "+err.message; $("nextTable").hidden=true; return false; }
 }
 
@@ -3336,7 +3336,7 @@ const MODEL_COMPETITIONS={PL:{name:"Premier League",said:"the Premier League",ta
 const MODEL_RULES={SOCCER:{chance:5000,gap:4,thin:3,priced:4}};
 const MODEL_OLD_H=24, MODEL_NEAR=300;
 const MODEL_ROLE="host";
-let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelDrawn={}, modelTimer=null;
+let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelCardSaid={}, modelDrawn={}, modelTimer=null;
 function mvNum(v){ return typeof v==="number"&&isFinite(v)?v:null; }
 function mvInt(v){ return Number.isInteger(v)&&v>=0?v:null; }
 function mvTen(p){ const v=mvNum(p); return v==null?null:Math.round(v*10000); }   // a chance as whole ten-thousandths
@@ -3370,6 +3370,7 @@ function mvCompName(code){ const c=MODEL_COMPETITIONS[code]; return c?c.name:`Co
 
 // --- which rows, and which one row a game --------------------------------------------------------------------------
 function mvLaptop(name){ return String(name||"").startsWith("laptop/"); }
+function mvMarked(p){ return typeof p.prediction_withheld==="string"&&p.prediction_withheld!==""; }
 function mvDead(r){ return ["postponed","cancelled","stale_orphan"].includes(r.p.status); }   // the row's own status
 function mvRows(docs){
   const out=[];
@@ -3380,7 +3381,7 @@ function mvRows(docs){
       out.push({p,laptop:mvLaptop(d.name),certified:doc.certification==null,sport:String(doc.sport||"").toUpperCase(),
         comp:String(p.competition||doc.competition_code||doc.sport||"").toUpperCase(),
         last:!!doc.closing,at:utcMs(doc.desk_meta&&doc.desk_meta.as_of),kick:utcMs(p.utc_date),
-        held:typeof p.prediction_withheld==="string"&&p.prediction_withheld!==""}); } }
+        held:mvMarked(p)}); } }
   return out;
 }
 // one game: the same id and teams; or the same teams and the same start (two machines give one game two ids)
@@ -3392,13 +3393,33 @@ function mvCalledOff(docs,cover){
   for(const d of docs){ const c=d.doc&&d.doc.closing; if(!c||!Array.isArray(c.called_off)||mvLaptop(d.name)) continue;
     for(const x of c.called_off) off.push({id:x.match_id,sport:String(c.family||"").toUpperCase(),status:x.status,at:utcMs(d.doc.desk_meta&&d.doc.desk_meta.as_of)}); }
   for(const c of comps) if(c&&Array.isArray(c.void)) for(const v of c.void) off.push({id:v[0],comp:c.code,status:v[1],at:utcMs(cover.now)});
+  // the mark that holds a forecast is such a word too (646 item 5(c)): the next kick-off's file replaces the one that carried it. In the shape keepCardStatuses keeps
+  for(const {name,doc} of docs) if(doc&&doc.engine!=="model_shadow"&&Array.isArray(doc.predictions)&&!mvLaptop(name)) for(const p of doc.predictions) if(p&&mvMarked(p))
+    off.push({id:p.match_id,comp:String(p.competition||doc.competition_code||"").toUpperCase(),sport:String(doc.sport||"").toUpperCase(),status:p.status,
+      at:utcMs((doc.desk_meta||{}).as_of||doc.exported_at),kick:utcMs(p.utc_date),home_team:p.home_team,away_team:p.away_team,held:true});
   return off;
 }
 // The next kick-off's file replaces the one that named the game, so what a file said is kept for the sitting: loadDocs
 // calls this before the files loaded are replaced. Only a later comparison of the game itself lifts it (mvPickRow).
 function keepModelCalledOff(){ const key=o=>[o.id,o.comp,o.sport,o.status,o.at].join("|"), have=new Set(modelOff.map(key));
   try{ for(const o of mvCalledOff(modelDocs,coverageDoc)) if(!have.has(key(o))) modelOff.push(o); }catch(e){ console.log("model view", e); }
-  return modelOff; }
+  return modelOff.concat(Object.values(modelCardSaid)); }
+// The hourly card is made after the comparisons loaded, and says of each game its status (852 item 1(b)) and the mark that
+// holds a forecast (646 item 5(c): "no forecast from this or any earlier file"): both are kept (862 item 2(a)). A game's
+// newest word at each start stands, whichever card is loaded last. The teams go with it: one id can be two games.
+function keepCardStatuses(doc,name){
+  const at=utcMs(doc&&doc.exported_at); if(!isFinite(at)||mvLaptop(name)) return;
+  for(const f of doc.fixtures) if(f&&typeof f==="object"&&f.match_id!=null){
+    const comp=String(f.competition||"").toUpperCase(), kick=utcMs(f.utc_date), k=[comp,f.match_id,f.home_team,f.away_team,kick].join("|"), had=modelCardSaid[k];
+    if(!had||at>=had.at) modelCardSaid[k]={id:f.match_id,comp,sport:String(f.family||"").toUpperCase(),status:f.status,at,kick,home_team:f.home_team,away_team:f.away_team,
+      held:mvMarked(f)}; } }
+function takeCardStatuses(doc,name){ try{ keepCardStatuses(doc,name); }catch(e){ console.log("model view", e); } if(!$("modelView").hidden) drawModelCards(); }
+// The newest word that a file other than a comparison said of a game: a card lists it, or a run before
+// kick-off or the day's list found it off. A later comparison of the game lifts it. A card that lists the game at another
+// start lifts nothing said of this one.
+function mvSaid(off,rows,p,code,fam){
+  return off.filter(o=>o.id===p.match_id&&(o.comp===code||o.sport===fam)&&(o.home_team===undefined||(o.home_team===p.home_team&&o.away_team===p.away_team))
+    &&!(o.held===false&&!mvDead({p:o})&&o.kick!==utcMs(p.utc_date))&&!rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at).pop()||null; }
 function mvGames(rows,off){
   const games=[];
   for(const r of rows){ const g=games.find(x=>x.comp===r.comp&&x.rows.some(y=>mvSame(y.p,r.p))); if(g) g.rows.push(r); else games.push({comp:r.comp,rows:[r]}); }
@@ -3409,11 +3430,11 @@ function mvPickRow(g,off){
   const newest=mvNewest(g.rows), kick=newest.kick;
   const before=g.rows.filter(r=>isFinite(r.at)&&!(isFinite(kick)&&r.at>=kick)), last=before.filter(r=>r.last&&!redatedLabel(r.p.utc_date,newest.p.utc_date));   // a run for an old date is no run for the new one
   const row=mvNewest(last.length?last:before);
-  // held (646 item 5(c)): the row shown carries the mark, or a marked row that no later unmarked one follows
-  const held=!!(row&&row.held)||g.rows.some(r=>r.held&&!g.rows.some(q=>!q.held&&q.at>r.at));
-  // called off, until a later comparison of the game follows
-  const gone=mvDead(newest)?newest.p:off.filter(o=>g.rows.some(r=>!r.laptop&&r.p.match_id===o.id&&(o.comp===r.comp||o.sport===r.sport))
-    &&!g.rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at).pop();
+  const host=mvNewest(g.rows.filter(r=>!r.laptop)), said=host?mvSaid(off,g.rows,host.p,host.comp,host.sport):null;   // the ids are the host's
+  // held (646 item 5(c)): the row shown carries the mark, or a marked row that no later unmarked one follows, or a later card
+  const held=!!(row&&row.held)||!!(said&&said.held)||g.rows.some(r=>r.held&&!g.rows.some(q=>!q.held&&q.at>r.at));
+  // called off, until a later comparison of the game follows, or a card that lists it again
+  const gone=mvDead(newest)?newest.p:said&&(said.held===undefined||mvDead({p:said}))?said:null;
   // `run`: the row is the run before THIS start (852 item 1(b)); one for a start moved since names nothing called off at the new one
   return {comp:g.comp,newest,kick,row,run:last.length>0&&row.kick===kick,held,gone:gone?String(gone.status||"").toUpperCase():null};
 }
@@ -3632,7 +3653,7 @@ function mvRecordHTML(code,tally){
 // own), where the match day's own list says LIVE
 function mvLastLive(cover,lists,x){ const s=mvStatus(cover,x.code); return (s==null?mvStatus(lists[x.day],x.code):s)==="LIVE"; }
 function mvLastHTML(st){
-  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), games=mvGames(mvRows(st.docs));
+  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), games=mvGames(mvRows(st.docs),st.off);
   const isHeld=code=>x=>games.some(g=>g.comp===code&&g.held&&mvSame({home_team:x.home_team,away_team:x.away_team,match_id:x.match_id,utc_date:x.date},g.newest.p));
   let h="", said=false;
   for(const code of codes){
@@ -3692,7 +3713,7 @@ async function modelFindLast(){
     end(!found.length?"none":live?"done":"unlisted",found);
   }catch(e){ console.log("model view: the last match day", e); end("failed"); }
 }
-function modelState(){ return {docs:modelDocs,cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast}; }
+function modelState(){ return {docs:modelDocs,cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast,off:keepModelCalledOff()}; }
 // A part is redrawn only where its words change, and an expander the reader opened is open again after it. A file this
 // view cannot draw says so here and stops nothing else on the page.
 function mvGuard(id,make){
@@ -3906,7 +3927,7 @@ async function ghApplyLoad(folder,got,total,folded,failedNames,partial,seq){
   modelNewLoad();                               // the Model view (#1266)
   if(desk.length) did=await loadDocs(desk);
   if(res.length) await ingestResultsDocs(res);
-  let winOK=0; for(const w of win) if(ingestWindowText(w.text)) winOK++;
+  let winOK=0; for(const w of win) if(ingestWindowText(w.text,w.name)) winOK++;
   const failed=failedNames.length;
   // 2(d) "the note then says "PARTIAL" in the summary line"
   ghNote((partial?`PARTIAL — the operator loaded the ${got.length} that read, knowingly: `:"")

@@ -483,6 +483,150 @@ def test_a_game_called_off_stays_so_when_the_file_that_said_it_is_replaced(tmp_p
         assert got[2] == 1 and "postponed" not in got[3] and got[3].count("Recommendation:") == 2
 
 
+HOST, HAND, LAPTOP = "host/latest/window_24h.json", "", "laptop/latest/window_24h.json"
+TEN, TWO = "2027-01-16T10:05:00.000000Z", "2027-01-16T14:05:00.000000Z"
+OFF = "This game was postponed, so no forecast is shown."
+
+
+def hourly(at=TWO, home="Aldmere", away="Brackwell", start="2027-01-16T15:00:00", comp="PL", mark=None, status="scheduled"):
+    """The hourly card of the next 24 hours, by the fields this view reads of it (src/walters/window.py)."""
+    row = {"match_id": 1, "home_team": home, "away_team": away, "competition": comp, "family": "SOCCER" if comp == "PL" else comp, "utc_date": start, "status": status}
+    return {"exported_at": at, "window": {}, "fixtures": [{**row, **({"prediction_withheld": mark} if mark else {})}]}
+
+
+def after(tmp_path, *hours, docs=None, hidden=False, cover=COVER):
+    """The view's words with these comparisons loaded (by default the morning's), then these cards, (card, its name) in the order they load."""
+    slate = [desk([game(1, "Aldmere", "Brackwell", **GOOD)])] if docs is None else docs
+    html = _cockpit()
+    load = "\n".join(f"ingestWindowText({json.dumps(json.dumps(c))},{json.dumps(name)});" for c, name in hours)
+    return words.shown(page(tmp_path, f"""modelDocs={json.dumps(slate)}.map((doc,i)=>({{name:"host/latest/f"+i,doc}})); coverageDoc={json.dumps(cover)};
+      Date.now=()=>Date.parse("2027-01-16T14:30:00Z"); $("modelView").hidden={json.dumps(hidden)}; drawModelCards(); {load}
+      if({json.dumps(hidden)}) drawModelCards(); say($("modelCards").innerHTML);""", stubs="function renderWindow(){}\n" + _fn(html, "ingestWindowText")))
+
+
+def compared(hour, minute=0, **kw):
+    return desk([game(1, "Aldmere", "Brackwell", **GOOD, **kw)], AS_OF.replace(hour=hour, minute=minute))
+
+
+def found_off(at, status="POSTPONED"):
+    return {"predictions": [], "closing": {"family": "SOCCER", "called_off": [{"match_id": 1, "status": status}]}, "desk_meta": {"as_of": at}}
+
+
+@pytest.mark.parametrize("mark", ["reversed", "mismatch"])
+@pytest.mark.parametrize("hidden", [False, True])
+def test_a_game_the_hourly_card_holds_shows_no_forecast(tmp_path, mark, hidden):
+    """646 item 5(c): "A WITHHELD GAME shows no forecast from this or any earlier file". The mark comes with the hour's own
+    look at the day's games; the morning's comparison, still loaded, was made before it (862 item 2(a))."""
+    held, clear, early = hourly(mark=mark), hourly(), hourly(TEN)
+    see = lambda *hours, **kw: after(tmp_path, *hours, hidden=hidden, **kw)      # noqa: E731
+    out = see((clear, HOST))
+    assert "61.2%" in out and "Recommendation:" in out and HELD not in out
+    for order in ([(held, HOST)], [(held, HAND)], [(held, HOST), (early, "host/2027-01-16/window_24h.json")], [(early, HOST), (held, HOST)]):
+        out = see(*order)                                                       # an older card loaded after it lifts nothing
+        assert HELD in out and "%" not in out and "Recommendation:" not in out
+    for order, docs in (([(hourly(TEN, mark=mark), HOST), (clear, HOST)], None), ([(held, HOST)], [compared(9, 5), compared(14, 20)])):
+        out = see(*order, docs=docs)                                            # a later card without the mark, a later comparison without it
+        assert HELD not in out and "61.2%" in out
+    out = see((held, HOST), docs=[compared(9, 5), compared(14, 20, mark=mark)])
+    assert HELD in out and "%" not in out
+
+
+def test_the_newest_word_on_a_mark_stands_once_its_file_is_gone(tmp_path):
+    """The run before kick-off carried the mark. While it is loaded it is the comparison shown, and it holds no forecast. Once
+    the next kick-off's file has its place, the hourly card made since is the newest word on the game."""
+    slate, marked = compared(9, 5), desk([game(1, "Aldmere", "Brackwell", **GOOD, mark="reversed")], AS_OF.replace(hour=14, minute=0), True)
+    html = _cockpit()
+    got = page(tmp_path, f"""const box=$("modelCards"), out=[], put=(...docs)=>{{ keepModelCalledOff(); modelDocs=docs.map((doc,i)=>({{name:"host/latest/"+i,doc}})); drawModelCards(); out.push(box.innerHTML); }};
+      coverageDoc={json.dumps(COVER)}; Date.now=()=>Date.parse("2027-01-16T14:30:00Z"); put({json.dumps(slate)},{json.dumps(marked)});
+      for(const c of {json.dumps([hourly(TEN), hourly()])}){{ ingestWindowText(JSON.stringify(c),"{HOST}"); drawModelCards(); out.push(box.innerHTML); put({json.dumps(slate)}); put({json.dumps(slate)},{json.dumps(marked)}); }} say(out);""",
+               stubs="function renderWindow(){}\n" + _fn(html, "ingestWindowText"))
+    loaded, early, early_gone, _, late, late_gone, _ = [words.shown(x) for x in got]
+    for held in (loaded, early, early_gone, late):
+        assert HELD in held and "%" not in held
+    assert HELD not in late_gone and "61.2%" in late_gone
+
+
+def test_only_the_hosts_own_word_on_these_two_teams_counts(tmp_path):
+    """Two machines give one id to two games, and a card chosen by hand carries no folder: the names decide."""
+    for step in ((hourly(mark="reversed"), LAPTOP), (hourly(mark="reversed", comp="NHL"), HOST), (hourly(None, mark="reversed"), HOST),
+                 (hourly(mark="reversed", home="Corley", away="Dunmore"), HAND), (hourly(status="postponed", home="Corley", away="Dunmore"), HAND)):
+        out = after(tmp_path, step)
+        assert "61.2%" in out and HELD not in out and OFF not in out
+    both = hourly(mark="reversed")
+    both["fixtures"] = [None, both["fixtures"][0], *hourly(comp="NHL")["fixtures"], *hourly(home="Corley", away="Dunmore")["fixtures"]]
+    assert HELD in after(tmp_path, (both, HOST))                                 # one id in three rows, and a row that is none
+
+
+@pytest.mark.parametrize("status,sentence", [
+    ("postponed", OFF), ("cancelled", "This game was called off, so no forecast is shown."),
+    ("stale_orphan", "This game is no longer listed as one to be played, so no forecast is shown.")])
+def test_a_game_the_hourly_card_finds_off_is_named_so_before_its_start(tmp_path, status, sentence):
+    """852 item 1(b): the card's status is kept, "so that a postponement is named before the start". A card can say that and
+    carry no mark, so its word on the mark is never read without it: the forecast would be back for a game that is off."""
+    out = after(tmp_path, (hourly(status=status), HOST))
+    assert sentence in out and "%" not in out
+    out = after(tmp_path, (hourly(TEN, mark="reversed"), HOST), (hourly(status=status), HOST))
+    assert sentence in out and "%" not in out
+    assert "61.2%" in after(tmp_path, (hourly(TEN, status=status), HOST), (hourly(), HOST))
+    assert "61.2%" in after(tmp_path, (hourly(status=status), HOST), docs=[compared(9, 5), compared(14, 20)])
+
+
+@pytest.mark.parametrize("hours,docs,cover,off", [
+    ([TWO], [(9, 5), "14:10", (14, 20)], None, None),                   # a later comparison lifts what a run before kick-off found
+    ([TWO], [(9, 5), "14:10", "14:20 CANCELLED"], None, "called off"),   # the newest of two words
+    ([TWO], [(5, 0)], "07:20", None),                                   # the day's list says postponed, the hour's card lists it again
+    ([TEN], [(9, 5), "14:10"], None, "postponed"),
+])
+def test_the_newest_word_on_a_game_called_off_stands(tmp_path, hours, docs, cover, off):
+    files = [compared(*d) if isinstance(d, tuple) else found_off(f"2027-01-16T{d[:5]}:00Z", d[6:] or "POSTPONED") for d in docs]
+    lists = COVER if cover is None else {**COVER, "now": f"2027-01-16T{cover}:00Z", "competitions": [{"code": "PL", "status": "LIVE", "void": [[1, "POSTPONED"]]}]}
+    out = after(tmp_path, *[(hourly(at), HOST) for at in hours], docs=files, cover=lists)
+    if off is None:
+        assert "61.2%" in out and "no forecast is shown" not in out
+    else:
+        assert f"This game was {off}, so no forecast is shown." in out and "%" not in out
+
+
+def test_a_card_that_lists_the_game_at_another_start_lifts_nothing_said_of_the_old_one(tmp_path):
+    new = hourly(start="2027-01-16T17:30:00")
+    assert OFF in after(tmp_path, (new, HOST), docs=[compared(9, 5), found_off("2027-01-16T13:10:00Z")])
+    assert OFF in after(tmp_path, (hourly(TEN, status="postponed"), HOST), (new, HOST))
+    assert HELD in after(tmp_path, (hourly(TEN, mark="reversed"), HOST), (new, HOST))
+
+
+def test_a_card_this_view_cannot_read_stops_nothing_else(tmp_path):
+    """The Next 24h tab reads the same file: its own words and the load's count of cards read are as they were."""
+    html = _cockpit()
+    got = page(tmp_path, f"""$("modelView").hidden=false; const a=ingestWindowText({json.dumps(json.dumps({**hourly(), "fixtures": [None, 7, {}, {"match_id": 1}]}))},"{HOST}");
+      const b=ingestWindowText("not a file","{HOST}"), c=ingestWindowText({json.dumps(json.dumps(hourly()))}); say([a,b,c,drawn,Object.keys(modelCardSaid).length]);""",
+               stubs="const drawn=[]; function renderWindow(d){ drawn.push(d.fixtures.length); }\n" + _fn(html, "ingestWindowText"))
+    assert got == [True, False, True, [4, 1], 2]
+    assert "ingestWindowText(w.text,w.name)" in html                             # a load passes the folder, which says whose ids they are
+
+
+def test_a_held_game_stays_held_when_the_file_that_said_it_is_replaced(tmp_path):
+    """646 item 5(c): "A WITHHELD GAME shows no forecast from this or any earlier file". The mark came with the run before
+    kick-off; the next kick-off's file takes that run's place, and the day's list, made before the mark, is still loaded."""
+    day = desk([game(1, "Aldmere", "Brackwell", **GOOD), game(2, "Corley", "Dunmore", **GOOD)])
+    marked = desk([game(1, "Aldmere", "Brackwell", **GOOD, mark="reversed")], AS_OF.replace(hour=14, minute=25), True)
+    after = desk([game(2, "Corley", "Dunmore", **GOOD)], AS_OF.replace(hour=14, minute=30), True)
+    again = desk([game(1, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=40))
+    played = results([result(1, "Aldmere", "Brackwell", GOOD["p"], (2, 1), date=KO.isoformat())], "2027-01-16")
+    laptop = "laptop/latest/a.json"
+    got = page(tmp_path, f"""const put=(docs,name)=>{{ keepModelCalledOff(); modelDocs=docs.map((doc,i)=>({{name:name||"host/latest/"+i,doc}})); drawModelCards(); out.push(box.innerHTML); }};
+      const box=$("modelCards"), out=[], fresh=()=>{{ modelOff=[]; modelDocs=[]; }}; coverageDoc={json.dumps(COVER)}; Date.now=()=>Date.parse("2027-01-16T15:45:00Z");
+      put({json.dumps([day, marked])}); put({json.dumps([day, after])}); put({json.dumps([day, after])}); out.push(modelOff.length);
+      put({json.dumps([again, after])}); put({json.dumps([day, after])});
+      takeModelResults({json.dumps(played)},"host/latest/x.json"); modelLast={{state:"done",found:[]}}; drawModelLast(); out.push($("modelLastDay").innerHTML);
+      fresh(); modelResults=[]; put({json.dumps([marked])},"{laptop}"); put({json.dumps([day, after])}); say(out);""")
+    first, second, third, kept, lifted, back, done, _, other = got
+    for shown in (first, second, third, back):
+        assert HELD in shown and shown.count("Recommendation:") == 1
+    assert kept == 1 and HELD not in lifted and lifted.count("Recommendation:") == 2
+    assert "The forecast for this game was held before kick-off." in done and "61.2%" not in done
+    assert HELD not in other                                            # another machine's id is another game's
+
+
 def test_a_kick_off_passes_with_the_view_open(tmp_path):
     doc = desk([game(1, "Aldmere", "Brackwell", **GOOD)], AS_OF.replace(hour=14, minute=25), True)
     got = page(tmp_path, f"""modelDocs=[{{name:"f",doc:{json.dumps(doc)}}}]; coverageDoc={json.dumps(COVER)}; const box=$("modelCards"), out=[ticks.length];

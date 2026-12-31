@@ -391,11 +391,12 @@ become MORE binding under an income goal, never less."
   one-time read of 2026's settled markets is the architect's OPERATOR
   block on the laptop, by 2026-11-30 (533 item 3 Q4). The wiring
   merged 11-07 (#868); the kickoff was ruled 11-08 from THE TIMES (the
-  served occurrence_datetime, addendum 288 item 1), and the timer stays
-  disabled until the kickoff follow-up PR (with the retraction fix), the
-  served receipt's re-run and the map ruling, the stored receipt, and the
-  architect's block after the tag that carries all of it (addendum 288
-  item 5); the first PAPER record on or after 12-28 depends on those steps.
+  served occurrence_datetime, addendum 288 item 1), and the timer
+  stayed disabled under addendum 288 item 5 until 2026-12-31, when the
+  architect's block ran the chain once on the host and enabled it
+  (addendum 838): 25 timers enabled there, none held. The first PAPER
+  record waits on a host page that carries a tennis row, read by the
+  architect (838 item 4).
 - **Basketball (NBA, NCAAMB, WNBA)**: market-only on API-Sports
   basketball (the Pro plan on the shared account; API_BASKETBALL_KEY
   falling back to API_FOOTBALL_KEY; addendum 271), no model and no call;

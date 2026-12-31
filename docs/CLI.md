@@ -346,7 +346,7 @@ NCAAMB --season 2026` → `sync-matches --competition NCAAMB --season 2026`, AFT
 `scripts/nba_certification_receipt.py --competition NCAAMB`'s served phase (exit 0, its team-id stop at 0), its
 stored phase after. The 2026-27 season ONLY (352 item 3(iv)).
 
-**Tennis daily (host `sp-tennis-daily`, daily 06:53 UTC; ARCHITECT 2026-11-05, addendum 261 item 2(c): "the chain tennis-daily"; enabled by the architect's block):**
+**Tennis daily (host `sp-tennis-daily`, daily 06:53 UTC; ARCHITECT 2026-11-05, addendum 261 item 2(c): "the chain tennis-daily"; enabled on the host 2026-12-31 by the architect's block, addendum 838):**
 `sync-matches --competition ATP --date-from {yesterday} --date-to {tomorrow}`, the same for WTA → `sync-kalshi-atp` →
 `sync-kalshi-wta`. A tennis `sync-matches` is the adapter `kalshi_tennis` (src/adapters/kalshi_tennis.py): every
 KXATPMATCH / KXWTAMATCH market under open, closed and settled read to its last page (269 item 3(d)), one fixture per

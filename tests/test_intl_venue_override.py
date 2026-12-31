@@ -960,6 +960,22 @@ def test_867_apply_is_refused_while_a_stored_home_country_has_no_saved_answer(fr
     assert iv.rederive(apply=True, cohort_ids=set(), venues_dir=vd)["applied"] and _flags(ids)["a"] is None
 
 
+@pytest.mark.parametrize("served", [{"response": None}, {"errors": [], "results": 0}, {"response": {}}], ids=json.dumps)
+def test_867_a_country_answer_is_never_kept_in_a_shape_the_next_run_refuses(fresh_db, tmp_path, table, served):
+    """The day goes on without it, as it did; the folder is then short of that country, and --apply names it."""
+    ids = _world({"a": ("Alba", 990010, "Alba", False, R)})
+    save, vd = _saves(tmp_path, {"a": 990010}, {}, {990010: "Alba"})
+
+    class Bad(Provider):
+        def _get(self, path, params):
+            return served if "country" in params else super()._get(path, params)
+    r = _sync(save, vd, Bad())
+    assert r["calls"] == 1 and r["by_id"]["unread"] == [] and _flags(ids) == {"a": False}
+    assert not list(Path(vd).glob("venues_*"))
+    with pytest.raises(iv.OverrideRefused, match=r"no saved country answer .* for stored home countries: 1 \(Alba\)"):
+        iv.rederive(apply=True, cohort_ids=set(), venues_dir=vd)
+
+
 NO_ANSWERS = [7, True, "x", None, {}, {"response": 7}, {"response": None}, {"response": {}}, {"response": "Alba"},
               {"response": 0}, {"errors": []}, {"response": [7]}, {"response": [_v(990010, "Alba"), None]}, []]
 

@@ -487,8 +487,13 @@ def unsaved_countries(s, venues_dir) -> list[str]:
 
 
 def _save_answer(venues_dir, country: str, payload) -> None:
-    """Kept whole or not at all, as a by-id answer is: a run killed here leaves no half-written answer."""
+    """Kept whole or not at all, as a by-id answer is: a run killed here leaves no half-written answer, and one served
+    in a shape that the next run could not read is not kept."""
     path = Path(venues_dir) / f"venues_{_slug(country)}.json"
+    try:
+        vb.rows_of(payload)
+    except ValueError:
+        return
     try:
         vb._keep(path, payload)
     except OSError as err:

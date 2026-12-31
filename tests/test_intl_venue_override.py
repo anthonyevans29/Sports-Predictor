@@ -923,8 +923,9 @@ def test_apply_is_refused_with_the_cohort_unread_and_with_no_saved_country_answe
         iv.rederive(apply=True, venues_dir=vd)
     nowhere = str(tmp_path / "nowhere")
     r = iv.rederive(cohort_ids=set(), venues_dir=nowhere)
-    assert any(f"NOT READ, none under {nowhere}" in ln for ln in iv.rederive_lines(r))
-    with pytest.raises(iv.OverrideRefused, match="no saved country answer"):
+    assert any(f"NOT READ, none under {nowhere}: ids that name different grounds are not known here · NO ANSWER THERE "
+               "for stored home countries: 1 (Alba); --apply is refused" in ln for ln in iv.rederive_lines(r))
+    with pytest.raises(iv.OverrideRefused, match=r"no saved country answer .* for stored home countries: 1 \(Alba\)"):
         iv.rederive(apply=True, cohort_ids=set(), venues_dir=nowhere, by_id_dir=f"{vd}/by_id")
     assert _flags(ids) == {"g0": True}
 
@@ -949,8 +950,8 @@ def test_867_apply_is_refused_while_a_stored_home_country_has_no_saved_answer(fr
                            "(Borduria); --apply is refused") for ln in iv.rederive_lines(dry))
     (Path(vd) / "venues_syldavia.json").unlink()
     with pytest.raises(iv.OverrideRefused, match=re.escape(
-            f"no saved country answer under {vd} for stored home countries: 2 (Borduria, Syldavia); which ids name "
-            "different grounds is not read whole (480 item 1(d)); nothing written")) as e:
+            f"no saved country answer (venues_*.json) under {vd} for stored home countries: 2 (Borduria, Syldavia); "
+            "which ids name different grounds is not read whole (480 item 1(d)); nothing written")) as e:
         iv.rederive(apply=True, cohort_ids=set(), venues_dir=vd)
     assert e.value.result["unsaved"] == ["Borduria", "Syldavia"] and not e.value.result["applied"]
     assert _flags(ids) == {"a": False, "b": None, "c": True, "d": None}
@@ -980,10 +981,57 @@ def test_867_a_saved_answer_whose_response_is_no_list_of_venues_is_a_refusal(fre
     assert iv.rederive(apply=True, cohort_ids=set(), venues_dir=vd)["applied"]                   # the folder as it was
 
 
-def test_867_an_id_that_is_no_value_to_look_up_is_a_refusal_too(tmp_path):
-    (tmp_path / "venues_alba.json").write_text(json.dumps({"response": [{"id": [7], "country": "Alba"}]}))
-    with pytest.raises(iv.VenueError, match="REFUSED: the saved answer .*venues_alba.json cannot be read"):
-        iv.saved_grounds(tmp_path)
+def test_867_a_missing_answer_is_named_before_the_cohort_stop_it_would_raise_by_itself(fresh_db, tmp_path, table):
+    """Three cohort games at a ground of two countries are unknown, and stay so on the whole folder. With one answer
+    missing the ground reads as one and all three seem to move: the folder is what to mend, not a stop (160 item 3)."""
+    ids, vd = _case(tmp_path, 0, **{k: ("Alba", 990030, "Alba", None, f"{R} · {iv.RULED_TAG}: x") for k in "abc"},
+                    d=("Borduria", 990012, "Borduria", False, R))
+    for vid, country in ((990030, "Alba"), (990012, "Borduria")):
+        (Path(vd) / "by_id" / f"venue_id_{vid}.json").write_text(json.dumps({"response": [_v(vid, country)]}))
+    cohort = {ids[k] for k in "abc"}
+    assert iv.rederive(cohort_ids=cohort, venues_dir=vd)["cohort_moving"] == 0
+    (Path(vd) / "venues_borduria.json").unlink()
+    with pytest.raises(iv.OverrideRefused, match=r"for stored home countries: 1 \(Borduria\);") as e:
+        iv.rederive(apply=True, cohort_ids=cohort, venues_dir=vd)
+    assert e.value.result["cohort_moving"] == 3 and set(_flags(ids).values()) == {None, False}
+
+
+def test_867_an_answer_that_lands_while_the_folder_is_read_is_not_taken_for_read(fresh_db, tmp_path, table,
+                                                                                 monkeypatch):
+    """The daily run may keep a country's answer just after --apply has read the folder."""
+    ids, vd = _case(tmp_path, 0, a=("Alba", 990030, "Alba", False, R), b=("Borduria", None, None, None, R))
+    (Path(vd) / "by_id" / "venue_id_990030.json").write_text(json.dumps({"response": [_v(990030, "Alba")]}))
+    late = Path(vd) / "venues_borduria.json"
+    text, real = late.read_text(), iv.saved_grounds
+    late.unlink()
+
+    def read(*a):
+        rows = real(*a)
+        late.write_text(text)
+        return rows
+    monkeypatch.setattr(iv, "saved_grounds", read)
+    with pytest.raises(iv.OverrideRefused, match=r"for stored home countries: 1 \(Borduria\);"):
+        iv.rederive(apply=True, cohort_ids=set(), venues_dir=vd)
+    assert _flags(ids)["a"] is False
+
+
+@pytest.mark.parametrize("served", [{"response": None}, {"errors": [], "results": 0}, {"response": 7}, 7],
+                         ids=json.dumps)
+def test_867_a_by_id_answer_is_never_kept_in_a_shape_the_next_run_refuses(tmp_path, served):
+    """Served so, it is a call that failed: asked again. The provider's refusal of the id is kept and replayed as
+    served (437 item 2(b)), with no response beside it too."""
+    said = {990010: served, 990011: {"errors": {"id": "The Id field cannot be this."}}}
+
+    class Client:
+        def _get(self, path, params):
+            return said[params["id"]]
+    r = iv.vb.fetch([990011, 990010], tmp_path, client=Client())                    # asked in the ids' order
+    assert r["answers"] == {} and r["calls"] == 1 and "its response is no list of venues" in r["stopped"]
+    assert not list(tmp_path.iterdir()) and r["not_asked"] == [990010, 990011]
+    said[990010] = {"response": [_v(990010, "Alba")]}
+    r = iv.vb.fetch([990010, 990011], tmp_path, client=Client())
+    assert r["answers"] == said and r["calls"] == 2 and r["stopped"] is None
+    assert iv.vb.fetch([990010, 990011], tmp_path, plan_only=True)["answers"] == said
 
 
 def test_the_cohort_is_the_registrys_frozen_one_and_unread_is_never_empty(fresh_db, tmp_path, table, monkeypatch):

@@ -12,7 +12,7 @@ host/latest with a desk file, a legacy (no-desk) predictions file, the hourly ca
   desk blocks is refused (F1c); non-JSON entries are not fetched;
 - the hourly card goes to its own reader (addendum 867 item 1(d)): it is on the Next 24h tab, it is not among
   the files refused, and the note counts it. Picked by itself with the prediction-file picker, it opens that tab
-  and leaves the slate;
+  and leaves the slate. The next hour's card, under the same path, is read too;
 - a load of host/latest/coverage.json alone (the Today tab's coverage_v1 file,
   #589) leaves the slate and its note says what THAT load did: the coverage
   file, and no refusal carried over from the load before it;
@@ -114,11 +114,24 @@ def main():
         other = os.path.join(tempfile.mkdtemp(prefix="cockpit-mirror-"), "window_24h.json")
         with open(other, "w") as f:
             json.dump({**CARD, "fixtures": [{**CARD["fixtures"][0], "home_team": "Dallas Stars"}]}, f)
-        page.set_input_files("#predFile", other)
+        cdp = page.context.new_cdp_session(page)               # the browser's own choice of a file: the script sends no event of its own
+
+        def pick(path):
+            with page.expect_file_chooser():
+                page.click("#predFile")
+            node = cdp.send("Runtime.evaluate", {"expression": "document.getElementById('predFile')"})["result"]["objectId"]
+            cdp.send("DOM.setFileInputFiles", {"objectId": node, "files": [path]})
+        pick(other)
         page.wait_for_function("!document.getElementById('nextView').hidden")
         check("picked by itself among the prediction files, a card opens its own tab and leaves the slate",
               page.evaluate(games) == ["Toronto Maple Leafs @ Dallas Stars"] and page.evaluate("rows.length") == 1
               and page.evaluate("refusedFiles.length") == 1, str(page.evaluate(games)))
+        with open(other, "w") as f:
+            json.dump({**CARD, "fixtures": [{**CARD["fixtures"][0], "home_team": "Chicago Blackhawks"}]}, f)
+        pick(other)
+        page.wait_for_timeout(500)
+        check("the next hour's card under the same path is read", page.evaluate(games) == ["Toronto Maple Leafs @ Chicago Blackhawks"],
+              str(page.evaluate(games)))
         # a coverage-only load (#589 review): the note is this load's, never the previous load's refusals
         files.clear()
         files["coverage.json"] = json.dumps(COV)

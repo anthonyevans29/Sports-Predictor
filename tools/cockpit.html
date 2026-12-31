@@ -3071,9 +3071,12 @@ function todayFailed(msg){
 // 867 item 1(d)): "so that a hold which only the card carries is seen on every way in". It is known by that reader's own
 // test, never by its name; the name goes with it, since the folder says whose ids they are.
 function takeWindowCards(fs,did){
-  return fs.filter(f=>{ let doc=null; try{ doc=JSON.parse(f.text); }catch(e){ return true; }   // the slate path reports a file it cannot read
+  const cards=[], rest=fs.filter(f=>{ let doc=null; try{ doc=JSON.parse(f.text); }catch(e){ return true; }   // the slate path reports a file it cannot read
     if(!doc||!doc.window||!Array.isArray(doc.fixtures)) return true;
-    if(ingestWindowText(f.text,f.name)) did.cards++; return false; });
+    cards.push({at:String(doc.exported_at||""),f}); return false; });
+  cards.sort((a,b)=>a.at.localeCompare(b.at));            // of several, the Next 24h tab is left with the newest
+  for(const {f} of cards) if(ingestWindowText(f.text,f.name)) did.cards++;
+  return rest;
 }
 // One load path for picked files and the exports mirror (F2.5): [{name, text}]. Returns what THIS load did (#589
 // review): {coverage: the coverage_v1 files it took, coverageError: why the Today tab could not draw the one shown
@@ -3122,6 +3125,9 @@ async function loadDocs(fs){
   did.refused=refusedFiles.slice();
   return did;
 }
+// the hourly card is written under one name all day: a browser says nothing of a file picked again under its own path
+// unless the last choice was cleared
+$("predFile").addEventListener("click",e=>{ e.target.value=""; });
 $("predFile").addEventListener("change",async e=>{
   const fs=Array.from(e.target.files); if(!fs.length)return;
   await loadDocs(await Promise.all(fs.map(async f=>({name:f.name,text:await f.text()}))));

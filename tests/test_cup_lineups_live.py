@@ -36,13 +36,13 @@ KO = datetime(2026, 10, 28, 20, 0)
 HOME_SRC, AWAY_SRC = "541", "529"
 
 
-def _setup(migrated=True, fixture_id="1500100", status=MatchStatus.SCHEDULED):
+def _setup(migrated=True, fixture_id="1500100", status=MatchStatus.SCHEDULED, code="CL"):
     from sqlalchemy import text
 
     from src.db.database import session_scope
     from src.db.schema import Competition, Match, Team
     with session_scope() as s:
-        c = Competition(sport=Sport.SOCCER, code="CL", name="CL", area="X", type="CUP")
+        c = Competition(sport=Sport.SOCCER, code=code, name=code, area="X", type="CUP")
         h = Team(sport=Sport.SOCCER, name="Real Madrid", external_ids={"api_football": int(HOME_SRC)})
         a = Team(sport=Sport.SOCCER, name="Barcelona", external_ids={"api_football": int(AWAY_SRC)})
         s.add_all([c, h, a])
@@ -340,3 +340,115 @@ def test_a_lock_free_tick_still_refuses_an_unmigrated_store(tmp_path):
     _setup(migrated=False)
     with pytest.raises(live.Refused, match="migrate_cup_lineup_observations.py has not run"):
         live.tick(KO - timedelta(hours=1), adapter=FakeAdapter([]))
+
+
+# --- THE PREMIER LEAGUE (ARCHITECT 2026-12-30, addendum 836 item 1; #1406) --------------------------------------------
+
+def _table_counts(path):
+    import sqlite3
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        return {n: con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchone()[0] for n in names}
+    finally:
+        con.close()
+
+
+def test_836_the_default_set_is_the_four_cups_and_the_premier_league_and_the_history_ingest_keeps_its_four():
+    """1(b), 1(d): the host's tick names no competition, so the default set is what it reads. The history ingest's set
+    (the exam's cups) is another set and does not gain the league: it writes the `lineups` table (1(f))."""
+    import inspect
+
+    from src.ingestion import lineups_history
+    assert live.COMPETITIONS == ("CL", "UEL", "EFL", "FAC", "PL")
+    assert lineups_history.COMPETITIONS == ("CL", "UEL", "EFL", "FAC")
+    for fn in (live.tick, live.run):
+        assert inspect.signature(fn).parameters["codes"].default == live.COMPETITIONS
+    with pytest.raises(lineups_history.Refused, match="--competition PL is not one of CL, UEL, EFL, FAC"):
+        lineups_history.run_lineups_history("PL", "2026/27", dry_run=True, adapter=FakeAdapter([]), max_calls=1)
+
+
+def test_836_a_league_game_gets_its_three_polls_by_default_and_nothing_else_is_written(fresh_db):
+    """1(b): the same store, polls, statuses and append-only rule, no column of its own. 1(f): no row of the lineups
+    table, nor of any other table, is written."""
+    _setup(code="PL")
+    before = _table_counts(fresh_db)
+    full = _slots(HOME_SRC, ELEVEN_H) + _slots(AWAY_SRC, ELEVEN_A) + _slots(HOME_SRC, ["HB1"], starter=False)
+    changed = _slots(HOME_SRC, ELEVEN_H[:10] + ["H-late-change"]) + _slots(AWAY_SRC, ELEVEN_A)
+    ad = FakeAdapter([full, full, changed])
+    for m in (15, 5, -10):
+        at = KO - timedelta(minutes=m)
+        live.tick(at, adapter=ad, clock=lambda at=at: at)                                       # no competition named
+    assert [(r.competition, r.poll_label, r.status, r.is_first_complete, r.differs_from_first) for r in _rows()] == [
+        ("PL", "T-15", "complete", True, None), ("PL", "T-5", "complete", False, False),
+        ("PL", "T+10", "complete", False, True)]
+    assert ad.calls == ["1500100"] * 3                                                          # three calls a game
+    after = _table_counts(fresh_db)
+    assert before["lineups"] == 0 and after == {**before, "cup_lineup_observations": 3}
+
+
+def test_836_the_command_with_no_option_reads_the_five_and_takes_the_league_by_name(monkeypatch):
+    """1(d): sp-cup-observe.service runs `observe-cup-lineups` with no option (test_hosting_pack pins its ExecStart),
+    so the command's default reaches the host with the tag and no unit changes."""
+    from click.testing import CliRunner
+
+    import cli
+    asked = []
+    monkeypatch.setattr(live, "run", lambda codes, **k: asked.append((codes, k["loop"], k["dry_run"])) or 0)
+    for argv in ([], ["--competition", "PL"], ["--competition", "CL", "--competition", "PL", "--dry-run"]):
+        r = CliRunner().invoke(cli.cli, ["observe-cup-lineups", *argv])
+        assert r.exit_code == 0, r.output
+    assert asked == [(("CL", "UEL", "EFL", "FAC", "PL"), False, False), (("PL",), False, False),
+                     (("CL", "PL"), False, True)]
+    r = CliRunner().invoke(cli.cli, ["observe-cup-lineups", "--competition", "ELC"])
+    assert r.exit_code == 2 and asked[3:] == []                                    # no other league joins by name
+
+
+def test_836_the_players_own_id_is_kept_beside_the_name_and_an_id_alone_never_makes_a_correction():
+    """1(e): the stored row holds the provider's own id of each player, null where the slot carries none. The elevens
+    are still compared by name, so a kickoff whose first row was stored before the ids came differs from nothing."""
+    _setup(code="PL")
+
+    def with_ids(slots, base):
+        return [{**s, "player_source_id": str(base + i)} for i, s in enumerate(slots)]
+    home, away = _slots(HOME_SRC, ELEVEN_H), _slots(AWAY_SRC, ELEVEN_A)
+    bench = _slots(AWAY_SRC, ["AB1"], starter=False)
+    ad = FakeAdapter([home + away, with_ids(home, 100) + with_ids(away, 200) + with_ids(bench, 300)])
+    live.tick(KO - timedelta(minutes=15), adapter=ad)
+    live.tick(KO - timedelta(minutes=5), adapter=ad)
+    first, later = _rows()
+    assert {p["id"] for p in first.lineup["home"]["starters"]} == {None}
+    assert [(p["name"], p["id"]) for p in later.lineup["home"]["starters"]] == [
+        (n, str(100 + i)) for i, n in enumerate(ELEVEN_H)]
+    assert later.lineup["away"]["bench"] == [{"name": "AB1", "id": "300", "pos": "M", "number": 1}]
+    assert (first.is_first_complete, later.is_first_complete, later.differs_from_first) == (True, False, False)
+
+
+def test_836_the_receipt_prints_counts_and_never_a_name_or_a_players_id():
+    """832 item 1(e): the tick's lines say counts only, so nothing of a line-up reaches the host's journal."""
+    _setup(code="PL")
+    slots = [{**s, "player_source_id": f"77{i:03d}"}
+             for i, s in enumerate(_slots(HOME_SRC, ELEVEN_H) + _slots(AWAY_SRC, ELEVEN_A))]
+    out = "\n".join(live.tick_lines(live.tick(KO - timedelta(minutes=15), adapter=FakeAdapter([slots])), False))
+    assert "PL match 900 T-15" in out and "starters home 11 away 11" in out
+    assert not [s for s in slots if s["player_source_id"] in out]
+    assert not [n for n in ELEVEN_H + ELEVEN_A if f" {n} " in f" {out} "]
+
+
+def test_836_no_module_but_its_own_reads_the_store():
+    """1(f): "Nothing prices from this store and no line-up reader sees it [...] No export, page, bulletin or Desk rule
+    reads the store." Every tracked source file that names the table or its class: the table's definition, its own
+    module, its migration, and drop_db's marker line. A new name on this list is a new reader: it needs a ruling."""
+    from pathlib import Path
+    root = Path(live.__file__).resolve().parents[2]
+    files = [root / "cli.py", *root.glob("*.py"), *(p for d in ("src", "scripts", "deploy", "tools")
+                                                     for p in (root / d).rglob("*") if p.is_file())]
+    named = set()
+    for p in files:
+        if p.suffix in (".pyc", ".db") or "__pycache__" in p.parts:
+            continue
+        text = p.read_text(encoding="utf-8", errors="ignore")
+        if "CupLineupObservation" in text or live.TABLE in text:
+            named.add(p.relative_to(root).as_posix())
+    assert named == {"cli.py", "migrate_availability_record.py", "migrate_cup_lineup_observations.py",
+                     "src/db/database.py", "src/db/schema.py", "src/ingestion/cup_lineups_live.py"}

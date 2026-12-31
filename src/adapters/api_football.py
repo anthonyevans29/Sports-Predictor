@@ -519,7 +519,10 @@ class APIFootballAdapter(DataAdapter):
         of kickoff. Returns one dict per player slot.
 
         Each dict has: team_source_id, formation, is_starter, player_name,
-        player_position, shirt_number.
+        player_position, shirt_number, and player_source_id: the provider's own
+        player id as text, None where the slot carries none (ARCHITECT
+        2026-12-30, addendum 836 item 1(e)). The live line-up store alone
+        reads it (src/ingestion/cup_lineups_live.py); no `lineups` row does.
 
         Skips entries where the upstream player name is missing/null (sometimes
         the API returns placeholder slots before final lineup is announced).
@@ -545,6 +548,7 @@ class APIFootballAdapter(DataAdapter):
                     "player_name": name.strip(),
                     "player_position": p.get("pos"),
                     "shirt_number": p.get("number"),
+                    "player_source_id": str(p["id"]) if p.get("id") is not None else None,
                 })
             for slot in team_block.get("substitutes", []) or []:
                 p = slot.get("player") or {}
@@ -558,6 +562,7 @@ class APIFootballAdapter(DataAdapter):
                     "player_name": name.strip(),
                     "player_position": p.get("pos"),
                     "shirt_number": p.get("number"),
+                    "player_source_id": str(p["id"]) if p.get("id") is not None else None,
                 })
         return out
 

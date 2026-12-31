@@ -8,18 +8,28 @@ correction appended (never replaced: the generic sync-lineups replace-on-answer 
 rows for failed, partial or late observations. The T-35 inputs and forecast of a declared candidate are kept apart from
 the T-15 label. The EFL probe (10-27) gates nothing and does not hold Step B."
 
+THE PREMIER LEAGUE TOO (ARCHITECT 2026-12-30, addendum 836 item 1, by the operator's decision; #1406), verbatim in part:
+"The live T-15 observation the four cups have had since October (158 item 3(a); 169 item 4(i)) takes the Premier League
+as well. The same store: its table carries the competition's code and its key is the game, the kickoff and the poll, so
+a league row needs no new column. The same polls (T-15, T-5 and T+10), the same statuses, the same append-only rule and
+the same lock." Its fences (1(f)): "Nothing prices from this store and no line-up reader sees it, as its own text says.
+No row of the lineups table is written: #388 stands as 23 item 3 left it, "PL lineups stay out" [...] v22 reads nothing
+new. No export, page, bulletin or Desk rule reads the store." The command keeps its name (1(g)).
+
 Addendum 155 item 3(a), the window it rests on: "the provider's confirmed-lineup window is between T-30 and T-15 for
 both cups; the answer carries no stamp, so Step B stores OUR poll time with each lineup, and the T-15 poll is the cups'
 standing read".
 
-    python cli.py observe-cup-lineups [--competition CL --competition UEL ...] [--loop] [--dry-run]
+    python cli.py observe-cup-lineups [--competition CL --competition PL ...] [--loop] [--dry-run]
 
 How it reads and writes (law 1: every name is the code's own):
-- The fixtures: the stored matches of CL, UEL, EFL and FAC (lineups_history.COMPETITIONS, the cups the exam set
-  holds) whose stored kickoff (matches.utc_date, UTC) is within WINDOW of now, whose status is not one of
-  kalshi_match.NOT_GAMES, with an API-Football fixture id (external_ids["api_football"]). A side is mapped to a stored
-  team by its provider id as sync-lineups maps it: the team's own id first, then the ids a merge recorded on it
-  (team_merge.source_ids). A side that maps to neither team is counted, never matched by name (law 4).
+- The fixtures: the stored matches of COMPETITIONS, this module's own set: the four cups (CL, UEL, EFL and FAC:
+  lineups_history.COMPETITIONS, the cups the exam set holds, which stays the history ingest's alone) and the Premier
+  League. The host's tick names no competition, so it reads this set (836 item 1(d)). Of those matches, the ones whose
+  stored kickoff (matches.utc_date, UTC) is within WINDOW of now, whose status is not one of kalshi_match.NOT_GAMES,
+  with an API-Football fixture id (external_ids["api_football"]). A side is mapped to a stored team by its provider id
+  as sync-lineups maps it: the team's own id first, then the ids a merge recorded on it (team_merge.source_ids). A side
+  that maps to neither team is counted, never matched by name (law 4).
 - The polls, per fixture: POLLS (T-15, the label poll the 155 ruling names; T-5 and T+10, the later reads that catch a
   correction). A poll is DUE when its scheduled time (kickoff - offset) has passed and the store holds no row for
   (fixture, the fixture's CURRENT stored kickoff, poll). A re-dated fixture (a later schedule sync moved
@@ -31,9 +41,11 @@ How it reads and writes (law 1: every name is the code's own):
 - The row (CupLineupObservation, one per fixture, kickoff and poll, APPEND-ONLY): status 'complete' (both stored teams hold
   exactly ELEVEN mapped starters), 'partial' (anything short of that, or an unmapped side), 'empty' (no lineup in the
   answer), 'failed' (the call raised; its error kept), 'missed'. The lineup itself, per side: the team id, formation,
-  starters and bench (name, position, shirt number), as the adapter parsed them. is_first_complete marks the first
-  complete row of the fixture's kickoff; a later complete row of that kickoff carries differs_from_first (its
-  starters, as sets per side, against that first's). Nothing updates or deletes a row: a correction is a new row.
+  starters and bench (name, the provider's own player id, position, shirt number), as the adapter parsed them. The id
+  is text, null where the provider's slot carries none, and absent from a row stored before addendum 836 item 1(e).
+  is_first_complete marks the first complete row of the fixture's kickoff; a later complete row of that kickoff carries
+  differs_from_first (its starters, as sets of names per side, against that first's). Nothing updates or deletes a row:
+  a correction is a new row.
 - It writes nothing else. No lineups row (that table is the generic sync-lineups' replace-on-answer store, and the
   pricing's), no candidate input, no forecast: the T-35 inputs and forecast of a declared candidate live apart from
   this T-15 label (158 item 3(a)).
@@ -56,7 +68,9 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from src.ingestion.lineups_history import COMPETITIONS, ELEVEN, SOURCE
+from src.ingestion.lineups_history import COMPETITIONS as CUPS, ELEVEN, SOURCE
+
+COMPETITIONS = (*CUPS, "PL")   # a tick's default set, the host's among them (ARCHITECT, addendum 836 item 1(d))
 
 POLLS = ((15, "T-15"), (5, "T-5"), (-10, "T+10"))   # (minutes before kickoff, label); T-15 is the label poll
 LABEL_POLL = "T-15"
@@ -127,7 +141,8 @@ def _fixtures(s, codes, now) -> list[dict]:
 
 def lineup_of(answer: list[dict], f: dict) -> tuple[dict, int]:
     """({"home"|"away": {team_id, formation, starters, bench}}, the blocks mapped to neither team), from the adapter's
-    parsed slots (team_source_id, formation, is_starter, player_name, player_position, shirt_number)."""
+    parsed slots (team_source_id, formation, is_starter, player_name, player_source_id, player_position,
+    shirt_number). "id" is the provider's own player id beside the name (836 item 1(e))."""
     sides: dict = {}
     unmapped = set()
     for slot in answer:
@@ -138,7 +153,8 @@ def lineup_of(answer: list[dict], f: dict) -> tuple[dict, int]:
             continue
         d = sides.setdefault(side, {"team_id": tid, "formation": slot.get("formation"), "starters": [], "bench": []})
         d["starters" if slot.get("is_starter") else "bench"].append(
-            {"name": slot.get("player_name"), "pos": slot.get("player_position"), "number": slot.get("shirt_number")})
+            {"name": slot.get("player_name"), "id": slot.get("player_source_id"), "pos": slot.get("player_position"),
+             "number": slot.get("shirt_number")})
     return sides, len(unmapped)
 
 

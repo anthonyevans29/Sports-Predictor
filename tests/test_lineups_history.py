@@ -546,3 +546,77 @@ def test_the_kept_empty_answer_is_none_an_empty_answer_and_stores_nothing(fresh_
     assert (f"  COVERAGE FAC {SEASON}: fixtures with both elevens 0 / fixtures 1 · one 0 · none 1 · failed 0 · "
             "not asked 0 · no fixture id 0") in out
     assert "    none, by why: an empty answer 1" in out
+
+
+# --- THE PLAYER'S OWN ID (ARCHITECT 2026-12-30, addendum 836 item 1(e); #1406) ----------------------------------------
+# "Keep the id beside the name in the stored row IF that changes no value the generic line-up sync writes, shown by a
+# test." On the kept answers, by the real parser: no player is named here or in an assertion's message.
+
+BEFORE_836 = {"team_source_id", "formation", "is_starter", "player_name", "player_position", "shirt_number"}
+
+
+def without_the_id(ad):
+    """The same adapter, its parsed slots as they were before 836 item 1(e)."""
+    parse = ad.list_lineup_confirmed
+    ad.list_lineup_confirmed = lambda fid: [{k: v for k, v in r.items() if k != "player_source_id"}
+                                            for r in parse(fid)]
+    return ad
+
+
+def test_836_the_parser_adds_the_players_own_id_and_changes_no_other_value():
+    for fid in KEPT:
+        p = kept(fid)
+        got = adapter_with({fid: p}).list_lineup_confirmed(fid)
+        want = [{"team_source_id": str(b["team"]["id"]), "formation": b["formation"], "is_starter": key == "startXI",
+                 "player_name": s["player"]["name"].strip(), "player_position": s["player"]["pos"],
+                 "shirt_number": s["player"]["number"], "player_source_id": str(s["player"]["id"])}
+                for b in p["response"] for key in ("startXI", "substitutes") for s in b[key]]
+        assert (got == want) is True, fid                                    # `is True`: a failure prints no name
+        assert all(set(r) == BEFORE_836 | {"player_source_id"} for r in got), fid
+        ids = [r["player_source_id"] for r in got]
+        assert all(i.isdigit() for i in ids) and len(set(ids)) == len(ids), fid
+
+
+def test_836_a_slot_with_no_id_is_kept_with_none():
+    p = payload(770, side(HOME_SID, "H"), side(AWAY_SID, "A"))
+    p["response"][0]["startXI"][0]["player"]["id"] = None
+    del p["response"][0]["substitutes"][0]["player"]["id"]
+    got = adapter_with({"770": p}).list_lineup_confirmed("770")
+    assert len(got) == 36 and [r["player_name"] for r in got if r["player_source_id"] is None] == ["H S0", "H B0"]
+
+
+@pytest.mark.parametrize("path", ["confirmed", "projected"])
+def test_836_the_generic_lineup_sync_writes_the_same_rows_with_and_without_the_id(fresh_db, monkeypatch, path):
+    """Both ways sync_lineups fills the table: the confirmed answer near kickoff, and the projected eleven it makes of
+    each team's recent starters (list_recent_starters, which reads the same parser)."""
+    from datetime import timedelta
+
+    from src.db.database import session_scope
+    from src.db.schema import Lineup, Match, MatchStatus
+    from src.ingestion.service import IngestionService
+    from src.timeutil import utc_now_naive
+    fid = "1383422"
+    _code, h, a = KEPT[fid]
+    (mid,), hid, aid = seed("PL", fixture_ids=[fid], home_ext={"api_football": h}, away_ext={"api_football": a})
+    with session_scope() as s:
+        m = s.get(Match, mid)
+        m.status = MatchStatus.SCHEDULED
+        m.utc_date = utc_now_naive() + timedelta(minutes=30 if path == "confirmed" else 60 * 24)
+
+    def stored(adapter):
+        fixtures = {"get": "fixtures", "errors": [], "response": [{"fixture": {"id": int(fid)}}]}
+        get = adapter._session.get
+        adapter._session.get = lambda url, params=None, timeout=None: (
+            get(url, params=params, timeout=timeout) if url.endswith("fixtures/lineups") else Resp(200, fixtures))
+        svc = IngestionService.__new__(IngestionService)
+        svc.adapter, svc.source = adapter, "api_football"
+        svc.sync_lineups("PL", SEASON, only_match_id=mid)
+        cols = [c.name for c in Lineup.__table__.columns if c.name not in ("id", "refreshed_at")]
+        with session_scope() as s:
+            return [tuple(getattr(x, c) for c in cols)
+                    for x in s.execute(select(Lineup).where(Lineup.match_id == mid).order_by(Lineup.id)).scalars()]
+    before = stored(without_the_id(adapter_with({fid: kept(fid)})))
+    after = stored(adapter_with({fid: kept(fid)}))
+    assert len(before) == (37 if path == "confirmed" else 22)
+    assert {x[2] for x in before} == {path} and {x[1] for x in before} == {hid, aid}
+    assert (after == before) is True

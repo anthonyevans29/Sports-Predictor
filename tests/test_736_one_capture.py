@@ -495,7 +495,8 @@ def test_4e5_neighbour_a_venue_engine_row_whose_board_loses_a_leg_is_a_pass(worl
 
 def test_4e5_two_way_a_pass_whose_older_pick_leg_does_not_mirror_the_board_becomes_a_full_unit_play_with_a_limit(
         world):
-    """737 item 2(d)5 on a two-way board, the live model engine's (MLB): the pick's leg (AWAY) only an older capture
+    """737 item 2(d)5 on a two-way board, the model engine's (MLB, with 744 item 2's market-only rule off; the
+    published call under that rule is read at the end): the pick's leg (AWAY) only an older capture
     holds. Under the rule the pick is priced as NO on the board's HOME leg at 1 - its bid (side_quotes); the older
     AWAY ask is 0.56 and 1 - the HOME bid 0.53 is 0.47, so the two captures do not mirror and the PASS at a
     non-positive exec edge becomes a full-unit PLAY with an executable order (a limit and a count): a class change
@@ -511,7 +512,9 @@ def test_4e5_two_way_a_pass_whose_older_pick_leg_does_not_mirror_the_board_becom
         _legs(s, m, [("HOME", h(30), 0.53, 0.54, 0.535, f"{ev}-HOM"),
                      ("AWAY", h(120), 0.55, 0.56, 0.555, f"{ev}-AWA")], "ML")
         mid = m.id
-    d = _both(lambda: _desk(_export(Sport.MLB, "MLB", ko)[0], ko - timedelta(minutes=10))[1][mid])
+    read = lambda: _desk(_export(Sport.MLB, "MLB", ko)[0], ko - timedelta(minutes=10))[1][mid]  # noqa: E731
+    with dp.mlb_market_only_rule_off():
+        d = _both(read)
     off, on = d["off"], d["on"]
     assert off["pick"] == on["pick"] == "AWAY"
     assert (off["call"], off["units"], off["pass_kind"], off["tags"]) == ("PASS", 0, "exec_non_positive",
@@ -524,6 +527,13 @@ def test_4e5_two_way_a_pass_whose_older_pick_leg_does_not_mirror_the_board_becom
     o = on["order"]
     assert (o["ticker"], o["side"], o["limit"], o["contracts"]) == (f"{ev}-HOM", "NO", 0.47, n)
     assert o["text"] == f"BUY NO {ev}-HOM @ 0.47 × {n}" and o["why"] is None
+    # as merged since #1332 (744 item 2): the published call is PASS market_only in both arms, and the change above
+    # stands in the row's record alone
+    d = _both(read)
+    for arm, call in (("off", "PASS"), ("on", "PLAY")):
+        r = d[arm]
+        assert (r["call"], r["units"], r["pass_kind"], r["order"]) == ("PASS", 0, dp.MLB_MARKET_ONLY_KIND, None)
+        assert r["market_only_hold"]["would_call"] == call
 
 
 # -------------------------------------------------------------------------- 4(e)7 (738): the instrument change --

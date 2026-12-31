@@ -19,8 +19,11 @@ source's own player id, the pairs that are the same person by name once accents 
 many rows and sides carry such a pair; whether the two entries of a pair carry two source ids or one. Counts and the
 rule used.
 
-THE ROWS (--exports DIR, required): a flat directory of closing_*.json (the host's exports/, the laptop's
-exports/host/) or a tree of dated folders <YYYY-MM-DD>/ (the mirror's host/), read through
+THE SOURCE (addendum 478 item 1(c)): the host's own exports directory for the season (a read of the whole season runs
+there, on a daily backup, by the architect's block), the mirror for 14 days, the laptop's exports/host "not kept current, never the season".
+
+THE ROWS (--exports DIR, required): a flat directory of closing_*.json (the host's exports/) or a tree of dated
+folders <YYYY-MM-DD>/ (the mirror's host/), read through
 scripts/qb_hold_receipt.read_closings over src/walters/redated.closing_rows (the one reader); latest/ is refused (by
 name, resolved, or behind a dated-named link) and any other subfolder never read; not a directory is refused. The
 population is every closing row of family SOCCER whose row competition is "PL" and row season is "2026/27", one row
@@ -37,7 +40,7 @@ input_quality.injuries.<side>.{count,synced_at}, prediction.factor_breakdown.{ho
 factor_notes, match_id, utc_date, home_team, away_team, season, competition; the file's exported_at and git_sha; the
 closing block's start and run_id.
 
-THE COPY (--db COPY, required): the host's pulled .backup copy, opened only through addendum 198 item 6(ii)'s fence
+THE COPY (--db COPY, required): a .backup copy of the host's database, opened only through addendum 198 item 6(ii)'s fence
 exactly as #688 opens it (its check_copy, probe_copy and open_db: mlb_pitchers_gate.check_db, a -wal/-shm/-journal
 sidecar refused, mlb_pitchers_gate.open_ro before any read, mlb_pitchers_gate.readonly_session with
 mode=ro&immutable=1). Every refusal exits 2 with nothing read; the --exports folder checks (not a directory, latest/)

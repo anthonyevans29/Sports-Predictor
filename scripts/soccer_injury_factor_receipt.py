@@ -58,7 +58,10 @@ the cases where only the guard changed the call. Measurement only; no rule, thre
   second run differs by the guard's own switch alone (desk_policy.injuries_one_sided_rule_off). Since addendum 503
   item 1 Q3 that switch also lifts the both-empty rule (its own kind, injuries_both_empty), so a both-empty case
   differs too: it is counted apart (both_empty_held) and never as the guard's change; every other call that differs
-  is a call the guard alone changed. A prediction with no computed_at is not evaluated, counted.
+  is a call the guard alone changed. The thin-close rule is on in both runs (addendum 777 item 2(a), (b)), so a game
+  the guard held on fewer than four complete books, a staked call before that rule, reads PASS thin_close with the
+  guard off: it is counted under that label and is no changed call. A prediction with no computed_at is not evaluated,
+  counted.
 - The block also counts the one-sided cases (exactly one list empty, the other with names: the guard's own condition)
   an earlier rule reached first (shadow league, kickoff clock, started, default rating: the Desk checks those before
   the guard, so both runs read the same), by kind; one-sided = held + reached earlier. A changed call is graded by its

@@ -92,7 +92,8 @@ def test_752_lane_leagues_step_c_is_done_and_fl1_has_its_step():
     after = ln["steps"][ln["steps"].index(c) + 1:]
     assert after[-1] == {"what": FL1_STEP, "owner": "calendar", "due": "2027-01-16", "done": None}
     # item 4(f): "No Serie A step. The lane's state stays declared."
-    assert ln["state"] == "declared" and ln["earliest_live"] is None and len(ln["moved"]) == 2
+    # 752 moved no date of this lane; its third and fourth moved lines are ELC's (addenda 832 item 3(b), 839 item 2(f))
+    assert ln["state"] == "declared" and ln["earliest_live"] is None and len(ln["moved"]) == 4
     assert [st["what"][:5] for st in after[:-1]] == ["ELC's", "BL1's"]
 
 

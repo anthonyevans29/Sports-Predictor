@@ -1286,7 +1286,8 @@ def test_the_three_timers_keep_their_schedules_and_run_only_the_kept_steps():
 
 def test_185_d2_the_shadow_export_is_the_last_step_of_every_soccer_sync_chain_and_nowhere_else():
     """D2: the bare step closes soccer-prematch (sp-soccer-friday, sp-soccer-saturday) and soccer-morning-after; not
-    intl-daily (no league sync precedes it there) and no other chain; no new timer; UNMETERED (it reads the DB only, so
+    intl-daily (no league sync preceded it there; the second wave's six lines that do since addendum 731 item 4(a) Q4
+    have "no shadow export follows them") and no other chain; no new timer; UNMETERED (it reads the DB only, so
     designated-days mode never skips it as a provider call). The three timers that start those chains are the ones
     soccer_expansion.SYNC_CHAIN_TIMERS declares (pinned to the timer files in tests/test_leagues_export.py)."""
     from src.walters import soccer_expansion as sx
@@ -2047,6 +2048,8 @@ def test_window_kalshi_table_pinned_to_adapter_series():
     soccer = {code for code, steps in chains.WINDOW_KALSHI.items()
               if steps and steps[0][0] == "sync-kalshi-soccer"}
     capture = set(chains.KALSHI_CAPTURE_ONLY)       # ARCHITECT 2026-10-07: pinned, capture only, never live
+    capture |= set(chains.WAVE_CODES)               # ARCHITECT 2026-12-18, addendum 731 item 4: the second wave's six
+    assert capture == set(chains.WINDOW_KALSHI_CAPTURE_ONLY)
     assert not soccer & capture
     assert soccer | capture == set(KalshiAdapter.SOCCER_GAME_SERIES) | set(KalshiAdapter.SOCCER_SERIES_DISCOVERY)
     cli = _cli()
@@ -2055,17 +2058,20 @@ def test_window_kalshi_table_pinned_to_adapter_series():
             assert st[0] in cli.commands
 
 
-def test_window_capture_only_table_is_the_expansion_leagues_one_series_per_step():
+def test_window_capture_only_table_is_the_five_and_the_wave_one_series_per_step():
     """CAPTURE QUALITY (ARCHITECT 2026-10-24, addendum 164 item 2(a)): "the four series plus KXLALIGAGAME join the
     host's hourly window chain's Kalshi capture [...] a capture-only step, no export, no call; [...] one series per
-    call". The table is KALSHI_CAPTURE_ONLY, one sync-kalshi-soccer step per code, each code mapped in the adapter (no
-    --series flag); WINDOW_KALSHI still excludes them (the card's venue lines are unchanged)."""
+    call". The table is KALSHI_CAPTURE_ONLY and, since ARCHITECT 2026-12-18, addendum 731 item 4(a) ("Q3: not paged;
+    logged in the capture-only table."), WAVE_CODES: one sync-kalshi-soccer step per code, each code mapped in the
+    adapter (no --series flag); WINDOW_KALSHI still excludes them (the card's venue lines are unchanged)."""
     from src.adapters.kalshi import KalshiAdapter
     assert chains.WINDOW_KALSHI_CAPTURE_ONLY == {c: [["sync-kalshi-soccer", "--competition", c]]
-                                                 for c in chains.KALSHI_CAPTURE_ONLY}
+                                                 for c in (*chains.KALSHI_CAPTURE_ONLY, *chains.WAVE_CODES)}
     assert set(chains.KALSHI_CAPTURE_ONLY) == {"PD", "SA", "BL1", "FL1", "ELC"}
     assert {KalshiAdapter.SOCCER_GAME_SERIES[c] for c in chains.WINDOW_KALSHI_CAPTURE_ONLY} == {
-        "KXLALIGAGAME", "KXSERIEAGAME", "KXBUNDESLIGAGAME", "KXLIGUE1GAME", "KXEFLCHAMPIONSHIPGAME"}
+        "KXLALIGAGAME", "KXSERIEAGAME", "KXBUNDESLIGAGAME", "KXLIGUE1GAME", "KXEFLCHAMPIONSHIPGAME",
+        "KXEFLL1GAME", "KXSCOTTISHPREMGAME", "KXEREDIVISIEGAME", "KXCZEFLGAME", "KXAUTBUNDESGAME",
+        "KXSWISSLEAGUEGAME"}                                            # addendum 678 item 1's six
     assert not set(chains.WINDOW_KALSHI_CAPTURE_ONLY) & set(chains.WINDOW_KALSHI)
     assert not any("--series" in st for sts in chains.WINDOW_KALSHI_CAPTURE_ONLY.values() for st in sts)
     cli = _cli()
@@ -2962,7 +2968,9 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
     kickoff) [...] Test: a 6pp move on a captured ELC quote produces the log line and no page; the same move on a PL
     quote still pages." """
     assert sp_window_page.CAPTURE_ONLY == frozenset(chains.WINDOW_KALSHI_CAPTURE_ONLY) - frozenset(chains.WINDOW_KALSHI)
-    assert sp_window_page.CAPTURE_ONLY == {"PD", "SA", "BL1", "FL1", "ELC"} and "PL" not in sp_window_page.CAPTURE_ONLY
+    assert sp_window_page.CAPTURE_ONLY == {"PD", "SA", "BL1", "FL1", "ELC",            # the five, and since addendum
+                                           "EL1", "SCO", "NED", "CZE", "AUT", "SUI"}   # 731 item 4(a) Q3 the wave's six
+    assert "PL" not in sp_window_page.CAPTURE_ONLY
     monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
     day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
     quiet = _card({1: {"competition": "ELC", "sport": "soccer", "engine": "market_only", "tier": None},
@@ -2996,7 +3004,8 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
     assert capsys.readouterr().out.splitlines() == [
         "· capture-only line move (addendum 165 item 1): SA - - 0.500->0.570 (+7.0pp) · 30 min to kickoff · venue book"]
     assert sent == [] and rec["freshen_needed"] == []
-    # every other class still pages on a capture-only league (only the line move is held back)
+    # every other class still pages on a capture-only league (only the line move is held back; on the second wave's six
+    # the stale flag too, addendum 795 item 3(A): the next test)
     monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws-q.json"))
     _page(sandbox, monkeypatch, quiet, day)
     rec, sent = _page(sandbox, monkeypatch, _card({1: {"competition": "ELC", "sport": "soccer", "quarantine": True,
@@ -3004,6 +3013,72 @@ def test_capture_only_line_move_is_logged_and_receipted_never_paged(sandbox, mon
                                                    2: {"competition": "ELC", "sport": "soccer",
                                                        "engine": "market_only", "tier": None}}), day)
     assert rec["deltas"]["quarantine"] == 1 and len(sent) == 1 and "QUARANTINE ON" in sent[0][2]
+
+
+def _flag_card(comp, flag, **over):
+    """One row of competition `comp` whose books-against-Kalshi flag is `flag` (window.py's venue_flag), as the window
+    card carries it: the two home prices, their gap and the HOME leg's ticker. SYNTHETIC."""
+    kal = 0.43 if flag else 0.49
+    return {**_card({1: {"competition": comp, "sport": "soccer", "engine": "market_only", "tier": None,
+                         "market": {"fair_prob": {"HOME": 0.52, "DRAW": 0.26, "AWAY": 0.22}}, "venue_flag": flag,
+                         "kalshi_home_norm": kal, "venue_gap_pp": round((0.52 - kal) * 100, 1),
+                         "kalshi_legs": {"AWAY": {"ticker": "KXTESTGAME-26OCT04AAABBB-BBB"},
+                                         "HOME": {"ticker": "KXTESTGAME-26OCT04AAABBB-AAA"}}, **over}}),
+            "exported_at": "2026-10-04T15:00:00Z"}
+
+
+@pytest.mark.parametrize("comp", ["EL1", "SCO", "NED", "CZE", "AUT", "SUI"])
+def test_a_wave_leagues_stale_book_flip_is_logged_and_receipted_never_paged(sandbox, monkeypatch, capsys, comp):
+    """ARCHITECT 2026-12-24, addendum 795 item 3(A): "HELD BACK FOR THE SIX [...] For the six a flip of the flag is one
+    line in the window's log, in the line move's form, and no page." On and off, in and out of the quiet hours; a flip
+    is a transition, logged once; every other class on the row still pages."""
+    assert sp_window_page.WAVE_LOGGED == frozenset(chains.WAVE_CODES) == {"EL1", "SCO", "NED", "CZE", "AUT", "SUI"}
+    monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
+    day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
+    _page(sandbox, monkeypatch, _flag_card(comp, None), day)                   # baseline (and the day's digest)
+    capsys.readouterr()
+    on = (f"· wave-league venue flag (addendum 795 item 3(A)): {comp} KXTESTGAME KXTESTGAME-26OCT04AAABBB-AAA "
+          "ok->STALE-BOOK? (9.0pp) · 120 min to kickoff · home: books 0.520, Kalshi 0.430")
+    off = (f"· wave-league venue flag (addendum 795 item 3(A)): {comp} KXTESTGAME KXTESTGAME-26OCT04AAABBB-AAA "
+           "STALE-BOOK?->ok (3.0pp) · 120 min to kickoff · home: books 0.520, Kalshi 0.490")
+    night = datetime(2026, 10, 5, 7, 30, tzinfo=timezone.utc)                  # 03:30 ET: quiet hours
+    for flag, when, want in (("STALE-BOOK?", day, [on]), ("STALE-BOOK?", day, []), (None, night, [off])):
+        rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, flag), when)
+        assert capsys.readouterr().out.splitlines() == want                    # one line, in the window's log
+        assert rec["wave_flag_flips"] == {"count": len(want), "lines": want}
+        assert sent == [] and not rec["paged"]                                 # no page
+        assert rec["deltas"]["stale"] == 0 and rec["suppressed"] == 0 and rec["freshen_needed"] == []
+        assert rec["capture_only_moves"] == {"count": 0, "lines": []}
+    # what the row does not carry prints '-', never a guess (law 4)
+    rec, sent = _page(sandbox, monkeypatch, {"fixtures": [{**_flag_card(comp, "STALE-BOOK?")["fixtures"][0],
+                                                           "kalshi_legs": None, "market": None, "venue_gap_pp": None,
+                                                           "kalshi_home_norm": None}]}, day)
+    assert capsys.readouterr().out.splitlines() == [
+        f"· wave-league venue flag (addendum 795 item 3(A)): {comp} - - ok->STALE-BOOK? (-pp) · - min to kickoff · "
+        "home: books -, Kalshi -"]
+    assert sent == []
+    # only the flag is held back: a quarantine flip on the same row pages, and its line does not name the flag's flip
+    rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, None, quarantine=True), day)
+    assert rec["wave_flag_flips"]["count"] == 1 and rec["deltas"]["stale"] == 0
+    assert rec["deltas"]["quarantine"] == 1 and len(sent) == 1
+    assert "QUARANTINE ON" in sent[0][2] and "venue STALE" not in sent[0][2]
+
+
+@pytest.mark.parametrize("comp", ["PD", "SA", "BL1", "FL1", "ELC", "PL", "CL"])
+def test_the_same_flip_on_the_five_and_on_a_live_league_still_pages(sandbox, monkeypatch, capsys, comp):
+    """Addendum 795 item 3(A): "THE FIVE STAY AS THEY ARE"; item 4(a): "the same flip on a row of the five and on a
+    Premier League row still pages"."""
+    assert comp not in sp_window_page.WAVE_LOGGED
+    monkeypatch.setenv("SP_WINDOW_STATE", str(sandbox / "ws.json"))
+    day = datetime(2026, 10, 4, 15, 0, tzinfo=timezone.utc)
+    _page(sandbox, monkeypatch, _flag_card(comp, None), day)
+    capsys.readouterr()
+    for flag, what in (("STALE-BOOK?", "venue ok -> STALE-BOOK?"), (None, "venue STALE-BOOK? -> ok")):
+        rec, sent = _page(sandbox, monkeypatch, _flag_card(comp, flag), day)
+        assert "wave-league venue flag" not in capsys.readouterr().out
+        assert rec["wave_flag_flips"] == {"count": 0, "lines": []}
+        assert rec["deltas"]["stale"] == 1 and len(sent) == 1 and sent[0][3] == "default"
+        assert sent[0][2].endswith(f"↳ {what}")
 
 
 def test_live_line_move_still_pages_high_with_freshen(sandbox, monkeypatch, capsys):
@@ -3423,6 +3498,7 @@ def test_review_round_five_same_commit_order_renames_and_locked_validation(sandb
     assert plan["run"] == [] and plan["undetermined"] == ["migrate_a_consumer.py", "migrate_z_prerequisite.py"]
     assert plan["renamed"] == {"migrate_new_name.py": "migrate_old_name.py"}
     assert "migrate_new_name.py" not in plan["new"] and "migrate_new_name.py" in plan["modified"]
+    assert "migrate_old_name.py" not in plan["modified"]                  # a rename's source is gone (820 item 3(c))
     seen = []
     real_lock = c.db_lock
 
@@ -4705,17 +4781,21 @@ def test_343_the_throttled_units_name_the_two_five_minute_watches():
     assert sp_notify.held_behind("sp-chain@window.service") is None                # a chain unit is never held
 
 
-def test_intl_daily_reads_the_four_cup_schedules_last():
+def test_intl_daily_reads_the_four_cup_schedules_then_the_wave():
     """#707 (ARCHITECT 2026-10-27): "a daily cup schedule step (EFL, CL, UEL, FAC) on an existing daily chain [...],
-    listed in the chain's steps". intl-daily runs every day (07:20 UTC); the cup reads come after the intl steps."""
+    listed in the chain's steps". intl-daily runs every day (07:20 UTC); the cup reads come after the intl steps, and
+    the second wave's six sync-matches lines after the cups' (ARCHITECT 2026-12-18, addendum 731 item 4(a) Q5: "On
+    intl-daily the six go last among the syncs, before the coverage step, at the cups' risk, with no go_on.")."""
     steps = chains.CHAINS["intl-daily"]["steps"]
     assert steps[:3] == [["intl-sync", "--since", "{today}", "--save", "exports/intl_daily"],
                          ["intl-venue-sync", "--from-dir", "exports/intl_daily", "--venues-dir", "exports/intl_venues"],
                          ["export-unl-predictions"]]
     # #728 (ARCHITECT 2026-11-01, addendum 204 item 3(b)): each cup's sync-teams immediately before its sync-matches
-    assert steps[3:-1] == [[v, "--competition", c, "--season", "2026/27"] for c in ("EFL", "CL", "UEL", "FAC")
+    assert steps[3:11] == [[v, "--competition", c, "--season", "2026/27"] for c in ("EFL", "CL", "UEL", "FAC")
                            for v in ("sync-teams", "sync-matches")]
-    assert steps[-1] == ["coverage", "--json"]                    # #805 (addendum 225 item 5): after the cups, last
+    assert steps[11:-1] == [["sync-matches", "--competition", c, "--season", "2026/27"]
+                            for c in ("EL1", "SCO", "NED", "CZE", "AUT", "SUI")]          # addendum 731 item 4(a) Q5
+    assert steps[-1] == ["coverage", "--json"]                    # #805 (addendum 225 item 5): after the syncs, last
     t = (HOSTING / "systemd" / "sp-intl-daily.timer").read_text()
     assert re.findall(r"^OnCalendar=(.+)$", t, re.M) == ["*-*-* 07:20:00 UTC"]           # daily
 
@@ -4800,6 +4880,74 @@ def test_950_a_new_migration_in_the_range_clears_the_warning_and_a_modified_one_
     monkeypatch.setattr(c, "REPO", repo2)
     mod = sp_deploy.migration_plan(base2, g2("rev-parse", "HEAD"), ["migrate_old.py", "src/db/schema.py"])
     assert mod["modified"] == ["migrate_old.py"] and mod["run"] == [] and mod["schema_changed_no_migration"] is True
+
+
+def test_820_a_migration_the_range_deletes_is_named_on_the_deletion_line_alone(sandbox, monkeypatch):
+    """ARCHITECT 2026-12-28, addendum 820 item 3(c) (#1392): the planner's list of migrations MODIFIED held the files a
+    range deleted, so the deploy announced a deleted file twice, once wrongly (v1.6.16..358fd2cf: the eleven of 768 on
+    the deletion line and again as MODIFIED). `changed` here is the deploy's own `git diff --name-only`. A deleted
+    migration is on the deletion line alone; a migration the range changed and kept is still MODIFIED, a deleted-then-
+    re-added one included; the lineage rule is untouched (any deletion still sets lineage unknown)."""
+    import subprocess
+
+    import sp_deploy
+
+    def mk(name):
+        repo = sandbox / name
+        repo.mkdir()
+
+        def g(*a):
+            return subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                                  check=True, capture_output=True, text=True).stdout.strip()
+        g("init", "-q", "-b", "main")
+        (repo / "migrate_gone.py").write_text("print('gone')\n")
+        (repo / "migrate_kept.py").write_text("print('kept')\n")
+        (repo / "migrate_same.py").write_text("print('same')\n")
+        g("add", "-A")
+        g("commit", "-q", "-m", "base")
+        return repo, g, g("rev-parse", "HEAD")
+
+    def plan(repo, g, base):
+        head = g("rev-parse", "HEAD")
+        monkeypatch.setattr(c, "REPO", repo)
+        return sp_deploy.migration_plan(base, head, g("diff", "--name-only", base, head).splitlines())
+
+    repo, g, base = mk("only-deleted")                                   # a range whose one migration change is a delete
+    g("rm", "-q", "migrate_gone.py")
+    g("commit", "-q", "-m", "delete")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == [] and p["new"] == [] and p["run"] == [] and p["forward"]
+
+    repo, g, base = mk("deleted-and-modified")                           # a delete beside a modified migration
+    g("rm", "-q", "migrate_gone.py")
+    (repo / "migrate_kept.py").write_text("print('kept, edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "delete one, edit one")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == ["migrate_kept.py"] and p["new"] == [] and p["run"] == []
+
+    repo, g, base = mk("odd-name")                                       # a name the deletion line cannot carry
+    (repo / "migrate_odd-name.py").write_text("print('odd')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "odd")
+    base = g("rev-parse", "HEAD")
+    (repo / "migrate_odd-name.py").write_text("print('odd, edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "edit odd")
+    p = plan(repo, g, base)
+    assert p["modified"] == ["migrate_odd-name.py"] and p["deleted_migrations"] == []     # never dropped in silence
+
+    repo, g, base = mk("deleted-then-readded")                           # present at both ends: still modified
+    g("rm", "-q", "migrate_gone.py")
+    g("commit", "-q", "-m", "delete")
+    (repo / "migrate_gone.py").write_text("print('gone, back and edited')\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "re-add")
+    p = plan(repo, g, base)
+    assert p["deleted_migrations"] == ["migrate_gone.py"] and p["lineage_unknown"]
+    assert p["modified"] == ["migrate_gone.py"] and p["new"] == [] and p["run"] == []
 
 
 def test_950_no_schema_change_never_runs_the_ancestry_check_on_the_empty_path(sandbox, monkeypatch):

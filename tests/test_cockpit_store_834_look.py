@@ -488,9 +488,9 @@ def test_835_a_dismissal_and_a_fall_outlive_a_stalled_page_that_lands_over_them(
     o = run("stalledover")
     for how in ("blind", "closed"):
         assert o[how + " dismissal"]["stood"] == [True] and o[how + " dismissal"]["now"] == [True] and not o[how + " dismissal"]["shown"], how
-        assert o[how + " fall"]["stood"] == [False] and o[how + " fall"]["now"] == [False] and o[how + " fall"]["shown"], how
-    assert o["blind dismissal"]["once"] == [True] and o["blind fall"]["once"] == [False]        # by its own next save, no edit needed
-    assert o["closed dismissal"]["lost"] == [False] and o["closed fall"]["lost"] == []       # what the stalled header did
+        assert o[how + " fall"]["stood"] == [False] and o[how + " fall"]["now"] == [False, False] and o[how + " fall"]["shown"], how      # the stalled save's own too (843 item 2(a))
+    assert o["blind dismissal"]["once"] == [True] and o["blind fall"]["once"] == [False, False]        # by its own next save, no edit needed
+    assert o["closed dismissal"]["lost"] == [False] and o["closed fall"]["lost"] == [False]       # what the stalled header did: it holds its own alone
 
 
 def test_835_a_changed_record_of_a_found_save_is_counted_too(run):

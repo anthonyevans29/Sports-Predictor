@@ -41,7 +41,7 @@ S.latecopy=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const P=op
 // the same with a stray in the store, and the copy's second write refused: the stray is merged all the same
 S.latestray=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let wake=null, armed=false; const T=open(Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return Object.assign({},d,{set:async x=>{ if(p===COPY&&armed){ armed=false; await new Promise(r=>wake=r); } return d.set(x); }}); }})); await settle(); await save(db,T,"n1"); armed=true; add(T,"t1"); await T.fireTimers(); db.clock.now+=11000; const D=open(db); await settle(); add(D,"d1"); await D.drain(); const rev=head(db).rev+1; db.docs.set(`ledger_chunks/${rev}_0_stray`,{i:0,n:1,rev,writer:"stray",saved_at:new Date(db.clock.now).toISOString(),data:JSON.stringify(book(["s1","z9"],["f1"],{rev}))}); let k=0; db.failSet=p=>p===COPY&&k++>0; wake(); await settle(); const note=T.note(); db.failSet=null; await T.drain(); return {note,held:(await held(db)).calls}; };
 // the switch stood though its answer was lost, the copy was refused and the page closed: this browser still has the fall when an older page saved next
-S.lostanswer=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let on=false; const P=open(db,null,{page:OLD}), T=open(hooked(db,{afterSwitch:async()=>{ if(on){ on=false; throw down("unavailable"); } }})); await settle(); await save(db,T,"n1"); dupe(db); on=true; db.failSet=p=>p===COPY; db.clock.now+=60000; T.edit(()=>{}); await T.fireTimers(); await settle(); const stood=wl(db); db.failSet=null; await save(db,P,"p1"); const R=open(db,T); await settle(); return {on,stood,shown:/left fewer calls/.test(sees(R).falls)}; };
+S.lostanswer=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let on=false; const P=open(db,null,{page:OLD}), T=open(hooked(db,{afterSwitch:async()=>{ if(on){ on=false; throw down("unavailable"); } }})); await settle(); await save(db,T,"n1"); dupe(db); on=true; db.failSet=p=>p===COPY; db.clock.now+=60000; T.edit(()=>{}); await T.fireTimers(); await settle(); const stood=wl(db); db.failSet=null; await save(db,P,"p1"); const R=open(db,T); await settle(); return {on,stood,shown:/took records out/.test(sees(R).falls)}; };
 // a press on a warning no header ever carried (the page gone, the older page saved again): the next load saves once for the press, and no later one does
 S.pressleft=async()=>{ const {db,P,T}=await mixed(["n1"]); await save(db,P,"p1"); const R=open(db,T); await settle(); await press(R,"ledgerWarnBtn"); await save(db,P,"p2"); const s0=switches(db), R2=open(db,R); await settle(); await R2.drain(); const s1=switches(db), R3=open(db,R2); await settle(); await R3.drain(); return {left:R3.store.has("bd_ledger_v1_store_warnings"),saves:[s1-s0,switches(db)-s1],warn:sees(R3).warn}; };
 // B's save makes calls fall and is slow at its copy; the stalled A lands over it, merges it and saves without the fall; then B's copy lands
@@ -183,7 +183,7 @@ def test_e_a_warning_two_pages_date_differently_makes_no_save_of_its_own(run):
 
 def test_d_a_fall_that_stood_is_told_though_an_older_page_saved_before_it_was_confirmed(run):
     o = run("fallover")
-    assert o["slept"] and o["stood"][0][0] == "fall" and "left fewer calls" in o["B"] and "stays in the store until" in o["B"]
+    assert o["slept"] and o["stood"][0][0] == "fall" and "took records out" in o["B"] and "stays in the store until" in o["B"]
     assert [w[0] for w in o["head"]] == ["fall", "old_build"]
 
 
@@ -240,7 +240,7 @@ def test_835_a_dismissal_in_the_copy_alone_outlives_the_later_saves_header(run):
 
 def test_d_a_falls_line_says_where_the_save_before_it_is_from_the_first(run):
     o = run("unsurefall")
-    assert o["was"] in o["kept"] and "left fewer calls" in o["falls"]
+    assert o["was"] in o["kept"] and "took records out" in o["falls"]
     assert "stays in the store until" in o["falls"] and "no longer kept" not in o["falls"]
 
 

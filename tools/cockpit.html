@@ -3847,7 +3847,16 @@ function ledgerUnread(e){ const u=new Error(String(e&&e.message||e&&e.code||e));
 // the header carries it." So `gone` keeps the ids of those that were dismissed and dropped: no page puts one back.
 const LEDGER_COUNTS=[["calls","calls"],["fills","fills"],["claims","claim keys"]];
 function ledgerCounts(L){ return {calls:((L&&L.calls)||[]).length,fills:((L&&L.fills)||[]).length,claims:new Set(((L&&L.meta)||{}).auto_claims||[]).size}; }
-function ledgerCountsText(a,b){ return LEDGER_COUNTS.map(([k,n])=>`${n} ${+a[k]||0} → ${+b[k]||0}`).join(" · "); }
+function ledgerCountsText(a,b,left){ return LEDGER_COUNTS.map(([k,n])=>`${n} ${+a[k]||0} → ${+b[k]||0}`+(left&&+left[k]>0?` (${+left[k]} taken out)`:"")).join(" · "); }
+// 843 2(a) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "the header counts the records that left the live ledger in a save, by
+// any rule, and where that count is above zero the warning stands until dismissed, whatever the net counts say." So: of what
+// this save read in the store (S), the records and claim keys that what it wrote (L) does not hold. A collapse that takes
+// one call while the save adds one leaves the counts as they were. Two records under one key are two; a call whose id now
+// names another bet (ledgerOneBet) has left too. Any fall of a count is one of these.
+function ledgerLeft(S,L){ const o={};
+  for(const kind of ["calls","fills"]){ const now=new Map(); for(const x of ((L&&L[kind])||[])){ const k=ledgerRecKey(x,kind); now.set(k,(now.get(k)||[]).concat([x])); }
+    o[kind]=((S&&S[kind])||[]).filter(x=>{ const a=now.get(ledgerRecKey(x,kind))||[], i=a.findIndex(y=>kind==="fills"||!x||!y||ledgerOneBet(x,y)); if(i>=0) a.splice(i,1); return i<0; }).length; }
+  const has=new Set(((L&&L.meta)||{}).auto_claims||[]); o.claims=[...new Set(((S&&S.meta)||{}).auto_claims||[])].filter(k=>!has.has(k)).length; return o; }
 const LEDGER_WARN_KEY="bd_ledger_v1_store_warnings";
 let ledgerWarnMem=null, ledgerStandHead=null, ledgerWarnShown=[];
 // this browser's own part: `made`, the warnings no header carries yet; `dismissed`, the presses no header has heard of
@@ -3869,8 +3878,9 @@ function ledgerWhen(s){ const d=new Date(s); return isFinite(d)?d.toLocaleString
 function ledgerText(id,s){ const el=$(id); if(el.textContent!==s) el.textContent=s; }      // an alert that did not change is not read out again
 const LEDGER_WARN_TEXT={
   fall:(f,kept)=>{ const k=kept.find(x=>(x.rev==null?0:x.rev)===(f.rev_before||0));
-    return `The save of ${ledgerWhen(f.at)} left fewer calls, fills or claim keys in the store than it found (rev ${+f.rev_before||0} → ${+f.rev||0}): ${ledgerCountsText(f.before||{},f.after||{})}. `
-      +(k?`The save before it stays in the store until ${ledgerWhen(ledgerDueAt(k))} or the first save after that.`:"The save before it is no longer kept."); },
+    return `The save of ${ledgerWhen(f.at)} `+(f.left?"took records out of the ledger":"left fewer calls, fills or claim keys in the store than it found")
+      +` (rev ${+f.rev_before||0} → ${+f.rev||0}): ${ledgerCountsText(f.before||{},f.after||{},f.left)}. `
+      +(k?`The save before it${f.left?" still holds them and":""} stays in the store until ${ledgerWhen(ledgerDueAt(k))} or the first save after that.`:"The save before it is no longer kept."); },
   old_build:f=>`An older Cockpit saved last when this one looked (rev ${+f.rev||0}, saved ${ledgerWhen(f.saved_at)}). Reload every open Cockpit, on each device you opened it on: an older one deletes the save it replaces.`,
   again:f=>`At ${ledgerWhen(f.at)} (rev ${+f.rev||0}) an open Cockpit had saved ${LEDGER_AGAIN} times in a row for saves of another device, and it stopped there. What it found last goes to the store with that browser's next save. Reload or close the Cockpit on every device you are not using.`};
 function ledgerStand(h){
@@ -4039,7 +4049,7 @@ async function ledgerStrayTake(w,old){
 // drop", review of this PR). A write that does not stand leaves its chunks to the sweep: only the sweep deletes.
 async function ledgerStorePut(L,old,opts){
   const rev=ledgerRevOf(L), txt=JSON.stringify(L), n=Math.max(1,Math.ceil(txt.length/LEDGER_CHUNK)), now=Date.now(), at=new Date(now).toISOString(), w=ledgerToken();
-  const before=opts.before, after=ledgerCounts(L), renew=opts.renew;
+  const before=opts.before, left=opts.left, after=ledgerCounts(L), renew=opts.renew;
   const named=new Set(old?[old].concat(old.kept||[]).map(k=>k.writer):[]);
   const oldId=old?ledgerSetId(old.rev==null?null:ledgerRevOf(old),old.writer):null;
   const strays=ledgerStrays.filter(k=>!named.has(k.set.writer));
@@ -4047,10 +4057,10 @@ async function ledgerStorePut(L,old,opts){
   if(old) kept.push({rev:old.rev==null?null:ledgerRevOf(old),writer:old.writer||null,chunks:+old.chunks||0,saved_at:old.saved_at||null,replaced_at:at,...before});
   const due=prior.filter(k=>ledgerDue(k,now)).map(k=>({rev:k.rev,w:k.writer,n:k.chunks,at:Date.parse(k.saved_at),tab:LEDGER_TAB}));
   const young=x=>now-Date.parse(x.at)<LEDGER_KEEP, all=ledgerWarnOf(old), warnings=all.filter(f=>!f.dismissed_at||young(f)), gone=ledgerGone(old).concat(all.filter(f=>!warnings.includes(f)).map(f=>f.id));
-  if(LEDGER_COUNTS.some(([k])=>after[k]<before[k])) warnings.push({id:w,kind:"fall",at,rev_before:ledgerHeadRev(old),rev,before,after});
+  if(LEDGER_COUNTS.some(([k])=>left[k]>0)) warnings.push({id:w,kind:"fall",at,rev_before:ledgerHeadRev(old),rev,before,after,left});
   const found=((old&&old.found)||[]).filter(young).concat(strays.map(k=>({at:k.at,rev:k.set.rev,writer:k.set.writer,saved_at:k.set.saved_at,...k.came})));
   const head={rev,writer:w,chunks:n,length:txt.length,saved_at:at,build:COCKPIT_BUILD,newest:ledgerNewer(COCKPIT_BUILD,ledgerNewer((old||{}).newest,(old||{}).build)),
-    policy_version:POLICY_VERSION,...after,before:{rev:ledgerHeadRev(old),...before},kept,warnings,gone,found};
+    policy_version:POLICY_VERSION,...after,before:{rev:ledgerHeadRev(old),...before},left,kept,warnings,gone,found};
   ledgerJournalSet(ledgerJournal().concat([{rev,w,n,at:now,tab:LEDGER_TAB}],due));
   const lose=why=>({lost:true,at,rev,n,...why});
   // a failed chunk write throws here: the header still names the old rev, which reads intact; the journal keeps this set.
@@ -4103,7 +4113,7 @@ async function ledgerStoreSync(leased){
       if(drew||(ledgerSeenHead!==ledgerHeadId(h)&&r.m.calls.conflicts+r.m.fills.conflicts>0)) ledgerTell(ledgerMergeText(r.m,hRev));
       ledgerTell(r.collapse); if(drew) ledgerRerender(); }
     if(ledgerRevOf(L)<=(hRev||0)){ L.rev=hRev; ledgerSaveLocal(L,{noStamp:true}); }     // the written rev is above the header's
-    const w=await ledgerStorePut(L,h,{before,renew:leased?ledgerLeaseRenew:null});
+    const w=await ledgerStorePut(L,h,{before,left:ledgerLeft(S,L),renew:leased?ledgerLeaseRenew:null});
     w.changed=changed;
     // under the lease a lost write is not retried here: 316 item 1 "merge again on the next save" (the flush keeps the
     // pending flag); without a lease (an older runtime) the pre-316 retry stands
@@ -4196,7 +4206,7 @@ async function ledgerStoreFlush(verb){
       if(stop) hold=!edited;                                     // an edit or a press made meanwhile has its own save
       const adopted=ledgerPendingAdopted; ledgerPendingAdopted=[]; ledgerUnreadNote="";   // 834 1(b) "until a save goes through"
       ledgerPendingClear(ledgerStorePending||ledgerStoreTimer?adopted:adopted.concat([[LEDGER_TAB]]));   // the write landed
-      storeNote(`store: the private store (owner only), ${verb||"saved"} ${new Date(w.at).toLocaleTimeString()} · rev ${w.rev} · ${w.n} chunk(s) · ${ledgerCountsText(w.before,w.after)} · `
+      storeNote(`store: the private store (owner only), ${verb||"saved"} ${new Date(w.at).toLocaleTimeString()} · rev ${w.rev} · ${w.n} chunk(s) · ${ledgerCountsText(w.before,w.after,w.head.left)} · `
       +ledgerCached()
       +(w.changed?` · the store changed under this write ${w.changed} time(s) (another tab or device): read and merged again`:"")+(stop?` · ⚠ ${LEDGER_AGAIN} saves in a row were made for another device's: this page stops here, and the next edit saves again`+(hold?ledgerSaid():ledgerSay):w.again?"":ledgerStorePending?ledgerSay:ledgerSaid())
       +(w.unmerged||"")+(w.unasked?` · ⚠ the store did not say whether another device saved meanwhile (${w.unasked}); the next save asks again`:"")

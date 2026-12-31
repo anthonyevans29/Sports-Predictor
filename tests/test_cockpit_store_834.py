@@ -192,7 +192,7 @@ S.fallrefused=async()=>{ const db=makeDb(); seeded(db,15,twice(),["f1"]); const 
 S.falllate=async()=>{ const db=makeDb(); seeded(db,15,twice(),["f1"]); const T=makeTab(db); await settle(); T.edit(()=>{}); await T.drain(); const young=tab(T).falls; db.clock.now+=20*DAY; add(T,"n1"); await T.drain(); const gone=tab(T).falls; await press(T,"ledgerWarnBtn"); add(T,"n2"); await T.drain(); const h=head(db); add(T,"n3"); await T.drain(); return {young,gone,left:h.warnings.length,ids:h.gone,after:tab(T).hidden,then:head(db).gone}; };
 // ... and one dismissed the same day: in the header, with the time of the press, until 14 days after the save that fell
 S.fallearly=async()=>{ const db=makeDb(); seeded(db,15,twice(),["f1"]); const T=makeTab(db); await settle(); T.edit(()=>{}); await T.drain(); const fell=head(db).saved_at; db.clock.now+=5*DAY; await press(T,"ledgerWarnBtn"); add(T,"n1"); await T.drain(); const a=head(db).warnings; db.clock.now=Date.parse(fell)+14*DAY-2000; add(T,"n2"); await T.drain(); const b=head(db).warnings; db.clock.now=Date.parse(fell)+14*DAY; add(T,"n3"); await T.drain(); const h=head(db); return {a,b:b.length,c:h.warnings.length,gone:h.gone.length}; };
-S.claimfall=async()=>{ const o={}; { const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); T.ev("(async()=>{ const h=await ledgerHead(), L=loadLedger(); L.rev=17; await ledgerStorePut(L,h,{before:{calls:1,fills:1,claims:3}}); })()"); await settle(); o.less=tab(T); }
+S.claimfall=async()=>{ const o={}; { const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=makeTab(db); await settle(); T.ev("(async()=>{ const h=await ledgerHead(), L=loadLedger(); L.rev=17; await ledgerStorePut(L,h,{before:{calls:1,fills:1,claims:3},left:{calls:0,fills:0,claims:1}}); })()"); await settle(); o.less=tab(T); }
   { const db=makeDb(), L=book(["s1"],["f1"],{rev:15}); L.meta.auto_claims=["k1","k1","k2"]; seedStore(db,L,15); const T=makeTab(db); await settle(); add(T,"n1"); await T.drain(); o.repeat=tab(T); } return o; };
 // another device's fall, read at a save that then cannot read the set
 S.fallelse=async()=>{ const db=makeDb(); seeded(db,15,twice(),["f1"]); const T=makeTab(db); await settle(); const U=makeTab(db); await settle(); T.edit(()=>{}); await T.drain(); db.clock.now+=60000; db.docs.delete(chunkId(head(db),0)); add(U,"u1"); await U.drain(); return tab(U); };
@@ -707,7 +707,7 @@ def test_d_every_saves_note_and_header_give_the_counts_before_and_after(run):
 
 def test_d_a_fall_stands_on_the_tab_until_it_is_dismissed_and_the_header_carries_it(run):
     o = run("fall")
-    line = "left fewer calls, fills or claim keys in the store than it found (rev 15 → 17): calls 3 → 2 · fills 1 → 1 · claim keys 2 → 2."
+    line = "took records out of the ledger (rev 15 → 17): calls 3 → 2 (1 taken out) · fills 1 → 1 · claim keys 2 → 2."
     assert o["boot"]["hidden"] and "3 calls" in o["boot"]["note"]               # what the store holds, not what the page keeps of it
     assert "calls 3 → 2" in o["fell"]["note"] and "calls 2 → 3" in o["next"]["note"]
     for k in ("fell", "next", "reloaded"):                                      # a later save's note, a reload: it stands
@@ -722,17 +722,17 @@ def test_d_a_fall_stands_on_the_tab_until_it_is_dismissed_and_the_header_carries
 
 def test_d_a_fall_nobody_dismissed_stands_however_old(run):
     o = run("fallstays")
-    assert not o["hidden"] and "calls 2 → 1" in o["falls_text"] and len(o["falls"]) == 1
+    assert not o["hidden"] and "calls 2 → 1 (1 taken out)" in o["falls_text"] and len(o["falls"]) == 1
 
 
 def test_d_a_fall_in_one_count_while_another_rises(run):
     o = run("fillfall")
-    assert not o["hidden"] and "calls 1 → 3 · fills 4 → 3" in o["falls"] and len(o["head"]["warnings"]) == 1
+    assert not o["hidden"] and "calls 1 → 3 · fills 4 → 3 (1 taken out)" in o["falls"] and len(o["head"]["warnings"]) == 1
 
 
 def test_d_a_fall_in_the_claim_keys_alone_and_a_key_listed_twice(run):
     o = run("claimfall")
-    assert not o["less"]["hidden"] and "claim keys 3 → 2" in o["less"]["falls"]
+    assert not o["less"]["hidden"] and "claim keys 3 → 2 (1 taken out)" in o["less"]["falls"]
     assert o["repeat"]["hidden"] and "claim keys 2 → 2" in o["repeat"]["note"]
 
 
@@ -855,7 +855,8 @@ def test_d_a_fall_dismissed_on_another_device_does_not_come_back_from_a_page_lef
 def test_d_a_stalled_header_neither_undoes_a_dismissal_nor_ends_a_warning(run):
     o = run("dismissedlate")
     assert o["dismissed 0.001"] == {"over": 0, "falls": [True], "hidden": True}
-    assert o["standing 1"] == o["standing 15"] == {"over": 0, "falls": [False], "hidden": False}
+    # two: the stalled save took the same record out and added one, so its counts did not fall (843 item 2(a))
+    assert o["standing 1"] == o["standing 15"] == {"over": 0, "falls": [False, False], "hidden": False}
 
 
 def test_b_the_unread_line_says_what_the_browser_holds_now(run):

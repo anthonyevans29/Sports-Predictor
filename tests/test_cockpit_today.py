@@ -38,12 +38,16 @@ def test_the_title_is_cockpit_and_the_old_string_is_gone():
     assert "Betting Desk" not in html and "B1 Shadow" not in html
 
 
-def test_five_tabs_today_fifth_with_its_view():
+def test_the_tabs_stand_in_the_ruled_order_each_with_its_view():
+    """The order is addendum 834 item 3(17)'s: "Today, Next 24h, Model, Live board, Desk, Ledger, Card. Card stays, last."
+    The live board comes with its own PR."""
     html = _html()
     tabs = re.findall(r'<button id="tab(\w+)"', html)
-    assert tabs == ["Card", "Desk", "Ledger", "Next", "Today"]
-    assert '<div id="todayView" hidden>' in html
+    assert tabs == ["Today", "Next", "Model", "Desk", "Ledger", "Card"]
+    assert '<div id="todayView" hidden>' in html and '<div id="modelView" hidden>' in html
     st = _fn(html, "setTab")
+    assert '$("modelView").hidden=mode!=="model"' in st and '$("tabModel").className' in st
+    assert '$("tabModel").addEventListener("click",()=>setTab("model"))' in html
     assert '$("todayView").hidden=mode!=="today"' in st and '$("tabToday").className' in st
     assert '$("tabToday").addEventListener("click",()=>setTab("today"))' in html
 

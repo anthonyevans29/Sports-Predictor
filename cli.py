@@ -921,7 +921,8 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
     odds and snapshots reference): fresh status/scores/kickoff, new id (old
     kept as <source>_prev), every referencing row re-pointed, then the empty
     newer row deleted. Clusters of 3+, swapped pairs and unique-table
-    conflicts are reported, never merged; so are a pair with the provider's
+    conflicts are reported, never merged; so are a pair whose two rows both
+    hold a line-up poll of one kickoff (#1408), a pair with the provider's
     placeholder team on a side and a pair whose two scores differ (the twin
     guard, #1108, addendum 533 item 1). Every run (the pair path and
     --orphans) prints one record line (addendum 254 item 2(4)): "record
@@ -1929,17 +1930,21 @@ def sync_lineups_history_cmd(competition_code, season, dry_run, max_calls, save,
 
 
 @cli.command("observe-cup-lineups")
-@click.option("--competition", "codes", multiple=True, type=click.Choice(("CL", "UEL", "EFL", "FAC")),
-              help="Repeatable; default all four cups.")
+@click.option("--competition", "codes", multiple=True, type=click.Choice(("CL", "UEL", "EFL", "FAC", "PL")),
+              help="Repeatable; default the four cups and the Premier League.")
 @click.option("--loop", is_flag=True, help="Tick every 30 s until no poll of the window's fixtures remains.")
 @click.option("--dry-run", is_flag=True, help="Print the due polls; no call, nothing written.")
 def observe_cup_lineups_cmd(codes, loop, dry_run):
-    """CUPS STEP B, THE LIVE T-15 OBSERVATION STORE (ARCHITECT 2026-10-23, addendum 158 item 3(a); #106). For the
-    stored cup fixtures kicking off within 3 hours, each due poll (T-15, the label poll; T-5 and T+10, later reads that
-    catch a correction) asked once and appended to cup_lineup_observations: scheduled and observed time, the
-    team-mapped elevens, status complete / partial / empty / failed / missed, late flagged. Append-only: the first
-    complete observation is preserved, a later correction is its own row; a re-dated fixture starts a fresh poll set.
-    A real tick holds the chains' DB lock; a missing DB file is refused, never created. Writes nothing else.
+    """CUPS STEP B, THE LIVE T-15 OBSERVATION STORE (ARCHITECT 2026-10-23, addendum 158 item 3(a); #106), and since
+    addendum 836 item 1 (ARCHITECT 2026-12-30; #1406) the Premier League's starting elevens in the same store. For the
+    stored fixtures of the four cups and the Premier League kicking off within 3 hours, each due poll (T-15, the label
+    poll; T-5 and T+10, later reads that catch a correction) asked once and appended to cup_lineup_observations:
+    scheduled and observed time, the team-mapped elevens (each player with the provider's own id), status complete /
+    partial / empty / failed / missed, late flagged. Append-only: the first complete observation is preserved, a later
+    correction is its own row; a re-dated fixture starts a fresh poll set.
+    The provider is asked with no lock held; each row is written under the chains' DB lock, taken for it alone (842
+    item 4(b)). By hand beside the host's timer, --dry-run only: of two runs that ask one poll, the first row written
+    stands. A missing DB file is refused, never created. Writes nothing else, and nothing prices from it.
     src/ingestion/cup_lineups_live.py."""
     from src.ingestion.cup_lineups_live import COMPETITIONS, Refused, run
     from src.walters.venue_quote_age import Refused as ReadRefused

@@ -18,7 +18,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cockpit</title>
-<meta name="claude:search" content="A one-page cockpit for a sports prediction desk: it reads the day's exported model forecasts and market prices and applies a written policy to each game, showing a call or a pass with its reasons. A person loads the export files or the exports mirror, reads the card, desk, ledger, upcoming and today tabs, checks the shadow models, suggested parlays and profit and loss, and can tune the policy's knobs. It looks like a plain report: tabs over white cards of tables and short text on a warm off-white background, with a dark theme that follows the device.">
+<meta name="claude:search" content="A one-page cockpit for a sports prediction desk: it reads the day's exported model forecasts and market prices and applies a written policy to each game, showing a call or a pass with its reasons. A person loads the export files or the exports mirror, reads the today, upcoming, model, desk, ledger and card tabs, checks the shadow models, suggested parlays and profit and loss, and can tune the policy's knobs. It looks like a plain report: tabs over white cards of tables and short text on a warm off-white background, with a dark theme that follows the device.">
 <style>
 :root{
   box-sizing:border-box;
@@ -123,22 +123,54 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 .gapline{color:var(--danger);font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere}
 .eta{padding:5px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .eta:last-child{border-bottom:0}
+/* THE MODEL VIEW (#1266). Amber (--warn) marks an old bookmaker price here and nothing else */
+#modelView{max-width:760px}
+.mv-card{padding:12px 14px;margin-bottom:12px;overflow-wrap:anywhere}
+.mv-card h3{font-size:17px;margin:2px 0 6px}
+.mv-card h4{font-size:13px;margin:10px 0 2px}
+.mv-kick{color:var(--muted);font-size:12.5px}
+.mv-lead{font-size:15px;margin:6px 0 10px}
+.mv-fig{margin:6px 0}
+.mv-say{font-size:14px}
+.mv-cmp th,.mv-res th{text-transform:none;letter-spacing:0;white-space:normal;vertical-align:bottom}
+.mv-cmp td,.mv-cmp th{padding:7px 0}
+.mv-cmp td{white-space:normal;vertical-align:middle}
+.mv-cmp th:last-child,.mv-cmp td.mv-diff{width:92px;text-align:right;padding-left:12px}
+.mv-diff{font-variant-numeric:tabular-nums;font-size:15px}
+.mv-out{font-weight:600}
+.mv-bar{display:grid;grid-template-columns:86px 1fr 58px;gap:8px;align-items:center;font-size:12.5px;margin-top:3px}
+.mv-bar b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.mv-track{height:9px;background:var(--chip);border-radius:5px;overflow:hidden}
+.mv-track i{display:block;height:100%;background:var(--accent)}
+.mv-bar.b .mv-track i{background:var(--muted)}
+.mv-bar.k .mv-track i{background:var(--ink);opacity:.45}
+.mv-old{color:var(--warn);font-weight:600}
+.mv-more{margin-top:9px;font-size:13px}
+.mv-more summary{cursor:pointer;color:var(--accent)}
+.mv-more ul{margin:4px 0;padding-left:18px}
+.mv-more p{margin:4px 0}
+.mv-last h2{margin-top:0}
+.mv-res td,.mv-res th{padding:5px 8px 5px 0}
+.mv-res td{white-space:normal}
+.mv-res tbody th{color:var(--ink);font-size:13.5px;padding-top:10px;border-bottom:0}
+.mv-hap{color:var(--accent);font-weight:700}
 </style>
 </head>
 <body>
-<h1>Cockpit <span class="chip">card + desk + ledger + next 24h + today · policy v1.2 · reads the mirror through your GitHub connector</span> <span class="chip" id="buildChip"></span></h1>
+<h1>Cockpit <span class="chip">today + next 24h + model + desk + ledger + card · policy v1.2 · reads the mirror through your GitHub connector</span> <span class="chip" id="buildChip"></span></h1>
 <div class="row" style="margin-bottom:10px">
-  <button id="tabCard" class="ghost">Card</button>
+  <button id="tabToday" class="ghost">Today</button>
+  <button id="tabNext" class="ghost">Next 24h</button>
+  <button id="tabModel" class="ghost">Model</button>
   <button id="tabDesk">Desk</button>
   <button id="tabLedger" class="ghost">Ledger</button>
-  <button id="tabNext" class="ghost">Next 24h</button>
-  <button id="tabToday" class="ghost">Today</button>
+  <button id="tabCard" class="ghost">Card</button>
 </div>
 <div class="sub">Deterministic policy-as-code over the day's export file. Files stay in this page; the optional audit sends only the summarized slate to Claude. Tune the knobs until the calls match the incumbent layer, then the divergence closes.</div>
 
 <div class="card">
   <div class="row">
-    <div><label>Predictions exports (JSON — select ALL of today's files, any sports; coverage_&lt;date&gt;.json feeds the Today tab)</label><br>
+    <div><label>Predictions exports (JSON — select ALL of today's files, any sports; coverage_&lt;date&gt;.json feeds the Today and Model tabs)</label><br>
       <input type="file" id="predFile" accept=".json" multiple></div>
     <div><label>GPT feedback (optional, .txt — for side-by-side reading)</label><br>
       <input type="file" id="gptFile" accept=".txt,.md"></div>
@@ -259,6 +291,13 @@ details.sig pre{max-height:220px;margin:6px 0 0}
   <div class="card" id="todayGaps" hidden></div>
   <div class="tiles" id="todayTiles"></div>
   <div class="card" id="todayEtas" hidden></div>
+</div>
+
+<!-- THE MODEL VIEW (#1266; addendum 646, its points ruled by addendum 834 item 3): the live model's forecasts in a
+     reader's words, and the last match day. It reads what the page has loaded and writes nothing. -->
+<div id="modelView" hidden>
+  <div id="modelCards"></div>
+  <div id="modelLastDay"></div>
 </div>
 
 <div id="ledgerView" hidden>
@@ -1576,10 +1615,11 @@ async function ingestResultsDocs(fs){
   let outs=[], picks=[], recs=[];
   for(const f of fs){
     try{ const doc=JSON.parse(f.text); outs=outs.concat(outcomesFromDoc(doc)); picks=picks.concat(picksFromDoc(doc,f.name));
-      recs=recs.concat(recordLines(doc,f.name)); }
+      recs=recs.concat(recordLines(doc,f.name)); takeModelResults(doc,f.name); }
     catch(err){ $("ledgerNote").textContent=`Could not parse ${f.name}: ${err.message}`; return; }
   }
   $("modelRecord").textContent=recs.join("\n");      // addendum 63 item 3: the win rate never without its line
+  if(!$("modelView").hidden) renderModelView();      // it reads no ledger, so it waits for no store
   return ledgerAct("ledgerNote","The results' grading",()=>{      // after the claims of the same load, and on the store's ledger as they are (850 1(b))
   const L=loadLedger(); const n=gradeLedger(L,outs); const np=harvestPicks(L,picks); const dd=saveLedger(L);
   const open=L.calls.filter(c=>c.status==="open").length, lj=L.calls.filter(c=>c.legacy_join).length,
@@ -3092,6 +3132,7 @@ function todayFailed(msg){
 async function loadDocs(fs){
   const did={coverage:0,coverageError:null,slate:false,refused:[]};
   if(!fs.length)return did;
+  keepModelCalledOff();                  // the Model view (#1266): before the files loaded are replaced
   const cov=takeCoverage(fs);            // TODAY (#589): coverage_v1 files leave the batch first, on their own path
   did.coverage=cov.taken;
   // a coverage file the page cannot draw never stops the load: its error goes to the Today summary and the slate
@@ -3099,7 +3140,7 @@ async function loadDocs(fs){
   if(cov.taken){ try{ renderToday(); }catch(e){ did.coverageError=(e&&e.message)||String(e); todayFailed(did.coverageError); } }
   fs=cov.rest;
   if(!fs.length){ setTab("today"); return did; }   // a coverage file alone: the loaded slate is never reset
-  rows=[]; shadowRows=[]; fileParlays=null; refusedFiles=[]; fileMetas=[]; const sports=new Set();
+  rows=[]; shadowRows=[]; fileParlays=null; refusedFiles=[]; fileMetas=[]; modelDocs=[]; const sports=new Set();
   did.slate=true;
   for(const f of fs){
     try{const doc=JSON.parse(f.text);
@@ -3112,6 +3153,7 @@ async function loadDocs(fs){
       if(rr.some(r=>!r.fileDesk)){ refusedFiles.push(f.name); continue; }
       rr.forEach(r=>sports.add(r.sport));
       if(doc.desk_meta) fileMetas.push(doc.desk_meta);
+      if(!takeModelResults(doc,f.name)) modelDocs.push({name:f.name,doc});   // the Model view (#1266) reads the accepted files themselves
       rows=rows.concat(rr);}
     catch(err){$("summary").textContent=`Could not parse ${f.name}: ${err.message}`; did.refused=refusedFiles.slice();
       renderLedgerExportsLine(); return did;}
@@ -3335,6 +3377,398 @@ function ingestWindowText(text){
   }catch(err){ $("nextSummary").textContent="Could not read window card: "+err.message; $("nextTable").hidden=true; return false; }
 }
 
+// =====================================================================
+// THE MODEL VIEW (#1266; ARCHITECT 2026-12-03 addendum 646; its points ruled by addendum 834 item 3). One card for each
+// game that carries a forecast of a LIVE model, in words a reader who follows sport already knows, then the last match
+// day. READ-ONLY (646 item 5(a)): it reads the documents the page has loaded, by an explicit list of fields, writes
+// nothing, and shows no recommendation but the file's own. It never reads a player's name, an order, a price of an
+// order, a line of the ledger, or the arms a forecast carries beside the live one (646 item 5(d)); no key of those is
+// named below, in code or in words, and tests/test_cockpit_model_view.py scans for them.
+// (1) A game has a card only where the exclusions hold (mvShown) AND the loaded coverage file gives its competition the
+// status LIVE on the game's own day (852 item 1(a): "the list speaks for its own day"). (2) One card a game: the row of the run before kick-off over the day's, and among one kind the newest
+// comparison; only a row compared before kick-off. (14) Each sentence is ruled; an unknown reason has none. The numbers
+// the sentences print stand here and are pinned to the Desk's own by a parity test.
+const MODEL_COMPETITIONS={PL:{name:"Premier League",said:"the Premier League",tally:"Soccer (PL)"}};
+const MODEL_RULES={SOCCER:{chance:5000,gap:4,thin:3,priced:4}};
+const MODEL_OLD_H=24, MODEL_NEAR=300;
+const MODEL_ROLE="host";
+let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelDrawn={}, modelTimer=null;
+function mvNum(v){ return typeof v==="number"&&isFinite(v)?v:null; }
+function mvInt(v){ return Number.isInteger(v)&&v>=0?v:null; }
+function mvTen(p){ const v=mvNum(p); return v==null?null:Math.round(v*10000); }   // a chance as whole ten-thousandths
+function mvPct(t,two){ return t==null?"–":(two?(t/100).toFixed(2):(Math.round(t/10)/10).toFixed(1))+"%"; }
+function mvHundredths(e){ const v=mvNum(e); return v==null?null:Math.sign(v)*Math.round(Math.abs(v)*100)||0; }
+function mvPoints(h,two){ const a=Math.abs(h); return two?(a/100).toFixed(2):(Math.round(a/10)/10).toFixed(1); }
+function mvSigned(h,two){ if(h==null) return "–"; const s=mvPoints(h,two); return (+s===0?"":h<0?"−":"+")+s; }
+function mvCap(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+function mvCount(n,one,many){ return `${n} ${n===1?one:many}`; }
+function mvWord(n){ return ["no","one","two","three","four","five","six"][n]||String(n); }
+function mvWhen(ms,clockOnly){
+  if(!isFinite(ms)) return null;
+  const o=clockOnly?{}:{weekday:"short",month:"short",day:"numeric"};
+  return new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",...o,hour:"numeric",minute:"2-digit"}).format(new Date(ms)).replace(/\s+/g," ")+" ET";
+}
+function mvDay(day){ const ms=Date.parse(`${day}T12:00:00Z`);
+  return isFinite(ms)?new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"long",month:"long",day:"numeric"}).format(new Date(ms)):null; }
+// the calendar day in New York, as the coverage file dates a game and itself (YYYY-MM-DD); by its parts, since the order a
+// locale writes a date in has changed between browser versions
+function mvEastern(ms){ const o={}; for(const x of new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(ms))) o[x.type]=x.value;
+  return `${o.year}-${o.month}-${o.day}`; }
+function mvSpan(ms,long){
+  const m=Math.floor(ms/60000), mn=long?" minutes":" min", one=long?" minute":" min";
+  if(m<1) return "less than a minute";
+  if(m<120) return m+(m===1?one:mn);
+  if(m<2880){ const h=Math.floor(m/60), r=m%60; return h+(long?" hours":" h")+(r?` ${r}`+(r===1?one:mn):""); }
+  return `${Math.floor(m/1440)} days`;
+}
+function mvOutcome(p,k){ return k==="HOME"?`a win for ${p.home_team}`:k==="AWAY"?`a win for ${p.away_team}`:"the draw"; }
+function mvCompName(code){ const c=MODEL_COMPETITIONS[code]; return c?c.name:`Competition ${code} (name not on file)`; }
+
+// --- which rows, and which one row a game --------------------------------------------------------------------------
+function mvLaptop(name){ return String(name||"").startsWith("laptop/"); }
+function mvDead(r){ return ["postponed","cancelled","stale_orphan"].includes(r.p.status); }   // the row's own status
+function mvRows(docs){
+  const out=[];
+  for(const d of docs){ const doc=d.doc;
+    if(!doc||doc.engine==="model_shadow"||!Array.isArray(doc.predictions)) continue;
+    for(const p of doc.predictions){
+      if(!p||typeof p!=="object"||!p.desk||p.desk.engine!=="model_edge") continue;
+      out.push({p,laptop:mvLaptop(d.name),certified:doc.certification==null,sport:String(doc.sport||"").toUpperCase(),
+        comp:String(p.competition||doc.competition_code||doc.sport||"").toUpperCase(),
+        last:!!doc.closing,at:utcMs(doc.desk_meta&&doc.desk_meta.as_of),kick:utcMs(p.utc_date),
+        held:typeof p.prediction_withheld==="string"&&p.prediction_withheld!==""}); } }
+  return out;
+}
+// one game: the same id and teams; or the same teams and the same start (two machines give one game two ids)
+function mvSame(a,b){ return a.home_team===b.home_team&&a.away_team===b.away_team
+  &&((a.match_id!=null&&a.match_id===b.match_id)||(isFinite(utcMs(a.utc_date))&&utcMs(a.utc_date)===utcMs(b.utc_date))); }
+// a game the run before kick-off found postponed or cancelled, or the day's list counts as no game: the ids are the host's
+function mvCalledOff(docs,cover){
+  const off=[], comps=cover&&Array.isArray(cover.competitions)?cover.competitions:[];
+  for(const d of docs){ const c=d.doc&&d.doc.closing; if(!c||!Array.isArray(c.called_off)||mvLaptop(d.name)) continue;
+    for(const x of c.called_off) off.push({id:x.match_id,sport:String(c.family||"").toUpperCase(),status:x.status,at:utcMs(d.doc.desk_meta&&d.doc.desk_meta.as_of)}); }
+  for(const c of comps) if(c&&Array.isArray(c.void)) for(const v of c.void) off.push({id:v[0],comp:c.code,status:v[1],at:utcMs(cover.now)});
+  return off;
+}
+// The next kick-off's file replaces the one that named the game, so what a file said is kept for the sitting: loadDocs
+// calls this before the files loaded are replaced. Only a later comparison of the game itself lifts it (mvPickRow).
+function keepModelCalledOff(){ const key=o=>[o.id,o.comp,o.sport,o.status,o.at].join("|"), have=new Set(modelOff.map(key));
+  try{ for(const o of mvCalledOff(modelDocs,coverageDoc)) if(!have.has(key(o))) modelOff.push(o); }catch(e){ console.log("model view", e); }
+  return modelOff; }
+function mvGames(rows,off){
+  const games=[];
+  for(const r of rows){ const g=games.find(x=>x.comp===r.comp&&x.rows.some(y=>mvSame(y.p,r.p))); if(g) g.rows.push(r); else games.push({comp:r.comp,rows:[r]}); }
+  return games.map(g=>mvPickRow(g,off||[]));
+}
+function mvNewest(rows){ return rows.reduce((a,b)=>!a||(isFinite(b.at)?b.at:-Infinity)>=(isFinite(a.at)?a.at:-Infinity)?b:a,null); }
+function mvPickRow(g,off){
+  const newest=mvNewest(g.rows), kick=newest.kick;
+  const before=g.rows.filter(r=>isFinite(r.at)&&!(isFinite(kick)&&r.at>=kick)), last=before.filter(r=>r.last&&!redatedLabel(r.p.utc_date,newest.p.utc_date));   // a run for an old date is no run for the new one
+  const row=mvNewest(last.length?last:before);
+  // held (646 item 5(c)): the row shown carries the mark, or a marked row that no later unmarked one follows
+  const held=!!(row&&row.held)||g.rows.some(r=>r.held&&!g.rows.some(q=>!q.held&&q.at>r.at));
+  // called off, until a later comparison of the game follows
+  const gone=mvDead(newest)?newest.p:off.filter(o=>g.rows.some(r=>!r.laptop&&r.p.match_id===o.id&&(o.comp===r.comp||o.sport===r.sport))
+    &&!g.rows.some(r=>r.at>o.at)).sort((a,b)=>a.at-b.at).pop();
+  // `run`: the row is the run before THIS start (852 item 1(b)); one for a start moved since names nothing called off at the new one
+  return {comp:g.comp,newest,kick,row,run:last.length>0&&row.kick===kick,held,gone:gone?String(gone.status||"").toUpperCase():null};
+}
+function mvShown(g){ const r=g.row||g.newest;
+  return r.certified&&!["market_only","shadow_league","host_fence"].includes(r.p.desk.pass_kind); }
+function mvStatus(cover,code){
+  const c=cover&&Array.isArray(cover.competitions)?cover.competitions.find(x=>x&&x.code===code):null; return c?String(c.status):null; }
+function mvPlayed(results,g){ return results.some(d=>d.code===g.comp&&d.doc.results.some(x=>x&&x.actual&&x.actual.result!=null
+  &&mvSame({home_team:x.home_team,away_team:x.away_team,match_id:x.match_id,utc_date:x.date},g.newest.p))); }
+
+// --- the lead: the most likely outcome, then the file's recommendation or its reason -----------------------------------
+const MV_KEYS=[["HOME","home_win"],["DRAW","draw"],["AWAY","away_win"]];
+function mvChances(p){ const q=(p.prediction&&p.prediction.probabilities)||{}, o={}; for(const [k,f] of MV_KEYS) o[k]=mvTen(q[f]); return o; }
+function mvTop(p){ const f=p.prediction&&p.prediction.top_pick, hit=MV_KEYS.find(x=>x[1]===f); return hit?{k:hit[0],t:mvTen(p.prediction.top_pick_prob)}:null; }
+function mvPrices(p){ const s=(p.market&&p.market.selections)||{}, o={}; for(const [k] of MV_KEYS) o[k]=s[k]?mvTen(s[k].fair_prob):null; return o; }
+// the two decimals of (14): the lines a sentence says a figure missed, where one decimal would print it at the line
+function mvFine(r){
+  const d=r.p.desk, rule=MODEL_RULES[r.sport], out={chance:false,gap:false};
+  if(!rule||d.call!=="PASS"||(d.pass_kind!=="floor"&&d.pass_kind!=="noref")) return out;
+  const m=mvTen(d.model_p), h=mvHundredths(d.edge_pp);
+  if(m!=null&&m<rule.chance) out.chance=Math.round(m/10)*10>=rule.chance;
+  else if(h!=null&&h>=0) out.gap=h<rule.gap*100&&Math.round(h/10)*10>=rule.gap*100;
+  else if(h!=null){ const b=mvTen(d.market_ref); out.gap=m!=null&&b!=null&&Math.round(m/10)===Math.round(b/10); }
+  return out;
+}
+function mvGapText(r){
+  const d=r.p.desk, rule=MODEL_RULES[r.sport], m=mvTen(d.model_p), b=mvTen(d.market_ref), h=mvHundredths(d.edge_pp);
+  if(m==null) return "";
+  if(m<rule.chance) return `the model gave none of the three outcomes a chance of ${rule.chance/100}% or more.`;
+  if(b==null||h==null||!d.pick) return "";
+  const two=mvFine(r).gap, who=mvOutcome(r.p,d.pick);
+  // a gap that reads at the line even at two decimals has no sentence: the page would contradict itself (#1418)
+  if(h>=0) return h>=rule.gap*100?"":`the model rated ${who} at ${mvPct(m,two)}, only ${mvPoints(h,two)} points above the bookmakers' ${mvPct(b,two)}; a recommendation needs ${rule.gap} points or more.`;
+  return m>=b?"":`the bookmakers rated ${who} more likely (${mvPct(b,two)}) than the model did (${mvPct(m,two)}).`;
+}
+function mvNoPriceText(r){
+  const p=r.p, rule=MODEL_RULES[r.sport], pr=mvPrices(p), mk=p.market||{}, n=mvInt(mk.bookmaker_count);
+  const partial="the bookmakers' prices for this game were incomplete, so there was nothing whole to compare the model with.";
+  if(MV_KEYS.every(([k])=>pr[k]==null)) return mk.close_unpriced?partial
+    :"we held no bookmaker prices for this game, so there was nothing to compare the model with.";
+  if(pr.HOME==null||pr.AWAY==null) return partial;
+  if(pr.DRAW==null) return p.desk.pick==="DRAW"?"we held no bookmaker price for the draw, the model's most likely outcome.":"";
+  const t=mvGapText(r); return t&&n!=null&&n<rule.thin?`${t} Only ${mvCount(n,"bookmaker","bookmakers")} had priced all three outcomes.`:"";
+}
+function mvReason(r){
+  const p=r.p, d=p.desk, rule=MODEL_RULES[r.sport]; if(!rule) return "";
+  const iq=p.input_quality||{}, side=k=>k==="home"?p.home_team:p.away_team;
+  if(d.pass_kind==="floor") return mvGapText(r);
+  if(d.pass_kind==="noref") return mvNoPriceText(r);
+  if(d.pass_kind==="thin_close"){ const n=mvInt((p.market||{}).bookmaker_count);
+    return n==null||n>=rule.priced?"":`only ${mvCount(n,"bookmaker","bookmakers")} had priced all three outcomes; a recommendation needs ${mvWord(rule.priced)} or more.`; }
+  if(d.pass_kind==="default_rating"){ const s=iq.rating_source||{}, who=["home","away"].filter(k=>s[k]==="default").map(side);
+    return who.length?`the model has no rating of its own for ${who.join(" or ")} yet, so its numbers rest on a starting estimate.`:""; }
+  if(d.pass_kind==="injuries_one_sided"){ const i=iq.injuries||{}, h=mvInt((i.home||{}).count), a=mvInt((i.away||{}).count);
+    if(h==null||a==null||(h===0)===(a===0)) return "";
+    const empty=side(h===0?"home":"away"), other=side(h===0?"away":"home");
+    return `${other} had ${mvCount(h||a,"name","names")} on the injury list and ${empty} had none; we cannot tell whether ${empty}'s report was missing.`; }
+  if(d.pass_kind==="injuries_both_empty") return "neither team had any names on the injury list, and an empty report may only mean it could not be read.";
+  if(d.pass_kind==="kickoff_clock") return "our kick-off time and Kalshi's differ by an hour or more, so we do not know which is right.";
+  if(d.pass_kind==="exec_non_positive"&&d.pick) return `on Kalshi, the price for ${mvOutcome(p,d.pick)} plus its trading fee cost as much as or more than the model's own chance.`;
+  return "";
+}
+function mvAdvice(r){
+  const p=r.p, d=p.desk;
+  if(d.call==="PASS"){ const why=mvReason(r); return "No recommendation"+(why?`: ${why}`:"."); }
+  if(d.call==="PLAY"&&["HOME","AWAY"].includes(d.pick)) return `Recommendation: ${d.pick==="HOME"?p.home_team:p.away_team} to win.`;
+  if(d.call==="PLAY"&&d.pick==="DRAW") return "Recommendation: the draw.";
+  if(d.call==="LADDER"&&d.pick==="AWAY") return `Recommendation: ${p.away_team} to win or draw.`;
+  if(d.call==="LADDER"&&d.pick==="DRAW") return "Recommendation: the draw, together with a win for one of the two teams (which one is not set).";
+  return "Whether this game has a recommendation could not be read from the file.";
+}
+function mvLead(r){
+  const p=r.p, top=mvTop(p), c=mvChances(p);
+  if(!top||top.t==null) return `The model's most likely outcome is not in the file. ${mvAdvice(r)}`;
+  const rest=MV_KEYS.map(x=>x[0]).filter(k=>k!==top.k), fine=mvFine(r), two=fine.chance||(fine.gap&&top.k===p.desk.pick);
+  let near="";
+  if(rest.every(k=>c[k]!=null)&&c[top.k]!=null){ const s=Math.max(...rest.map(k=>c[k]));   // (29): the margin itself included
+    if(top.t-s<=MODEL_NEAR) near=`, with ${rest.filter(k=>c[k]===s).map(k=>mvOutcome(p,k)).join(" and ")} within ${MODEL_NEAR/100} points of it at ${mvPct(s,two)}`; }
+  return `${mvCap(mvOutcome(p,top.k))} was the model's most likely outcome at ${mvPct(top.t,two)}${near}. ${mvAdvice(r)}`;
+}
+
+// --- the comparison and the two expanders ------------------------------------------------------------------------------
+function mvBar(cls,name,t,two){ return `<div class="mv-bar ${cls}"><span>${esc(name)}</span><span class="mv-track">${t==null?"":`<i style="width:${Math.min(100,Math.max(0,t/100))}%"></i>`}</span><b>${mvPct(t,two)}</b></div>`; }
+function mvBooksLine(r){
+  const m=r.p.market||{}, pr=mvPrices(r.p), n=mvInt(m.bookmaker_count);
+  if(MV_KEYS.every(([k])=>pr[k]==null)) return m.close_unpriced?"Bookmakers: prices incomplete, so none is shown.":"Bookmakers: no prices held.";
+  const src=n==null?"":n===1?"one bookmaker, its margin removed":`the average of ${n}, their margin removed`;
+  const age=r.at-utcMs(m.books_source_updated_at);
+  const when=!(age>=0)?"update time unknown":age>MODEL_OLD_H*3600000
+    ?`<span class="mv-old">Old: the oldest was updated ${mvCount(Math.floor(age/86400000),"day","days")} before the comparison</span>`
+    :`up to ${mvSpan(age)} old at comparison`;
+  return `Bookmakers: ${src?src+"; ":""}${when}.`;
+}
+function mvKalshi(p){ const k=(p.market||{}).kalshi, o={}; for(const [s] of MV_KEYS) o[s]=k&&k.normalized===true&&k.prob?mvTen(k.prob[s]):null; return o; }
+function mvKalshiLine(r){
+  const k=(r.p.market||{}).kalshi, pr=mvKalshi(r.p);
+  if(k&&k.status==="mismatched") return "Kalshi: the prices we read may not all be for this game, so none is shown.";
+  if(MV_KEYS.some(([s])=>pr[s]==null)) return k?"Kalshi: not every outcome had a price, so none is shown.":"Kalshi: no prices held.";
+  const at=mvWhen(utcMs(k.captured_at));   // the newest of the three: an older one has no field of its own
+  return `Kalshi: its prices scaled to add up to 100%; ${at?`the newest was read ${at}`:"the time we read them is not recorded"}.`;
+}
+function mvCompare(r,start){
+  const p=r.p, c=mvChances(p), b=mvPrices(p), k=mvKalshi(p), sel=(p.market&&p.market.selections)||{}, fine=mvFine(r), top=mvTop(p);
+  const gapSpan=`, ${mvSpan(r.kick-r.at,true)} before ${start}`;
+  return `<table class="mv-cmp"><thead><tr><th scope="col">Chance when compared${gapSpan}</th><th scope="col">Model minus bookmakers, in points</th></tr></thead><tbody>`
+    +MV_KEYS.map(([s])=>{ const pick=p.desk.pick===s, tc=fine.chance&&top&&(top.k===s||c[s]===top.t), tg=fine.gap&&pick;
+      return `<tr data-outcome="${s}"><td><div class="mv-out">${esc(mvCap(mvOutcome(p,s)))}</div>${mvBar("m","The model",c[s],tc||tg)}${mvBar("b","Bookmakers",b[s],tg)}${mvBar("k","Kalshi",k[s])}</td>`
+        +`<td class="mv-diff">${mvSigned(sel[s]?mvHundredths(sel[s].edge_pp):null,tg)}</td></tr>`; }).join("")
+    +`</tbody></table><div class="note">${mvBooksLine(r)}</div><div class="note">${mvKalshiLine(r)}</div>`;
+}
+function mvList(xs){ return `<ul>${xs.map(x=>`<li>${x}</li>`).join("")}</ul>`; }
+function mvPair(p,h,a){ return `${esc(p.home_team)} ${h}, ${esc(p.away_team)} ${a}`; }
+function mvWhy(r){
+  const p=r.p, f=(p.prediction&&p.prediction.factor_breakdown)||{}, iq=p.input_quality||{}, rs=iq.rating_source||{}, ss=iq.strengths_source||{};
+  const nil="not in the file", two=v=>mvNum(v)==null?nil:v.toFixed(2), used=[], out=[];
+  if(!MODEL_RULES[r.sport]) used.push("Not described yet for this competition.");
+  else{
+    const elo=(v,k)=>(mvNum(v)==null?nil:Math.round(v).toLocaleString("en-US"))+(rs[k]==="default"?" (a starting estimate)":"");
+    const set=(v,k)=>two(v)+(ss[k]==="promoted_default"?" (an assumed figure for a team new to the league)":"");
+    used.push(`Team ratings: ${mvPair(p,elo(f.home_elo,"home"),elo(f.away_elo,"away"))}. A higher number is a stronger team.`);
+    used.push(`Scoring, compared with the league's usual level, not goals a game: ${mvPair(p,set(f.home_attack,"home"),set(f.away_attack,"away"))}. A higher number means more goals scored.`);
+    used.push(`Conceding, compared with the league's usual level, not goals a game: ${mvPair(p,set(f.home_defense,"home"),set(f.away_defense,"away"))}. A lower number means fewer goals let in.`);
+    const h=mvInt(f.home_injuries_count), a=mvInt(f.away_injuries_count);
+    used.push(`Names on the injury list when the forecast was made: ${mvPair(p,h??nil,a??nil)}.`);
+    if(f.lineup_kind) used.push(`Line-ups: ${esc(f.lineup_kind)}.`); else out.push("Confirmed line-ups.");
+    out.push("Bookmakers' prices and Kalshi's prices.");
+    used.push(`It expected these goals: ${mvPair(p,two(p.prediction&&p.prediction.expected_home),two(p.prediction&&p.prediction.expected_away))}.`);
+    const ml=f.most_likely_score;
+    if(Array.isArray(ml)&&ml.length===2&&ml.every(v=>mvInt(v)!=null)) used.push(`Its single most likely score was ${ml[0]}–${ml[1]}. That is one score among many, so it can differ from the most likely outcome.`);
+  }
+  return `<details class="mv-more" data-k="${esc(`${r.comp} ${p.match_id} why`)}"><summary>Why the model saw it this way</summary><h4>What the model used</h4>${mvList(used)}`
+    +(out.length?`<h4>What it did not use</h4>${mvList(out)}`:"")+`<p><b>How the outlook changed:</b> not available yet.</p></details>`;
+}
+function mvCurrent(r){
+  const p=r.p, m=p.market||{}, iq=p.input_quality||{}, at=v=>mvWhen(utcMs(v))||"time not recorded", xs=[];
+  xs.push(`Forecast made ${at(p.prediction&&p.prediction.computed_at)}.`);
+  const inj=iq.injuries||{}, read=k=>at((inj[k]||{}).synced_at);
+  xs.push(`Injury lists, last read: ${mvPair(p,read("home"),read("away"))}.`);
+  if(MV_KEYS.some(([k])=>mvPrices(p)[k]!=null)) xs.push(`Bookmakers' prices, the oldest of them last updated: ${mvWhen(utcMs(m.books_source_updated_at))||"update time unknown"}.`);
+  if(m.kalshi&&m.kalshi.captured_at) xs.push(`Kalshi's prices, the newest of them read: ${at(m.kalshi.captured_at)}.`);
+  const n=mvInt(iq.current_season_matches);
+  if(n!=null) xs.push(`League games played this season when the forecast was made, all teams together: ${n}.${iq.strengths_backfilled===true?" Earlier seasons were added to them.":""}`);
+  xs.push(`Forecast and prices compared: ${mvWhen(r.at)}.`);
+  return `<details class="mv-more" data-k="${esc(`${r.comp} ${p.match_id} how`)}"><summary>How current the inputs were</summary>${mvList(xs)}</details>`;
+}
+function mvCard(g,now){
+  // 852 item 1(b): only the run before kick-off names what was called off at its start, so only its own row says a game kicked
+  // off; over an earlier comparison the card claims no kick-off
+  const p=(g.row||g.newest).p, started=now>=g.kick, unsure=started&&!g.run, kick=mvWhen(g.kick);
+  let h=`<article class="game mv-card" data-match="${esc(p.match_id)}"><div class="mv-kick">${[mvCompName(g.comp),p.venue,kick].filter(Boolean).map(esc).join(" · ")}</div>`
+    +`<h3>${esc(p.home_team)} v ${esc(p.away_team)}</h3>`;
+  if(g.gone!=null) return h+`<p class="mv-lead">${g.gone==="POSTPONED"?"This game was postponed":g.gone==="CANCELLED"?"This game was called off":"This game is no longer listed as one to be played"}, so no forecast is shown.</p></article>`;
+  if(g.held) return h+`<p class="mv-lead">The forecast for this game is held: our data provider's listing and our own records do not agree on its teams.</p></article>`;
+  if(!g.row) return h+`<p class="mv-lead">${started||isFinite(g.newest.at)?"The comparison made before kick-off was not loaded.":"When this forecast was compared with the prices is not in the file, so it is not shown."}</p></article>`;
+  return h+`<p class="mv-lead">${esc(mvLead(g.row))}</p>${started?`<p class="mv-kick">${unsure?`Its start time, ${mvWhen(g.kick,true)}, has passed, and the last comparison before it was not loaded.`:`Kicked off at ${mvWhen(g.kick,true)}.`} The comparison below was made ${mvWhen(g.row.at)}.</p>`:""}${mvCompare({...g.row,kick:g.kick},unsure?"its start time":"kick-off")}${mvWhy(g.row)}${mvCurrent(g.row)}</article>`;
+}
+function mvCardsHTML(docs,cover,results,now,off){
+  const intro=`<p class="note">Each card sets the model's chances beside those of bookmakers and of Kalshi, a market where people trade on the result.</p>`;
+  const say=t=>`<div class="card mv-say">${esc(t)}</div>`;
+  if(!docs.length) return intro+say("No forecast is loaded yet.");
+  if(!cover||!Array.isArray(cover.competitions)) return intro+say("The list of competitions with a live model was not loaded, so no forecast is shown.");
+  const games=mvGames(mvRows(docs),off||mvCalledOff(docs,cover)).filter(mvShown), notes=[];
+  const its=g=>isFinite(g.kick)&&mvEastern(g.kick)===cover.date, live=games.filter(g=>mvStatus(cover,g.comp)==="LIVE"), open=live.filter(g=>!mvPlayed(results,g));
+  for(const code of [...new Set(games.map(g=>g.comp))].sort()){ const none=mvStatus(cover,code)==null, said=(MODEL_COMPETITIONS[code]||{}).said||mvCompName(code);
+    if(none||open.some(g=>g.comp===code&&!its(g))) notes.push(`The list of live models loaded is for ${mvDay(cover.date)||"a day it does not name"}. `
+      +(none?`It names only competitions with a game that day, and ${said} is not on it, so its forecasts are not shown.`
+        :`It speaks for that day alone, so a game of ${said} on another day has no card.`)); }
+  const shown=open.filter(its).sort((a,b)=>(isFinite(a.kick)?a.kick:Infinity)-(isFinite(b.kick)?b.kick:Infinity)||String(a.newest.p.home_team).localeCompare(String(b.newest.p.home_team)));
+  if(!shown.length&&!notes.length) notes.push(live.length?"Every game with a live model in the files loaded has been played.":"No game with a live model is in the files loaded.");
+  return intro+notes.map(say).join("")+shown.map(g=>mvCard(g,now)).join("");
+}
+
+// --- the last match day (646 item 2(e); 834 item 3(10) to (12)) ---------------------------------------------------------
+function mvResultsDay(doc){   // one match day's file: its rows, its own record, and a window of one day
+  if(!doc||!Array.isArray(doc.results)||!doc.record||typeof doc.start_date!=="string") return null;
+  return utcMs(doc.end_date)-utcMs(doc.start_date)===86400000?doc.start_date.slice(0,10):null; }
+function takeModelResults(doc,name){
+  if(!doc||typeof doc!=="object"||!(doc.kind==="results_tally_v1"||Array.isArray(doc.results))) return false;   // no file of played games
+  if(mvLaptop(name)) return true;
+  if(doc.kind==="results_tally_v1"){ if(!modelTally||String(doc.exported_at||"")>=String(modelTally.exported_at||"")) modelTally=doc; return true; }
+  const day=mvResultsDay(doc); if(!day) return true;
+  const latest=String(name||"").startsWith(MODEL_ROLE+"/latest/"), code=String(doc.competition_code||doc.sport||"").toUpperCase(), old=modelResults.find(x=>x.code===code&&x.day===day);
+  if(old&&String(old.doc.exported_at||"")>String(doc.exported_at||"")) doc=old.doc;
+  if(latest) for(const x of modelResults) if(x.code===code) x.latest=false;   // one file is the newest load's, an empty one included
+  modelResults=modelResults.filter(x=>x!==old).concat([{code,day,doc,latest:latest||!!(old&&old.latest)}]);
+  return true;
+}
+function modelNewLoad(){ for(const x of modelResults) x.latest=false; }   // a new load: only its own latest/ file is the newest again
+function mvPriced(v){ return v&&mvInt(v.games)>0&&mvNum(v.model_log_loss)!=null&&mvNum(v.close_log_loss)!=null; }
+function mvBetter(v,these){   // the file's own two figures, never one the page works out
+  const m=Math.round(v.model_log_loss*10000), c=Math.round(v.close_log_loss*10000), k=mvInt(v.kalshi_only_closes)||0;
+  const last=k?"the last prices before kick-off":"the bookmakers' last prices before kick-off";
+  return `<p class="mv-lead">${m===c?`The model and ${last} estimated ${these} equally well.`:m<c?`The model estimated ${these} better than ${last}.`:`${mvCap(last)} estimated ${these} better than the model.`}</p>`
+    +`<p class="mv-fig">Log-loss over ${mvCount(v.games,"game","games")}: the model <b>${v.model_log_loss.toFixed(4)}</b>, ${last} <b>${v.close_log_loss.toFixed(4)}</b>. Lower is better.</p>`
+    +(k?`<p class="note">The last prices are bookmakers' for ${mvCount(v.games-k,"game","games")}, Kalshi's for ${k}.</p>`:"")
+    +`<p class="note">These are the last prices we held before kick-off, not the prices shown beside each forecast.</p>`;
+}
+function mvResultRows(doc,isHeld){
+  const cell=(t,hit)=>`<td${hit?' class="mv-hap"':""}>${mvPct(t)}${hit?"&nbsp;✓":""}</td>`, res={H:"HOME",D:"DRAW",A:"AWAY"};
+  return doc.results.filter(x=>x&&x.actual&&x.actual.result!=null&&!x.redated).map(x=>{
+    const a=x.actual, q=x.predicted||{}, g=x.graded||{}, hit=res[a.result], score=v=>mvInt(v)??"–", f=g.close_fair;
+    const head=`<tbody><tr><th scope="rowgroup" colspan="4">${esc(x.home_team)} ${score(a.home_score)}–${score(a.away_score)} ${esc(x.away_team)}</th></tr>`;
+    if(isHeld(x)) return head+`<tr><td colspan="4">The forecast for this game was held before kick-off.</td></tr></tbody>`;
+    const mine={HOME:mvTen(q.home_win_prob),DRAW:mvTen(q.draw_prob),AWAY:mvTen(q.away_win_prob)};
+    return head+`<tr><td>The model</td>${MV_KEYS.map(([k])=>cell(mine[k],k===hit)).join("")}</tr>`
+      +(f?`<tr><td>${g.close_reference==="books"?"Bookmakers":"Kalshi"}</td>${MV_KEYS.map(([k])=>cell(mvTen(f[k]),k===hit)).join("")}</tr></tbody>`
+        :`<tr><td colspan="4">We held no full set of bookmakers' prices from before kick-off.</td></tr></tbody>`); }).join("");
+}
+function mvRecordHTML(code,tally){
+  const c=MODEL_COMPETITIONS[code], s=c&&tally&&Array.isArray(tally.sections)?tally.sections.find(x=>x&&x.title===c.tally):null;
+  const days=tally?mvInt(tally.days):null, v=s&&s.figures?s.figures.vs_close:null;
+  const title=days?`The record over the last ${days} days`:"The record so far";
+  return `<details class="mv-more" data-k="${esc(code)} record"><summary>${title}</summary>${mvPriced(v)?mvBetter(v,"the outcomes"):`<p>${tally?"The record loaded holds no game to compare.":"The record was not loaded."}</p>`}</details>`;
+}
+// a competition is shown where the coverage loaded says LIVE; where that list does not name it (it names only the day's
+// own), where the match day's own list says LIVE
+function mvLastLive(cover,lists,x){ const s=mvStatus(cover,x.code); return (s==null?mvStatus(lists[x.day],x.code):s)==="LIVE"; }
+function mvLastHTML(st){
+  const have=st.results.filter(x=>mvInt(x.doc.record.games)>0), codes=[...new Set(have.map(x=>x.code))].sort(), games=mvGames(mvRows(st.docs));
+  const isHeld=code=>x=>games.some(g=>g.comp===code&&g.held&&mvSame({home_team:x.home_team,away_team:x.away_team,match_id:x.match_id,utc_date:x.date},g.newest.p));
+  let h="", said=false;
+  for(const code of codes){
+    const x=have.filter(y=>y.code===code).sort((a,b)=>a.day<b.day?1:-1)[0]; if(!mvLastLive(st.cover,st.lists,x)) continue;
+    const sure=x.latest||(st.last.state==="done"&&(st.last.found||[]).includes(`${code}|${x.day}`)); if(sure) said=true;
+    const r=x.doc.record, v=r.vs_close;
+    const held=x.doc.results.filter(y=>y&&y.actual&&y.actual.result!=null&&!y.redated&&isHeld(code)(y)).length, left=mvPriced(v)?r.games-v.games:0;
+    h+=`<div class="card mv-last" data-code="${esc(code)}"><h2>${sure?"Last match day":"A match day in the files loaded"}: ${esc(mvDay(x.day)||x.day)}</h2><div class="note">${esc(mvCompName(code))}</div>`
+      +(mvPriced(v)?mvBetter(v,"that day's outcomes"):`<p class="mv-lead">We held no full set of bookmakers' prices from before kick-off for these games, so there is nothing to compare the model with.</p>`)
+      +(left>0?`<p class="note">We held no full set of bookmakers' prices from before kick-off for ${left} of the ${r.games} games, so ${left===1?"it is":"they are"} not in these figures.</p>`:"")
+      +(held?`<p class="note">That day's record counts ${mvCount(held,"game","games")} whose forecast was held before kick-off.</p>`:"")
+      +`<div class="tablewrap"><table class="mv-res"><thead><tr><th scope="col">Game and score</th><th scope="col">Home win</th><th scope="col">Draw</th><th scope="col">Away win</th></tr></thead>${mvResultRows(x.doc,isHeld(code))}</table></div>`
+      +`<p class="note">✓ marks what happened. A game that has not been graded is not in this list.</p>${mvRecordHTML(code,st.tally)}</div>`;
+  }
+  const states={idle:"The last match day has not been looked for yet.",reading:"Looking for the last match day…",none:"No match day with a result was found in the last two weeks of files.",
+    nolive:"The list loaded names no live model, so no last match day is shown.",
+    failed:"The last match day could not be read, so nothing is said of it.",offline:"The files are read through your GitHub connector, which is not connected in this view, so the last match day was not looked for.",
+    unlisted:"A match day was found, but no list says the model was live that day, so it is not shown.",
+    done:"The last match day found is not of a model the list loaded names as live, so it is not shown."};
+  const open=["idle","failed","offline"].includes(st.last.state), later={reading:"Checking for a later match day…",failed:"We could not check for a later match day.",idle:"We have not checked for a later match day.",offline:"We have not checked for a later match day."};
+  const t=said?later[st.last.state]:h&&st.last.state==="done"?"":states[st.last.state];
+  const ask=open||(st.last.state==="done"&&!h)?` <button id="mvFind" class="ghost">Find the last match day</button>`:"";
+  return h+(t?`<div class="card mv-say">${esc(t)}${ask}</div>`:"");
+}
+// THE READER (834 item 3(10)): "PR 1 finds that file by listing the mirror's dated folders, newest first, with a reader
+// of its own that feeds no other tab." A folder is named for the day of the RUN, which writes yesterday's file always
+// (often with no game) and the graded days of the week before; so a name read with no game in a newer folder is not
+// read again. A listing or a file that does not read ends the search as failed: an older day is never called the last.
+function mvResultName(n){ const m=/^([a-z]+)(?:_([A-Z_]+))?_results_(\d{4}-\d\d-\d\d)\.json$/.exec(n); return m?{name:n,code:m[2]||m[1].toUpperCase(),day:m[3]}:null; }
+async function mvReadDoc(path){ const t=await ghCall(path), d=JSON.parse(t); if(!d||typeof d!=="object") throw new Error("not a document"); return d; }
+async function mvNames(folder){ const e=ghEntries(await ghCall(folder)); if(!e) throw new Error("not a listing"); return e.map(x=>x.name||String(x.path||"").split("/").pop()); }
+async function modelFindLast(){
+  const run=++modelRun, seq=ghLoadSeq, cover=coverageDoc;   // a newer search ends an older one's say
+  const end=(state,found)=>{ if(run!==modelRun) return; modelLast={state,seq,cover,found:found||[]}; if(!$("modelView").hidden) renderModelView(); };
+  modelLast={state:"reading",seq,cover}; drawModelLast();
+  try{
+    if(!(await ghReady(()=>{}))) return end("offline");
+    const listed=cover&&Array.isArray(cover.competitions)?cover.competitions.filter(x=>x&&x.status==="LIVE").map(x=>x.code):[];
+    const want=new Set([...Object.keys(MODEL_COMPETITIONS),...listed].filter(c=>[null,"LIVE"].includes(mvStatus(cover,c)))), empty=new Set(), found=[];
+    if(!want.size) return end("nolive");
+    const days=(await mvNames(MODEL_ROLE)).filter(n=>/^\d{4}-\d\d-\d\d$/.test(n)).sort().reverse();
+    for(const d of days){
+      if(!want.size) break;
+      if(run!==modelRun) return;
+      const files=(await mvNames(`${MODEL_ROLE}/${d}`)).map(mvResultName).filter(f=>f&&want.has(f.code)&&!empty.has(f.name)).sort((a,b)=>a.day<b.day?1:-1);
+      for(const f of files){
+        if(!want.has(f.code)) continue;
+        const doc=await mvReadDoc(`${MODEL_ROLE}/${d}/${f.name}`), day=mvResultsDay(doc);
+        if(day!==f.day) throw new Error("not that day's results");
+        if(!(mvInt(doc.record.games)>0)){ empty.add(f.name); continue; }
+        takeModelResults(doc,`${MODEL_ROLE}/${d}/${f.name}`); want.delete(f.code); found.push(`${f.code}|${day}`);
+        if(mvStatus(cover,f.code)==null&&!modelDayLists[day]&&days.includes(day)){
+          const n=`coverage_${day}.json`; if((await mvNames(`${MODEL_ROLE}/${day}`)).includes(n)) modelDayLists[day]=await mvReadDoc(`${MODEL_ROLE}/${day}/${n}`); }
+      }
+    }
+    const live=found.some(k=>{ const x=modelResults.find(y=>`${y.code}|${y.day}`===k); return x&&mvLastLive(cover,modelDayLists,x); });
+    end(!found.length?"none":live?"done":"unlisted",found);
+  }catch(e){ console.log("model view: the last match day", e); end("failed"); }
+}
+function modelState(){ return {docs:modelDocs,cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast}; }
+// A part is redrawn only where its words change, and an expander the reader opened is open again after it. A file this
+// view cannot draw says so here and stops nothing else on the page.
+function mvGuard(id,make){
+  const box=$(id); let h;
+  try{ h=make(); }catch(e){ console.log("model view", e); h=`<div class="card mv-say">This part of the view could not be drawn from the files loaded.</div>`; }
+  if(modelDrawn[id]===h) return;
+  const open=Array.from(box.querySelectorAll("details[open]"),d=>d.dataset.k);
+  box.innerHTML=modelDrawn[id]=h;
+  for(const d of box.querySelectorAll("details")) if(open.includes(d.dataset.k)) d.open=true;
+}
+function drawModelCards(){ mvGuard("modelCards",()=>mvCardsHTML(modelDocs,coverageDoc,modelResults,Date.now(),keepModelCalledOff())); }
+function drawModelLast(){ mvGuard("modelLastDay",()=>mvLastHTML(modelState())); }
+function renderModelView(){
+  drawModelCards(); drawModelLast();
+  if(!modelTimer) modelTimer=setInterval(()=>{ if(!$("modelView").hidden) drawModelCards(); },60000);   // a kick-off passes with the tab open
+  // the reader runs by itself only once the connector is already in use in this sitting, once for each load and each list
+  if(ghServerName&&(modelLast.seq!==ghLoadSeq||modelLast.cover!==coverageDoc)) modelFindLast();
+}
+$("modelLastDay").addEventListener("click",e=>{ if(e.target&&e.target.id==="mvFind") modelFindLast(); });
+
 function setTab(mode){
   if(mode===true) mode="card"; if(mode===false) mode="desk";
   $("cardView").hidden=mode!=="card";
@@ -3342,18 +3776,22 @@ function setTab(mode){
   $("ledgerView").hidden=mode!=="ledger";
   $("nextView").hidden=mode!=="next";
   $("todayView").hidden=mode!=="today";
+  $("modelView").hidden=mode!=="model";
   $("tabCard").className=mode==="card"?"":"ghost";
   $("tabDesk").className=mode==="desk"?"":"ghost";
   $("tabLedger").className=mode==="ledger"?"":"ghost";
   $("tabNext").className=mode==="next"?"":"ghost";
   $("tabToday").className=mode==="today"?"":"ghost";
+  $("tabModel").className=mode==="model"?"":"ghost";
   if(mode==="ledger") renderLedger();
+  if(mode==="model") renderModelView();
 }
 $("tabCard").addEventListener("click",()=>setTab("card"));
 $("tabDesk").addEventListener("click",()=>setTab("desk"));
 $("tabLedger").addEventListener("click",()=>setTab("ledger"));
 $("tabNext").addEventListener("click",()=>setTab("next"));
 $("tabToday").addEventListener("click",()=>setTab("today"));
+$("tabModel").addEventListener("click",()=>setTab("model"));
 
 // =====================================================================
 // THE GITHUB CONNECTOR (ARCHITECT 2026-11-09): the exports mirror is read through the VIEWER'S OWN claude.ai GitHub
@@ -3521,6 +3959,7 @@ async function ghApplyLoad(folder,got,total,folded,failedNames,partial,seq){
   const desk=got.filter(g=>ghKind(g.name.split("/").pop())==="desk"), res=got.filter(g=>ghKind(g.name.split("/").pop())==="results"),
         win=got.filter(g=>ghKind(g.name.split("/").pop())==="window");
   let did={coverage:0,refused:[]};
+  modelNewLoad();                               // the Model view (#1266)
   if(desk.length) did=await loadDocs(desk);
   let winOK=0; for(const w of win) if(ingestWindowText(w.text)) winOK++;
   const failed=failedNames.length;

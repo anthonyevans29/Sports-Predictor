@@ -24,7 +24,8 @@ The newer row (the resync's) carries the provider's latest state:
   * every row in every table referencing matches.id is re-pointed to the
     keeper (discovered from the schema, not listed by hand); a table where
     match_id is unique and BOTH rows hold an entry refuses the pair (no child
-    row is ever deleted);
+    row is ever deleted), and so does the live line-up store where both rows
+    hold a poll of one kickoff (#1408, addendum 842 item 4(d));
   * then the newer row — now referenced by nothing — is deleted.
 Dry-run by default; --apply needs a verified .backup (CLI).
 """
@@ -231,6 +232,30 @@ def stamp_rekey(ext: dict, source: str, old, new, via: str) -> None:
         ext[f"{source}_rekeys"] = log
 
 
+# THE LIVE LINE-UP STORE (ARCHITECT 2026-12-31, addendum 842 item 4(d), #1408): "a pair whose two rows both hold a poll
+# of the same kickoff is REFUSED in one line, by cause, as the command's other refusals are; nothing of the store is
+# re-pointed or deleted, since the store only appends". Its key is (match, kickoff, poll), which _fk_tables does not
+# read as one entry a match, so the re-point used to meet that key and end the run in a traceback. Any poll of the
+# kickoff counts, not the same poll alone: two rows' polls joined under one kickoff could hold two "first complete" ones.
+LINEUP_STORE = "cup_lineup_observations"
+
+
+def _polled_twice(s, tables, keeper_id: int, newer_id: int) -> str | None:
+    """The refusal's cause when both rows hold a poll of one stored kickoff in the live line-up store, else None (a
+    store the live DB lacks holds no poll). A SELECT only."""
+    from sqlalchemy import select
+
+    store = next((t for t, _c, _uniq in tables if t.name == LINEUP_STORE), None)
+    if store is None:
+        return None
+    k, n = (set(s.execute(select(store.c.kickoff_at).where(store.c.match_id == mid)).scalars())
+            for mid in (keeper_id, newer_id))
+    if not k & n:
+        return None
+    at = ", ".join(f"{ko:%Y-%m-%d %H:%M}Z" for ko in sorted(k & n))
+    return f"{LINEUP_STORE}: both rows hold a line-up poll of the kickoff {at} — nothing re-pointed or deleted"
+
+
 def merge(s, keeper, newer, source: str, take_state: bool = True, via: str = "dedupe-merge") -> dict:
     """Merge `newer` into `keeper` (see module doc). Returns {table: re-pointed} or
     {"refused": reason}. Caller owns the transaction. take_state=False (the
@@ -247,6 +272,8 @@ def merge(s, keeper, newer, source: str, take_state: bool = True, via: str = "de
                     for mid in (keeper.id, newer.id)]
             if all(both):
                 return {"refused": f"{t.name}: both rows hold an entry ({both}) — nothing deleted"}
+    if why := _polled_twice(s, tables, keeper.id, newer.id):
+        return {"refused": why}
     finished = keeper.status == MatchStatus.FINISHED
     for f in (FIELDS if take_state else ()):
         v = getattr(newer, f)

@@ -352,6 +352,72 @@ def test_the_board_and_the_card_agree_on_a_mark_that_a_later_word_lifted(tmp_pat
     assert "The forecast for this game is held" in shown and "The forecast for this game is held" in board and "54.8%" not in shown + board
 
 
+def test_a_mark_in_a_file_read_for_another_game_is_set_against_that_games_own_last_run(tmp_path):
+    """The newest word on the mark decides (862 item 2(a)). The look reads the lists of the round, which hold every game, and of the runs
+    before kick-off those of its own game. A list that marks another game sends it to that game's run; no list with a mark, no such file."""
+    own = "closing_SOCCER_2027-01-17T1630Z.json"
+    def eastry(doc, mark=None):                                       # the later game beside the two of `doc`
+        r = at(utc(17, 11, 5), (.525, .255, .220), (.505, .266, .229), ko=datetime(2027, 1, 17, 16, 30), mid=5, mark=mark)["predictions"][0]
+        if "desk_meta" not in doc:
+            r.pop("desk")
+        return {**doc, "predictions": doc["predictions"] + [{**r, "home_team": "Eastry", "away_team": "Fenwick"}]}
+    day = eastry(B)
+    def look(mark, run=True, run_mark=None):
+        late, last = eastry(refresh(utc(17, 12, 40), (.544, .250, .206), (.507, .265, .228)), mark), eastry({**at(utc(17, 15, 55), *[(.5, .3, .2)] * 2, closing=True), "predictions": []}, run_mark)
+        return tap(tmp_path, tree(**{"2027-01-17": {DAY: day, "soccer_PL_2027-01-17.json": late, SUN_LAST: C, **({own: last} if run else {})}}), docs=[day], now="2027-01-17T18:10:00Z")
+    got = look("mismatch")
+    assert "52.5%" in one(got["before"], "Eastry") and "52.5%" in one(got["after"], "Eastry") and "Kicked off at 11:30 AM ET." in one(got["after"], "Eastry")
+    assert got["asked"].count(f"host/2027-01-17/{own}") == 1
+    for held in (look("mismatch", run_mark="mismatch"), look("reversed", run=False)):              # the run marks it too, or there is none
+        assert "The forecast for this game is held" in one(held["after"], "Eastry") and "%" not in one(held["after"], "Eastry")
+    assert f"host/2027-01-17/{own}" not in look(None)["asked"]
+
+
+def test_a_look_for_another_game_says_truly_what_this_ones_part_may_lack(tmp_path):
+    """Its table takes in what the other look found, and the time under it stays that of its own look."""
+    then = f"""out.own=box.innerHTML; Object.assign(TREE,{json.dumps(THREE)}); Date.now=()=>Date.parse("2027-01-17T13:50:00Z"); press("PL Corley v Dunmore"); await settle();"""
+    got = tap(tmp_path, tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: B}}), now="2027-01-17T12:00:00Z", then=then)
+    said, rows = part(got["own"])
+    assert len(rows) == 2 and "These were looked for at Sun, Jan 17, 7:00 AM ET. One made since is not here. Look again" in said
+    said, rows = part(got["after"])
+    assert len(rows) == 3 and "These were looked for at Sun, Jan 17, 7:00 AM ET. One made since may be missing here. Look again" in said and not words.offences(said)
+
+
+def test_what_a_look_found_stands_until_the_next_load(tmp_path):
+    """A second look finds the day's list moved to another start, and so reads no run of the old one: what the first read of the other game
+    stands. A file written again under its own name is two comparisons, and the same writing read twice is one."""
+    moved = at(utc(17, 13, 40), (.560, .240, .200), (.515, .262, .223), ko=datetime(2027, 1, 17, 17, 30))
+    moved["predictions"][1].update(utc_date=SUN.isoformat())
+    run = json.loads(json.dumps(C))
+    run["predictions"][1]["prediction"]["probabilities"].update(home_win=.655, draw=.200, away_win=.145)
+    run["predictions"][1]["prediction"]["top_pick_prob"] = .655
+    got = tap(tmp_path, tree(**{"2027-01-17": {DAY: moved, SUN_LAST: run}}), now="2027-01-17T14:10:00Z", then="""out.first=box.innerHTML; press("PL Aldmere v Brackwell"); await settle();""")
+    for html in (got["first"], got["after"]):
+        assert "65.5%" in one(html, "Corley") and "was not loaded" not in one(html, "Corley")
+    hourly = "soccer_PL_2027-01-17.json"
+    wrote = lambda m, p: refresh(utc(17, 12, m), (p, .25, .75 - p), (.507, .265, .228))
+    got = tap(tmp_path, tree(**{"2027-01-17": {DAY: B, hourly: wrote(20, .544)}}), now="2027-01-17T12:30:00Z",
+              then=f"""TREE["host/2027-01-17/{hourly}"]={json.dumps(wrote(50, .546))}; for(const _ of [1,2]){{ press("PL Aldmere v Brackwell"); await settle(); }} out.docs=modelPast["PL Aldmere v Brackwell"].docs.length;""")
+    assert [m[11:16] for m in part(got["after"])[1]] == ["11:05", "12:20", "12:50"] and got["docs"] == 3
+
+
+def test_of_one_files_two_rows_the_one_at_this_start_is_the_comparison(tmp_path):
+    """The pair listed twice in Saturday morning's list, at 9:00 AM and at 12:30 PM; by the refresh of that day both listings stand at 9:00 AM."""
+    here = at(utc(16, 11, 5), (.521, .260, .219), (.501, .268, .231))["predictions"][0]
+    there = at(utc(16, 11, 5), (.470, .290, .240), (.5, .27, .23), ko=datetime(2027, 1, 17, 17, 30), mid=7)["predictions"][0]
+    both = refresh(utc(16, 13, 20), (.530, .255, .215), (.507, .265, .228))
+    both["predictions"].append({**both["predictions"][0], "match_id": 7})
+    for two in ([here, there], [there, here]):
+        said, rows = part(tap(tmp_path, tree(**{"2027-01-16": {"soccer_PL_2027-01-16.json": both, DAY: {**A, "predictions": two}}, "2027-01-17": {DAY: B}}))["after"])
+        assert len(rows) == 3 and "52.1%" in rows["2027-01-16T11:05:00.000Z"] and "52.1% at the first comparison we hold" in said
+
+
+def test_the_search_for_the_last_match_day_ends_where_the_connector_never_answers(tmp_path):
+    got = tap(tmp_path, THREE, then="""ghReady=()=>new Promise(()=>{}); $("modelView").hidden=false; modelFindLast(); out.during=$("modelLastDay").innerHTML; await settle(); out.last=$("modelLastDay").innerHTML;""")
+    assert "Looking for the last match day" in got["during"] and "mvFind" not in got["during"]
+    assert "could not be read, so nothing is said of it." in words.shown(got["last"]) and 'id="mvFind"' in got["last"]
+
+
 @pytest.mark.parametrize("d", [17, 18])
 def test_two_cards_of_one_pair_each_find_their_own_files(tmp_path, d):
     """The game listed again under another id and a later start: a press on either card looks for the files of both."""

@@ -29,13 +29,16 @@ const filled=async(T,px,id,type)=>{ const d=fill(T,px,id,type); await settle(); 
 const has=c=>c&&[c.order_type??null,c.fill_price??null,c.market_p,c.exec_market_p,c.status], all=async db=>(await last(db)).calls.map(has), rowsOf=cs=>cs.map(c=>[c.id,c.pick,c.status,c.fill_price??null]);
 // a page open since minute 12 with its rows drawn; the store then changes: by another page (d), or written by hand (theirs)
 const stale=async({mine:l,d,theirs,how})=>{ const db=fresh(); if(l) seedStore(db,book(l,[],{rev:15}),15); const [z,T]=slow(db,how); at(db,12); await settle(); boxes(T); at(db,20); if(d){ const D=boxes(wtab(db)); await settle(); await d(D); await D.drain(); } if(theirs) seedStore(db,book(theirs,[],{rev:40}),40); at(db,30); return [db,T,z]; };
+// ... and a view without the store, over this browser's copy
+const alone=async(l,seed)=>{ const T=wtab(null,{clock:{now:Date.parse(AT(12))},local:{[KEY]:JSON.stringify(book(l,[],{rev:15}))}}); await settle(); T.ev("renderLedger()"); boxes(T); if(seed) T.store.set(KEY,JSON.stringify(book(seed,[],{rev:16}))); return T; };
+const wake=async(T,z)=>{ z.armed=false; if(z.wake) z.wake(); await settle(); await T.drain(); };
 const asides=T=>((setAside(T)||{}).calls||[]).map(c=>[c.id,c.fill_price??null,c.market_p]);
 const two=async(mine,theirs,id="p",px="0.49")=>{ const [db,T]=await stale({mine,theirs}), done=await filled(T,px,id); return {done,said:line(T),now:rowsOf((await last(db)).calls),aside:asides(T)}; };
 const G1="2026-11-09T17:05:00Z", G2="2026-11-09T23:05:00Z";
 
 // 869's run: a page open since before another device's load records a fill; the bet is then executed, and won
 Q.run=async()=>{ const [db,T]=await stale({d:D=>desk(D,20,0.58)}); const done=await filled(T,"0.49"), a={done,said:line(T),now:await all(db),box:box(T,"p"),row:drawn(T)[0].dataset.f,aside:asides(T).length,same:JSON.stringify((await last(db)).calls)===JSON.stringify(T.local().calls)};
-  at(db,31); T.document.querySelectorAll=T.qs; await hit(T,"p"); const b={said:line(T),now:await all(db)}; await run(T,pick(T,"resultsFile",RES([11,"p"]))); return {a,b,back:P(await last(db)).units_returned}; };
+  at(db,31); T.document.querySelectorAll=T.qs; await hit(T,"p"); const b={said:line(T),now:await all(db),drawn:T.el("openList").innerHTML.includes("<b>early</b>")}; await run(T,pick(T,"resultsFile",RES([11,"p"]))); return {a,b,back:P(await last(db)).units_returned}; };
 Q.fills=async()=>{ const o={}, MOVED={updated_at:AT(20)};
   o.same=await two([p()],null);
   { const [db,T]=await stale({d:D=>pick(D,"resultsFile",RES([11,"p"]))}), was=JSON.stringify(P(await last(db))), done=await filled(T,"0.49"); o.graded={done,said:line(T),kept:JSON.stringify(P(await last(db)))===was}; }
@@ -53,42 +56,79 @@ Q.fills=async()=>{ const o={}, MOVED={updated_at:AT(20)};
   o.noexec=await two([call("p",{match_id:11,market_p:0.4})],[call("p",{match_id:11,market_p:0.44,...MOVED})]);
   // a ticket: every open leg takes the fill, and each leg at another price is named; none where one leg is on another side
   const L61={market_p:0.61,exec_market_p:0.61,...MOVED};
-  o.ticket=await two(tkt({},{}),tkt({},L61),"L1"); o.legside=await two(tkt({},{}),tkt({},{pick:"AWAY",...MOVED}),"L1"); o.played=await two(tkt({},{}),tkt({},{result:"win",graded_date:"2026-11-09",...MOVED}),"L2");
-  // what the operator typed wrong, a shadow, and a DRAW ladder: the words as before, and nothing recorded
+  o.ticket=await two(tkt({},{}),tkt({},L61),"L1"); o.legside=await two(tkt({},{}),tkt({},{pick:"AWAY",...MOVED}),"L1"); o.legame=await two(tkt({kickoff:G1},{}),tkt({kickoff:G2,match_id:12,...MOVED},{}),"L2"); o.played=await two(tkt({},{}),tkt({},{result:"win",graded_date:"2026-11-09",...MOVED}),"L2");
+  // what the operator typed wrong: the words as before, and nothing recorded
   for(const [k,px,type] of [["price","0.499x","limit"],["type","0.49",""]]){ const [db,T]=await stale({}); const done=await filled(T,px,"p",type); o[k]={done,said:line(T),now:rowsOf((await last(db)).calls),box:box(T,"p")}; }
   // a view without the store: on this browser's copy, as before
   { const T=wtab(null,{clock:{now:Date.parse(AT(12))},local:mine(15)}); await settle(); T.ev("renderLedger()"); const done=await filled(T,"49"); o.nostore={done,said:line(T),now:has(P(T.local()))}; }
   return o; };
+// two rows of one match-up are drawn, and the store's record of the pressed one is now what the OTHER row shows: its side, its game, its start
+Q.rows=async()=>{ const o={}, L=x=>p({kickoff:G1,log_date:"2026-11-08",...x}), M=x=>p({id:"B",kickoff:G1,log_date:"2026-11-09",...x}), W={updated_at:AT(20)};
+  for(const [k,a,b,now] of [["side",{},{pick:"AWAY"},{pick:"AWAY"}],["game",{},{kickoff:G2,match_id:12},{kickoff:G2,match_id:12}],["price",{},{kickoff:G2,market_p:0.58,exec_market_p:0.58},{kickoff:G2,market_p:0.58,exec_market_p:0.58}]]) for(const act of ["fill","exec"]){
+    const [db,T]=await stale({mine:[L(a),M(b)],theirs:[L({...now,...W}),M(b)]}); const d=act==="fill"?fill(T,"0.49"):start(Promise.resolve(click(T,".execBtn",drawn(T).find(x=>x.dataset.id==="p")))); await settle(); await T.drain();
+    o[k+" "+act]={done:d(),said:line(T),now:(await last(db)).calls.map(c=>[c.id,c.fill_price??null,c.exec_mode??null])}; }
+  // the two rows' records have changed places: each press finds its own bet, under the other row's id
+  for(const act of ["fill","exec"]){ const [db,T]=await stale({mine:[L({}),M({pick:"AWAY"})],theirs:[L({pick:"AWAY",...W}),M({...W})]}); act==="fill"?fill(T,"0.49"):start(Promise.resolve(click(T,".execBtn",drawn(T).find(x=>x.dataset.id==="p")))); await settle(); await T.drain(); o["swap "+act]=(await last(db)).calls.map(c=>[c.id,c.pick,c.fill_price??null,c.exec_mode??null]); }
+  // a ticket's other leg, which another ticket's row shows at its new start and price
+  { const [db,T]=await stale({mine:tkt({},{kickoff:G1}).concat(Object.assign(leg(1,{kickoff:G2,market_p:0.58,exec_market_p:0.58}),{id:"X2",parlay_id:"P-2026-11-09-zz"})),theirs:tkt({},{kickoff:G2,market_p:0.58,exec_market_p:0.58,...W})}); await filled(T,"0.49","L1"); o.leg=line(T); }
+  return o; };
+// without the store, two logs of one bet in this browser: the save keeps the earlier one, and the fill is on it whichever row was pressed
+Q.logs=async()=>{ const o={}, one=p({kickoff:KICK,log_date:"2026-11-09"}), K=p({id:"K",kickoff:KICK,log_date:"2026-11-08"}); for(const [k,l] of [["pK",[one,K]],["Kp",[K,one]]]) for(const id of ["p","K"]){ const T=await alone(l); await filled(T,"0.49",id); o[k+" "+id]=rowsOf(T.local().calls); } return o; };
 // another device's fill that no row here showed: this one takes its place, and that version is set aside before it is written over
 const PAID=x=>({order_type:"limit",fill_price:0.47,fill_recorded_at:AT(20),updated_at:AT(20),...x});
 Q.theirs=async()=>{ const o={}; o.other=await two([p()],[p(PAID())]); o.equal=await two([p()],[p(PAID({fill_price:0.49}))]); o.shown=await two([p(PAID({updated_at:AT(0)}))],null); o.moved=await two([p(PAID({updated_at:AT(0)}))],[p(PAID({fill_price:0.45}))]);
   o.ticket=await two(tkt({},{}),tkt({},PAID()),"L1");
-  for(const [k,wake] of [["refused",false],["again",true]]){ const [db,T]=await stale({mine:[p()],theirs:[p(PAID())]}); db.failSet=q=>q.startsWith(ASIDES); const done=await filled(T,"0.49"), was=rowsOf((await last(db)).calls); db.failSet=null; if(wake) await filled(T,"0.49"); o[k]={done,said:line(T),was,now:rowsOf((await last(db)).calls),here:rowsOf(T.local().calls),aside:asides(T)}; } return o; };
+  for(const [k,wake] of [["refused",false],["again",true]]){ const [db,T]=await stale({mine:[p()],theirs:[p(PAID())]}); db.failSet=q=>q.startsWith(ASIDES); const done=await filled(T,"0.49"), was=rowsOf((await last(db)).calls); db.failSet=null; if(wake) await filled(T,"0.49"); o[k]={done,said:line(T),was,now:rowsOf((await last(db)).calls),here:rowsOf(T.local().calls),aside:asides(T)}; }
+  // the same price under another order type, and a price of less than a cent: other fills
+  o.type=await two([p()],[p(PAID({order_type:"market",fill_price:0.49}))]); o.sub=await two([p()],[p(PAID({fill_price:0.475}))],"p","0.47");
+  o.legs=await two(tkt({},{}),tkt(PAID(),PAID({fill_price:0.45})),"L1"); o.leg=await two(tkt({},{}),tkt(PAID(),PAID()),"L1");
+  // another tab's, in a view without the store; and one that reaches this page while the first is being set aside
+  { const T=await alone([p()],[p(PAID())]); await filled(T,"0.49"); o.tab={said:line(T),now:rowsOf(T.local().calls),aside:asides(T)}; }
+  { const db=fresh(); let T, n=0; T=wtab(hooked(db,{noSet:q=>{ if(q.startsWith(ASIDES)&&!n++) T.edit(L=>Object.assign(L.calls[0],PAID({fill_price:0.45,fill_recorded_at:AT(29),updated_at:AT(29)}))); }})); at(db,12); await settle(); boxes(T); seedStore(db,book([p(PAID())],[],{rev:40}),40); at(db,30); await filled(T,"0.49"); o.during={now:rowsOf((await last(db)).calls),aside:asides(T).map(a=>a[1]).sort(),why:[...new Set([...db.docs].filter(([q])=>q.startsWith(ASIDES)).map(([,v])=>v.reason))]}; }
+  // it fails, and another act waits behind it: both are told
+  { const [db,T,z]=await stale({mine:[p()],theirs:[p(PAID())]}); db.failSet=q=>q.startsWith(ASIDES); z.armed=true; const a=fill(T,"0.49"); await settle(); const b=start(press(T,"dedupeBtn")); await settle(); await wake(T,z); o.failed={done:a()&&b(),said:line(T)}; }
+  return o; };
+// the fill itself: a market order, one recorded again, the price as typed in dollars or cents, a game that has begun, a shadow
+Q.kinds=async()=>{ const o={}, one=async(mine,px,type)=>{ const [db,T]=await stale({mine}); await filled(T,px,"p",type); const c=(await last(db)).calls[0]; return [line(T),c.order_type??null,c.fill_price??null,c.fill_recorded_at??null]; };
+  o.market=await one([p(PAID({updated_at:AT(0),fill_recorded_at:AT(0)}))],"0.47","market"); for(const px of ["0.475","$0.49","49¢","1"]) o[px]=(await one([p()],px))[2]; o.begun=(await one([p({kickoff:"2026-11-09T12:25:00Z"})],"0.49"))[2];
+  { const [,T]=await stale({mine:[p({call_type:"value_shadow"})]}); o.shadow=[T.ev('recordFill("p","limit","0.49")'),rowsOf(T.local().calls)]; } return o; };
 // a fill pressed twice while the store is read: the same one, another one, and a wrong one put right
-Q.twice=async()=>{ const o={}; for(const [k,a,b] of [["same","0.49","0.49"],["other","0.49","0.39"],["right","0.499x","0.39"]]){ const [db,T,z]=await stale({}); z.armed=true; const x=fill(T,a); await settle(); const mid=line(T), y=fill(T,b); await settle(); z.armed=false; z.wake(); await settle(); await T.drain(); o[k]={mid,done:x()&&y(),said:line(T),now:rowsOf((await last(db)).calls),aside:asides(T).length,acts:T.ev("ledgerActN"),box:box(T,"p")}; } return o; };
+Q.twice=async()=>{ const o={}; for(const [k,a,b] of [["same","0.49","0.49"],["other","0.49","0.39"],["type","0.49","0.49"],["right","0.499x","0.39"]]){ const [db,T,z]=await stale({}); z.armed=true; const x=fill(T,a); await settle(); const mid=line(T), y=fill(T,b,"p",k==="type"?"market":"limit"); await settle(); await wake(T,z); o[k]={type:(await last(db)).calls[0].order_type??null,mid,done:x()&&y(),said:line(T),now:rowsOf((await last(db)).calls),aside:asides(T).length,acts:T.ev("ledgerActN"),box:box(T,"p")}; } return o; };
 // while a fill waits another price is typed in its box: it stays there. Once the fill is recorded an untouched box is empty
-Q.box=async()=>{ const o={}; for(const [k,v] of [["typed","0.3"],["left",null]]){ const [,T,z]=await stale({}); z.armed=true; const x=fill(T,"0.49"); await settle(); const wait=box(T,"p"); if(v) T.boxes.find(b=>b.className==="fillPx").value=v; z.armed=false; z.wake(); await settle(); await T.drain(); o[k]=[x(),wait,box(T,"p")]; } return o; };
+Q.box=async()=>{ const o={}; for(const [k,v] of [["typed","0.3"],["left",null]]){ const [,T,z]=await stale({}); z.armed=true; const x=fill(T,"0.49"); await settle(); const wait=box(T,"p"); if(v) T.boxes.find(b=>b.className==="fillPx").value=v; await wake(T,z); o[k]=[x(),wait,box(T,"p")]; }
+  // ... and while another device's fill is being set aside; the place being typed in, an empty box too, is kept over the redraw
+  { const db=fresh(), z=nap(), own=db.doc, T=wtab({...db,clock:db.clock,doc:q=>{ const d=own(q); return q.startsWith(ASIDES)?{...d,set:async x=>{ await z.wait(); return d.set(x); }}:d; }}); seedStore(db,book([p(),call("q",{market_p:0.4})],[],{rev:15}),15); at(db,12); await settle(); boxes(T); seedStore(db,book([p(PAID()),call("q",{market_p:0.4})],[],{rev:40}),40); at(db,30); z.armed=true;
+    const x=fill(T,"0.49"); await settle(); const mid=!!z.wake, q=T.boxes.find(b=>b.className==="fillPx"&&b.dataset.id==="q"); q.value="0.39"; await wake(T,z); o.aside=[x(),mid,box(T,"p"),box(T,"q")]; }
+  { const [,T,z]=await stale({mine:[p(),call("q",{market_p:0.4})]}); z.armed=true; const x=fill(T,"0.49"); await settle(); const q=T.boxes.find(b=>b.className==="fillPx"&&b.dataset.id==="q"); T.document.activeElement=q; await wake(T,z); const on=T.document.activeElement; o.focus=[x(),on!==q,on.className,on.dataset.id]; }
+  return o; };
 // two acts on one note, the second pressed while the first waits: what each says is there at the end
 const PRESS={exec:T=>start(Promise.resolve(click(T,".execBtn",drawn(T).find(x=>x.dataset.id==="p"&&x.button)))),fill:T=>fill(T,"0.49"),dedupe:T=>start(press(T,"dedupeBtn")),audit:T=>start(press(T,"legAuditBtn")),other:T=>fill(T,"0.39","q"),grade:T=>start(pick(T,"resultsFile",RES([12,"z"])))};
-Q.pairs=async()=>{ const o={}, q=()=>call("q",{market_p:0.4}); for(const k of ["exec fill","fill exec","exec dedupe","dedupe exec","exec audit","audit exec","fill other","fill dedupe","audit dedupe","grade fill","exec grade"]){ const [db,T,z]=await stale({mine:[p(),q()]}); z.armed=true; const ds=[]; for(const w of k.split(" ")){ ds.push(PRESS[w](T)); await settle(); } const mid=line(T); z.armed=false; z.wake(); await settle(); await T.drain(); o[k]={mid,done:ds.every(d=>d()),said:line(T),now:(await last(db)).calls.map(c=>[c.exec_mode??null,c.fill_price??null])}; } return o; };
+Q.pairs=async()=>{ const o={}, q=()=>call("q",{market_p:0.4}); for(const k of ["exec fill","fill exec","exec dedupe","dedupe exec","exec audit","audit exec","fill other","fill dedupe","audit dedupe","grade fill","exec grade"]){ const [db,T,z]=await stale({mine:[p(),q()]}); z.armed=true; const ds=[]; for(const w of k.split(" ")){ ds.push(PRESS[w](T)); await settle(); } const mid=line(T), off=["dedupeBtn","legAuditBtn"].map(b=>!!T.el(b).disabled); await wake(T,z); o[k]={off:[off,["dedupeBtn","legAuditBtn"].map(b=>!!T.el(b).disabled)],mid,done:ds.every(d=>d()),said:line(T),now:(await last(db)).calls.map(c=>[c.exec_mode??null,c.fill_price??null])}; } return o; };
 // two legs of one ticket, pressed one after the other while the store is read
-Q.legs=async()=>{ const o={}; for(const k of ["exec","fill"]){ const [db,T,z]=await stale({mine:tkt({},{})}); z.armed=true; const hitOn=id=>k==="fill"?fill(T,"0.49",id):start(Promise.resolve(click(T,".execBtn",drawn(T).find(x=>x.dataset.id===id)))); const a=hitOn("L1"); await settle(); const b=hitOn("L2"); await settle(); z.armed=false; z.wake(); await settle(); await T.drain(); o[k]={done:a()&&b(),said:line(T),now:(await last(db)).calls.map(c=>[c.exec_mode,c.fill_price??null]),aside:asides(T)}; } return o; };
+Q.legs=async()=>{ const o={}; for(const k of ["exec","fill"]){ const [db,T,z]=await stale({mine:tkt({},{})}); z.armed=true; const hitOn=id=>k==="fill"?fill(T,"0.49",id):start(Promise.resolve(click(T,".execBtn",drawn(T).find(x=>x.dataset.id===id)))); const a=hitOn("L1"); await settle(); const b=hitOn("L2"); await settle(); await wake(T,z); o[k]={done:a()&&b(),said:line(T),now:(await last(db)).calls.map(c=>[c.exec_mode,c.fill_price??null]),aside:asides(T)}; } return o; };
+// one of the three meets a read that does not come whole, and other acts wait behind it, whose own reads do
+Q.behind=async()=>{ const o={}; for(const k of ["dedupe fill","dedupe exec","audit exec","other exec","other fill dedupe"]){ const [db,T,z]=await stale({mine:[p(),call("q",{market_p:0.4})],how:"torn"}); z.armed=true; const ds=[]; for(const w of k.split(" ")){ ds.push(PRESS[w](T)); await settle(); } await wake(T,z); o[k]={done:ds.every(d=>d()),said:line(T),now:(await last(db)).calls.map(c=>[c.exec_mode??null,c.fill_price??null])}; } return o; };
+// what is said at once, by a press that waits for nothing, and a copy of the ledger, both pressed while a fill waits
+Q.told=async()=>{ const o={}; { const [,T,z]=await stale({}); z.armed=true; const x=fill(T,"0.49"); await settle(); await pick(T,"resultsFile","{not json"); const mid=line(T); await wake(T,z); o.parse=[x(),mid,line(T)]; }
+  { const [,T,z]=await stale({}); T.ctx.navigator={clipboard:{writeText:async t=>{ T.text=t; }}}; z.armed=true; const x=fill(T,"0.49"); await settle(); const y=start(press(T,"copyLedgerBtn")); await settle(); const early=T.text??null; await wake(T,z); o.copy=[x()&&y(),early,JSON.parse(T.text).calls.map(c=>c.fill_price??null),line(T)]; }
+  // the store does not answer for longer than a copy may wait: the copy is made without the fill, and says so
+  { const [,T,z]=await stale({}); T.ctx.navigator={clipboard:{writeText:async t=>{ T.text=t; }}}; z.armed=true; const x=fill(T,"0.49"); await settle(); const y=start(press(T,"copyLedgerBtn")); await settle(); await T.drain(); o.late=[x()&&y(),T.text?JSON.parse(T.text).calls.map(c=>c.fill_price??null):null,line(T)]; } return o; };
 // the leg audit on what the read brought: two legs that another device logged since. Game p is a PLAY in this page's files, q a PASS
 const SLATE=pq=>JSON.stringify({sport:"NFL",desk_meta:{as_of:AT(10),policy_version:"v1.2"},exported_at:AT(10),predictions:[["p",11],["q",12]].map(([v,n],i)=>{ const s=side(n,v,0.5); if(!pq[i]) Object.assign(s.desk,{call:"PASS",cls:"pass",units:0,pass_kind:"edge"}); return s; })});
 const PL=()=>["p","q"].map((v,i)=>call(v,{id:"L"+i,call_type:"parlay_leg",parlay_id:"P-2026-11-09-p+q",game:`${v} away @ ${v} home`,home:v+" home",away:v+" away",kickoff:KICK,log_date:"2026-11-09",match_id:11+i,units:0.25,updated_at:AT(20)}));
 const slate=(T,pq)=>run(T,pick(T,"predFile",SLATE(pq)).then(()=>T.ev("ledgerActs")));
 // a read that does not come whole: none of the three is run; then the store answers, and it is pressed again
 Q.torn=async()=>{ const o={}; for(const k of ["fill","dedupe","audit"]){ const [db,T]=await stale({mine:[p({kickoff:KICK})].concat(PL())}); await slate(T,[1,0]); const l=await last(db); l.calls.push(p({id:"K",kickoff:KICK,log_date:"2026-11-10",updated_at:AT(20)})); seedStore(db,l,60); at(db,61);
-    const was=[text(T),docs(db)], real=new Map(db.docs); for(const q of real.keys()) if(q.startsWith("ledger_chunks/")) db.docs.delete(q); const less=docs(db), d=PRESS[k](T); await settle(); await T.drain(); const same=text(T)===was[0]&&docs(db)===less; for(const [q,v] of real) db.docs.set(q,v);
+    const was=[text(T),docs(db)], real=new Map(db.docs); for(const q of real.keys()) if(q.startsWith("ledger_chunks/")) db.docs.delete(q); const less=docs(db); if(k!=="fill"){ boxes(T); T.boxes.find(b=>b.className==="fillType"&&b.dataset.id==="p").value="limit"; T.boxes.find(b=>b.className==="fillPx"&&b.dataset.id==="p").value="0.31"; } const d=PRESS[k](T); await settle(); await T.drain(); const same=text(T)===was[0]&&docs(db)===less; for(const [q,v] of real) db.docs.set(q,v);
     o[k]={done:d(),said:line(T),same,box:box(T,"p")}; const e=k==="fill"?start(Promise.resolve(click(T,".fillBtn",button("p")))):PRESS[k](T); await settle(); await T.drain(); o[k].then=[e(),line(T)]; } return o; };
 // Dedupe on what the read brought: the two logs of one bet are the store's (the merge collapses them), this page's own, or no one's
-Q.dedupe=async()=>{ const o={}, K=p({id:"K",kickoff:KICK,log_date:"2026-11-08"}), one=p({kickoff:KICK}); const go=async(db,T)=>{ const d=start(press(T,"dedupeBtn")); await settle(); await T.drain(); return {done:d(),said:line(T),now:rowsOf((db?await last(db):T.local()).calls),aside:db?asides(T):[]}; };
+Q.dedupe=async()=>{ const o={}, K=p({id:"K",kickoff:KICK,log_date:"2026-11-08"}), one=p({kickoff:KICK}); const go=async(db,T)=>{ const d=start(press(T,"dedupeBtn")); await settle(); await T.drain(); return {done:d(),said:line(T),line:T.note(),now:rowsOf((db?await last(db):T.local()).calls),aside:db?asides(T):[]}; };
   { const [db,T]=await stale({mine:[one],theirs:[one,{...K,updated_at:AT(20)}]}); o.store=await go(db,T); }
   { const [db,T]=await stale({mine:[one]}); o.none=await go(db,T); }
   { const [db,T]=await stale({mine:[one],theirs:[one,call("z")]}); o.more=await go(db,T); }
-  { const T=wtab(null,{clock:{now:Date.parse(AT(12))},local:{[KEY]:JSON.stringify(book([one,K],[],{rev:15}))}}); await settle(); o.nostore=await go(null,T); } return o; };
+  { const T=await alone([one,K]), was=drawn(T).length; o.nostore={...await go(null,T),drawn:[was,drawn(T).length]}; } return o; };
 Q.audit=async()=>{ const o={}, marks=async db=>(await last(db)).calls.filter(c=>c.call_type==="parlay_leg").map(c=>(c.leg_check||{}).status??null);
-  { const [db,T]=await stale({mine:[p()]}); await slate(T,[1,0]); const l=await last(db); l.calls.push(...PL()); seedStore(db,l,60); at(db,61); const d=start(press(T,"legAuditBtn")); await settle(); await T.drain(); o.brought={done:d(),said:line(T),marks:await marks(db)}; }
+  { const [db,T]=await stale({mine:[p()]}); await slate(T,[1,0]); const l=await last(db); l.calls.push(...PL()); seedStore(db,l,60); at(db,61); const d=start(press(T,"legAuditBtn")); await settle(); await T.drain(); o.brought={done:d(),said:line(T),marks:await marks(db),drawn:T.el("openList").innerHTML.includes("leg not a play (#183)")}; }
   // another slate is loaded while the audit waits: it checks the files that were loaded at its press
   { const [db,T,z]=await stale({mine:[p()].concat(PL())}); await slate(T,[1,0]); z.armed=true; const d=start(press(T,"legAuditBtn")); await settle(); const e=start(pick(T,"predFile",SLATE([1,1])).then(()=>T.ev("ledgerActs"))); await settle(); z.armed=false; z.wake(); await settle(); await T.drain(); o.press={done:d()&&e(),marks:await marks(db)}; }
   { const [db,T]=await stale({mine:[p()].concat(PL())}); const d=start(press(T,"legAuditBtn")); await settle(); await T.drain(); o.none={done:d(),said:line(T),marks:await marks(db)}; } return o; };
@@ -134,7 +174,7 @@ def test_a_fill_on_a_page_left_open_keeps_the_price_of_another_devices_load(got)
     assert a["done"] and a["now"][0] == ["limit", 0.49, 0.58, 0.58, "open"] and a["same"] and a["aside"] == 0
     assert a["said"] == REC + " · ⚠ p away @ p home is @ 0.580" + AT_PRESS + "0.500 at the press"
     assert a["row"] == "limit @ 0.49" and a["box"] == ["", ""]                                                               # recorded: the boxes are empty, as before
-    assert b["now"][0] == ["limit", 0.49, 0.58, 0.58, "open"] and "@ 0.580 · edge" in b["said"] and "its row showed" not in b["said"]
+    assert b["now"][0] == ["limit", 0.49, 0.58, 0.58, "open"] and "@ 0.580 · edge" in b["said"] and "its row showed" not in b["said"] and b["drawn"]
     assert o["back"] == 1.7241
 
 
@@ -172,8 +212,38 @@ def test_a_fill_is_recorded_on_no_side_and_no_game_that_its_row_did_not_show(got
                                    "where its row showed match 11, 2026-11-09 17:05 at the press. Nothing was recorded.")
     assert o["second"]["now"] == [["p", "HOME", "open", None]]
     assert "g1 a @ g1 h is on g1 a" + AT_PRESS + "g1 h" in o["legside"]["said"] and [r[3] for r in o["legside"]["now"]] == [None, None]
+    assert " is another game in the ledger now (match 12, " in o["legame"]["said"] and [r[3] for r in o["legame"]["now"]] == [None, None]      # the leg that was not pressed
     for name in ("later", "numbered"):                                   # its start moved, or another machine numbers it: the same bet
         assert o[name]["now"] == [["p", "HOME", "open", 0.49]] and o[name]["said"] == REC, name
+
+
+def test_a_fill_is_compared_with_the_row_that_was_pressed(got):
+    """Two rows of one match-up are drawn, and the ledger's record of the pressed one is now what the other row shows. Main's press of
+    Execute now compared it with that other row, and executed the other side with no word."""
+    o = _of(got, "rows")
+    for act, none in (("fill", "⚠ Nothing to record: "), ("exec", "⚠ Nothing to execute: ")):
+        side, game, price = (o[f"{k} {act}"] for k in ("side", "game", "price"))
+        assert side["said"].startswith(none + "p away @ p home is on p away" + AT_PRESS + "p home at the press"), (act, side)
+        assert game["said"].startswith(none + "p away @ p home is another game in the ledger now (match 12, 2026-11-09 23:05), where its row showed match 11"), (act, game)
+        for x in (side, game):
+            assert x["done"] and not any(r[1] for r in x["now"]) and not any(r[2] == "operator_early" for r in x["now"]), (act, x)
+        assert "0.580" in price["said"] and "0.500" in price["said"] and "⚠" in price["said"], (act, price)
+    assert o["swap fill"] == [["p", "AWAY", None, "close_default"], ["B", "HOME", 0.49, "close_default"]]
+    assert o["swap exec"] == [["p", "AWAY", None, "close_default"], ["B", "HOME", None, "operator_early"]]
+    assert o["leg"].endswith(" · ⚠ g1 a @ g1 h is @ 0.580" + AT_PRESS + "0.500 at the press")                # not with the other ticket's row
+
+
+def test_of_two_logs_of_one_bet_the_fill_is_on_the_one_that_is_kept(got):
+    """A view without the store joins them at the save, which keeps the earlier log: a fill on the other one would go with it."""
+    o = _of(got, "logs")
+    assert o == {k: [["K", "HOME", "open", 0.49]] for k in ("pK p", "pK K", "Kp p", "Kp K")}
+
+
+def test_the_fill_itself_is_as_it_was(got):
+    o = _of(got, "kinds")
+    assert o["market"] == ["Recorded market fill @ 0.47 for p away @ p home (replaces limit @ 0.47)", "market", 0.47, "2026-11-09T12:30:00.000Z"]
+    assert [o[k] for k in ("0.475", "$0.49", "49¢", "1", "begun")] == [0.475, 0.49, 0.49, None, 0.49]
+    assert o["shadow"] == ["Shadow positions are never executed — no fill to record.", [["p", "HOME", "open", None]]]
 
 
 def test_a_fill_names_a_price_or_a_kalshi_cost_that_its_row_did_not_show(got):
@@ -206,6 +276,14 @@ def test_another_devices_fill_that_no_row_showed_is_set_aside_and_told(got):
     assert r["now"] == r["here"] == [["p", "HOME", "open", 0.47]] and r["aside"] == []
     assert r["said"].startswith("Record fill failed: SET-ASIDE FAILED (") and r["said"].endswith("Nothing was recorded; press it again")
     assert o["again"]["was"] == [["p", "HOME", "open", 0.47]] and o["again"]["now"] == [["p", "HOME", "open", 0.49]]
+    assert o["failed"]["done"] and o["failed"]["said"].startswith("Record fill failed: SET-ASIDE FAILED (") and o["failed"]["said"].endswith(" · Dedupe: no duplicates found (1 calls · 0 fills).")
+    # the same price under another order type, and a price of less than a cent, are other fills
+    assert o["type"]["aside"] == [["p", 0.49, 0.5]] and "the place of market @ 0.49, which" in o["type"]["said"]
+    assert o["sub"]["aside"] == [["p", 0.475, 0.5]] and gone % "0.475" in o["sub"]["said"]
+    assert gone % "0.47, limit @ 0.45" in o["legs"]["said"] and gone % "0.47" in o["leg"]["said"]
+    # another tab's, in a view without the store: in this browser. And one that came while the first was being set aside
+    assert o["tab"]["now"] == [["p", "HOME", "open", 0.49]] and o["tab"]["aside"] == [["p", 0.47, 0.5]] and "at the press: set aside in this browser (" in o["tab"]["said"]
+    assert o["during"] == {"now": [["p", "HOME", "open", 0.49]], "aside": [0.45, 0.47], "why": ["another fill, which its row did not show, replaced by Record fill"]}
 
 
 def test_a_fill_pressed_again_while_it_waits(got):
@@ -213,12 +291,14 @@ def test_a_fill_pressed_again_while_it_waits(got):
     o = _of(got, "twice")
     assert all(o[k]["mid"] == "Record fill: reading the store first … (nothing of it is written yet)" and o[k]["done"] and o[k]["aside"] == 0 and o[k]["box"] == ["", ""] for k in o)
     assert (o["same"]["said"], o["same"]["acts"], o["same"]["now"][0][3]) == (REC, 1, 0.49)
+    assert [o[k]["type"] for k in ("same", "other", "type")] == ["limit", "limit", "market"]
     assert o["other"]["now"][0][3] == 0.39 and o["other"]["said"] == REC + " · Recorded limit fill @ 0.39 for p away @ p home (replaces limit @ 0.49)"
     assert o["right"]["now"][0][3] == 0.39 and o["right"]["said"] == 'Fill price must be 0.01–0.99 (or 1–99¢); got "0.499x". · Recorded limit fill @ 0.39 for p away @ p home'
 
 
 def test_a_price_typed_while_a_fill_waits_stays_in_its_box(got):
-    assert _of(got, "box") == {"typed": [True, ["limit", "0.49"], ["limit", "0.3"]], "left": [True, ["limit", "0.49"], ["", ""]]}
+    assert _of(got, "box") == {"typed": [True, ["limit", "0.49"], ["limit", "0.3"]], "left": [True, ["limit", "0.49"], ["", ""]],
+                               "aside": [True, True, ["", ""], ["", "0.39"]], "focus": [True, True, "fillPx", "q"]}
 
 
 def test_what_each_act_says_is_there_when_another_waited_behind_it(got):
@@ -229,38 +309,64 @@ def test_what_each_act_says_is_there_when_another_waited_behind_it(got):
         a, b = (says[w] for w in pair.split())
         assert r["done"] and r["said"].startswith(a) and r["said"].count(a) == r["said"].count(b) == 1, (pair, r["said"])
         assert ": reading the store first … (nothing of it is written yet)" in r["mid"], pair
+        assert r["off"] == [["dedupe" in pair, "audit" in pair], [False, False]], pair            # one press of a button at a time
         assert r["now"] == [["operator_early" if "exec" in pair else "close_default", 0.49 if "fill" in pair else None], [None, 0.39 if "other" in pair else None]], pair
     two = _of(got, "legs")
     assert two["exec"]["done"] and two["exec"]["said"].startswith("Executed EARLY") and two["exec"]["said"].endswith(" · ⚠ Nothing to execute: it is executed already, @ 0.500.")
     assert two["fill"]["said"].count("Recorded limit fill @ 0.49") == 2 and two["fill"]["now"] == [["close_default", 0.49]] * 2 and two["fill"]["aside"] == []
 
 
-@pytest.mark.parametrize("act, what, then", [("fill", "Record fill", REC), ("dedupe", "Dedupe", "Dedupe: no duplicates left (3 calls · 0 fills): the store's read removed 1 just before"),
+def test_an_act_behind_one_that_was_not_run(got):
+    """Each act reads the store itself, and none of the three leaves an older price behind: the press and the fill after it are run. What
+    was not run is still told when the last of them has ended."""
+    o = _of(got, "behind")
+    for acts, r in o.items():
+        first, *rest = acts.split()
+        what = {"dedupe": "Dedupe", "audit": "Audit parlay legs", "other": "Record fill"}[first]
+        assert r["done"] and r["said"].startswith(UNREAD % what + " · "), (acts, r["said"])
+        assert r["now"] == [["operator_early" if "exec" in rest else "close_default", 0.49 if "fill" in rest else None], [None, None]], acts
+    assert o["other fill dedupe"]["said"].endswith(" · " + REC + " · Dedupe: no duplicates found (2 calls · 0 fills).")
+
+
+def test_what_is_pressed_while_a_fill_waits(got):
+    """A file that cannot be read says so at once, and the fill's end does not wipe it. A copy of the ledger holds the fill."""
+    o = _of(got, "told")
+    done, mid, end = o["parse"]
+    assert done and mid.startswith("Could not parse f.json: ") and end == mid + " · " + REC
+    done, early, held, said = o["copy"]
+    assert done and early is None and held == [0.49] and said.startswith("Ledger JSON copied (") and "still waiting" not in said
+    done, held, said = o["late"]                                                             # the read then ends without an answer: both are told
+    assert done and held == [None] and said.startswith("Ledger JSON copied (") and "⚠ What is still waiting for the store (a fill, a load) is NOT in it either" in said
+    assert " · ⚠ Record fill was NOT run: the store could not be read whole (no answer in 30 seconds)." in said
+
+
+@pytest.mark.parametrize("act, what, then", [("fill", "Record fill", REC), ("dedupe", "Dedupe", "Dedupe: no duplicates left (3 calls · 0 fills): the store's read removed them just before"),
                                              ("audit", "Audit parlay legs", "Parlay-leg audit (#183): 2 leg(s) checked")])
 def test_a_read_that_does_not_come_whole_runs_none_of_the_three(got, act, what, then):
     """869 item 3(c): "Where the read does not come whole, none of the three is run, and it says so (834 item 1(b))"."""
     o = _of(got, "torn")[act]
     assert o["done"] and o["same"] and o["said"] == UNREAD % what
-    assert o["box"] == (["limit", "0.49"] if act == "fill" else ["", ""])                     # what was typed is still there to press again
+    assert o["box"] == ["limit", "0.49" if act == "fill" else "0.31"]                         # what was typed is still there to press
     assert o["then"][0] and o["then"][1].startswith(then)
 
 
 def test_dedupe_runs_on_what_the_read_brought(got):
-    """869 item 3(b). The store's read collapses by Dedupe's own rule, and sets the other copies aside: Dedupe says what it took,
-    so that "no duplicates found" is said only where none were."""
+    """869 item 3(b). The store's read collapses by Dedupe's own rule, and sets the other copies aside: Dedupe says so,
+    so that "no duplicates found" is not said where the store's read took one. No count: a copy that both sides hold is counted twice."""
     o = _of(got, "dedupe")
     kept = [["K", "HOME", "open", None]]
     assert o["store"]["now"] == kept and o["store"]["aside"] == [["p", None, 0.5]]
-    assert o["store"]["said"] == ("Dedupe: no duplicates left (1 calls · 0 fills): the store's read removed 1 just before (same key 0 · re-logged on a later day 1 · fills 0), "
-                                  "and they are set aside. Kept: graded over open, then the earliest capture.")
+    assert o["store"]["said"] == ("Dedupe: no duplicates left (1 calls · 0 fills): the store's read removed them just before, and they are set aside "
+                                  "(the store's line names them). Kept: graded over open, then the earliest capture.")
     assert o["none"]["said"] == "Dedupe: no duplicates found (1 calls · 0 fills)." and o["more"]["said"] == "Dedupe: no duplicates found (2 calls · 0 fills)."
     assert o["more"]["now"] == [["p", "HOME", "open", None], ["z", "HOME", "open", None]]      # the bet another device logged is counted and kept
     assert o["nostore"]["now"] == kept and o["nostore"]["said"].startswith("Dedupe: removed 1 — calls 2 → 1 (same key 0 · re-logged on a later day 1)")
+    assert o["nostore"]["drawn"] == [2, 1] and "⚠ 1 duplicate(s) collapsed" in o["store"]["line"]
 
 
 def test_the_leg_audit_runs_on_what_the_read_brought(got):
     """869 item 3(b). The legs are the ledger's after the read; the files are those that were loaded at the press."""
     o = _of(got, "audit")
-    assert o["brought"]["done"] and o["brought"]["marks"] == ["play", "not_play"] and "2 leg(s) checked" in o["brought"]["said"]
+    assert o["brought"]["done"] and o["brought"]["drawn"] and o["brought"]["marks"] == ["play", "not_play"] and "2 leg(s) checked" in o["brought"]["said"]
     assert o["press"] == {"done": True, "marks": ["play", "not_play"]}
     assert o["none"]["marks"] == [None, None] and o["none"]["said"].startswith("Load the export files of the day(s) to check first")

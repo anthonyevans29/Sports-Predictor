@@ -4,6 +4,7 @@ Cockpit PR sets it to its own number and date — a test reads the constant and 
 the PR and the constant did not". The page's stamp and chip are read here; the changed-without-a-stamp rule is
 scripts/cockpit_build.check_base (CI: `ledger.py check-cockpit-build`, in the job that has the base), exercised on
 throwaway git repositories. No logic of the page changes."""
+import json
 import os
 import re
 import shutil
@@ -107,6 +108,32 @@ def test_a_changed_page_with_its_own_stamp_passes(tmp_path):
     rc, out = _check(root, pr=950)
     assert rc == 0 and out == ["✓ COCKPIT BUILD: tools/cockpit.html changed and carries its own stamp: "
                                "build #950 · 2026-11-11"]
+
+
+@pytest.mark.parametrize("base, head, ok", [
+    ((1451, "2026-12-31"), (1444, "2027-01-01"), True),      # a lower number on a later day, as #1444 after #1451
+    ((1447, "2026-12-31"), (1451, "2026-12-31"), True),      # the same day: the number decides
+    ((1447, "2026-12-31"), (1443, "2026-12-31"), False),     # 872 item 3: "the pages went live as 1429, then 1447, then 1443"
+    ((1444, "2027-01-01"), (1456, "2026-12-31"), False)])    # a higher number that kept an earlier day
+def test_a_stamp_orders_after_the_one_it_replaces(tmp_path, base, head, ok):
+    """ARCHITECT 2027-01-01, addendum 872 item 3(c): the head's mark against the base's, wherever the page changed."""
+    root = _repo(tmp_path, PAGE.format(n=base[0], d=base[1], x=1))
+    _head(root, PAGE.format(n=head[0], d=head[1], x=2))
+    rc, out = _check(root, pr=head[0])
+    assert rc == (0 if ok else 1)
+    if not ok:
+        assert out == [f"✗ COCKPIT BUILD: tools/cockpit.html changed; the stamp {head[0]} · {head[1]} orders before the base's {base[0]} · {base[1]}: the page "
+                       "orders by the date and then by the number, so the stamp carries the date of this head (addendum 872 item 3(c))"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_check_orders_two_stamps_as_the_page_does():
+    html = COCKPIT.read_text(encoding="utf-8")
+    fns = "\n".join(re.search(rf"^function {n}\(.*$", html, re.M).group(0) for n in ("ledgerBuildNo", "ledgerNewer"))
+    marks = [(n, d) for n in (9, 911, 1443, 1447, 10000) for d in ("2026-11-10", "2026-12-31", "2027-01-01")]
+    js = fns + "\nconst m=" + json.dumps([f"{n} · {d}" for n, d in marks]) + ";process.stdout.write(JSON.stringify(m.map(a=>m.map(b=>ledgerNewer(a,b)===a))));"
+    got = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert got == [[cb.order(a) >= cb.order(b) for b in marks] for a in marks]
 
 
 def test_a_stamp_naming_another_pr_or_no_real_date_fails(tmp_path):

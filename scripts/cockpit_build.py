@@ -3,10 +3,16 @@
 Cockpit PR sets it to its own number and date — a test reads the constant and fails when tools/cockpit.html changed in
 the PR and the constant did not".
 
+AND ITS ORDER (ARCHITECT 2027-01-01 08:07 ET, addendum 872 item 3(c), verbatim): "a page's mark carries the date of the
+head that is ruled merge-ready, so that it orders after the mark it replaces. A check of it in CI, of the roadmap check's
+kind (the head's mark against the base's, wherever the page changed)". The page orders two marks by their date and then by
+their number (its ledgerBuildNo), and so does this check: a mark that orders before the one it replaces makes the store's
+header read as if an older Cockpit had saved last.
+
 `python scripts/ledger.py check-cockpit-build --base origin/main --pr N` (CI's fragments job, which has the history):
 the head's tools/cockpit.html against the file at the merge-base with the base (as check-roadmap reads it, so a change
 the base made after the branch point is never charged to the PR). 0 when the file is unchanged, or changed with a stamp
-of its own (a new line, the PR's own number when --pr is given, a real date); 1 naming the fault; 2 when the base cannot
+of its own (a new line, the PR's own number when --pr is given, a real date) that orders after the base's; 1 naming the fault; 2 when the base cannot
 be read. Read-only.
 """
 from __future__ import annotations
@@ -28,6 +34,11 @@ def stamp(text: str | None) -> tuple[int, str] | None:
         return None
     m = BUILD_RE.search(text)
     return (int(m.group(1)), m.group(2)) if m else None
+
+
+def order(s: tuple[int, str]) -> tuple[str, int]:
+    """What the page orders a stamp by (ledgerBuildNo): its date, then its number."""
+    return s[1], s[0]
 
 
 def _git(root: Path, *args) -> subprocess.CompletedProcess:
@@ -68,6 +79,9 @@ def check_base(base_ref: str, root: Path | None = None, pr: int | None = None, e
     faults = []
     if b is not None and h == b:
         faults.append(f"the stamp is the base's ({b[0]} · {b[1]}): a PR that changes the page sets its own")
+    if b is not None and order(h) < order(b):
+        faults.append(f"the stamp {h[0]} · {h[1]} orders before the base's {b[0]} · {b[1]}: the page orders by the date and "
+                      f"then by the number, so the stamp carries the date of this head (addendum 872 item 3(c))")
     if pr is not None and h[0] != pr:
         faults.append(f"the stamp names #{h[0]}, the PR is #{pr}")
     try:

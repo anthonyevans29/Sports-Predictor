@@ -1,0 +1,13 @@
+## 2026-12-20 (#1325: 736-mlb-improve-refuse — the legacy MLB improvement loop is retired as a promotion path: `improve --sport mlb` and `ratify-candidate --sport mlb` refuse; improve leaves the laptop routine and mlb-morning; two baseball.py texts corrected (addendum 736 item 2))
+- **src/walters/training.py:** `improve()` and `ratify_candidate()` raise `LegacyMlbImproveRefused` for MLB before any read or write, in #209's soccer form. The texts are `MLB_IMPROVE_REFUSAL` and `MLB_RATIFY_REFUSAL`. The soccer refusal is unchanged, and the loop's body stays.
+- **cli.py:** `improve --sport mlb` and `ratify-candidate --sport mlb` print one line and exit 2, whatever the flags; ratify refuses before its `--yes` check.
+- **src/web/routes/admin.py:** the improve job reports the MLB refusal. It used to call `improve(sport=MLB)` with no hold, so a PASS from that page would have promoted; it no longer can.
+- **deploy/hosting/chains.py:** mlb-morning loses its improve step (six steps, results-tally last).
+- **deploy/hosting/laptop_routine.py:** step 3 (improve) leaves the daily list: 15 steps and 25 commands. The other labels are kept, and the module text is corrected.
+- **src/models/baseball.py, text only:** the comment above `recal_enabled` and the docstring of `_recalibrate_favorite_prob` now say the map is piecewise, neither continuous nor monotone, and enabled by default (#1313). The syntax tree with docstrings set aside is unchanged; a test pins its fingerprint.
+- **Docs:** docs/CLI.md and README.md.
+- **Tests:**
+  - New: tests/test_refuse_mlb_improve_736.py, the snapshot of every row count, every model_versions row and the database dump before and after 7 invocations, plus exit 2 and the one line; and tests/test_736_baseball_text_only.py.
+  - The step counts drop by one.
+  - The tests that drove the MLB loop are replaced by tests of the refusal; soccer ratify's guards keep their own tests.
+- No prediction path, bar, threshold, verdict or model_versions row changes. The finding is #1310.

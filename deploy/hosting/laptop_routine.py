@@ -33,7 +33,7 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
   written, when any). After the counts, one more line, always, the run's last (479 item 1(b)): EXITS_NOTE, "exits
   counted, not outcomes: a step that exits 0 may still have failed (see #1102)". One line, no logic.
 - THE ROUTINE COUNTS EXITS, NOT OUTCOMES (ARCHITECT 2026-11-23, addendum 479 item 1(a); finding #1102). A step that
-  exits 0 may still have failed: seven of the twelve commands of the list can end a real failure with exit 0, each
+  exits 0 may still have failed: seven of the eleven commands of the list can end a real failure with exit 0, each
   read in cli.py and src/ (#1102 holds the lines):
     sync-kalshi: an exception, an ok:false result, and a market fetch that failed (it reads as "no open markets");
     sync-kalshi-atp and sync-kalshi-wta: a status read that failed, a listing refusal, no competition row;
@@ -51,11 +51,8 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
     exit 1; a team with no provider id, planned "orphan", is a classification, counted on its own line, exit 0 (497
     Q8). From 497 step (2) on, each step's own PR corrects its own line here (ARCHITECT 2026-11-25, addendum 551 item
     1(e)).
-  improve (step 3): no longer one of those above since #1210 (ARCHITECT 2026-11-24, addendum 497 item 2 step (2)),
-    which changed that command's exit and none of this module: a model it cannot score on the holdout prints
-    "improve: could not score one of the models on the holdout (N games): <which>" as its last line and exits 1, so
-    step 3 and the routine may read exit 1; a holdout under 30 games is a routine state, "improve: nothing to compare
-    (holdout too small: N < 30 games)", exit 0 (497 Q1, Q5); a REJECTED verdict stays exit 0 (479 item 4(b)).
+  improve (step 3) left the list (ARCHITECT, addendum 736 item 2(c)): `improve --sport mlb` refuses before its
+    first write, exit 2 (736 item 2(b)); the list held twelve commands before it left.
   export-results (step 4, the mlb MLB call): no longer one of those above since #1212 (ARCHITECT 2026-11-24, addendum
     497 item 2 step (3)), which changed that command's exit and none of this module: a slate day whose results export
     raised prints "export-results: N slate day(s) failed (results export raised) for mlb MLB: <dates>" as its last
@@ -63,12 +60,8 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
     graded games for <day> (not evaluated yet, or none that day).", exit 0 (497 Q1). The soccer results export is
     unchanged (497 Q2; #1102).
   The architect reads each step's own lines in the console (479 item 1(c)); no exit is changed (479 item 2).
-- A step whose non-zero exit is routine carries those exits in the list (Step.routine) and is counted apart. READ FROM
-  cli.py (law 1): `improve --sport mlb --hold-on-pass` gives a rejection NO non-zero exit. improve_cmd prints
-  "✓ Candidate <v>: REJECTED" (or HELD, or PROMOTED), exit 0; its SystemExits are 2 for LegacySoccerImproveRefused
-  (cli.py improve_cmd), which src/walters/training.py improve() raises for soccer only, and 1 for a model it cannot
-  score on the holdout (cli.py _improve_outcome, since #1210), a failure and never routine. So no step of the list has a
-  routine non-zero exit today, and every non-zero exit counts as one.
+- A step whose non-zero exit is routine carries those exits in the list (Step.routine) and is counted apart. No step
+  of the list has a routine non-zero exit today, and every non-zero exit counts as one.
 - One receipt line per step (kind "step", unit "laptop-routine", as bootstrap.py writes its own steps) and one for the
   run (kind "laptop_routine", never "chain", so no reader of the host's chain receipts counts it), by
   sp_common.append_receipt as it is (SP_RECEIPTS, else the checkout's logs/receipts.jsonl). A step that could not start
@@ -100,14 +93,16 @@ WHAT IT DOES (451 item 3(b), as 461 items 2 and 3 amend it):
   nothing run).
 
 THE DAILY LIST (451 item 3(d) as 461 item 2(a) amends it: 16 steps, renumbered in the same order), the architect's
-block of 2026-11-23. Placeholders are UTC, from sp_run's date_vars ({today}, {yesterday}, {tomorrow}); date_vars has
-no today-2 or today-8, so {today_minus2} and {today_minus8} are derived here the same way (today - timedelta(days=n),
-isoformat). Step 1's 2026-10-15 is literal. Steps 6 and 7 run one day at a time (today-2, yesterday, today, tomorrow)
-with a wait of 6 seconds after each day; step 11 one day at a time (yesterday, today, tomorrow); steps 14 and 15 are
+block of 2026-11-23, less step 3 (improve, ARCHITECT addendum 736 item 2(c)), the other numbers kept: 15 steps.
+Placeholders are UTC, from sp_run's date_vars ({today}, {yesterday}, {tomorrow}); date_vars has no today-2 or today-8,
+so {today_minus2} and {today_minus8} are derived here the same way (today - timedelta(days=n), isoformat). Step 1's
+2026-10-15 is literal. Steps 6 and 7 run one day at a time (today-2, yesterday, today, tomorrow) with a wait of 6
+seconds after each day; step 11 one day at a time (yesterday, today, tomorrow); steps 14 and 15 are
 two steps each (ATP, then WTA).
 THE MLB ORPHAN DRY RUN IS NOT IN THE LIST (461 item 2(a)): 451's step 2 left the routine; the dry run stays in the
 architect's block, by hand, after the routine returns. 451 item 3(f) 7 is amended to match: five MLB steps stay in the
-routine through the off-season (steps 1 to 5 here), and the sixth is the architect's.
+routine through the off-season (steps 1 to 5 here), and the sixth is the architect's; four since improve (step 3) left
+(736 item 2(c)).
 
 --weekly (451 item 3(e)): BEFORE step 8 (NCAA's sync-teams, 451's step 9), the whole-season pass. The list is read
 from the laptop's database read-only (src.db.database.readonly_scope: the configured live file, mode=ro, never
@@ -197,15 +192,12 @@ BASKETBALL_DAYS = ("today_minus2", "yesterday", "today", "tomorrow")
 NHL_DAYS = ("yesterday", "today", "tomorrow")
 
 # THE DAILY LIST, 451 item 3(d) in its order (block_1123, run 13:08Z, every exit 0), less its step 2 and renumbered
-# 1..16 in the same order (461 item 2(a)). Every step carries DAILY_STEP_LIMIT (Step's default; 461 item 3(a)).
+# 1..16 in the same order (461 item 2(a)), less step 3, improve (addendum 736 item 2(c): `improve --sport mlb` refuses,
+# exit 2), the other numbers kept. Every step carries DAILY_STEP_LIMIT (Step's default; 461 item 3(a)).
 DAILY = (
     Step("1", ("sync-matches", "--competition", "MLB", "--season", SEASON, "--date-from", "2026-10-15",
                "--date-to", "{tomorrow}")),
     Step("2", ("evaluate", "--sport", "mlb")),
-    # Routine exits: NONE. cli.py improve_cmd: a rejection prints "✓ Candidate <v>: REJECTED" and exits 0; its
-    # SystemExit(2) is LegacySoccerImproveRefused, raised for soccer only (training.improve), and its SystemExit(1) a
-    # model it cannot score on the holdout (_improve_outcome, 497 step (2)): a failure, counted as one.
-    Step("3", ("improve", "--sport", "mlb", "--hold-on-pass"), routine=frozenset()),
     Step("4", ("export-results", "--sport", "mlb", "--competition", "MLB")),
     Step("5", ("sync-kalshi",)),
     *_by_day(6, "NBA", BASKETBALL_DAYS, BASKETBALL_WAIT_S),

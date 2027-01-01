@@ -17,7 +17,7 @@ BANNED = ("desk", "call", "calls", "tier", "edge", "floor", "fair", "de-vig", "d
           "clv", "shadow", "candidate", "cohort", "gate", "slate", "closing", "pp")
 BANNED_CASE = ("PASS", "PLAY", "LADDER", "VENUE")
 GLOSS = "a market where people trade on the result"
-SHOWN_ATTRS = ("title", "aria-label", "placeholder", "alt")
+SHOWN_ATTRS = ("title", "aria-label", "placeholder", "alt", "data-l")
 
 
 class _Shown(HTMLParser):

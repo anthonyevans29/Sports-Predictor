@@ -10,9 +10,9 @@ which holds each sentence; this script holds what only a browser shows. Checks:
 - once the start passes with the tab open, only the game of the run before kick-off reads "Kicked off at";
 - the reader finds the last match day by itself once the connector is in use, and asks for no path but the mirror's;
 - "How the outlook changed" is read at its own tap, from one game's files in the dated folders (addendum 834 item 3(13));
-  its table breaks no figure or name in two at 320 pixels, and a look that ends moves neither the card being read nor the focus,
-  nor the last match day, nor a row of the Live board; a card that a look finds held comes onto the screen; two cards of one pair
-  of teams keep their expanders apart;
+  its table breaks no figure or name in two at 320 pixels and no sentence under it runs past its box; a look that ends moves neither
+  the card being read nor the focus, nor the last match day, nor a row of the Live board; the table opens below the button; a card
+  that its own look finds held comes onto the screen; two cards of one pair of teams keep their expanders apart;
 - the expanders are closed until they are tapped, and stay open when the last match day arrives;
 - nothing scrolls sideways at 390 pixels; no page error; the shown words hold none of the banned ones;
 - the times are New York's in a browser set to another zone.
@@ -171,33 +171,39 @@ def run(pw, width, dark, zone, shots, cover=True):
     browser.close()
 
 
-# the run before kick-off holds the first two; the last is the fourth's pair at a later start
-PAIRS = [("Ashby", "Birkdale"), ("Colne", "Driffield"), ("Middlesbrough", "Southampton"), ("Garston", "Hexby"), ("Garston", "Hexby")]
-# the lines of the small text under each comparison that run past the edge of the table's box
-CUT = """()=>[...document.querySelectorAll('#modelCards .mv-res td.note')].flatMap(c=>{ const edge=c.closest('.tablewrap').getBoundingClientRect().right+1, r=document.createRange(); r.selectNodeContents(c);
+# the last is the fourth's pair at a later start
+PAIRS = [("Ashby", "Birkdale"), ("Colne", "Driffield"), ("Middlesbrough", "Southampton"), ("Norwood", "Oundle"), ("Norwood", "Oundle")]
+# the lines of the sentences under each comparison that run past the edge of the table's box
+CUT = """()=>[...document.querySelectorAll('#modelCards .mv-res tbody :is(th,td)[colspan]')].flatMap(c=>{ const edge=c.closest('.tablewrap').getBoundingClientRect().right+1, r=document.createRange(); r.selectNodeContents(c);
   return [...r.getClientRects()].filter(x=>x.right>edge).map(x=>Math.round(x.right-edge)); })"""
+ONES = "[...document.querySelectorAll('#modelCards article')].filter(a=>a.innerText.includes('Norwood v Oundle'))"
+FOCUS = "(()=>{ const a=document.activeElement; return a.tagName+' '+a.innerText.slice(0,40); })()"
 
 
-def reading(pw, width, height):
-    """Where the reader is when a look ends: each case in a page of its own."""
-    print(f"{width} x {height} px, what a look leaves in its place")
+def five(run_marks=(1, 2), day_marks=()):
+    """The mirror with five games: the morning's list, the run before the first kick-off and a match day before them."""
     late = made.KO + timedelta(hours=3, minutes=30)
     start = lambda i: late if i == 5 else made.KO
-    rows = lambda mark=None: [made.game(i, h, a, **made.GOOD, ko=start(i), mark=mark if i < 3 else None) for i, (h, a) in enumerate(PAIRS, 1)]
+    rows = lambda marks=(): [made.game(i, h, a, **made.GOOD, ko=start(i), mark="mismatch" if i in marks else None) for i, (h, a) in enumerate(PAIRS, 1)]
     hour = board.card(*[board.row(i, h, a, start(i).isoformat(), "PL", books=(.5, .27, .23), kalshi=(.5, .27, .24), model=board.model())
                         for i, (h, a) in enumerate(PAIRS, 1)], at=made.AS_OF.strftime("%Y-%m-%dT%H:%M:%SZ"))
     latest = {"soccer_PL.json": made.desk(rows()), "results_tally.json": made.TALLY, "window_24h.json": hour, "coverage.json": {**made.COVER, "kind": "coverage_v1"}}
-    tree = made.tree(**{"2027-01-16": {"soccer_PL_2027-01-16_to_2027-01-19.json": made.desk(rows(), made.AS_OF.replace(hour=7)),
-                                       "closing_SOCCER_2027-01-16T1500Z.json": made.desk(rows("mismatch")[:4], made.AS_OF.replace(hour=14, minute=25), True)},
+    tree = made.tree(**{"2027-01-16": {"soccer_PL_2027-01-16_to_2027-01-19.json": made.desk(rows(day_marks), made.AS_OF.replace(hour=7)),
+                                       "closing_SOCCER_2027-01-16T1500Z.json": made.desk(rows(run_marks)[:4], made.AS_OF.replace(hour=14, minute=25), True)},
                         "2027-01-10": {"soccer_PL_results_2027-01-09.json": made.results()}})
     tree["host/latest"] = [{"name": n, "path": f"host/latest/{n}", "type": "file"} for n in latest]
-    tree.update({f"host/latest/{n}": d for n, d in latest.items()})
-    browser = pw.chromium.launch()
+    return {**tree, **{f"host/latest/{n}": d for n, d in latest.items()}}
 
-    def fresh(w=width):
-        page = browser.new_context(viewport={"width": w, "height": height}).new_page()
+
+def reading(pw):
+    """Where the reader is when a look ends: each case in a page of its own."""
+    print("what a look leaves in its place")
+    browser = pw.chromium.launch(ignore_default_args=["--hide-scrollbars"])
+
+    def fresh(w=390, h=844, tree=None):
+        page = browser.new_context(viewport={"width": w, "height": h}).new_page()
         page.clock.install(time=NOW)
-        page.add_init_script(f"({CONNECTOR})({json.dumps(tree)})")
+        page.add_init_script(f"({CONNECTOR})({json.dumps(tree or five())})")
         page.goto((ROOT / "tools" / "cockpit.html").as_uri())
         page.click("#ghLatestBtn")
         page.wait_for_function("document.getElementById('ghNote').textContent.includes('Loaded')")
@@ -205,52 +211,88 @@ def reading(pw, width, height):
         page.wait_for_function("modelLast.state==='done'")
         return page
 
-    def look(page, home):
-        """The card's own button, pressed where it is: the page does not scroll for it."""
-        page.evaluate("h=>{ const a=[...document.querySelectorAll('#modelCards article')].find(a=>a.innerText.includes(h+' v ')); a.querySelector('details').open=true; }", home)
+    def card(page, n):
+        return page.locator("#modelCards article").nth(n)
 
-    def press(page, home):
-        page.evaluate("h=>[...document.querySelectorAll('#modelCards button.mv-past')].find(b=>b.dataset.k.startsWith('PL '+h+' v ')).click()", home)
-        page.wait_for_function("h=>Object.entries(modelPast).some(([k,x])=>k.startsWith('PL '+h+' v ')&&x.state==='done')", arg=home)
+    def put(page, what, at):
+        """Scroll until `what` stands at `at` of the screen's height."""
+        page.evaluate(f"at=>scrollBy({{top:({what}).getBoundingClientRect().top-innerHeight*at,behavior:'instant'}})", at)
+
+    def ended(page):
+        page.wait_for_function("Object.values(modelPast).some(x=>x.state==='done')")
+
+    def press(page, n, at=None, mouse=True):
+        """The n-th card's own button, pressed where it stands."""
+        b = card(page, n).locator("button.mv-past")
+        if at is not None:
+            put(page, f"document.querySelectorAll('#modelCards article')[{n}].querySelector('button.mv-past')", at)
+        b.click() if mouse else b.evaluate("b=>b.click()")
+        ended(page)
 
     def moved(page, what, at):
-        """How far `what` moves, in pixels, when Middlesbrough's look ends: it stood at `at` of the screen's height."""
+        """How far `what` moves, in pixels, when the third card's look ends, pressed out of sight: it stood at `at` of the screen's height."""
         top = f"()=>({what}).getBoundingClientRect().top"
-        page.evaluate(f"at=>scrollBy({{top:({what}).getBoundingClientRect().top-innerHeight*at,behavior:'instant'}})", at)
+        put(page, what, at)
         was = page.evaluate(top)
-        press(page, "Middlesbrough")
+        press(page, 2, mouse=False)
         return round(page.evaluate(top) - was)
-    page = fresh()
-    look(page, "Middlesbrough")
-    far = moved(page, "document.querySelector('#modelLastDay')", .45)
+
+    def opened(page, n, k=0):
+        card(page, n).locator("details").nth(k).evaluate("d=>{ d.open=true; }")
+        return page
+
+    far = moved(opened(fresh(), 2), "document.querySelector('#modelLastDay')", .45)
     check("the last match day stays where it was", abs(far) <= 1, far)
-    page = fresh()
-    look(page, "Middlesbrough")
-    page.evaluate("document.querySelectorAll('#modelCards article')[3].querySelectorAll('details')[1].open=true")
-    far = moved(page, "document.querySelectorAll('#modelCards article')[3].querySelectorAll('details')[1]", .3)
+    far = moved(opened(opened(fresh(), 2), 2, 1), "document.querySelectorAll('#modelCards article')[2].querySelectorAll('details')[1]", .3)
     check("and so does the other expander of the same card", abs(far) <= 1, far)
-    page = fresh()
-    look(page, "Colne")
-    page.locator("#modelCards article").nth(1).locator("button.mv-past").scroll_into_view_if_needed()
-    press(page, "Colne")
-    box = page.locator("#modelCards article").nth(1).evaluate("a=>[a.innerText.includes('is held'),a.getBoundingClientRect().top,a.getBoundingClientRect().bottom]")
-    check("a card that the look finds held stands on the screen with its words", box[0] and 0 <= box[1] and box[2] <= height, box)
-    page = fresh()
-    page.locator("#modelCards article", has_text="Garston v Hexby").first.locator("summary").first.click()
-    page.locator("#modelCards article", has_text="Garston v Hexby").first.locator("button.mv-past").focus()
-    press(page, "Garston")
-    opened = page.evaluate("[...document.querySelectorAll('#modelCards article')].filter(a=>a.innerText.includes('Garston v Hexby')).map(a=>[a.querySelector('details').open,a.contains(document.activeElement)])")
-    check("of two cards of one pair the one that was opened is open, and has the focus", opened == [[True, True], [False, False]], opened)
+    far = moved(opened(fresh(), 2), f"{ONES}[1]", .3)
+    check("and so does the second of two cards of one pair", abs(far) <= 1, far)
     page = fresh()
     page.click("#tabBoard")
     far = moved(page, "[...document.querySelectorAll('#boardBody tr[data-match]')].find(r=>r.dataset.match==='5')", .4)
     held = page.locator("#boardBody").evaluate("e=>e.textContent.split('is held').length-1")
-    check("a row of the Live board stays where it was when two games above it turn out to be held", abs(far) <= 1 and held == 2, [far, held])
-    page = fresh(320)
-    look(page, "Middlesbrough")
-    press(page, "Middlesbrough")
-    check("at 320 px with long names, no line of the small text under a comparison runs past its box", page.locator("#modelCards .mv-res td.note").count() == 3
-          and page.evaluate(CUT) == [], page.evaluate(CUT)[:6])
+    check("and so does a row of the Live board when two games above it turn out to be held", abs(far) <= 1 and held == 2, [far, held])
+
+    lost = []
+    for w, h in ((320, 568), (390, 844), (1100, 800)):
+        for at in (.3, .6, .9):
+            page = opened(fresh(w, h), 1)
+            press(page, 1, at)
+            held, top, bottom = card(page, 1).evaluate("a=>[a.innerText.includes('is held'),a.getBoundingClientRect().top,a.getBoundingClientRect().bottom]")
+            if not (held and 0 <= top and bottom <= h):
+                lost.append([w, at, held, round(top), round(bottom)])
+    check("a card that its own look finds held stands on the screen, wherever its button was pressed", not lost, lost)
+    page = opened(fresh(), 1)
+    card(page, 1).locator("button.mv-past").focus()
+    page.keyboard.press("Enter")
+    ended(page)
+    check("and by keyboard the focus is then on its name", page.evaluate(FOCUS) == "H3 Colne v Driffield", page.evaluate(FOCUS))
+
+    page = opened(fresh(), 2)
+    press(page, 2, .2)
+    top = card(page, 2).locator(".mv-res").evaluate("t=>t.getBoundingClientRect().top")
+    check("a table asked for high on the screen opens below the button, not above the screen", .2 * 844 <= top <= .5 * 844, top)
+    page = opened(fresh(), 2)
+    put(page, "document.querySelectorAll('#modelCards article')[2].querySelector('button.mv-past')", .5)
+    next_ = "document.querySelectorAll('#modelCards article')[3].getBoundingClientRect().top"
+    was = page.evaluate("()=>{ const c=document.querySelectorAll('#modelCards article'), b=c[2].querySelector('button.mv-past'); b.focus(); b.click(); scrollBy({top:" + next_ + "-innerHeight*.2,behavior:'instant'}); return " + next_ + "; }")
+    ended(page)
+    check("but a reader who has scrolled on meanwhile stays at the next card", abs(page.evaluate(next_) - was) <= 1, [was, page.evaluate(next_)])
+
+    page = opened(fresh(), 3)
+    press(page, 3)
+    state = f"{ONES}.map(a=>[a.innerText.includes('is held'),[...a.querySelectorAll('details')].map(d=>d.open),a.contains(document.activeElement)])"
+    check("of two cards of one pair the one that was opened is open, and has the focus", page.evaluate(state) == [[False, [True, False], True], [False, [False, False], False]], page.evaluate(state))
+    for n, want in ((3, [[True, [], True], [False, [False, False], False]]), (4, [[True, [], False], [False, [True, False], True]])):
+        page = opened(fresh(tree=five(run_marks=(4,))), n)
+        press(page, n)
+        check(f"and the same where the first of them turns out to be held, with the {'first' if n == 3 else 'second'} one opened", page.evaluate(state) == want, page.evaluate(state))
+
+    page = opened(fresh(320, 568, five(day_marks=(3,))), 2)
+    press(page, 2)
+    words_ = card(page, 2).locator(".mv-res").inner_text()
+    check("at 320 px, beside a scroll bar and with long names, no sentence under a comparison runs past its box", "was held at this comparison" in words_
+          and page.evaluate("innerWidth-document.documentElement.clientWidth") > 0 and page.evaluate(CUT) == [], page.evaluate(CUT)[:6])
     browser.close()
 
 
@@ -262,7 +304,7 @@ def main():
         run(pw, 390, False, "Asia/Tokyo", a.shots)
         run(pw, 1100, True, "America/New_York", a.shots)
         run(pw, 390, False, "UTC", None, cover=False)
-        reading(pw, 390, 844)
+        reading(pw)
     print(f"{sum(CHECKS)}/{len(CHECKS)} checks passed")
     return 0 if all(CHECKS) else 1
 

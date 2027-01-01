@@ -260,6 +260,16 @@ def test_the_words_of_a_look_that_lost_a_file_stand_until_a_look_reads_them_all(
         assert part(got["after"])[0].startswith("The model gave a win for Aldmere 52.1% at the first comparison we hold and 54.8%")
 
 
+def test_while_a_later_look_runs_no_button_stands_beside_its_line(tmp_path):
+    """Two files are written again: the first fails at once and the second is slow. The view is drawn in between, as it is every minute."""
+    then = f"""const real=ghCall; FAIL=["host/2027-01-17/{DAY}"]; let slow; ghCall=p=>p.endsWith("{SUN_LAST}")?new Promise(r=>{{ slow=()=>r(real(p)); }}):real(p);
+      press({json.dumps("PL Aldmere v Brackwell")}); await new Promise(r=>globalThis.setTimeout(r,2)); drawModelCards(); out.during=box.innerHTML; slow(); await settle();"""
+    got = tap(tmp_path, THREE, then=then)
+    during, after = part(got["during"])[0], part(got["after"])[0]
+    assert during.endswith("Looking for the earlier comparisons of this game…") and "could not be read" not in during and "Try again" not in during
+    assert "Some of the files could not be read, so a comparison may be missing here. Try again" in after
+
+
 def test_an_answer_that_never_comes_ends_the_look_and_blocks_no_other(tmp_path):
     """After one call that is not answered the look makes no other: the reader waits half a minute, not half a minute a file."""
     never = "const was=ghCall, mute=new Set(%s); ghCall=p=>{ if(mute.has(p)){ asked.push(p); return new Promise(()=>{}); } return was(p); };"
@@ -362,15 +372,18 @@ def test_a_mark_in_a_file_read_for_another_game_is_set_against_that_games_own_la
             r.pop("desk")
         return {**doc, "predictions": doc["predictions"] + [{**r, "home_team": "Eastry", "away_team": "Fenwick"}]}
     day = eastry(B)
-    def look(mark, run=True, run_mark=None):
+    def look(mark, run=True, run_mark=None, **kw):
         late, last = eastry(refresh(utc(17, 12, 40), (.544, .250, .206), (.507, .265, .228)), mark), eastry({**at(utc(17, 15, 55), *[(.5, .3, .2)] * 2, closing=True), "predictions": []}, run_mark)
-        return tap(tmp_path, tree(**{"2027-01-17": {DAY: day, "soccer_PL_2027-01-17.json": late, SUN_LAST: C, **({own: last} if run else {})}}), docs=[day], now="2027-01-17T18:10:00Z")
+        return tap(tmp_path, tree(**{"2027-01-17": {DAY: day, "soccer_PL_2027-01-17.json": late, SUN_LAST: C, **({own: last} if run else {})}}), docs=[day], now="2027-01-17T18:10:00Z", **kw)
     got = look("mismatch")
     assert "52.5%" in one(got["before"], "Eastry") and "52.5%" in one(got["after"], "Eastry") and "Kicked off at 11:30 AM ET." in one(got["after"], "Eastry")
     assert got["asked"].count(f"host/2027-01-17/{own}") == 1
     for held in (look("mismatch", run_mark="mismatch"), look("reversed", run=False)):              # the run marks it too, or there is none
         assert "The forecast for this game is held" in one(held["after"], "Eastry") and "%" not in one(held["after"], "Eastry")
     assert f"host/2027-01-17/{own}" not in look(None)["asked"]
+    for name, whole in ((own, True), (SUN_LAST, False)):                                          # one that does not read: no gap of this game's, unless it is its own
+        said = part(look("mismatch", fail=[f"host/2027-01-17/{name}"])["after"])[0]
+        assert ("at the first comparison we hold" in said and "Look again" in said) is whole and ("so a comparison may be missing here. Try again" in said) is not whole
 
 
 def test_a_look_for_another_game_says_truly_what_this_ones_part_may_lack(tmp_path):
@@ -410,6 +423,27 @@ def test_of_one_files_two_rows_the_one_at_this_start_is_the_comparison(tmp_path)
     for two in ([here, there], [there, here]):
         said, rows = part(tap(tmp_path, tree(**{"2027-01-16": {"soccer_PL_2027-01-16.json": both, DAY: {**A, "predictions": two}}, "2027-01-17": {DAY: B}}))["after"])
         assert len(rows) == 3 and "52.1%" in rows["2027-01-16T11:05:00.000Z"] and "52.1% at the first comparison we hold" in said
+
+
+@pytest.mark.parametrize("ko,left", [(datetime(2027, 1, 17, 14, 30), True), (datetime(2027, 1, 17, 17, 30), True), (SUN, False)])
+def test_with_the_laptops_list_a_comparison_at_another_start_is_said_to_be_left_out(tmp_path, ko, left):
+    """The laptop's id is its own, so before the host's own move of the game is read nothing says that its earlier row is the same game.
+    A second look says the same, and makes no second card of it."""
+    sat = at(utc(16, 11, 5), (.521, .260, .219), (.501, .268, .231), ko=ko)
+    laptop = at(utc(17, 11, 40), (.544, .250, .206), (.505, .266, .229), mid=71)
+    got = tap(tmp_path, tree(**{"2027-01-16": {DAY: sat}, "2027-01-17": {DAY: B}}), docs=[laptop],
+              then='out.first=box.innerHTML; press("PL Aldmere v Brackwell"); await settle();')
+    for html in (got["first"], got["after"]):
+        said, rows = part(html)
+        assert html.count("<h3>Aldmere v") == 1 and len(rows) == (2 if left else 3)
+        assert ("What we compared when this game had a different start time is left out." in said) is left and ("at the first comparison shown here" in said) is left
+
+
+def test_a_second_listing_in_the_same_file_leaves_nothing_out(tmp_path):
+    """The pair stands twice in Saturday's list: that comparison is in the table, by the listing at this start."""
+    sat = {**A, "predictions": A["predictions"] + at(utc(16, 11, 5), (.47, .29, .24), (.5, .27, .23), ko=datetime(2027, 1, 17, 17, 30), mid=7)["predictions"][:1]}
+    said, rows = part(tap(tmp_path, tree(**{"2027-01-16": {DAY: sat}, "2027-01-17": {DAY: B}}))["after"])
+    assert len(rows) == 2 and "52.1% at the first comparison we hold" in said and "is left out" not in said
 
 
 def test_the_search_for_the_last_match_day_ends_where_the_connector_never_answers(tmp_path):

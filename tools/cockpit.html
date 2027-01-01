@@ -185,7 +185,8 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 .mv-last h2{margin-top:0}
 .mv-res td,.mv-res th{padding:5px 8px 5px 0}
 .mv-res td{white-space:normal}
-.mv-wrap{max-width:calc(100vw - 58px)}
+.mv-more .tablewrap{container-type:inline-size}
+.mv-wrap{max-width:calc(100vw - 58px);max-width:100cqw}      /* a sentence is as wide as the box it is read in, and the table under it can slide */
 .mv-more .mv-res{overflow-wrap:normal}      /* a figure or a name stands whole: at the narrowest the table scrolls in its own box */
 .mv-res tbody th{color:var(--ink);font-size:13.5px;padding-top:10px;border-bottom:0}
 .mv-hap{color:var(--accent);font-weight:700}
@@ -3521,7 +3522,7 @@ const MODEL_COMPETITIONS={PL:{name:"Premier League",said:"the Premier League",ta
 const MODEL_RULES={SOCCER:{chance:5000,gap:4,thin:3,priced:4}};
 const MODEL_OLD_H=24, MODEL_NEAR=300;
 const MODEL_ROLE="host";
-let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelSaid={}, modelDrawn={}, modelTimer=null, modelPast={}, modelPastRead=new Map();
+let modelDocs=[], modelResults=[], modelTally=null, modelDayLists={}, modelLast={state:"idle",seq:null}, modelRun=0, modelOff=[], modelSaid={}, modelDrawn={}, modelPressedAt=null, modelTimer=null, modelPast={}, modelPastRead=new Map();
 function mvNum(v){ return typeof v==="number"&&isFinite(v)?v:null; }
 function mvInt(v){ return Number.isInteger(v)&&v>=0?v:null; }
 function mvTen(p){ const v=mvNum(p); return v==null?null:Math.round(v*10000); }   // a chance as whole ten-thousandths
@@ -3810,7 +3811,7 @@ function mvChanged(g,st){
   const kept=(st.state==="offline"||st.state==="failed")&&st.docs.length>0;      // what an earlier look found still stands on the card, so it stands here too
   if(st.state==="offline"&&!kept) return `<p>The files are read through your GitHub connector, which is not connected in this view, so the earlier comparisons were not looked for.${ask("Try again")}</p>`;
   if(st.state==="failed"&&!kept) return `<p>The earlier comparisons could not be read, so nothing is said of them.${ask("Try again")}</p>`;
-  const {rows,moved}=mvPastRows(g), p=g.newest.p, says=[], line=(name,o)=>`<tr><td>${name}</td>${MV_KEYS.map(([k])=>`<td>${mvPct(o[k])}</td>`).join("")}</tr>`;
+  const {rows,moved:other}=mvPastRows(g), moved=other||st.left, p=g.newest.p, says=[], line=(name,o)=>`<tr><td>${name}</td>${MV_KEYS.map(([k])=>`<td>${mvPct(o[k])}</td>`).join("")}</tr>`;
   let h="";
   if(rows.length<2) h=`<p>${rows.length?`Only one comparison of this game was found, made ${mvWhen(rows[0].at)}, so there is nothing to set beside it.`:"No comparison of this game made before its start was found."}</p>`;
   else{
@@ -3818,12 +3819,12 @@ function mvChanged(g,st){
     if(a!=null&&z!=null) h+=`<p>The model gave ${esc(mvOutcome(p,top.k))} ${mvPct(a)} at the first comparison ${moved?"shown here":st.short?"we could read":"we hold"} and ${mvPct(a)===mvPct(z)?"the same at the last.":`${mvPct(z)} at the last. The files do not say how much each input moved it.`}</p>`;
     h+=`<div class="tablewrap"><table class="mv-res"><thead><tr><th scope="col">Chance at each comparison</th><th scope="col">${esc(p.home_team)} win</th><th scope="col">Draw</th><th scope="col">${esc(p.away_team)} win</th></tr></thead>`
       +rows.map((r,i)=>{ const f=(r.p.prediction&&r.p.prediction.factor_breakdown)||{}, out=[mvInt(f.home_injuries_count),mvInt(f.away_injuries_count)];
-        const head=`<tbody data-at="${new Date(r.at).toISOString()}"><tr><th scope="rowgroup" colspan="4">${mvWhen(r.at)}, ${mvSpan(g.kick-r.at,true)} before the start</th></tr>`;
-        if(r.held) return head+`<tr><td colspan="4">The forecast for this game was held at this comparison.</td></tr></tbody>`;
+        const head=`<tbody data-at="${new Date(r.at).toISOString()}"><tr><th scope="rowgroup" colspan="4"><div class="mv-wrap">${mvWhen(r.at)}, ${mvSpan(g.kick-r.at,true)} before the start</div></th></tr>`;
+        if(r.held) return head+`<tr><td colspan="4"><div class="mv-wrap">The forecast for this game was held at this comparison.</div></td></tr></tbody>`;
         const xs=[`Names on the injury list when the forecast was made: ${mvPair(p,out[0]??"not in the file",out[1]??"not in the file")}.`,mvBooksLine(r),mvKalshiLine(r)].concat(mvKalshiOld(r),mvCannotTell(r,rows.slice(0,i)));
         return head+line("The model",mvChances(r.p))+line("Bookmakers",mvPrices(r.p))+line("Kalshi",mvKalshi(r.p))+`<tr><td colspan="4" class="note"><div class="mv-wrap">${xs.join(" ")}</div></td></tr></tbody>`; }).join("")+`</table></div>`; }
   if(kept) says.push(`${st.state==="offline"?"Your GitHub connector is not connected in this view, so the":"The"} files could not be read again just now, and a comparison may be missing here.${ask("Try again")}`);
-  else if(st.part) says.push(`Some of the files could not be read, so a comparison may be missing here.${ask("Try again")}`);
+  else if(st.part&&!going) says.push(`Some of the files could not be read, so a comparison may be missing here.${ask("Try again")}`);
   if(moved) says.push("What we compared when this game had a different start time is left out.");
   says.push("We keep each day's list as it was last written, and the comparison made just before each kick-off, so one made in between may be missing here.");
   if(going) says.push(`<span class="mv-look" tabindex="-1">${looking}</span>`);
@@ -3997,11 +3998,14 @@ function mvOnce(path){ const m=modelPastRead; if(!(path.split("/")[1]<new Date(D
 async function modelFindPast(key,again){
   // two cards can name one pair of teams, where a game is listed again under another id or start: each start's files are looked for
   const games=()=>mvGames(mvRows(mvAllDocs())).filter(x=>mvKey(x)===key&&isFinite(x.kick)), its=games(), c=its.length&&MODEL_COMPETITIONS[its[0].comp], had=modelPast[key]; if(!c||!c.day||(had||{}).state==="reading") return;
-  // what was found stands until the next load, each writing of a file once. `short`: a file of this look did not read
-  const st=modelPast[key]={state:"reading",docs:had?had.docs:[],part:false,short:!!had&&had.short,at:had?had.at:NaN}, found=[], live=()=>modelPast[key]===st, day=ms=>new Date(ms).toISOString().slice(0,10);
-  const end=state=>{ if(!live()) return; if(state==="done"){ st.docs=found.concat(st.docs.filter(d=>!found.some(x=>x.name===d.name&&x.doc.exported_at===d.doc.exported_at))); st.short=st.part; st.at=Date.now(); }
+  // what was found stands until the next load, each writing of a file once. `short`: a file of this look did not read. `left`: one
+  // gives the pair at another start alone, and nothing read before it says that it is the same game
+  const st=modelPast[key]={state:"reading",docs:had?had.docs:[],part:false,short:!!had&&had.short,left:!!had&&had.left,at:had?had.at:NaN}, found=[], left=[], live=()=>modelPast[key]===st, day=ms=>new Date(ms).toISOString().slice(0,10);
+  const end=state=>{ if(!live()) return; if(state==="done"){ st.docs=found.concat(st.docs.filter(d=>!found.some(x=>x.name===d.name&&x.doc.exported_at===d.doc.exported_at))); st.short=st.part; st.left=left.length>0; st.at=Date.now(); }
     st.state=state; drawModelCards(); drawModelLast(); if(!$("boardView").hidden) renderBoard(); },      // what it found is said of a game on all three
-    known=mvRows(mvAllDocs()), skip=e=>{ console.log("model view: an earlier comparison", e); st.part=true; return !!(e&&e.late); };      // after one call that is never answered no other is made
+    // each look starts from the loaded files: from what a look found, a second one could take another start's row for a second game (#1448)
+    known=mvRows(modelDocs), skip=(e,own)=>{ console.log("model view: an earlier comparison", e); st.part=st.part||own; return !!(e&&e.late); };      // after one call that is never answered no other is made
+  const pair=p=>!!p&&p.home_team===its[0].newest.p.home_team&&p.away_team===its[0].newest.p.away_team;
   // the round's file names its two days; the hourly refresh's names the one on which it was written, and holds the next 36 hours
   const wanted=(n,kicks)=>{ const a=c.day.exec(n), z=c.last.exec(n); return kicks.some(kick=>
     a?a[1]<=day(kick)&&(a[2]?mvEastern(kick)<=a[2]:a[1]>=day(kick-36*3600000)):!!z&&Math.abs(Date.parse(`${z[1]}T${z[2]}:${z[3]}:00Z`)-kick)<=REDATED_DRIFT_MS); };
@@ -4010,7 +4014,7 @@ async function modelFindPast(key,again){
     if(!(await mvInTime(ghReady(()=>{})))) return end("offline");
     const days=(await mvNames(MODEL_ROLE)).filter(n=>/^\d{4}-\d\d-\d\d$/.test(n)&&its.some(({kick})=>n>=day(kick-MODEL_PAST_DAYS*86400000)&&n<=day(kick))).sort(), paths=[], runs=[];
     for(const d of days){ if(!live()) return;
-      try{ for(const n of await mvNames(`${MODEL_ROLE}/${d}`)){ const x=`${MODEL_ROLE}/${d}/${n}`; if(wanted(n,its.map(g=>g.kick))) paths.push(x); else if(c.last.test(n)) runs.push([n,x]); } }catch(e){ if(skip(e)){ paths.length=0; break; } } }
+      try{ for(const n of await mvNames(`${MODEL_ROLE}/${d}`)){ const x=`${MODEL_ROLE}/${d}/${n}`; if(wanted(n,its.map(g=>g.kick))) paths.push(x); else if(c.last.test(n)) runs.push([n,x]); } }catch(e){ if(skip(e,true)){ paths.length=0; break; } } }
     let read=0;
     for(const path of paths){ if(!live()) return;
       try{ const doc=await mvOnce(path); if(!Array.isArray(doc.predictions)) throw new Error("no list of games");
@@ -4018,28 +4022,36 @@ async function modelFindPast(key,again){
         // a game that this file marks: the run before its own start can have lifted the mark, so it is read too
         const marked=doc.predictions.filter(p=>p&&mvMarked(p)).map(p=>utcMs(p.utc_date)); for(const [n,x] of runs) if(wanted(n,marked)&&!paths.includes(x)) paths.push(x);
         const predictions=doc.predictions.filter(p=>p&&typeof p==="object"&&(known.some(r=>mvSame(p,r.p))||found.some(d=>d.doc.predictions.some(q=>mvSame(p,q))))); read++;
-        if(predictions.length||doc.closing) found.push({name:path,doc:{engine:doc.engine,certification:doc.certification,sport:doc.sport,competition_code:doc.competition_code,desk_meta:doc.desk_meta,exported_at:doc.exported_at,closing:doc.closing,predictions}}); }catch(e){ if(skip(e)) break; } }
+        if(doc.predictions.some(pair)&&!predictions.some(pair)) left.push(path);
+        if(predictions.length||doc.closing) found.push({name:path,doc:{engine:doc.engine,certification:doc.certification,sport:doc.sport,competition_code:doc.competition_code,desk_meta:doc.desk_meta,exported_at:doc.exported_at,closing:doc.closing,predictions}}); }catch(e){ if(skip(e,wanted(path.split("/").pop(),its.map(g=>g.kick)))) break; } }      // another game's run is no gap of this one's
     end(st.part&&!read?"failed":"done");
     if(live()&&!again&&games().some(x=>!its.some(g=>g.kick===x.kick))) return modelFindPast(key,true);      // a file found moved the start: that start's own files, once
   }catch(e){ console.log("model view: the earlier comparisons", e); end("failed"); }
 }
 function modelState(){ return {docs:mvAllDocs(),cover:coverageDoc,results:modelResults,tally:modelTally,lists:modelDayLists,last:modelLast,off:keepModelCalledOff()}; }
-// A part is redrawn only where its words change, and an expander the reader opened is open again after it. A file this
-// view cannot draw says so here and stops nothing else on the page.
+// A part is redrawn only where its words change. A file this view cannot draw says so here and stops nothing else on the page.
+// The reader keeps their place: what they opened is open, the focus is where it was, and what they were reading stays where it
+// is on the screen when something above it grows or shrinks. That is the expander in which they pressed, until they scroll; else
+// what lies across the middle of the screen: an open expander, its card or row, or the last match day under the cards.
 function mvGuard(id,make){
   const box=$(id); let h;
   try{ h=make(); }catch(e){ console.log("model view", e); h=`<div class="card mv-say">This part of the view could not be drawn from the files loaded.</div>`; }
   if(modelDrawn[id]===h) return;
-  const nth=()=>{ const n={}; return Array.from(box.querySelectorAll("details"),d=>({d,k:`${d.dataset.k} ${n[d.dataset.k]=(n[d.dataset.k]||0)+1}`})); };      // two cards can name one pair of teams
-  const had=nth(), open=had.filter(x=>x.d.open).map(x=>x.k), on=Array.from(box.querySelectorAll(":focus"))[0], was=(had.find(x=>on&&x.d===on.closest("details"))||{}).k;
-  // what lies across the middle of the screen stays where it is when something above it grows or shrinks: an open expander, its card or
-  // row, or the last match day under the cards
-  const parts=()=>Array.from(box.querySelectorAll("article,article details[open],tr[data-match]")).concat(id==="modelCards"?[$("modelLastDay")]:[]), name=a=>a.dataset.k||(a.querySelector("h3")||{}).textContent||a.dataset.match, top=a=>a.getBoundingClientRect().top;
-  const low=window.scrollY>0?parts().filter(a=>a.getBoundingClientRect().bottom>window.innerHeight/2):[], eye=low.filter(a=>top(a)<=window.innerHeight/2).pop()||low[0], from=eye?top(eye):0, which=eye&&parts().filter(a=>name(a)===name(eye)).indexOf(eye);
+  const all=(q,el)=>Array.from((el||box).querySelectorAll(q)), rect=a=>a.getBoundingClientRect(), teams=c=>(all("h3",c)[0]||{}).textContent, still={preventScroll:true};
+  // two cards can name one pair of teams, and a held card has no expander: each part goes by its card's place among those cards
+  const key=a=>{ const c=a.closest("article"); return `${a.dataset.k||(c===a?teams(a):a.dataset.match)||a.id} ${c?all("article").filter(x=>teams(x)===teams(c)).indexOf(c):0}`; };
+  const find=(q,k)=>all(q).find(a=>key(a)===k), parts=()=>all("article,article details[open],tr[data-match]").concat(id==="modelCards"?[$("modelLastDay")]:[]);
+  const open=all("details[open]").map(key), on=all(":focus")[0], its=on&&on.closest("details"), card=its&&its.closest("article"), was=its?key(its):null, seat=card?key(card):null;
+  const hold=!its?null:on.matches("button,.mv-look")?"button.mv-past,.mv-look":on.matches(".tablewrap")?".tablewrap":"summary";      // the button pressed is gone while it looks: the line that says so has the focus
+  const mid=window.innerHeight/2, low=window.scrollY>0?parts().filter(a=>rect(a).bottom>mid):[], pressed=modelPressedAt===window.scrollY&&card&&its.open?its:null;
+  const eye=low.length?pressed||low.filter(a=>rect(a).top<=mid).pop()||low[0]:null, stays=eye?[eye,eye.closest("article")||eye].map(a=>({k:key(a),top:rect(a).top,tall:rect(a).height})):[];
   box.innerHTML=modelDrawn[id]=h;
-  for(const {d,k} of nth()){ if(open.includes(k)) d.open=true;
-    if(was===k) (on.matches("button,.mv-look")&&d.querySelector("button.mv-past,.mv-look")||d.querySelector("summary")).focus({preventScroll:true}); }      // the button tapped is gone while it looks: the line that says so has the focus
-  const same=eye&&parts().filter(a=>name(a)===name(eye))[which]; if(same) window.scrollBy(0,top(same)-(from+same.getBoundingClientRect().height>0?from:8));      // a card that shrank to one line comes onto the screen
+  for(const d of all("details")) if(open.includes(key(d))) d.open=true;
+  const back=was&&find("details",was), bare=seat&&!back?find("article",seat):null;
+  if(back) (all(hold,back)[0]||all("summary",back)[0]).focus(still);
+  else if(bare) for(const t of all("h3",bare)){ t.tabIndex=-1; t.focus(still); }      // the look found the game held: its card has no expander now
+  for(const s of stays){ const a=parts().find(x=>key(x)===s.k); if(!a) continue;
+    window.scrollBy(0,rect(a).top-(s.top<0&&2*rect(a).height<s.tall?8:s.top)); break; }      // and one that shrank above the screen comes onto it
 }
 function drawModelCards(){ mvGuard("modelCards",()=>mvCardsHTML(mvAllDocs(),coverageDoc,modelResults,Date.now(),keepModelCalledOff(),modelPast)); }
 function drawModelLast(){ mvGuard("modelLastDay",()=>mvLastHTML(modelState())); }
@@ -4049,7 +4061,7 @@ function renderModelView(){
   // the reader runs by itself only once the connector is already in use in this sitting, once for each load and each list
   if(ghServerName&&(modelLast.seq!==ghLoadSeq||modelLast.cover!==coverageDoc)) modelFindLast();
 }
-$("modelCards").addEventListener("click",e=>{ const b=e.target; if(b&&String(b.className||"").split(" ").includes("mv-past")) modelFindPast(b.dataset.k); });
+$("modelCards").addEventListener("click",e=>{ const b=e.target; if(b&&String(b.className||"").split(" ").includes("mv-past")){ modelFindPast(b.dataset.k); modelPressedAt=window.scrollY; } });
 $("modelLastDay").addEventListener("click",e=>{ if(e.target&&e.target.id==="mvFind") modelFindLast(); });
 
 

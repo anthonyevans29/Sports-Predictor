@@ -188,8 +188,8 @@ def run(tmp_path_factory):
     lib, rest = base.HARNESS.split("const S = {};")
     tail = rest[rest.rindex("(async()=>{ const out = await S[SCEN]()"):]
     legs = [base._line(html, "const PLACEHOLDER_LABEL=")] + [base._fn(html, n) for n in ("movedLeg", "redatedLabel")]
-    acts = "\n".join([base._line(html, "const DRAW_LADDER_LABEL="), base._line(html, "const EARLY_MARKER_PP=")]
-                     + [base._fn(html, n) for n in ("isShadow", "isDrawLadder", "kickedOff", "recordFill", "executeEarly")])
+    acts = "\n".join([base._line(html, "const DRAW_LADDER_LABEL="), base._line(html, "const EARLY_MARKER_PP="), base._line(html, "const fillMine=")]
+                     + [base._fn(html, n) for n in ("isShadow", "isDrawLadder", "kickedOff", "pressedBet", "price3", "fillText", "fillPlan", "recordFill", "executeEarly")])
     for page, own in (("after", "\n".join(base._fn(html, n) for n in ("upsertCalls", "importLedgerDoc", "importApply"))), ("before", imp)):
         imports = "\n".join(legs + [own])
         (d / f"harness_{page}.js").write_text(f"const CSV_CONTROL='', IMPORT={json.dumps(imports)}, ACTS={json.dumps(acts)};\n"

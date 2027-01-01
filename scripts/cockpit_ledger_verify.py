@@ -13,7 +13,8 @@ Drives tools/cockpit.html in headless Chromium over SYNTHETIC files and checks:
   re-logs + a duplicate fill), reports how many it removed, restores the
   totals, and a second press finds none;
 - clipboard-export fallback: with the clipboard refused, Copy ledger (JSON)
-  puts the exact ledger in a selected text box; with it granted, it copies.
+  puts the exact ledger in a selected text box; with it granted, it copies
+  (the versions set aside travel in a section of their own, no part of it).
 
     python3 scripts/cockpit_ledger_verify.py              # tools/cockpit.html
     python3 scripts/cockpit_ledger_verify.py OLD.html     # e.g. reproduce on a prior version
@@ -86,6 +87,12 @@ CSV = ("subtrader_id,type,quantity_fp,market_ticker,side,entry_price_dollars,exi
        "2026-09-29T20:00:00-05:00,2026-09-28T10:00:00-05:00,,,Dallas vs Philadelphia Winner?\n"
        ",trade,5,KXMVESPORTSMULTIGAMEEXTENDED-X,yes,0.20,0.00,0.05,0.00,-1.00,-1.05,"
        "2026-09-29T20:00:00-05:00,2026-09-28T10:00:00-05:00,,,parlay\n")
+
+
+def exported(text):
+    """An export's records, and whether its own section of versions set aside (addendum 847 item 3(a)) is beside them."""
+    doc = json.loads(text)
+    return doc, isinstance(doc.pop("set_aside", None), dict)
 
 
 def main(html):
@@ -234,7 +241,7 @@ def main(html):
             n = note_after(lambda: page.click("#copyLedgerBtn"))
             box = page.input_value("#ledgerJson")
             check("clipboard refused -> ledger JSON in a visible, selected box",
-                  page.is_visible("#ledgerJson") and json.loads(box) == ledger()
+                  page.is_visible("#ledgerJson") and exported(box) == (ledger(), True)
                   and page.evaluate("(()=>{const b=document.getElementById('ledgerJson');return b.selectionEnd-b.selectionStart===b.value.length})()"),
                   n)
             n = note_after(lambda: page.click("#importPastedBtn"))
@@ -245,7 +252,7 @@ def main(html):
             n = note_after(lambda: page.click("#copyLedgerBtn"))
             got = page.evaluate("navigator.clipboard.readText()")
             check("clipboard granted -> copied, box stays hidden",
-                  json.loads(got) == ledger() and not page.is_visible("#ledgerJson"), n)
+                  exported(got) == (ledger(), True) and not page.is_visible("#ledgerJson"), n)
         else:
             check("Copy ledger (JSON) action exists", False, "no #copyLedgerBtn")
         check("no page errors", not errors, "; ".join(errors))

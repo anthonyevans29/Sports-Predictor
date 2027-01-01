@@ -65,8 +65,9 @@ def _page_code():
     b = html.index('setTab("desk");\n', html.index("THE PRIVATE LEDGER STORE"))
     fns = "\n".join(_fn(html, n) for n in ("utcMs", "execP", "auditCall", "markAudit", "emptyLedger", "loadLedger",
                                            "labelLegacy", "saveLedger", "callKey", "instKey", "parlaySig", "better",
-                                           "enforceLedger", "dedupeNote"))
-    return "\n".join([_line(html, "const COCKPIT_BUILD="), _line(html, 'const LEDGER_KEY="bd_ledger_v1"'), "let storageOK=true;",
+                                           "enforceLedger", "dedupeNote", "pushedLeg", "ticketSettled", "isPlaceholderKickoff",
+                                           "settleReturn", "isShadow", "isDrawLadder", "gradeReturns", "ticketReturns", "closeMoves"))
+    return "\n".join([_line(html, "const COCKPIT_BUILD="), _line(html, "const REDATED_DRIFT_MS="), _line(html, 'const LEDGER_KEY="bd_ledger_v1"'), "let storageOK=true;",
                       _line(html, "const TZ_FLAG="), fns, html[a:b]])
 
 
@@ -90,6 +91,10 @@ function makeDb(opts={}){
       set: async(d)=>{ log.push(["set",path,d&&d.writer]);
         if(api.failSet&&api.failSet(path)){ const e=new Error("injected failure"); e.code="unavailable"; throw e; }
         docs.set(path, clone(d)); },
+      // "Merge-write that REQUIRES the document to exist ... Nested objects merge recursively; anything else (arrays included) replaces that field wholesale"
+      update: async(d)=>{ log.push(["update",path]); if(!docs.has(path)){ const e=new Error("no such document"); e.code="invalid_argument"; throw e; }
+        const into=(a,b)=>{ for(const [k,v] of Object.entries(b)) if(v&&typeof v==="object"&&!Array.isArray(v)&&a[k]&&typeof a[k]==="object"&&!Array.isArray(a[k])) into(a[k],v); else a[k]=v; return a; };
+        docs.set(path, into(clone(docs.get(path)), clone(d))); },
       delete: async()=>{ log.push(["delete",path]); docs.delete(path); } };
       if (opts.lease!==false) ref.acquire = async({holder, ttlMs})=>{ log.push(["acquire",path,holder]);
         const now = clock.now, cur = leases.get(path), ttl = Math.min(600000, Math.max(1000, ttlMs||30000));
@@ -126,8 +131,11 @@ async function readStore(db){
 function makeTab(db, opts={}){
   const clock = opts.clock || db.clock || {now: Date.parse("2026-11-09T12:00:00Z")};
   const els = {};
-  const el = id => els[id] || (els[id] = {id, textContent:"", hidden:false, value:"", checked:false, disabled:false,
-    listeners:{}, addEventListener(t,f){ (this.listeners[t]=this.listeners[t]||[]).push(f); }});
+  const node = x => Object.assign({textContent:"", hidden:false, value:"", checked:false, disabled:false, children:[], dataset:{}, style:{}, attrs:{},
+    listeners:{}, addEventListener(t,f){ (this.listeners[t]=this.listeners[t]||[]).push(f); }, setAttribute(k,v){ this.attrs[k]=v; },
+    append(...ns){ for(const n of ns){ n.parent=this; this.children.push(n); } }, remove(){ this.parent.children.splice(this.parent.children.indexOf(this),1); },
+    focus(){ els.focused=this; }}, x);
+  const el = id => els[id] || (els[id] = node({id}));
   const store = new Map(Object.entries(opts.local||{}));
   const ls = {fail: opts.lsFail || null};   // a key whose setItem throws (browser storage full)
   const localStorage = { getItem:k=>store.has(k)?store.get(k):null, removeItem:k=>store.delete(k),
@@ -137,7 +145,7 @@ function makeTab(db, opts={}){
   const clearTimeout = id=>{ timers.delete(id); };
   const winL = {}, docL = {};
   const window = { addEventListener:(t,f)=>{ (winL[t]=winL[t]||[]).push(f); } };
-  const document = { visibilityState:"visible", addEventListener:(t,f)=>{ (docL[t]=docL[t]||[]).push(f); } };
+  const document = { visibilityState:"visible", createElement:tag=>node({tag}), addEventListener:(t,f)=>{ (docL[t]=docL[t]||[]).push(f); } };
   class FakeDate extends Date { constructor(...a){ if(a.length) super(...a); else super(clock.now); } static now(){ return clock.now; } }
   const calls = {loadDocs:[], ingestResultsDocs:[], ingestWindowText:[], renderLedger:0};
   const gate = opts.gate || Promise.resolve();
@@ -150,10 +158,11 @@ function makeTab(db, opts={}){
     ingestWindowText: t=>{ calls.ingestWindowText.push(t.length); return true; } });
   vm.runInContext(opts.page||PAGE, ctx, {filename:"cockpit-store.js"});
   const ev = (s)=>vm.runInContext(s, ctx);
-  return { ctx, ev, els, el, store, ls, timers, clock, calls, winL, docL, document,
+  return { db, ctx, ev, els, el, store, ls, timers, clock, calls, winL, docL, document,
     note: ()=>el("ledgerStoreNote").textContent, gh: ()=>el("ghNote").textContent,
     local: ()=>JSON.parse(store.get("bd_ledger_v1")||"null"),
-    fireTimers: async()=>{ const all=[...timers.entries()]; for(const [id,t] of all){ timers.delete(id); t.f(); } await settle(); },
+    // the time limit of a request a save needs (30 seconds, addendum 843 item 2(b)) is no short timer: drain reaches it
+    fireTimers: async()=>{ const all=[...timers.entries()].filter(([,t])=>!(t.ms>=30000)); for(const [id,t] of all){ timers.delete(id); t.f(); } await settle(); },
     // fire timers until none is left, each moving the clock by its own delay (the lease's busy retries wait on these)
     drain: async(max=40)=>{ for(let k=0;k<max&&timers.size;k++){ const all=[...timers.entries()];
       for(const [id,t] of all){ timers.delete(id); clock.now += t.ms||0; t.f(); } await settle(); } },
@@ -163,6 +172,11 @@ function makeTab(db, opts={}){
 function call(id, extra={}){ return Object.assign({id, sport:"NFL", game:`${id} away @ ${id} home`, home:`${id} home`, away:`${id} away`,
   log_date:"2026-11-09", engine:"model_edge", call_type:"straight", pick:"HOME", status:"open", kickoff:"2026-11-20T18:00:00Z"}, extra); }
 const ids = L => (L.calls||[]).map(c=>c.id).sort();
+// every version set aside: the store's documents (847 3(a)), and what waits in this browser. null: none
+const ASIDES = "cockpit/ledger/aside/", asideDocs = db => [...db.docs].filter(([k])=>k.startsWith(ASIDES)).map(([,d])=>clone(d));
+const setAside = T => { const o={calls:[],fills:[]}, put=v=>{ for(const k of ["calls","fills"]) o[k].push(...((v&&v[k])||[])); };
+  for(const d of T.db?asideDocs(T.db):[]){ put(JSON.parse(d.data)); o.store_rev=d.store_rev; o.reason=d.reason; }
+  put(JSON.parse(T.store.get("bd_ledger_v1_set_aside")||"null")); return o.calls.length+o.fills.length?o:null; };
 
 const S = {};
 // (a) two tabs racing: both edits survive, the rev rises on every write, nothing is silently dropped
@@ -231,8 +245,8 @@ S.revorder = async()=>{
   const O = makeTab(db2,{local:{bd_ledger_v1:JSON.stringify(older)}}); await settle();
   const st2 = await readStore(db2);
   return { newer:{rev:st.head.rev, ids:ids(st.L), note:N.note(), local:ids(N.local())},
-    older:{rev:st2.head.rev, ids:ids(st2.L), note:O.note(), local:ids(O.local()), writes:db2.log.filter(x=>x[0]==="set").length,
-      aside:JSON.parse(O.store.get("bd_ledger_v1_set_aside")||"null")} };
+    older:{rev:st2.head.rev, ids:ids(st2.L), note:O.note(), local:ids(O.local()), writes:db2.log.filter(x=>x[0]==="set"&&!x[1].startsWith(ASIDES)).length,
+      aside:setAside(O)} };
 };
 // (e) a chunk write failing at chunk 2: the header stays, the old rev reads intact; a later success switches and deletes nothing (834 1(c))
 S.chunks = async()=>{
@@ -315,14 +329,14 @@ S.collapse = async()=>{
   const l = Object.assign({}, pos, {id:"NFL|A @ B|2026-11-09|elo|straight|", log_date:"2026-11-09", exec_market_p:0.60, executed_at:"2026-11-09T12:00:00Z", updated_at:"2026-11-09T12:00:00Z"});
   const db = makeDb(); seedStore(db, {meta:{}, calls:[s], rev:4}, 4);
   const T = makeTab(db,{local:{bd_ledger_v1:JSON.stringify({meta:{}, calls:[l], rev:5})}}); await settle();
-  const st = await readStore(db), aside = JSON.parse(T.store.get("bd_ledger_v1_set_aside")||"null");
+  const st = await readStore(db), aside = setAside(T);
   const boot = {note:T.note(), stored:st.L.calls.map(c=>[c.log_date,c.exec_market_p]), aside:aside&&aside.calls.map(c=>[c.log_date,c.exec_market_p])};
   // the write path: tab U holds the 11-09 copy as an edit while tab V's write put the 11-08 copy in the store
   const db2 = makeDb(); seedStore(db2, {meta:{}, calls:[call("c1")], rev:2}, 2);
   const U = makeTab(db2), V = makeTab(db2); await settle();
   V.edit(L=>{ L.calls.push(Object.assign({}, s)); }); await V.fireTimers();
   U.edit(L=>{ L.calls.push(Object.assign({}, l)); }); await U.drain();
-  const st2 = await readStore(db2), aside2 = JSON.parse(U.store.get("bd_ledger_v1_set_aside")||"null");
+  const st2 = await readStore(db2), aside2 = setAside(U);
   return {boot, write:{note:U.note(), stored:st2.L.calls.filter(c=>c.game==="A @ B").map(c=>c.log_date), aside:aside2&&aside2.calls.map(c=>c.log_date)}};
 };
 // R2: a pagehide flush the browser ends between the chunk writes and the header switch leaves chunks no header names;
@@ -478,7 +492,7 @@ S.tornretry = async()=>{
     second:{rev:st.head.rev, ids:ids(st.L), ok:st.ok}};
 };
 // ---- addendum 316 (ARCHITECT 2026-11-09 19:00 ET): the ruled fix, one scenario per tested part ----
-const sets = (db, from=0) => db.log.slice(from).filter(x=>x[0]==="set").map(x=>[x[1]==="cockpit/ledger"?"H":x[1].startsWith("ledger_chunks/")?"C":x[1], x[2]||null]);
+const sets = (db, from=0) => db.log.slice(from).filter(x=>x[0]==="set"&&!x[1].startsWith(ASIDES)).map(x=>[x[1]==="cockpit/ledger"?"H":x[1].startsWith("ledger_chunks/")?"C":x[1], x[2]||null]);
 // 1: two tabs contending for the lease: both flush at once from rev 3; A holds it, B is busy (does not write), says so,
 // retries after A's lease and saves over A's header with both edits; no header switch of one interleaves the other's
 S.contend = async()=>{
@@ -576,16 +590,16 @@ S.renew = async()=>{
   return {r1, r2:{note:T.note(), pending:T.ev("ledgerStorePending"), stored:{rev:st2.head.rev, ids:ids(st2.L), ok:st2.ok},
     headerSets:sets(db, mark).filter(x=>x[0]==="H").length, keys:chunkKeys(db).filter(k=>!k.startsWith(`ledger_chunks/${st2.head.rev}_`))}};
 };
-// 2: a set-aside write that throws (browser storage full): nothing is claimed as set aside, the records stay in the
+// 2: a set-aside write that throws (the store refuses it, 847 3(a)): nothing is claimed as set aside, the records stay in the
 // ledger, and the note says SET-ASIDE FAILED — on the boot path (store wins), the merge's collapse on the write path,
 // and the merge's collapse on the boot path
 S.asidefail = async()=>{
-  const full = k => k==="bd_ledger_v1_set_aside";
+  const no = p => p.startsWith(ASIDES);
   // (i) boot, the store wins over an older copy holding a record it lacks
   const db1 = makeDb(); seedStore(db1, {meta:{}, calls:[call("s1"), call("s2")], rev:3}, 3);
-  const O = makeTab(db1,{local:{bd_ledger_v1:JSON.stringify({meta:{}, calls:[call("s1"), call("l9")], rev:2})}, lsFail:full}); await settle();
+  const O = makeTab(db1,{local:{bd_ledger_v1:JSON.stringify({meta:{}, calls:[call("s1"), call("l9")], rev:2})}}); db1.failSet = no; await settle();
   const st1 = await readStore(db1);
-  const boot = {note:O.note(), local:ids(O.local()), stored:{rev:st1.head.rev, ids:ids(st1.L)}, aside:O.store.has("bd_ledger_v1_set_aside"),
+  const boot = {note:O.note(), local:ids(O.local()), stored:{rev:st1.head.rev, ids:ids(st1.L)}, aside:!!setAside(O),
     timers:O.timers.size, pending:O.ev("ledgerStorePending")};
   O.edit(L=>{ L.calls.push(call("o1")); }); await O.drain();              // the next save reads the store and merges by id
   const st1b = await readStore(db1);
@@ -595,25 +609,25 @@ S.asidefail = async()=>{
   const s = Object.assign({}, pos, {id:"NFL|A @ B|2026-11-08|elo|straight|", log_date:"2026-11-08", exec_market_p:0.55, updated_at:"2026-11-08T12:00:00Z"});
   const l = Object.assign({}, pos, {id:"NFL|A @ B|2026-11-09|elo|straight|", log_date:"2026-11-09", exec_market_p:0.60, updated_at:"2026-11-09T12:00:00Z"});
   const db2 = makeDb(); seedStore(db2, {meta:{}, calls:[call("c1")], rev:2}, 2);
-  const U = makeTab(db2,{lsFail:full}), V = makeTab(db2); await settle();
+  const U = makeTab(db2), V = makeTab(db2); await settle(); db2.failSet = no;
   V.edit(L=>{ L.calls.push(Object.assign({}, s)); }); await V.fireTimers();
   const before2 = await readStore(db2);
   U.edit(L=>{ L.calls.push(Object.assign({}, l)); }); await U.drain();
   const st2 = await readStore(db2);
-  const write = {note:U.note(), pending:U.ev("ledgerStorePending"), timers:U.timers.size, aside:U.store.has("bd_ledger_v1_set_aside"),
+  const write = {note:U.note(), pending:U.ev("ledgerStorePending"), timers:U.timers.size, aside:!!setAside(U),
     storeSame:st2.head.writer===before2.head.writer, local:U.local().calls.filter(c=>c.game==="A @ B").map(c=>c.log_date)};
-  U.ls.fail = null; U.edit(L=>{ L.calls.push(call("u3")); }); await U.drain();
-  const st2b = await readStore(db2), aside2 = JSON.parse(U.store.get("bd_ledger_v1_set_aside")||"null");
+  db2.failSet = null; U.edit(L=>{ L.calls.push(call("u3")); }); await U.drain();
+  const st2b = await readStore(db2), aside2 = setAside(U);
   write.retry = {note:U.note(), stored:st2b.L.calls.filter(c=>c.game==="A @ B").map(c=>c.log_date), has:ids(st2b.L), aside:aside2&&aside2.calls.map(c=>c.log_date)};
   // (iii) boot, a newer local copy whose merge collapses
   const db3 = makeDb(); seedStore(db3, {meta:{}, calls:[s], rev:4}, 4);
   const mark3 = db3.log.length;
-  const T = makeTab(db3,{local:{bd_ledger_v1:JSON.stringify({meta:{}, calls:[l], rev:5})}, lsFail:full}); await settle();
+  const T = makeTab(db3,{local:{bd_ledger_v1:JSON.stringify({meta:{}, calls:[l], rev:5})}}); db3.failSet = no; await settle();
   const st3 = await readStore(db3);
   const boot2 = {note:T.note(), sets:sets(db3, mark3).length, local:T.local().calls.map(c=>c.log_date), stored:st3.L.calls.map(c=>c.log_date),
-    state:T.ev("ledgerStoreState"), aside:T.store.has("bd_ledger_v1_set_aside")};
-  T.ls.fail = null; T.edit(L=>{ L.calls.push(call("t3")); }); await T.drain();
-  const st3b = await readStore(db3), aside3 = JSON.parse(T.store.get("bd_ledger_v1_set_aside")||"null");
+    state:T.ev("ledgerStoreState"), aside:!!setAside(T)};
+  db3.failSet = null; T.edit(L=>{ L.calls.push(call("t3")); }); await T.drain();
+  const st3b = await readStore(db3), aside3 = setAside(T);
   boot2.retry = {note:T.note(), stored:st3b.L.calls.filter(c=>c.game==="A @ B").map(c=>c.log_date), has:ids(st3b.L), aside:aside3&&aside3.calls.map(c=>c.log_date)};
   return {boot, write, boot2};
 };
@@ -624,8 +638,9 @@ S.asidefail = async()=>{
 S.full = async()=>{
   const all = k=>true;
   const db1 = makeDb(); seedStore(db1, {meta:{}, calls:[call("s1"), call("s2"), call("s3")], rev:3}, 3);
+  db1.failSet = p => p.startsWith(ASIDES);
   const O = makeTab(db1,{local:{bd_ledger_v1:JSON.stringify({meta:{}, calls:[call("s1"), call("l9")], rev:2})}, lsFail:all});
-  await settle(); await O.drain();
+  await settle(); await O.drain(); db1.failSet = null;
   const st1 = await readStore(db1);
   const boot = {note:O.note(), stored:{rev:st1.head.rev, ids:ids(st1.L)}, oldChunk:db1.docs.has("ledger_chunks/3_0"),
     mem:O.ev("window.__ledgerMem")?ids(O.ev("window.__ledgerMem")):null, local:ids(O.local())};
@@ -637,7 +652,11 @@ S.full = async()=>{
   await settle(); await N.drain();
   const st2 = await readStore(db2);
   const newer = {stored:{rev:st2.head.rev, ids:ids(st2.L)}, note:N.note()};
-  return {boot, newer};
+  // the browser alone refuses: the store takes what is set aside, and the load goes through
+  const db4 = makeDb(); seedStore(db4, {meta:{}, calls:[call("s1"), call("s2")], rev:3}, 3);
+  const P = makeTab(db4,{local:{bd_ledger_v1:JSON.stringify({meta:{}, calls:[call("s1"), call("l9")], rev:2})}, lsFail:all}); await settle();
+  const alone = {note:P.note(), shown:ids(P.ev("loadLedger()")), stored:(await readStore(db4)).head.rev, aside:setAside(P).calls.map(c=>c.id)};
+  return {boot, newer, alone};
 };
 // review of the 316 push: an unload flush under a busy lease. A saves (its lease held 10 s: there is no release verb);
 // device B edits and closes inside that window (its pagehide flush busy, its retry timer dies with the page); B reopens
@@ -659,7 +678,7 @@ S.unload = async()=>{
   const B2 = makeTab(db,{clock, local:Object.fromEntries(B.store)}); await settle();
   const st = await readStore(db);
   return {mid, stored:ids(st.L), rev:st.head.rev, ok:st.ok, B2note:B2.note(), B2local:ids(B2.local()),
-    aside:B2.store.has("bd_ledger_v1_set_aside"), markLeft:B2.store.has("bd_ledger_v1_store_pending")};
+    aside:!!setAside(B2), markLeft:B2.store.has("bd_ledger_v1_store_pending")};
 };
 // 3: two overlapping mirror loads finishing out of order: the older one prints nothing, claims nothing, holds no
 // subset; the newer's note, slate and button stand; the button loads only the latest load's subset
@@ -778,7 +797,7 @@ def test_c_the_load_is_rev_ordered(run):
     assert old["ids"] == ["s1", "s2"] and old["rev"] == 3 and old["writes"] == 0 and old["local"] == ["s1", "s2"]
     # the store wins, and the older copy's record the store does not hold is set aside and named, never dropped silently
     assert [c["id"] for c in old["aside"]["calls"]] == ["l9"] and old["aside"]["store_rev"] == 3
-    assert "1 record(s) of this browser's older copy" in old["note"] and "bd_ledger_v1_set_aside" in old["note"]
+    assert "1 record(s) of this browser's older copy" in old["note"] and "set aside in the store (cockpit/ledger/aside)" in old["note"]
 
 
 def test_e_a_chunk_write_failing_at_chunk_2_leaves_the_old_rev_whole(run):
@@ -843,11 +862,11 @@ def test_the_ruling_is_quoted_where_each_letter_is_built():
 def test_review_a_merge_collapse_is_named_and_the_dropped_copy_kept_aside(run):
     """2(a) "never a silent drop": the id-merge keeps both calls of one position (one log date per device); the save's
     enforceLedger then collapses them by the page's own rule (better: the earliest capture). The note names it with
-    the page's dedupeNote, and the copy it removed is kept aside in this browser. The collapse rule is unchanged."""
+    the page's dedupeNote, and the copy it removed is kept aside in the store (847 3(a)). The collapse rule is unchanged."""
     o = run("collapse")
     for path in ("boot", "write"):
         assert "1 duplicate(s) collapsed (same key 0 · re-logged on a later day 1 · fills 0)" in o[path]["note"], path
-        assert "set aside in this browser (bd_ledger_v1_set_aside)" in o[path]["note"], path
+        assert "set aside in the store (cockpit/ledger/aside)" in o[path]["note"], path
     assert o["boot"]["stored"] == [["2026-11-08", 0.55]] and o["boot"]["aside"] == [["2026-11-09", 0.6]]
     assert o["write"]["stored"] == ["2026-11-08"] and o["write"]["aside"] == ["2026-11-09"]
 
@@ -1023,15 +1042,15 @@ def test_316_a_long_write_renews_the_lease_and_a_lost_lease_switches_nothing(run
 def test_316_a_set_aside_write_that_throws_keeps_the_records_in_the_ledger(run):
     """Item 2: "records count as set aside only after the set-aside write returns; on failure they stay in the ledger
     and the note reads "SET-ASIDE FAILED (browser storage full) — N records kept in the ledger"; nothing is reported
-    kept that was not written." The three callers: the boot (store wins), the merge's collapse on the write path, the
-    merge's collapse on the boot path."""
+    kept that was not written." 847 item 3(a): the write goes to the store, so the note names the store. The three callers:
+    the boot (store wins), the merge's collapse on the write path, the merge's collapse on the boot path."""
     o = run("asidefail")
-    fail = "SET-ASIDE FAILED (browser storage full) — 1 records kept in the ledger"
+    fail = "SET-ASIDE FAILED (the store did not take it: unavailable) — 1 records kept in the ledger"
     b = o["boot"]
     assert b["note"].startswith("store: " + fail) and b["aside"] is False
     # l9 stays in this browser's ledger, and nothing is written: the store keeps its own rev whole (review of the push)
     assert b["local"] == ["l9", "s1"] and b["stored"] == {"rev": 3, "ids": ["s1", "s2"]}
-    assert "nothing was written: the store's rev 3 stands as it is" in b["note"] and "set aside in this browser" not in b["note"]
+    assert "nothing was written: the store's rev 3 stands as it is" in b["note"] and "set aside in the store" not in b["note"]
     assert b["timers"] == 0 and b["pending"] is False
     bn = b["next"]                                    # the next save reads the store, merges by id, writes: none dropped
     assert bn["stored"] == {"rev": 4, "ids": ["l9", "o1", "s1", "s2"]} and bn["local"] == ["l9", "o1", "s1", "s2"]
@@ -1039,10 +1058,10 @@ def test_316_a_set_aside_write_that_throws_keeps_the_records_in_the_ledger(run):
     w = o["write"]
     assert w["note"].startswith("store: " + fail) and w["aside"] is False and w["storeSame"]
     assert w["local"] == ["2026-11-09"] and w["pending"] is True and w["timers"] == 0
-    assert "set aside in this browser" not in w["note"]
-    wr = w["retry"]                                   # storage frees: the next save merges, collapses and sets aside
+    assert "set aside in the store" not in w["note"] and "this line stays until a save goes through" in w["note"]
+    wr = w["retry"]                                   # the store takes it again: the next save merges, collapses and sets aside
     assert wr["stored"] == ["2026-11-08"] and wr["aside"] == ["2026-11-09"] and "u3" in wr["has"]
-    assert "set aside in this browser (bd_ledger_v1_set_aside)" in wr["note"]
+    assert "set aside in the store (cockpit/ledger/aside)" in wr["note"]
     b2 = o["boot2"]
     assert b2["note"].startswith("store: " + fail) and b2["sets"] == 0 and b2["aside"] is False
     assert b2["local"] == ["2026-11-09"] and b2["stored"] == ["2026-11-08"] and b2["state"] == "ready"
@@ -1058,7 +1077,7 @@ def test_316_review_storage_full_never_writes_an_older_copy_over_the_store(run):
     o = run("full")
     b = o["boot"]
     assert b["stored"] == {"rev": 3, "ids": ["s1", "s2", "s3"]} and b["oldChunk"] is True
-    assert b["note"].startswith("store: SET-ASIDE FAILED (browser storage full) — 1 records kept in the ledger")
+    assert b["note"].startswith("store: SET-ASIDE FAILED (the store did not take it: unavailable) — 1 records kept in the ledger")
     assert "nothing was written" in b["note"] and b["local"] == ["l9", "s1"] and b["mem"] is None
     n = b["next"]
     assert n["stored"] == {"rev": 4, "ids": ["f1", "l9", "s1", "s2", "s3"]} and n["mem"] == ["f1", "l9", "s1", "s2", "s3"]
@@ -1066,6 +1085,8 @@ def test_316_review_storage_full_never_writes_an_older_copy_over_the_store(run):
     w = o["newer"]
     assert w["stored"] == {"rev": 7, "ids": ["n9", "s1", "s2"]} and "wrote this browser's newer copy up" in w["note"]
     assert "NOT cached in this browser" in w["note"]
+    a = o["alone"]
+    assert a["shown"] == ["s1", "s2"] and a["stored"] == 3 and a["aside"] == ["l9"] and "SET-ASIDE FAILED" not in a["note"]
 
 
 def test_316_review_an_unload_flush_under_a_busy_lease_is_merged_on_reopen(run):

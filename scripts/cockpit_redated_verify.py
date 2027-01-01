@@ -167,6 +167,11 @@ def intake(page, path):
     return page.inner_text("#ledgerNote"), {c["id"]: c for c in calls}
 
 
+def counts(r):
+    """upsertCalls' four counts (it also answers with what a merge set aside: addendum 847)."""
+    return {k: r[k] for k in ("added", "updated", "kept", "repriced")}
+
+
 def seed(page, ledger):
     """The page OPENED on this stored ledger (None: on none). Since #1409 (834 item 1) an open page keeps its own copy: a
     text written under it is merged into what it holds, as another tab's save is, never taken in its place."""
@@ -619,7 +624,7 @@ def main():
             d2("t_c_d2", *NYM_PHI, "2026-10-17T23:05:00", match_id=50602, market_p=0.5)])
         check("a later-day re-log of the ticket with A at its new start: B and C reprice, A is kept, no ticket added "
               "(the moved game's fresh row is never a ticket of its own)",
-              later[0] == {"added": 0, "updated": 0, "kept": 1, "repriced": 2} and later[1] == []
+              counts(later[0]) == {"added": 0, "updated": 0, "kept": 1, "repriced": 2} and later[1] == []
               and later[2]["kickoff"] == "2026-10-17T00:00:00", json.dumps(later)[:300])
         sandbox = page.evaluate("""([legacy, relogL, series, relogS]) => {
             const run=(calls,fresh)=>{ const L={meta:{policy_version:'v1.1'},calls:JSON.parse(JSON.stringify(calls))};
@@ -636,8 +641,9 @@ def main():
              tk("sr_e2", *bos_nyy, "2026-10-18T23:00:00", "2026-10-17", parlay_id="P-2026-10-17-SR", match_id=50603)]])
         check("... a legacy ticket (no match id) the same: its sibling leg anchors it, the moved leg is kept, nothing added; "
               "a different match id (the series' next game) is never read as moved (added, as before)",
-              sandbox[0] == [{"added": 0, "updated": 0, "kept": 1, "repriced": 1}, []]
-              and sandbox[1] == [{"added": 1, "updated": 0, "kept": 0, "repriced": 1}, ["sr_d2"]], json.dumps(sandbox))
+              [[counts(r), ids] for r, ids in sandbox] == [
+                  [{"added": 0, "updated": 0, "kept": 1, "repriced": 1}, []],
+                  [{"added": 1, "updated": 0, "kept": 0, "repriced": 1}, ["sr_d2"]]], json.dumps(sandbox))
         t3_files = {}
         for day, rows in (("1", [res(50548, *TB_CLE, "2026-10-18T21:00:00", 5, 2),
                                  res(50601, *lad_mil, "2026-10-17T20:08:00", 1, 4)]),

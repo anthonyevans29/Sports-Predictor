@@ -17,7 +17,8 @@ from deploy.hosting import closing
 from deploy.hosting.chains import CHAINS
 from tests import cockpit_words as words
 from tests.test_642_venue_unconfirmed import _export, _game, _set_mark, iso  # noqa: F401  (the fixture: a database file of its own)
-from tests.test_cockpit_model_view import COVER, GOOD, KO, NOW, desk, game, page, tree
+from tests.test_cockpit_live_board import card, model, row
+from tests.test_cockpit_model_view import COVER, GOOD, KO, NOW, desk, game, page, result, results, tree
 from tests.test_cockpit_withheld_row_647 import _cockpit, _fn
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,7 +63,10 @@ def tap(tmp_path, files, docs=None, cover=SUNDAY, now="2027-01-17T13:40:00Z", re
     stubs = f"""const TREE={json.dumps(files)}, asked=[]; let FAIL={json.dumps(list(fail))}; Date.now=()=>Date.parse("{now}");
       async function ghReady(){{ return {json.dumps(ready)}; }}
       async function ghCall(p){{ asked.push(p); if(FAIL.includes(p)) throw new Error("boom"); if(!(p in TREE)) throw new Error("404 "+p); return JSON.stringify(TREE[p]); }}
-      {_fn(_cockpit(), "ghEntries")}"""
+      {_fn(_cockpit(), "ghEntries")}
+      {_fn(_cockpit(), "kalNormalize")}
+      {_fn(_cockpit(), "kalFromFixture")}
+      const setTimeout=(f,ms)=>globalThis.setTimeout(f,ms>=30000?5:ms);      // the wait for an answer that never comes, cut short"""
     return page(tmp_path, f"""coverageDoc={json.dumps(cover)}; modelDocs={json.dumps(docs)}.map((doc,i)=>({{name:"host/latest/f"+i,doc}}));
       const box=$("modelCards"), press=k=>box.on.click({{target:{{className:"ghost mv-past",dataset:{{k}}}}}}), settle=()=>new Promise(r=>setTimeout(r,30));
       (async()=>{{ drawModelCards(); const out={{before:box.innerHTML}}; press({json.dumps(key)}); out.reading=box.innerHTML; await settle();
@@ -93,9 +97,9 @@ def test_each_comparison_stands_with_the_model_the_injury_lists_the_bookmakers_a
     assert said.startswith("The model gave a win for Aldmere 52.1% at the first comparison we hold and 54.8% at the last. The files do not say how much each input moved it.")
     assert rows["2027-01-16T11:05:00.000Z"] == (
         "Sat, Jan 16, 6:05 AM ET, 26 hours 55 minutes before the start The model 52.1% 26.0% 21.9% Bookmakers 50.1% 26.8% 23.1% Kalshi 50.1% 26.8% 23.1% "
-        "Names on the injury list: Aldmere 3, Brackwell 2. Bookmakers: the average of 6, their margin removed; up to 50 min old at comparison. "
+        "Names on the injury list when the forecast was made: Aldmere 3, Brackwell 2. Bookmakers: the average of 6, their margin removed; up to 50 min old at comparison. "
         "Kalshi: its prices scaled to add up to 100%; the newest was read Sat, Jan 16, 6:03 AM ET.")
-    assert "Names on the injury list: Aldmere 3, Brackwell 5." in rows["2027-01-17T11:05:00.000Z"] and "cannot tell" not in said
+    assert "Names on the injury list when the forecast was made: Aldmere 3, Brackwell 5." in rows["2027-01-17T11:05:00.000Z"] and "cannot tell" not in said
     assert said.endswith(f"{KEPT} These were looked for at Sun, Jan 17, 8:40 AM ET. One made since is not here. Look again")
     assert "Try again" not in said and not words.offences(said)
 
@@ -108,14 +112,15 @@ def test_after_the_tap_the_card_stands_on_the_comparison_found(tmp_path):
     assert "Kicked off at 9:00 AM ET. The comparison below was made Sun, Jan 17, 8:25 AM ET." in lead and "54.8%" in lead
 
 
-OLD_BOOK = "At least one bookmaker's price had not been updated since the comparison before, so we cannot tell how much the bookmakers moved."
+OLD_BOOK = "For at least one bookmaker we held no price updated since the comparison before, so we cannot tell how much the bookmakers moved."
 
 
 @pytest.mark.parametrize("kw,said", [
     (dict(stamp="2027-01-16T10:15:00Z"), OLD_BOOK),
+    (dict(stamp="2027-01-17T11:05:01Z"), "We do not know when these bookmakers' prices were updated, so we cannot tell how much they moved since the comparison before."),   # after this one
     (dict(stamp="2027-01-16T11:05:00Z"), OLD_BOOK),                                                 # at the very instant of the one before
     (dict(stamp="2027-01-16T11:05:01Z"), None),
-    (dict(stamp="2027-01-16T10:15:00Z", books=1), "The bookmaker's price had not been updated since the comparison before, so we cannot tell how much the bookmakers moved."),
+    (dict(stamp="2027-01-16T10:15:00Z", books=1), "For the bookmaker we held no price updated since the comparison before, so we cannot tell how much the bookmakers moved."),
     (dict(stamp=""), "We do not know when these bookmakers' prices were updated, so we cannot tell how much they moved since the comparison before."),
     (dict(kal="2027-01-16T11:03:00"), "We stored no new Kalshi price since the comparison before, so we cannot tell how much they moved."),
     (dict(kal="2027-01-16T11:03:00", legs=()), "We stored no new Kalshi price since the comparison before, so we cannot tell how much they moved."),   # a file from before the three times
@@ -148,7 +153,7 @@ def test_a_comparison_between_two_that_shows_nothing_hides_no_old_price(tmp_path
     for mid, model in ((held, since), (bare, "since the comparison before")):
         last_ = list(part(tap(tmp_path, tree(**{"2027-01-16": {DAY: A, "soccer_PL_2027-01-16.json": mid}, "2027-01-17": {DAY: b}}), docs=[b])["after"])[1].values())[2]
         assert (f"The model had made no new forecast {model}." in last_
-                and f"At least one bookmaker's price had not been updated {since}, so we cannot tell how much the bookmakers moved." in last_
+                and f"For at least one bookmaker we held no price updated {since}, so we cannot tell how much the bookmakers moved." in last_
                 and f"We stored no new Kalshi price {since}, so we cannot tell how much they moved." in last_)
 
 
@@ -240,6 +245,140 @@ def test_a_later_look_that_does_not_read_leaves_what_was_found(tmp_path):
         said, rows = part(got["after"])
         assert len(rows) == 3 and f"{why} a comparison may be missing here. Try again" in said and "Look again" not in said and not words.offences(said)
         assert f"These were looked for at Sun, Jan 17, {'8:50' if state == 'done' else '8:40'} AM ET." in said
+
+
+def test_the_words_of_a_look_that_lost_a_file_stand_until_a_look_reads_them_all(tmp_path):
+    """Saturday's file never read; then the folders do not read, or the connector is off: still "we could read". What was found stands while a look runs."""
+    first = "The model gave a win for Aldmere 54.0% at the first comparison we could read and 54.8% at the last."
+    for go in ("FAIL.push('host');", "ghReady=async()=>false;"):
+        got = tap(tmp_path, THREE, fail=[f"host/2027-01-16/{DAY}"], then=f"""{go} press("PL Aldmere v Brackwell"); out.during=box.innerHTML; await settle(); out.second=box.innerHTML;
+          FAIL=[]; ghReady=async()=>true; press("PL Aldmere v Brackwell"); await settle();""")
+        for html in (got["during"], got["second"]):
+            assert part(html)[0].startswith(first) and len(part(html)[1]) == 2
+        said = part(got["during"])[0]
+        assert said.endswith("so one made in between may be missing here. Looking for the earlier comparisons of this game…") and "mv-past" not in got["during"].split("<h3>Corley")[0]
+        assert part(got["after"])[0].startswith("The model gave a win for Aldmere 52.1% at the first comparison we hold and 54.8%")
+
+
+def test_an_answer_that_never_comes_ends_the_look_and_blocks_no_other(tmp_path):
+    """After one call that is not answered the look makes no other: the reader waits half a minute, not half a minute a file."""
+    never = "const was=ghCall, mute=new Set(%s); ghCall=p=>{ if(mute.has(p)){ asked.push(p); return new Promise(()=>{}); } return was(p); };"
+    nothing = ("The earlier comparisons could not be read, so nothing is said of them. Try again", {})
+    last = {f"host/2027-01-17/{DAY}": 1, "host/2027-01-16": 0, "host/2027-01-17": 0, f"host/2027-01-16/{DAY}": 0}      # the comparisons read before it
+    for path, n in last.items():
+        got = tap(tmp_path, THREE, then=f"""modelPastClear(); {never % json.dumps([path])} const from=asked.length; press("PL Aldmere v Brackwell"); await settle(); await settle(); out.first=box.innerHTML; out.more=asked.slice(from);
+          mute.clear(); press("PL Corley v Dunmore"); await settle();""")
+        said = part(got["first"])
+        assert got["more"][-1] == path and (said == nothing if not n else
+                                            len(said[1]) == 2 and "Some of the files could not be read, so a comparison may be missing here. Try again" in said[0])
+        assert len(part(got["after"], "Corley")[1]) == 3 and "could not be read" not in part(got["after"], "Corley")[0]
+    for go in (never % '["host"]', "ghReady=()=>new Promise(()=>{});"):
+        got = tap(tmp_path, THREE, then=f"""modelPastClear(); {go} press("PL Aldmere v Brackwell"); await settle(); await settle();""")
+        assert part(got["after"]) == nothing
+
+
+def one(html, home):
+    return words.shown(next(c for c in re.findall(r"<article.*?</article>", html, re.S) if f"<h3>{home} v" in c))
+
+
+def test_a_tap_keeps_what_its_files_say_of_the_other_games(tmp_path):
+    """646 item 5(c): "no forecast from this or any earlier file". The search is for one game; the file it reads holds the round."""
+    other = lambda got: one(got["after"], "Corley")
+    hold = json.loads(json.dumps(C))
+    hourly = refresh(utc(17, 12, 40), (.5, .3, .2), (.5, .3, .2))
+    for name, doc in ((SUN_LAST, hold), ("soccer_PL_2027-01-17.json", hourly)):
+        doc["predictions"][1].update(prediction_withheld="mismatch", prediction=None)
+        got = tap(tmp_path, tree(**{"2027-01-17": {DAY: B, name: doc}}))
+        assert "61.2%" in one(got["before"], "Corley")
+        assert "The forecast for this game is held" in other(got) and "%" not in other(got)
+    # called off by the run before kick-off, and listed again by a later file of the same look: on. Without that file: off
+    off = json.loads(json.dumps(C))
+    off["closing"]["called_off"] = [{"match_id": 9, "status": "POSTPONED"}]
+    off["predictions"].pop()
+    later = refresh(utc(17, 13, 35), (.5, .3, .2), (.5, .3, .2))
+    assert "This game was postponed" in other(tap(tmp_path, tree(**{"2027-01-17": {DAY: B, SUN_LAST: off}})))
+    assert "61.2%" in other(tap(tmp_path, tree(**{"2027-01-17": {DAY: B, SUN_LAST: off, "soccer_PL_2027-01-17.json": later}})))
+    # listed again at a later start of the same day: on at that start, and never again at the one it was called off for
+    late = json.loads(json.dumps(later))
+    late["predictions"][1]["utc_date"] = "2027-01-17T19:00:00"
+    got = tap(tmp_path, tree(**{"2027-01-17": {DAY: B, SUN_LAST: off, "soccer_PL_2027-01-17.json": late}}))
+    assert got["after"].count("<h3>Corley") == 1 and "2:00 PM ET" in other(got).split("Corley v", 1)[0] and "has passed" not in other(got) and "61.2%" in other(got)
+
+
+def test_what_a_tap_found_is_said_on_the_board_and_on_the_last_match_day_at_once(tmp_path):
+    """A look can end with the board open, or after the last match day was drawn: no forecast of a held game on either."""
+    marked = at(utc(17, 13, 25), (.548, .249, .203), (.509, .264, .227), closing=True, mark="reversed")
+    hour = card(row(1, "Aldmere", "Brackwell", "2027-01-17T14:00:00", "PL", books=(.5, .27, .23), kalshi=(.5, .27, .24), model=model()), at="2027-01-17T13:05:00Z")
+    done = results([result(1, "Aldmere", "Brackwell", (.53123, .25581, .21296), (2, 1))], "2027-01-17", vs="none")
+    for hidden in (True, False):
+        got = tap(tmp_path, tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: B, SUN_LAST: marked}}), then=f"""modelPastClear(); modelSaid={{}}; $("boardView").hidden={json.dumps(hidden)};
+          boardDoc={json.dumps(hour)}; boardHost=true; takeModelResults({json.dumps(done)},"host/latest/soccer_PL_results.json"); modelLast={{state:"done",seq:0,found:[]}};
+          renderBoard(); drawModelLast(); const two=()=>[$("boardBody").innerHTML,$("modelLastDay").innerHTML]; out.then=two(); press("PL Aldmere v Brackwell"); await settle(); out.now=two();""")
+        board, day = map(words.shown, got["then"])
+        assert "a win for Aldmere, 61.2%" in board and "53.1%" in day
+        board, day = map(words.shown, got["now"])
+        assert "The forecast for this game was held before kick-off." in day and "53.1%" not in day
+        assert ("61.2%" in board) is hidden and ("The forecast for this game is held" in board) is not hidden      # a board that is not open is drawn when it opens
+
+
+def test_a_hold_in_a_file_of_an_earlier_day_reaches_the_last_match_day(tmp_path):
+    """The game played on Saturday is on no list loaded since. A tap on a Sunday game reads Saturday's list, which held it."""
+    sat = json.loads(json.dumps(A))
+    sat["predictions"].append(game(3, "Eastry", "Fenwick", (.5, .28, .22), None, ko=datetime(2027, 1, 16, 15, 0), mark="mismatch"))
+    done = results([result(3, "Eastry", "Fenwick", (.447, .276, .277), (2, 0))], "2027-01-16", vs="none")
+    got = tap(tmp_path, tree(**{"2027-01-16": {DAY: sat}, "2027-01-17": {DAY: B}}), then=f"""modelPastClear(); modelSaid={{}}; takeModelResults({json.dumps(done)},"host/latest/soccer_PL_results.json");
+      modelLast={{state:"done",seq:0,found:[]}}; drawModelLast(); out.was=$("modelLastDay").innerHTML; press("PL Aldmere v Brackwell"); await settle(); out.now=$("modelLastDay").innerHTML;""")
+    assert "44.7%" in words.shown(got["was"]) and "44.7%" not in words.shown(got["now"]) and "The forecast for this game was held before kick-off." in words.shown(got["now"])
+
+
+def test_the_board_and_the_card_agree_on_a_mark_that_a_later_word_lifted(tmp_path):
+    """The host's list held the game, its hourly card cleared it, and the laptop's list stands loaded when the tap brings the held list back."""
+    held = at(utc(17, 11, 5), (.540, .252, .208), (.505, .266, .229), mark="mismatch")
+    laptop = at(utc(17, 13, 30), (.545, .252, .203), (.505, .266, .229), mid=71)
+    hour = lambda h: card(row(1, "Aldmere", "Brackwell", "2027-01-17T14:00:00", "PL", books=(.5, .27, .23), kalshi=(.5, .27, .24), model=model()), at=f"2027-01-17T{h}Z")
+    go = """modelPastClear(); modelSaid={};  $("boardView").hidden=false; takeBoard(HOUR,"host/latest/window_24h.json"); keepCardStatuses(HOUR,"host/latest/window_24h.json");
+      modelDocs=[{name:"host/latest/a",doc:HELD}]; keepModelCalledOff(); modelDocs=[{name:"laptop/latest/a",doc:LAPTOP}]; drawModelCards(); renderBoard();
+      const two=()=>[box.innerHTML,$("boardBody").innerHTML]; out.then=two(); press("PL Aldmere v Brackwell"); await settle(); out.now=two();"""
+    def run(files, h, lap):
+        got = tap(tmp_path, files, now="2027-01-17T13:50:00Z", then=go.replace("HOUR", json.dumps(hour(h))).replace("HELD", json.dumps(held)).replace("LAPTOP", json.dumps(lap)))
+        return [[words.shown(x) for x in got[k]] for k in ("then", "now")]
+    files = tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: held}})
+    for shown, board in run(files, "13:10:00", laptop):
+        assert "54.5%" in shown and "61.2%" in board and "forecast for this game is held" not in shown + board
+    # a run that held it after that card, and the day's list written again after the run, clear: one rule on both
+    run_ = at(utc(17, 13, 25), (.548, .249, .203), (.509, .264, .227), closing=True, mark="reversed")
+    again = at(utc(17, 13, 45), (.545, .252, .203), (.505, .266, .229))
+    shown, board = run(tree(**{"2027-01-17": {DAY: again, SUN_LAST: run_}}), "13:10:00", laptop)[1]
+    assert "The forecast for this game is held" in shown and "The forecast for this game is held" in board and "54.8%" not in shown + board
+
+
+@pytest.mark.parametrize("d", [17, 18])
+def test_two_cards_of_one_pair_each_find_their_own_files(tmp_path, d):
+    """The game listed again under another id and a later start: a press on either card looks for the files of both."""
+    late, last = datetime(2027, 1, d, 17, 30), f"closing_SOCCER_2027-01-{d}T1730Z.json"
+    both = at(utc(17, 11, 5), (.540, .252, .208), (.505, .266, .229))
+    both["predictions"].append(at(utc(17, 11, 5), (.522, .262, .216), (.5, .27, .23), ko=late, mid=7)["predictions"][0])
+    close = at(utc(d, 16, 55), (.600, .220, .180), (.540, .255, .205), ko=late, mid=7, closing=True)
+    days = {"2027-01-17": {DAY: both, SUN_LAST: C}}
+    days.setdefault(f"2027-01-{d}", {})[last] = close
+    got = tap(tmp_path, tree(**days), docs=[both], cover={**COVER, "date": f"2027-01-{d}"}, now=f"2027-01-{d}T17:35:00Z")
+    assert [x for x in got["asked"] if "closing" in x] == [f"host/2027-01-17/{SUN_LAST}", f"host/2027-01-{d}/{last}"] and got["asked"].count("host") == 1
+    parts = [words.shown(x) for x in re.findall(r"<h4>How the outlook changed</h4>(.*?)</details>", got["after"], re.S)]
+    assert sorted(x[:96] for x in parts if "Aldmere" in x) == ["The model gave a win for Aldmere 52.2% at the first comparison we hold and 60.0% at the last. Th",
+                                                              "The model gave a win for Aldmere 54.0% at the first comparison we hold and 54.8% at the last. Th"][:19 - d]      # on Monday, the day's list has the one card
+
+
+@pytest.mark.parametrize("mark", ["mismatch", "reversed"])
+def test_where_one_file_gives_the_game_two_rows_the_marked_one_speaks_for_it(tmp_path, mark):
+    """One comparison, one row: held in either order (mvHeld), and without a mark the one that the card stands on."""
+    plain, marked = (at(utc(16, 11, 5), (.521, .260, .219), (.501, .268, .231), mid=m, mark=k)["predictions"][0] for m, k in ((1, None), (7, mark)))
+    for two in ([plain, marked], [marked, plain]):
+        said, rows = part(tap(tmp_path, tree(**{"2027-01-16": {DAY: {**A, "predictions": two}}, "2027-01-17": {DAY: B}}))["after"])
+        assert "The forecast for this game was held at this comparison." in rows["2027-01-16T11:05:00.000Z"] and "52.1%" not in said
+    other = at(utc(17, 11, 5), (.480, .280, .240), None, kalshi=False, stamp="", mid=7)["predictions"][0]
+    twice = {**B, "predictions": [B["predictions"][0], other]}
+    got = tap(tmp_path, tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: twice}}), docs=[twice])
+    assert "at 48.0%. No recommendation" in words.shown(got["after"]) and "48.0% at the last." in part(got["after"])[0]
 
 
 def test_a_start_that_a_found_file_moved_is_looked_for_in_the_same_tap(tmp_path):

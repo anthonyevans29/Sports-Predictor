@@ -10,6 +10,7 @@ which holds each sentence; this script holds what only a browser shows. Checks:
 - once the start passes with the tab open, only the game of the run before kick-off reads "Kicked off at";
 - the reader finds the last match day by itself once the connector is in use, and asks for no path but the mirror's;
 - "How the outlook changed" is read at its own tap, from one game's files in the dated folders (addendum 834 item 3(13));
+  its table breaks no figure or name in two at 320 pixels, and a look that ends moves neither the card being read nor the focus;
 - the expanders are closed until they are tapped, and stay open when the last match day arrives;
 - nothing scrolls sideways at 390 pixels; no page error; the shown words hold none of the banned ones;
 - the times are New York's in a browser set to another zone.
@@ -35,6 +36,10 @@ from tests import test_cockpit_model_view as made  # noqa: E402
 
 CHECKS = []
 NOW = "2027-01-16T14:30:00Z"
+# a word of the table on how the outlook changed that stands on two lines
+BROKEN = """()=>[...document.querySelectorAll('#modelCards details[open] .mv-res td,#modelCards details[open] .mv-res th')].map(c=>{ const r=document.createRange(), out=[],
+  w=document.createTreeWalker(c,NodeFilter.SHOW_TEXT); for(let n;n=w.nextNode();) for(const m of n.data.matchAll(/\\S+/g)){ r.setStart(n,m.index); r.setEnd(n,m.index+m[0].length);
+    if(new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size>1) out.push(m[0]); } return out; }).flat()"""
 CONNECTOR = """(tree)=>{ window.asked=[]; window.claude={use:async n=>{ if(n!=="mcp") throw new Error(n);
   return {listTools:async()=>({servers:[{server:"GitHub",tools:[{name:"get_file_contents"}]}]}),
     callTool:async(s,t,a)=>{ window.asked.push(a.path); if(!(a.path in tree)) throw Object.assign(new Error("404 Not Found"),{code:"tool_error"});
@@ -112,6 +117,20 @@ def run(pw, width, dark, zone, shots, cover=True):
             "document.activeElement.tagName==='SUMMARY'&&document.activeElement.closest('details')===document.querySelector('#modelCards details[open]')"))
         check("it says when it looked, and offers to look again", "These were looked for at Sat, Jan 16, 9:30 AM ET." in page.locator("#modelCards").inner_text()
               and page.locator("#modelCards details[open] button.mv-past").inner_text() == "Look again")
+        for w in (320, width):
+            page.set_viewport_size({"width": w, "height": 900})
+            check(f"at {w} px no figure or name of that table is broken in two, and the page does not scroll sideways", page.evaluate(BROKEN) == []
+                  and not page.evaluate("document.documentElement.scrollWidth>innerWidth"), page.evaluate(BROKEN)[:6])
+        # a look for the second card ends while the sixth is being read, the focus on its own button
+        place = "()=>{ const a=document.querySelectorAll('#modelCards article')[5]; return Math.round(a.getBoundingClientRect().top); }"
+        page.evaluate("""()=>{ const a=document.querySelectorAll('#modelCards article'); for(const i of [1,5]) a[i].querySelector('details').open=true;
+          a[5].querySelector('button.mv-past').focus(); a[5].scrollIntoView({block:'center'}); }""")
+        was = page.evaluate(place)
+        page.evaluate("modelFindPast(document.querySelectorAll('#modelCards article')[1].querySelector('button.mv-past').dataset.k)")
+        check("a look that ends above the reader moves neither the card being read nor the focus", page.locator("#modelCards article").nth(1).locator(".mv-res tbody").count() > 1
+              and abs(page.evaluate(place) - was) <= 1 and page.evaluate("document.activeElement===document.querySelectorAll('#modelCards article')[5].querySelector('button.mv-past')"),
+              [was, page.evaluate(place), page.evaluate("document.activeElement.outerHTML.slice(0,80)")])
+        page.evaluate("document.querySelectorAll('#modelCards article details').forEach((d,i)=>{ if(i) d.open=false; })")
         page.evaluate("document.querySelector('#modelLastDay details').open=true")
         page.click("#tabDesk")
         page.click("#tabModel")

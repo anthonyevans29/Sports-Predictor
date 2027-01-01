@@ -185,6 +185,7 @@ TALLY = {"kind": "results_tally_v1", "exported_at": "2027-01-16T09:00:00Z", "day
 
 HARNESS = r"""
 const els={}; function mkEl(){ return {innerHTML:"",hidden:false,className:"",on:{},addEventListener(e,f){this.on[e]=f;},querySelectorAll(){return [];}}; }
+const window={scrollY:0,innerHeight:800,scrollBy(){}};
 const ticks=[]; function setInterval(f){ ticks.push(f); return ticks.length; }
 function $(id){ return els[id]||(els[id]=mkEl()); }
 let coverageDoc=null, ghLoadSeq=0, ghServerName=null; console.log=(...a)=>{};

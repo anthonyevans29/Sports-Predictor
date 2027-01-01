@@ -258,3 +258,5 @@ def test_the_texts_say_that_the_loop_is_refused(monkeypatch):
     assert ACTIONS["improve"]["description"].startswith("Refused for both sports")
     page = (Path(cli.__file__).parent / "src/web/templates/predictions.html").read_text(encoding="utf-8")
     assert "train + improve" not in page and "its improve job is refused for both sports" in page
+    for doc in (tr.__doc__, tr.improve.__doc__):                       # 870 item 6: the loop's two docstrings
+        assert "REFUSES both sports" in doc

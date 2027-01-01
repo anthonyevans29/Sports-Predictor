@@ -13,8 +13,10 @@
   eleven commands, as the README has since #1325.
 - **The H0 draft keeps its text.** Its status line promises that the draft stands unchanged, so one dated note names the
   places in it that are history.
-- **No executable token changes.** With docstrings left out, four of the six Python files have main's own syntax tree, and
+- **No executable token changes.** With docstrings left out, five of the seven Python files have main's own syntax tree, and
   the other two differ in three text strings alone. The pin on `src/models/baseball.py` holds.
 - **Left out, as ordered:** the comments of `sp-mlb-morning.timer`, `sp-chain@.service` and `sp-closing-watch.service`.
-- **Seen and not touched:** `src/walters/training.py`'s docstrings of the loop, and the H0-5 row of the H1 rulings table.
+- **Added the same day by ARCHITECT 2027-01-01 07:55 ET, addendum 870 item 6:** `src/walters/training.py`'s two docstrings
+  of the loop say that both sports refuse, in place, so that no line of that file moves; the H0-5 row of the H1 rulings
+  table keeps its words, as a ruling of its day, and has one dated note beside it.
 - No model, bar, prediction, export, Desk call, stored row, timer or unit changes.

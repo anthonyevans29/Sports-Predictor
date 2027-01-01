@@ -2022,7 +2022,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
 | H0-2 | $30/mo ceiling all-in, including off-host backup storage. The daily backup of 2026-11-30 is the operator's own choice, made knowing the provider's price for daily is above weekly's (ARCHITECT 2026-11-30 15:41 ET, addendum 611 item 1(a)). |
 | H0-3 | Auto-reboot allowed at 04:30 UTC. Every timer sits outside 04:15 to 05:15 (CI-checked). Boots are receipted. Amended 2026-10-12 (addendum 45 P3) for one timer, by name: `sp-closing-watch.timer` ticks every minute of every hour (a tick with no start due reads the stored schedule and ends); every other timer stays outside 04:15-05:15 UTC, CI-checked. |
 | H0-4 | SSH tunnel (H1). tailscale-serve is an H3 question. |
-| H0-5 | improve unattended with a hard guard: PASS is HELD and pages; `ratify-candidate` is the only promotion path on the host. |
+| H0-5 | improve unattended with a hard guard: PASS is HELD and pages; `ratify-candidate` is the only promotion path on the host. 2027-01-01: from the release that carries #1325 there is no PASS to hold and nothing to ratify for MLB, since both commands refuse (ARCHITECT, addendum 736 item 2; this note, addendum 870 item 6). |
 | H0-6 | soccer-refresh is operator-started. No timer; `sp-chain@soccer-refresh` refuses without `--operator`. |
 | H0-7 | CONFIRMED: 08/12/16/20 America/New_York. The operation's clock is Eastern, and DST follows the zone. |
 | H0-8 | Resolved per H0-6's principle (operator control). NHL is encoded as `active_from` (ruled 2026-09-29, the 2026-27 opening day; host override `SP_NHL_ACTIVE_FROM`, amended 2026-09-28); MLB off is an operator `systemctl disable` after the World Series, BACKLOG-recorded. |

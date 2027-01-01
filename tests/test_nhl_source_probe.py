@@ -18,6 +18,7 @@ a failed call first); no Kalshi call and no import that opens the DB."""
 import ast
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -1629,6 +1630,9 @@ def test_282_a_bare_answer_that_is_not_the_documented_year_prints_its_type_only(
     rc, out = run(["--skip", "terms", *(["--status-path", path] if path else [])], capsys)
     assert rc == 0, out
     assert "year as served" not in out and f"a {type(body).__name__} as served (its value not printed" in out
+    clock = re.findall(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ(?= \(our clock: )", out)
+    assert len(clock) == 1
+    out = out.replace(clock[0], "")         # the run's own clock: in the year 2027 it holds the planted value itself
     assert str(body) not in out.replace(path or "\0", "")
 
 

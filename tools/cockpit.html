@@ -2048,10 +2048,11 @@ $("openList").addEventListener("click",e=>{
   // Record fill saves with the later stamp, and the older price is back in the store with nothing set aside; the press after it
   // reads the store, locks that older price and marks nothing, since its row shows the same." Once it ran, its boxes are empty, as before
   const f=e.target.closest(".fillBtn");
-  if(f){ const id=f.dataset.id, q=sel=>Array.from(document.querySelectorAll(sel)).find(x=>x.dataset.id===id), type=q(".fillType").value, px=q(".fillPx").value, fill=type+"|"+px;
+  if(f){ const id=f.dataset.id, q=(sel,of=id)=>Array.from(document.querySelectorAll(sel)).find(x=>x.dataset.id===of), type=q(".fillType").value, px=q(".fillPx").value, fill=type+"|"+px;
     if(fillWaits.get(id)===fill) return; fillWaits.set(id,fill); const rows=openRows();
     return ledgerAct("ledgerNote","Record fill",async()=>{ $("ledgerNote").textContent=await fillPressed(id,type,px,{rows});
-      const a=q(".fillType"), b=q(".fillPx"); if(a&&b&&a.value===type&&b.value===px) a.value=b.value=""; renderLedger(); }).finally(()=>{ if(fillWaits.get(id)===fill) fillWaits.delete(id); }); }
+      const w=rows.find(r=>r.id===id)||{}, at=(openRows().find(r=>r.pos===w.pos)||{id}).id, [a,b]=[".fillType",".fillPx"].map(s=>q(s,at));      // its row can have taken another device's id
+      if(a&&b&&a.value===type&&b.value===px) a.value=b.value=""; renderLedger(); }).finally(()=>{ if(fillWaits.get(id)===fill) fillWaits.delete(id); }); }
   const b=e.target.closest(".execBtn"); if(!b) return;
   // EVERY PRESS READS THE STORE FIRST (ARCHITECT 2026-12-31 14:35 ET, addendum 866 item 2(a), verbatim): "every press goes
   // through it. It reads the store, then locks the price the ledger holds then, the last file's on any device; where that is
@@ -4142,7 +4143,8 @@ const LEDGER_TAB=ledgerToken();   // this page load (a journal entry of another 
 // 843 2(b) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "Each such request gets a time limit; when it passes, the save reads NOT
 // SAVED with the line that stays." So the line says what happened (`stay`) for each of these, not for an unread store alone.
 let ledgerStayNote="";
-function storeNote(t){ const el=$("ledgerStoreNote"); if(el) el.textContent=t+(ledgerStayNote?` · ${ledgerStayNote()}`:""); }
+let ledgerLine="";      // the line as it was last said, without what a read since has added
+function storeNote(t,read){ if(!read) ledgerLine=t; const el=$("ledgerStoreNote"); if(el) el.textContent=t+(ledgerStayNote?` · ${ledgerStayNote()}`:""); }
 function ledgerStaySet(stay,byHand){ const at=new Date().toLocaleTimeString(); ledgerStayNote=()=>`⚠ ${at}: ${stay}, and `
   +(storageOK?"this browser keeps its copy. The next edit or a reload asks again":"this browser refused the copy too: only this open page holds the last edits, so do not close it. The next edit asks again")
   +`, and this line stays until a save goes through`+(byHand?"; a store that will not read is mended by hand":"")+`. Export the ledger to keep a copy`; }
@@ -4933,14 +4935,17 @@ const LEDGER_NO_PRICE=["Record fill","Dedupe","Audit parlay legs"];      // not 
 function ledgerOver(id){ return ledgerActSaid.filter(m=>m.id===id).map(m=>m.text+" · ").join(""); }
 function ledgerTold(t){ const id="ledgerNote", o=(ledgerActSaid=ledgerActSaid.filter(m=>m.id!==id||m.text!==t),ledgerOver(id)); if(ledgerActN>ledgerActDone||ledgerTellN) ledgerActSaid.push({id,text:t}); $(id).textContent=o+t; }
 function ledgerToldAll(){ if(ledgerActN===ledgerActDone&&!ledgerTellN) ledgerActSaid=[]; }
-async function ledgerTelling(f){ ledgerTellN++; try{ return await f(); }finally{ ledgerTellN--; ledgerToldAll(); } }
+async function ledgerTelling(f){ let on=1; const off=()=>{ ledgerTellN-=on; on=0; ledgerToldAll(); }, t=setTimeout(off,LEDGER_ASIDE_WAIT+LEDGER_WAIT); ledgerTellN++; try{ return await f(); }finally{ clearTimeout(t); off(); } }      // a clipboard can leave it without an answer
 function ledgerLacks(){ return ledgerActN>ledgerActDone?" ⚠ What is still waiting for the store (a fill, a load) is NOT in it: do it again once the ledger's note says it was done.":""; }
 // what is typed in the open rows outlives a redraw, with the focus and the caret: it goes back to its own bet's row (its position, or
-// its id where the start alone moved), never to the other side or the other game that the row of its id shows now
+// its id where the start alone moved), never to the other side or the other game that the row of its id shows now. A row's two boxes
+// go together: of two rows that became one, the boxes of the one with a price
 function ledgerTyped(){ const q=s=>document.querySelectorAll?Array.from(document.querySelectorAll(s)):[], rows=()=>q("#openList tr[data-id]").map(x=>x.dataset), then=rows(),
-    was=q("#openList .fillType, #openList .fillPx").filter(x=>x.value||x===document.activeElement).map(x=>({k:x.className,id:x.dataset.id,v:x.value,on:x===document.activeElement,a:x.selectionStart,b:x.selectionEnd}));
-  return ()=>{ const now=rows(); for(const t of was){ const w=then.find(r=>r.id===t.id), to=!w?t:now.find(r=>r.id===w.id&&r.pos===w.pos)||now.find(r=>r.pos===w.pos)
-        ||now.find(r=>r.id===w.id&&r.pick===w.pick&&ledgerOneGame(rowGame(r.mid,r.ko),rowGame(w.mid,w.ko))!==false), x=to&&q("#openList ."+t.k).find(x=>x.dataset.id===to.id);
+    was=q("#openList .fillType, #openList .fillPx").filter(x=>x.value||x===document.activeElement).map(x=>({k:x.className,id:x.dataset.id,v:x.value,on:x===document.activeElement,a:x.selectionStart,b:x.selectionEnd})),
+    px=t=>was.some(u=>u.id===t.id&&u.k==="fillPx"&&u.v);
+  return ()=>{ const now=rows(), from=new Map(); for(const t of was.filter(px).concat(was.filter(t=>!px(t)))){ const w=then.find(r=>r.id===t.id), to=!w?t:now.find(r=>r.id===w.id&&r.pos===w.pos)||now.find(r=>r.pos===w.pos)
+        ||now.find(r=>r.id===w.id&&r.pick===w.pick&&ledgerOneGame(rowGame(r.mid,r.ko),rowGame(w.mid,w.ko))!==false);
+      if(!to||(from.has(to.id)&&from.get(to.id)!==t.id)) continue; from.set(to.id,t.id); const x=q("#openList ."+t.k).find(x=>x.dataset.id===to.id);
       if(x&&!x.value){ x.value=t.v; if(t.on){ x.focus({preventScroll:true}); if(t.a!=null) x.setSelectionRange(t.a,t.b); } } } }; }
 function ledgerAct(id,what,act,again){ ledgerActN++; return ledgerActs=ledgerActs.then(async()=>{
   let came=false; const say=t=>{ $(id).textContent=ledgerOver(id)+t; }, not=t=>{ say(t); if(!LEDGER_NO_PRICE.includes(what)) ledgerActBad++; ledgerActSaid.push({id,text:t}); };
@@ -4953,7 +4958,7 @@ function ledgerAct(id,what,act,again){ ledgerActN++; return ledgerActs=ledgerAct
   catch(e){ not(`${what} failed: ${e&&e.message||e}`); return false; }
   finally{ ledgerActDone++; ledgerToldAll(); if(ledgerStorePending) scheduleLedgerStore();
     else if(!ledgerStoreTimer&&!ledgerStoreSaving&&ledgerStoreState==="ready"){ ledgerPendingClear([[LEDGER_TAB]]);      // an act that saved nothing leaves no unsaved edit
-      if(came&&ledgerSay) storeNote("store: read, nothing written to it"+ledgerSaid()); } }      // and no save will tell what its read set aside
+      if(came&&ledgerSay) storeNote(ledgerLine+" · read since, nothing of the ledger written to it"+ledgerSay,true); } }      // what its read set aside is told now, and by the next save again
 }); }
 async function ledgerStoreFirst(){
   await ledgerNeed(ledgerFound); await ledgerBooted; if(!ledgerStoreHere()) return;

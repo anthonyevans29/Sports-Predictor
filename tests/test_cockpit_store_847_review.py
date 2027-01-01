@@ -74,7 +74,7 @@ Q.reads=async()=>{ const o={}, open=async(d,l)=>{ const db=fresh(); if(l) seedSt
   { const db=fresh(), box={on:false}, T=wtab(hooked(db,{get:async q=>{ if(box.on&&q.startsWith("ledger_chunks/")) return GONE; }})); at(db,15); await settle(); const was=[text(T),docs(db)], rows=drawn(T); box.on=true; const done=await hit(T,"p",rows); o.torn={done,now:mode(P(await last(db))),here:mode(P(T.local())),said:line(T),off:rows[0].disabled,same:text(T)===was[0]&&docs(db)===was[1]}; box.on=false; await hit(T,"p",rows); o.torn.then=mode(P(await last(db))); }
   // pressed twice while the store is read: one execution, and its words stay
   { const db=fresh(), [z,T]=slow(db); at(db,15); await settle(); z.armed=true; const a=exec(T,"p"); await settle(); const mid=[mode(P(T.local())),line(T)], b=exec(T,"p"); z.armed=false; z.wake(); await settle(); await T.drain(); o.twice={mid,done:a.done()&&b.done(),said:line(T),now:mode(P(await last(db)))}; }
-  // Record fill, and Dedupe, while a press waits: neither waits itself, and what each says is there after the press's words
+  // Record fill, and Dedupe, while a press waits: each waits behind it (869 item 3), and what each says is there after the press's words
   for(const [k,v] of [["badfill","0.499x"],["fill","0.49"],["dedupe",null],["fillthen","0.49"],["fillclaims","0.49"],["filltwice","0.499x"]]){ const db=fresh(); if(k==="fillthen") seedStore(db,book([p(),call("q",{market_p:0.4})],[],{rev:15}),15); const [z,T]=slow(db); at(db,15); await settle(); z.armed=true; const a=k==="fillclaims"||k==="filltwice"?{done:start(desk(T,14,0.5))}:exec(T,"p"), qs=T.document.querySelectorAll, box={".fillType":"limit",".fillPx":v}; await settle(); T.document.querySelectorAll=s=>box[s]?[{dataset:{id:"p"},value:box[s]}]:qs(s); if(v) click(T,".fillBtn",button("p")); if(k==="filltwice"){ box[".fillPx"]="0.39"; click(T,".fillBtn",button("p")); } if(!v) T.el("dedupeBtn").listeners.click[0](); T.document.querySelectorAll=qs; const mid=line(T); if(k==="fillthen") exec(T,"q"); z.armed=false; z.wake(); await settle(); await T.drain(); const c=P(await last(db)); o[k]={mid,done:a.done(),said:line(T),now:[c.exec_mode,c.fill_price??null]}; }
   // two bets pressed while the store is read, the first re-logged on another device: what its note says of the price stays
   for(const [k,y] of [["queue",{market_p:0.58,exec_market_p:0.58}],["queued",{...GRADE}]]){ const db=fresh(), q=x=>call("q",{market_p:0.4,exec_mode:"close_default",executed_at:AT(-60),exec_market_p:0.4,...x}); seedStore(db,book([p(),q()],[],{rev:15}),15); const [z,T]=slow(db); at(db,15); await settle(); seedStore(db,book([p({updated_at:AT(20),...y}),q()],[],{rev:40}),40); at(db,30); z.armed=true; const a=exec(T,"p"), b=exec(T,"q"); await settle(); z.armed=false; z.wake(); await settle(); await T.drain(); o[k]={done:a.done()&&b.done(),said:line(T),now:(await last(db)).calls.map(mode)}; }
@@ -265,13 +265,13 @@ def test_a_leg_with_no_button_is_named_at_its_new_price(got):
 
 def test_what_a_fill_or_a_dedupe_says_while_a_press_waits_is_not_lost(got):
     """A refused fill left no word, and no fill, once the press's own note took its place."""
-    o = _of(got, "reads")
-    for name, words, fill in (("badfill", 'Fill price must be 0.01–0.99 (or 1–99¢); got "0.499x".', None), ("fill", "Recorded limit fill @ 0.49 for p away @ p home", 0.49),
+    o, badly = _of(got, "reads"), 'Fill price must be 0.01–0.99 (or 1–99¢); got "0.499x".'
+    for name, words, fill in (("badfill", badly, None), ("fill", "Recorded limit fill @ 0.49 for p away @ p home", 0.49),
                               ("dedupe", "Dedupe: no duplicates found (1 calls · 0 fills).", None)):
-        assert o[name]["mid"].startswith(words) and o[name]["done"] and o[name]["now"] == ["operator_early", fill], name
+        assert o[name]["mid"] == "Execute now: reading the store first … (nothing of it is written yet)" and o[name]["done"] and o[name]["now"] == ["operator_early", fill], name
         assert o[name]["said"].startswith("Executed EARLY") and o[name]["said"].count(words) == 1, (name, o[name]["said"])
     then, claims, twice = o["fillthen"]["said"], o["fillclaims"]["said"], o["filltwice"]
-    assert twice["now"][1] == 0.39 and twice["said"].startswith("Recorded limit fill @ 0.39") and "0.499x" not in twice["said"]     # typed again: the last word alone
+    assert twice["now"][1] == 0.39 and twice["said"] == badly + " · Recorded limit fill @ 0.39 for p away @ p home"                   # typed again: each word in its order
     assert then.startswith("Executed EARLY") and "q away @ q home" in then and then.count("Recorded limit fill @ 0.49") == 1       # two presses waited
     assert claims.startswith("Recorded limit fill @ 0.49") and claims.count("Recorded limit fill") == 1                             # the claims' words are on another line
 

@@ -1,12 +1,13 @@
 """
-THE FALLBACK'S MISPAIRED TWINS, REPAIRED (ARCHITECT 2027-01-01 10:23 ET, addendum 873 item 3(b)-(c); #727), verbatim:
+THE FALLBACK'S MISPAIRED TWINS, REPAIRED (ARCHITECT 2027-01-01 10:23 ET, addendum 873 item 3(b)-(c); #727), verbatim
+but for the row ids, which stand in the addendum alone:
 "(b) #727's SMALL PR IS ORDERED, rebuilt on main with the repair that held on your throwaway database: the provider's
 game number goes to the row of its own game; the twin that held it is retired as the laptop's dedupe retired it there,
 and its prediction is left as that dedupe left it on the laptop, mark included; the wrong note leaves the row that
-receives the number. It retires 50561 and 50562 by the rule that retired them on the laptop. No row id stands in the
-code. (c) ITS CONDITIONS. No migrate file, as you propose. One command: its dry run reads a copy, opened read-only and
-immutable, prints the plan by our own row ids and writes nothing; its apply takes the chains' database lock, as 842 item
-2(c) asks of merge-teams; a second apply changes nothing. [...] It deletes no prediction row."
+receives the number. It retires [the two unplayed games] by the rule that retired them on the laptop. No row id stands
+in the code. (c) ITS CONDITIONS. No migrate file, as you propose. One command: its dry run reads a copy, opened
+read-only and immutable, prints the plan by our own row ids and writes nothing; its apply takes the chains' database
+lock, as 842 item 2(c) asks of merge-teams; a second apply changes nothing. [...] It deletes no prediction row."
 
 HOW THE ROWS CAME TO BE SO (the host only). Two rows held one game number: the FINISHED game and a SCHEDULED copy of it
 (mlb_twins' class 2). The api-sports fallback (mlb_apisports.sync_matches) gives each row of ours the nearest game of
@@ -295,7 +296,6 @@ def write(s, plan: dict, at: str) -> None:
         o.external_ids = {**{k: v for k, v in _ext(o).items() if k != fb.NOTE_KEY}, NUMBER: it["number"]}
         for f, v in it["takes"].items():
             setattr(o, f, v)
-        s.flush()
         mt.merge(s, plan["tables"], it["merge"], at)
     s.flush()
 

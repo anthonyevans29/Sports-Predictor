@@ -5,9 +5,11 @@ the other game's number, as it did in 2026), THE LAPTOP's by dedupe-mlb-twins (c
 are this file's own, none of them the host's: no row id stands in the code.
 
   clubs Hawks, Owls: 101 a game (FINISHED 3-4), 102 its SCHEDULED copy (one game number), 103 their other game five
-    hours later (FINISHED 9-8); 102 and 103 as 5218 and 5219 are in addendum 870 item 3(b).
+    hours later (FINISHED 9-8); the three rows stand as addendum 870 item 3(b) describes the host's.
   clubs Jays, Rays: 111, 112, 113 the same, a day later.
-  the World Series, Hawks and Jays: 201-205 (Hawks in five), 206 and 207 never played, each with a prediction."""
+  the World Series, Hawks and Jays: 201-205 (Hawks in five; 203 to 205 at the Jays' park), 206 and 207 never played,
+    each with a prediction. Beside it, and never part of it: 211 and 212, the two clubs' games of the regular season,
+    and 213, another pair's game of the same stage."""
 import json
 import re
 import sqlite3
@@ -29,9 +31,14 @@ ROWS = [(101, "700001", U, "FINISHED", 1, 2, 3, 4, "R", None),
         (111, "700011", U + timedelta(days=1), "FINISHED", 3, 4, 2, 0, "R", None),
         (112, "700011", U + timedelta(days=1), "SCHEDULED", 3, 4, None, None, "R", None),
         (113, "700012", U + timedelta(days=1, hours=5), "FINISHED", 3, 4, 1, 6, "R", None),
-        *[(200 + n, f"70020{n}", Z("2026-10-23T00:08") + timedelta(days=n), "FINISHED" if n < 6 else "SCHEDULED", 1, 3,
-           *(((5, 1) if n != 2 else (0, 7)) if n < 6 else (None, None)), "W", n) for n in range(1, 8)]]
-SERVED = {101: 801, 103: 802, 111: 811, 113: 812, **{200 + n: 820 + n for n in range(1, 6)}}   # the fallback's numbers
+        *[(200 + n, f"70020{n}", Z("2026-10-23T00:08") + timedelta(days=n), "FINISHED" if n < 6 else "SCHEDULED",
+           *((3, 1, *((1, 5) if n < 6 else (None, None))) if n in (3, 4, 5) else
+             (1, 3, *((5, 1) if n == 1 else (0, 7) if n == 2 else (None, None)))), "W", n) for n in range(1, 8)],
+        (211, "700211", Z("2026-06-01T18:00"), "FINISHED", 3, 1, 4, 2, "R", None),
+        (212, "700212", Z("2026-06-02T18:00"), "FINISHED", 1, 3, 2, 4, "R", None),
+        (213, "700213", Z("2026-10-20T18:00"), "FINISHED", 2, 4, 4, 2, "W", 1)]
+SERVED = {101: 801, 103: 802, 111: 811, 113: 812, **{200 + n: 820 + n for n in range(1, 6)},
+          **{i: 1000 + i for i in (211, 212, 213)}}
 TWINS, UNPLAYED = [102, 112], [206, 207]
 ALL = ",".join(map(str, TWINS + UNPLAYED))
 
@@ -241,6 +248,7 @@ def test_repair_1_the_status_alone_is_undone_by_the_next_sync(world):
     """The sync looks a row up by the fallback's number whatever its status, so the retired twin is a FINISHED game
     again, with the other game's score."""
     patch(world["host"], 102, pop=["mlb_stats_api"], put={"mlb_stats_api_prev": ["700001"]}, status="STALE_ORPHAN")
+    assert state(world["host"], 102)[0] == "STALE_ORPHAN"
     with on(world["host"]):
         fallback_run()
     assert state(world["host"], 102) == ("FINISHED", 9, 8)
@@ -307,6 +315,37 @@ def test_the_dry_run_prints_the_plan_by_our_own_row_ids_and_writes_nothing(world
         assert word not in body                                # no club, no game number, no score, no price
 
 
+def test_the_dry_run_opens_both_copies_read_only_and_immutable(world, tmp_path, monkeypatch):
+    connect, seen = sqlite3.connect, []
+    a, b = copy(world["host"], tmp_path / "h.db"), copy(world["laptop"], tmp_path / "l.db")
+    monkeypatch.setattr(sqlite3, "connect", lambda *x, **k: (seen.append(str(x[0])), connect(*x, **k))[1])
+    assert run(world["base"], "--db", a, "--record", b)[0] == 0
+    for f in (a, b):
+        opened = [x for x in seen if f in x]
+        assert opened and all(x.endswith("?mode=ro&immutable=1") for x in opened), opened
+
+
+def test_what_is_not_this_command_s_is_counted_and_left(world, tmp_path):
+    """Before the fallback ran, both pairs are dedupe-mlb-twins' class 2. Another season's pair is not read at all, and
+    the record of another season is no record."""
+    from src.db.schema import MatchStatus
+    a, b = copy(world["base"], tmp_path / "before.db"), copy(world["laptop"], tmp_path / "l.db")
+    rc, out = run(world["base"], "--db", a, "--record", b)
+    assert rc == 0 and "(dedupe-mlb-twins' to judge, not read here): 2" in out
+    assert "twins 0 · unplayed games 2 · refused 0" in out.splitlines()[-1]
+    for i in (101, 102, 103):
+        patch(world["host"], i, season="2025")
+    add(world["host"], 104, 113, {"mlb_stats_api": "700012"}, status=MatchStatus.STALE_ORPHAN)     # a row long retired
+    rc, out = dry(world, tmp_path)
+    assert rc == 0 and "--match-ids 112,206,207 " in out and "not read here): 0" in out
+    con = sqlite3.connect(world["laptop"])
+    con.execute("UPDATE matches SET season = '2025'")
+    con.commit()
+    con.close()
+    rc, out = dry(world, tmp_path, 1)
+    assert rc == 2 and "--record" in out.splitlines()[-1] and "nothing written" in out.splitlines()[-1], out
+
+
 # ------------------------------------------------------------------------------------------------------- the apply --
 
 def test_the_apply_leaves_the_retired_rows_as_the_laptop_s_commands_left_them(world, tmp_path):
@@ -327,19 +366,14 @@ def test_the_apply_leaves_the_retired_rows_as_the_laptop_s_commands_left_them(wo
         assert host[own]["external_ids"] == {"mlb_stats_api": before[own]["external_ids"]["mlb_stats_api"],
                                              "api_baseball": str(SERVED[own])}
         assert host[game]["external_ids"] == {**laptop[game]["external_ids"], "api_baseball": str(SERVED[game])}
-        for i in (game, own):
-            assert all(host[i][c] == before[i][c] for c in ("status", "utc_date", "home_score", "away_score"))
-    for i in UNPLAYED:                                         # the fallback's note on it is the host's own, and stays
-        assert host[i]["external_ids"].pop("api_baseball_note") == "apisports-unavailable"
-        assert {k: v for k, v in host[i].items() if k != "updated_at"} == {
-            k: v for k, v in laptop[i].items() if k != "updated_at"}
+        for i, may in ((game, {"external_ids"}), (twin, {"external_ids", "status"}),
+                       (own, {"external_ids", "status_raw", "full_time_result"})):
+            assert {c for c in host[i] if host[i][c] != before[i][c]} == may
+    assert all(host[i] == laptop[i] for i in UNPLAYED)
     for t in tables:                                           # none deleted, none added, each where the laptop has it
-        now = rows(world["host"], t)
-        assert set(now) == set(preds[t])
-        assert {i: r["match_id"] for i, r in now.items()} == {
-            i: r["match_id"] for i, r in rows(world["laptop"], t).items()}
+        assert set(rows(world["host"], t)) == set(preds[t])
+        assert rows(world["host"], t) == rows(world["laptop"], t)
     marks = {i: json.loads(r["factor_breakdown"]) for i, r in rows(world["host"], "predictions").items()}
-    assert marks == {i: json.loads(r["factor_breakdown"]) for i, r in rows(world["laptop"], "predictions").items()}
     assert [m.get("dedupe_569", {}).get("from_match") for m in marks.values()] == [102, 112, None, None]
 
 
@@ -449,23 +483,66 @@ def test_a_database_error_is_printed_without_the_statement_s_values(world, tmp_p
     assert everything(world["host"]) == left
 
 
-def _other_pk(path):
-    for i in (101, 102):
-        patch(path, i, put={"mlb_stats_api": "700031"})
+def _both_rows(**kw):
+    return lambda p: [patch(p, i, **kw) for i in (101, 102)]
 
 
-@pytest.mark.parametrize("change, ids, want", [
-    (None, "102,206,207", "fingerprint"),                                  # a row the dry run planned is not named
-    (None, ALL + ",103", "named, and not planned for repair: 103"),
-    (lambda p: patch(p, 111, home_score=3), ALL, "fingerprint"),            # the file moved since the dry run
-    (lambda p: patch(p, 203, away_score=2), ALL, "fingerprint"),            # a game the series' count rests on
-    (_other_pk, ALL, "fingerprint"),
-])
-def test_an_apply_that_is_not_the_dry_run_s_plan_writes_nothing(world, tmp_path, change, ids, want):
+def _history(path):
+    from src.db.database import session_scope
+    from src.db.schema import PredictionHistory
+    with on(path), session_scope() as s:
+        s.add(PredictionHistory(match_id=102, model_version="mlb-v2", computed_at=NOW, home_win_prob=0.5,
+                                away_win_prob=0.5))
+
+
+def _other_prediction(path):
+    from src.db.database import session_scope
+    from src.db.schema import Prediction
+    with on(path), session_scope() as s:
+        s.get(Prediction, 1).id = 99
+
+
+HOUR = timedelta(hours=1)
+MOVED = {                                                        # since the dry run, each alone
+    "the kept row's score": lambda p: patch(p, 111, home_score=3),
+    "the score of the number's game": lambda p: [patch(p, i, home_score=7) for i in (102, 103)],
+    "the twins' game number": _both_rows(put={"mlb_stats_api": "700031"}),
+    "the own row's game number": lambda p: patch(p, 103, put={"mlb_stats_api": "700032"}),
+    "the fallback number": lambda p: patch(p, 102, put={"api_baseball": "899"}),
+    "the time the fallback gave": lambda p: [patch(p, 102, put={"api_baseball_utc": (U + 4 * HOUR).isoformat()}),
+                                             patch(p, 103, utc_date=U + 4 * HOUR)],
+    "the twin's start": lambda p: patch(p, 102, utc_date=U + HOUR),
+    "the kept row's start": lambda p: patch(p, 101, utc_date=U + HOUR),
+    "a reference more": _history,
+    "another prediction": _other_prediction,
+    "what the own row lacks": lambda p: patch(p, 103, status_raw="FT"),
+    "a game of the series": lambda p: patch(p, 203, home_score=2),
+    "an unplayed game's number": lambda p: patch(p, 206, put={"mlb_stats_api": "700033"}),
+    "an unplayed game's start": lambda p: patch(p, 207, utc_date=Z("2026-10-31T00:08")),
+    "an unplayed game numbered": lambda p: patch(p, 206, put={"api_baseball": "826"}),
+}
+
+
+@pytest.mark.parametrize("what", MOVED)
+def test_an_apply_on_a_file_that_moved_since_the_dry_run_writes_nothing(world, tmp_path, what):
     rc, out = dry(world, tmp_path)
     fp = re.search(r"--fingerprint ([0-9a-f]{64})", out)[1]
-    if change:
-        change(world["host"])
+    MOVED[what](world["host"])
+    left = everything(world["host"])
+    rc, out = run(world["host"], "--apply", "--backup", copy(world["host"], tmp_path / "b.db"), "--match-ids", ALL,
+                  "--fingerprint", fp)
+    assert rc == 2 and out.splitlines()[-1].startswith("REFUSED (nothing written): this plan's fingerprint is "), out
+    assert everything(world["host"]) == left
+
+
+@pytest.mark.parametrize("ids, want", [
+    ("102,206,207", "fingerprint"),                                  # a row the dry run planned is not named
+    (ALL + ",103", "named, and not planned for repair: 103"),
+    ("101,103", "named, and not planned for repair: 101, 103"),
+])
+def test_an_apply_that_is_not_the_dry_run_s_plan_writes_nothing(world, tmp_path, ids, want):
+    rc, out = dry(world, tmp_path)
+    fp = re.search(r"--fingerprint ([0-9a-f]{64})", out)[1]
     left = everything(world["host"])
     rc, out = run(world["host"], "--apply", "--backup", copy(world["host"], tmp_path / "b.db"), "--match-ids", ids,
                   "--fingerprint", fp)
@@ -568,6 +645,7 @@ def _both(w):
 
 
 @pytest.mark.parametrize("make, why", [
+    (lambda w: patch(w["host"], 102, pop=["api_baseball"]), "neither row holds a fallback number whose own game"),
     (lambda w: patch(w["host"], 103, status="LIVE"), "neither row holds a fallback number whose own game"),
     (lambda w: patch(w["host"], 103, put={"api_baseball": "899"}), "neither row holds a fallback number whose own"),
     (lambda w: swap(w["host"], 103), "neither row holds a fallback number whose own game"),
@@ -584,6 +662,7 @@ def _both(w):
      "on 102: 103, 104"),
     (_graded, "1 prediction(s) on 102 are graded, against the other game's score"),
     (lambda w: patch(w["laptop"], 101, home_score=8), "the record's row of match 101's game number (101 there) is not"),
+    (lambda w: add(w["laptop"], 104, 101, {"mlb_stats_api": "700001"}), "the record holds 2 live rows of match 101's"),
     (lambda w: patch(w["laptop"], 103, status="POSTPONED"), "the record's row of match 103's game number (103 there)"),
     (lambda w: patch(w["laptop"], 101, status="STALE_ORPHAN"), "the record holds 0 live rows of match 101's game"),
 ])
@@ -609,7 +688,7 @@ def test_a_twin_the_shape_or_the_record_does_not_settle_is_refused_and_named(wor
     (lambda w: patch(w["laptop"], 206, status="SCHEDULED"), "(206 there) is SCHEDULED)"),
     (lambda w: patch(w["laptop"], 206, pop=["mlb_stats_api"]), "the record holds 0 rows of its game number, not one"),
     (lambda w: add(w["laptop"], 208, 206, {"mlb_stats_api": "700206"}), "the record holds 2 rows of its game number"),
-    (lambda w: patch(w["host"], 205, home_score=1, away_score=5), "not decided"),
+    (lambda w: patch(w["host"], 205, home_score=5, away_score=1), "not decided"),
     (lambda w: patch(w["host"], 205, home_score=2, away_score=2), "no receipt 2"),
 ])
 def test_an_unplayed_game_without_both_receipts_stays_as_it_is(world, tmp_path, make, why):
@@ -691,4 +770,7 @@ def test_the_refusals_of_the_command(world, tmp_path):
     import cli
     r = CliRunner().invoke(cli.cli, ["repair-mlb-fallback", "--season", "2026/27", "--db", a, "--record", b])
     assert r.exit_code == 2 and "--season takes the stored MLB season" in r.output
+    gone = tmp_path / "no_such.db"
+    rc, out = run(gone, "--apply", "--backup", a, "--match-ids", "102", "--fingerprint", fp)
+    assert rc == 2 and "no database" in out and not gone.exists()
     assert everything(world["host"]) == left

@@ -439,6 +439,21 @@ def test_with_the_laptops_list_a_comparison_at_another_start_is_said_to_be_left_
         assert ("What we compared when this game had a different start time is left out." in said) is left and ("at the first comparison shown here" in said) is left
 
 
+def test_a_comparison_left_out_at_the_present_start_is_not_called_one_at_another(tmp_path):
+    """The game moved by half an hour, and the host's file at the new start is read first. Its comparison stays out of the
+    table, so the words are "shown here"; the sentence about a different start would be untrue of it."""
+    new = SUN + timedelta(minutes=30)
+    sat = refresh(utc(16, 13, 20), (.525, .258, .217), (.503, .267, .230), ko=new)
+    laptop = at(utc(17, 11, 40), (.544, .250, .206), (.505, .266, .229), mid=71)
+    sun = at(utc(17, 12, 40), (.540, .252, .208), (.504, .266, .230), ko=new)
+    got = tap(tmp_path, tree(**{"2027-01-16": {"soccer_PL_2027-01-16.json": sat, DAY: A}, "2027-01-17": {DAY: sun}}), docs=[laptop],
+              then='out.first=box.innerHTML; press("PL Aldmere v Brackwell"); await settle();')
+    for html in (got["first"], got["after"]):
+        said, rows = part(html)
+        assert html.count("<h3>Aldmere v") == 1 and sorted(rows) == ["2027-01-16T11:05:00.000Z", "2027-01-17T11:40:00.000Z", "2027-01-17T12:40:00.000Z"]
+        assert "is left out" not in said and "at the first comparison shown here" in said
+
+
 def test_a_second_listing_in_the_same_file_leaves_nothing_out(tmp_path):
     """The pair stands twice in Saturday's list: that comparison is in the table, by the listing at this start."""
     sat = {**A, "predictions": A["predictions"] + at(utc(16, 11, 5), (.47, .29, .24), (.5, .27, .23), ko=datetime(2027, 1, 17, 17, 30), mid=7)["predictions"][:1]}

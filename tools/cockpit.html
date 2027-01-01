@@ -3811,7 +3811,7 @@ function mvChanged(g,st){
   const kept=(st.state==="offline"||st.state==="failed")&&st.docs.length>0;      // what an earlier look found still stands on the card, so it stands here too
   if(st.state==="offline"&&!kept) return `<p>The files are read through your GitHub connector, which is not connected in this view, so the earlier comparisons were not looked for.${ask("Try again")}</p>`;
   if(st.state==="failed"&&!kept) return `<p>The earlier comparisons could not be read, so nothing is said of them.${ask("Try again")}</p>`;
-  const {rows,moved:other}=mvPastRows(g), moved=other||st.left, p=g.newest.p, says=[], line=(name,o)=>`<tr><td>${name}</td>${MV_KEYS.map(([k])=>`<td>${mvPct(o[k])}</td>`).join("")}</tr>`;
+  const {rows,moved:other}=mvPastRows(g), moved=other||st.left.length>0, p=g.newest.p, says=[], line=(name,o)=>`<tr><td>${name}</td>${MV_KEYS.map(([k])=>`<td>${mvPct(o[k])}</td>`).join("")}</tr>`;
   let h="";
   if(rows.length<2) h=`<p>${rows.length?`Only one comparison of this game was found, made ${mvWhen(rows[0].at)}, so there is nothing to set beside it.`:"No comparison of this game made before its start was found."}</p>`;
   else{
@@ -3825,7 +3825,7 @@ function mvChanged(g,st){
         return head+line("The model",mvChances(r.p))+line("Bookmakers",mvPrices(r.p))+line("Kalshi",mvKalshi(r.p))+`<tr><td colspan="4" class="note"><div class="mv-wrap">${xs.join(" ")}</div></td></tr></tbody>`; }).join("")+`</table></div>`; }
   if(kept) says.push(`${st.state==="offline"?"Your GitHub connector is not connected in this view, so the":"The"} files could not be read again just now, and a comparison may be missing here.${ask("Try again")}`);
   else if(st.part&&!going) says.push(`Some of the files could not be read, so a comparison may be missing here.${ask("Try again")}`);
-  if(moved) says.push("What we compared when this game had a different start time is left out.");
+  if(other||st.left.some(t=>isFinite(t)&&t!==g.kick)) says.push("What we compared when this game had a different start time is left out.");
   says.push("We keep each day's list as it was last written, and the comparison made just before each kick-off, so one made in between may be missing here.");
   if(going) says.push(`<span class="mv-look" tabindex="-1">${looking}</span>`);
   else if(isFinite(st.at)) says.push(`These were looked for at ${mvWhen(st.at)}. One made since ${rows.some(r=>r.at>st.at)?"may be missing":"is not"} here.${kept||st.part?"":ask("Look again")}`);
@@ -3998,10 +3998,10 @@ function mvOnce(path){ const m=modelPastRead; if(!(path.split("/")[1]<new Date(D
 async function modelFindPast(key,again){
   // two cards can name one pair of teams, where a game is listed again under another id or start: each start's files are looked for
   const games=()=>mvGames(mvRows(mvAllDocs())).filter(x=>mvKey(x)===key&&isFinite(x.kick)), its=games(), c=its.length&&MODEL_COMPETITIONS[its[0].comp], had=modelPast[key]; if(!c||!c.day||(had||{}).state==="reading") return;
-  // what was found stands until the next load, each writing of a file once. `short`: a file of this look did not read. `left`: one
-  // gives the pair at another start alone, and nothing read before it says that it is the same game
-  const st=modelPast[key]={state:"reading",docs:had?had.docs:[],part:false,short:!!had&&had.short,left:!!had&&had.left,at:had?had.at:NaN}, found=[], left=[], live=()=>modelPast[key]===st, day=ms=>new Date(ms).toISOString().slice(0,10);
-  const end=state=>{ if(!live()) return; if(state==="done"){ st.docs=found.concat(st.docs.filter(d=>!found.some(x=>x.name===d.name&&x.doc.exported_at===d.doc.exported_at))); st.short=st.part; st.left=left.length>0; st.at=Date.now(); }
+  // what was found stands until the next load, each writing of a file once. `short`: a file of this look did not read. `left`: the
+  // starts of the pair's rows in a file of this look that kept none of them, as nothing read before it says that one is this game's
+  const st=modelPast[key]={state:"reading",docs:had?had.docs:[],part:false,short:!!had&&had.short,left:had?had.left:[],at:had?had.at:NaN}, found=[], left=[], live=()=>modelPast[key]===st, day=ms=>new Date(ms).toISOString().slice(0,10);
+  const end=state=>{ if(!live()) return; if(state==="done"){ st.docs=found.concat(st.docs.filter(d=>!found.some(x=>x.name===d.name&&x.doc.exported_at===d.doc.exported_at))); st.short=st.part; st.left=left; st.at=Date.now(); }
     st.state=state; drawModelCards(); drawModelLast(); if(!$("boardView").hidden) renderBoard(); },      // what it found is said of a game on all three
     // each look starts from the loaded files: from what a look found, a second one could take another start's row for a second game (#1448)
     known=mvRows(modelDocs), skip=(e,own)=>{ console.log("model view: an earlier comparison", e); st.part=st.part||own; return !!(e&&e.late); };      // after one call that is never answered no other is made
@@ -4022,7 +4022,7 @@ async function modelFindPast(key,again){
         // a game that this file marks: the run before its own start can have lifted the mark, so it is read too
         const marked=doc.predictions.filter(p=>p&&mvMarked(p)).map(p=>utcMs(p.utc_date)); for(const [n,x] of runs) if(wanted(n,marked)&&!paths.includes(x)) paths.push(x);
         const predictions=doc.predictions.filter(p=>p&&typeof p==="object"&&(known.some(r=>mvSame(p,r.p))||found.some(d=>d.doc.predictions.some(q=>mvSame(p,q))))); read++;
-        if(doc.predictions.some(pair)&&!predictions.some(pair)) left.push(path);
+        if(!predictions.some(pair)) for(const p of doc.predictions.filter(pair)) left.push(utcMs(p.utc_date));
         if(predictions.length||doc.closing) found.push({name:path,doc:{engine:doc.engine,certification:doc.certification,sport:doc.sport,competition_code:doc.competition_code,desk_meta:doc.desk_meta,exported_at:doc.exported_at,closing:doc.closing,predictions}}); }catch(e){ if(skip(e,wanted(path.split("/").pop(),its.map(g=>g.kick)))) break; } }      // another game's run is no gap of this one's
     end(st.part&&!read?"failed":"done");
     if(live()&&!again&&games().some(x=>!its.some(g=>g.kick===x.kick))) return modelFindPast(key,true);      // a file found moved the start: that start's own files, once

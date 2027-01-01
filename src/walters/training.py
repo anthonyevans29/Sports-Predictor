@@ -1529,6 +1529,20 @@ class LegacySoccerImproveRefused(RuntimeError):
     promotion): the legacy loop is not a soccer path any more."""
 
 
+MLB_IMPROVE_REFUSAL = (
+    "legacy `improve --sport mlb` is REFUSED (addendum 736 item 2; #1310): its candidate was trained "
+    "on its own holdout, so it was never a gate. An MLB model change goes through a declared candidate "
+    "and its gate (bar: 0.0050 log-loss). Nothing was evaluated, trained, compared or written.")
+
+MLB_RATIFY_REFUSAL = (
+    "`ratify-candidate --sport mlb` is REFUSED (addendum 736 item 2; #1310): the legacy improve loop "
+    "that held its candidates was never a gate, so none is ratified. Nothing was read or written.")
+
+
+class LegacyMlbImproveRefused(RuntimeError):
+    """Raised by improve() and ratify_candidate() for MLB BEFORE any read or write (736 item 2(b))."""
+
+
 def improve(
     sport: Sport = Sport.SOCCER,
     holdout_days: int = DEFAULT_HOLDOUT_DAYS,
@@ -1554,6 +1568,9 @@ def improve(
     # P1-1 (#209): refused before the first write below (evaluate_finished)
     if sport == Sport.SOCCER:
         raise LegacySoccerImproveRefused(SOCCER_IMPROVE_REFUSAL)
+    # 736 item 2(b): refused before the first write below (evaluate_finished)
+    if sport == Sport.MLB:
+        raise LegacyMlbImproveRefused(MLB_IMPROVE_REFUSAL)
 
     # Step 1: bring evaluation up to date
     evaluate_finished(sport=sport)
@@ -1838,6 +1855,8 @@ def ratify_candidate(sport: Sport, version: str) -> str:
     baseline that has since changed is stale and must be re-earned. Returns
     the receipt line; raises ValueError on refusal (nothing is written).
     """
+    if sport == Sport.MLB:
+        raise LegacyMlbImproveRefused(MLB_RATIFY_REFUSAL)
     with session_scope() as s:
         mv = s.execute(
             select(ModelVersion).where(

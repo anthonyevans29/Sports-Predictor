@@ -477,9 +477,10 @@ Which machine runs item 5's readout (ARCHITECT 2026-10-18, addendum 128 item 1(a
    3. **The command:** `python deploy/hosting/laptop_routine.py`, with `--weekly` when the block runs the weekly pass. It refuses
       (exit 2, nothing run) when `desk_policy.not_laptop_reason()` is not None, printing the reason (461 item 2(d)),
       prints the UTC dates it resolved, runs each step on the checkout's `cli.py` in order, a failing step never
-      stopping the next, and writes one receipt line per step and one for the run. The daily list is 16 steps (451 item
-      3(d) less its step 2, renumbered in the same order, 461 item 2(a); `DAILY` in the module): MLB's `sync-matches`
-      (2026-10-15 to tomorrow), `evaluate`, `improve --hold-on-pass`, `export-results` and `sync-kalshi`; NBA and NCAAMB
+      stopping the next, and writes one receipt line per step and one for the run. The daily list is 15 steps (451 item
+      3(d) less its step 2, renumbered in the same order, 461 item 2(a), less step 3, `improve`, which left it by
+      addendum 736 item 2(c), the other numbers kept; `DAILY` in the module): MLB's `sync-matches`
+      (2026-10-15 to tomorrow), `evaluate`, `export-results` and `sync-kalshi`; NBA and NCAAMB
       `sync-matches` one day at a time (today-2, yesterday, today, tomorrow), 6 seconds after each day; NCAA
       `sync-teams`, `sync-matches` today-8 to yesterday and the `dedupe-matches --orphans --sample 30` dry run; NHL
       `sync-matches` one day at a time (yesterday, today, tomorrow), `export-fixtures --competition NHL` and
@@ -498,17 +499,14 @@ Which machine runs item 5's readout (ARCHITECT 2026-10-18, addendum 128 item 1(a
       step whose output could not be read whole included: "unreceipted in 461 item 3(d)'s sense; the run exits 1 and
       the receipt says why", addendum 469 item 5(2)); 2 for the refusal, nothing run.
       IT COUNTS EXITS, NOT OUTCOMES (ARCHITECT 2026-11-23, addendum 479 item 1; finding #1102): a step that exits 0
-      may still have failed. Seven of the twelve commands can end a real failure with exit 0: `sync-kalshi`,
+      may still have failed. Seven of the eleven commands can end a real failure with exit 0: `sync-kalshi`,
       `sync-kalshi-atp`, `sync-kalshi-wta`, `sync-matches`, `sync-teams`, `nhl-goalie-sync` and
       `results-tally` (the module's docstring names what each lets through).
       `dedupe-matches` is no longer one of them since #1145 (addendum 497 item 2 step (1)): a provider read that
       failed prints `dedupe-matches: N unresolved (provider read failed): <ids>` as its last line and exits 1, so step
       10 and the routine may read exit 1; a team with no provider id is a classification, counted on its own line,
-      exit 0 (497 Q8). `improve` is no longer one of them since #1210 (addendum 497 item 2 step (2)): a model it
-      cannot score on the holdout prints `improve: could not score one of the models on the holdout (N games):
-      <which>` as its last line and exits 1, so step 3 and the routine may read exit 1; a holdout under 30 games is a
-      routine state, `improve: nothing to compare (holdout too small: N < 30 games)`, exit 0 (497 Q1, Q5); a REJECTED
-      verdict stays exit 0. `export-results` (step 4, the mlb MLB call) is no longer one of them since #1212 (addendum 497
+      exit 0 (497 Q8). `improve` (step 3) left the list (addendum 736 item 2(c)): `improve --sport mlb` refuses before
+      its first write, exit 2 (736 item 2(b)). `export-results` (step 4, the mlb MLB call) is no longer one of them since #1212 (addendum 497
       item 2 step (3)): a slate day whose results export raised prints `export-results: N slate day(s) failed (results
       export raised) for mlb MLB: <dates>` as its last line and exits 1, so step 4 and the routine may read exit 1; a
       day with no graded game is a routine state, `No graded games for <day> (not evaluated yet, or none that day).`,
@@ -517,8 +515,8 @@ Which machine runs item 5's readout (ARCHITECT 2026-10-18, addendum 128 item 1(a
       outcomes: a step that exits 0 may still have failed (see #1102)". The architect reads each step's own lines in
       the console (479 item 1(c)); no exit is changed (479 item 2).
    4. **The MLB orphan dry run:** `retire-orphans --competition MLB --season 2026` (no `--apply`), by hand, in the
-      block, after the command returns (461 item 2(a); no file under deploy/hosting names it). Five MLB steps stay in the command through the off-season, and this sixth is the
-      architect's (451 item 3(f) 7, amended).
+      block, after the command returns (461 item 2(a); no file under deploy/hosting names it). Four MLB steps stay in the command through the off-season (five before
+      `improve` left it, addendum 736 item 2(c)), and this sixth is the architect's (451 item 3(f) 7, amended).
 
    The block's own reads and writes stay in the architect's block, which places them (451 item 3(c) names them and
    gives them no position): the roadmap read, the mirror push

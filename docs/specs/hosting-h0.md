@@ -2,6 +2,11 @@
 
 **Status (2026-09-27): RULED — see `docs/specs/hosting-h1.md` for the rulings record and the H1 runbook; D1-D6 fixed on main (`dbd9322`). Original draft text below, unchanged.**
 
+**Since 2027-01-01 (#1325; ARCHITECT, addendum 736 item 2) the draft's `improve --sport mlb` is history:** the command
+refuses (exit 2, one line, nothing written), `ratify-candidate --sport mlb` refuses too, and mlb-morning has no
+`improve` step. That is the step in the `sp-mlb-morning` row, both H0-5 entries and the two receipt examples below,
+which keep their text.
+
 ~~Status: DRAFT for architect review — not a decision.~~ Nothing here is
 built, bought, or scheduled. Every open choice is marked
 **ARCHITECT-RULE** and collected at the end. Written 2026-09-26 from the

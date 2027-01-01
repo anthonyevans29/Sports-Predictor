@@ -1,6 +1,10 @@
 """
 Input-candidate evaluation — the widened candidate-generation axis for `improve`.
 
+NOT RUN TODAY: its one caller is `improve --sport mlb` (cli.py), which refuses before its first step (ARCHITECT,
+addendum 736 item 2(b), #1310). The code stays as it is (addendum 844 item 1(c) Q3). What follows is the design as it
+was written for the loop; a new input today is a declared candidate with its own gate.
+
 The insight (Anthony's): "we never promote" and "we can't test inputs" are the
 SAME problem — the improve loop only proposes one candidate (same structure,
 retrained). This widens it: candidates may now differ from production by

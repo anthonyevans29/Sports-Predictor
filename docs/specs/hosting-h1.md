@@ -56,6 +56,11 @@ set by `SP_IMPROVE_HOLD_ON_PASS=1`, which the chain template sets.
   production (otherwise the verdict is stale and refused).
 - Without the flag, laptop behaviour is byte-identical. The gate
   (threshold, holdout, scoring) is unchanged either way.
+- **None of this runs since #1325 (ARCHITECT, addendum 736 item 2, on `main`
+  from 2027-01-01).** `improve --sport mlb` and `ratify-candidate --sport mlb`
+  refuse (exit 2, one line, nothing written), soccer's `improve` has refused
+  since #209, and mlb-morning has no `improve` step. The variable stays in the
+  chain template and does nothing: the refusal comes first.
 
 ### Schedule (host TZ = UTC; zoned lines follow their zone's DST)
 
@@ -63,7 +68,7 @@ set by `SP_IMPROVE_HOLD_ON_PASS=1`, which the chain template sets.
 |---|---|---|---|
 | sp-backup | (daily .backup) | daily 09:30 UTC | — |
 | sp-availability-daily | availability-daily (ARCHITECT 2026-11-04, addendum 252 item 3(a); 259 item 2(d)): one step, `availability-nflverse --season 2026`, the nflverse depth-chart release file into the availability record (a conditional GET; UNMETERED: github.com, never api-sports); inside no other chain; `go_on`: its failure is receipted and paged as a sync-step failure, stopping nothing; needs `migrate_availability_record.py` run (else it refuses, exit 2, and pages); enabled only by the architect's block (252 item 7) | daily 08:45 UTC | — |
-| sp-mlb-morning | mlb-morning (improve HOLDS on PASS; results-tally last) | daily 09:45 UTC | daily |
+| sp-mlb-morning | mlb-morning (no `improve` step since #1325, addendum 736 item 2(c); results-tally last) | daily 09:45 UTC | daily |
 | sp-soccer-morning-after | soccer-morning-after: after `evaluate --sport soccer`, `export-results --sport soccer --competition PL --days 7` (ARCHITECT 2026-11-08, addendum 294 item D: the seven slate days ending yesterday, each day with a graded game written, yesterday's always; this timer runs Sun/Mon/Tue, sp-pl-midweek-grade runs the same export Wed/Thu/Fri (addendum 669 item 3; enabled on the host 2026-12-28, addendum 824 item 2), and no timer runs it on Saturday); after every sync the bare `export-soccer-expansion-shadow` (ARCHITECT 2026-10-30, addendum 185 D2: the shadow export closes every soccer sync chain; rows until the next chain's export: its fire + `EXPORT_WINDOW_MARGIN`, 2 h, addendum 188 item 4; each run its own new file), then, LAST, `results-tally --host-export` (addendum 230 item 2(b), 289 item 3: exports/RESULTS.md + exports/results_tally.json, the DB mode=ro, mirrored) | Sun/Mon/Tue 09:50 UTC | daily |
 | sp-pl-midweek-grade | pl-midweek-grade (ARCHITECT 2026-12-07, addendum 669 item 3; Form C of 650 item 3; H0-10 as amended): the Premier League's midweek grading run, morning-after's PL steps alone: `sync-matches --competition PL --season 2026/27`, `evaluate --sport soccer`, `export-results --sport soccer --competition PL --days 7`, then, LAST, `results-tally --host-export`; no shadow export, no expansion league, no `go_on`; off SYNC_CHAIN_TIMERS, its name outside the `sp-soccer-*` glob (669 item 3 Q1); on T11's TIMERS_BY_BLOCK, enabled only by the architect's OPERATOR block after a tag carries it. ENABLED on the host 2026-12-28 at 13:13Z by that block on v1.6.16 (e72c1edd), and off THE HELD LIST (ARCHITECT 2026-12-28, addendum 824 item 2); it keeps its `TIMERS_BY_BLOCK` class (356 item 2) | Wed/Thu/Fri 09:50 UTC | daily |
 | sp-nfl-grade | nfl-grade | Mon/Tue/Fri 10:00 UTC | daily |
@@ -1892,12 +1897,16 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
   `sudo systemctl start sp-soccer-refresh.service; journalctl -u sp-soccer-refresh -n 80 --no-pager`.
   A fresh prerefresh `.backup` is taken first, and a failed backup stops
   it. A REJECTION is stop-and-investigate.
-- **A held PASS (H0-5).**
-  - You get a page (or see a `page` receipt): `SP-PAGE: improve --sport mlb PASS HELD`.
-  - Review it with the architect.
-  - To ratify: `sudo -u sp venv/bin/python cli.py ratify-candidate --sport mlb --version <v> --yes`.
-  - Otherwise leave it held. The next morning's candidate is gated against
-    the same production.
+- **A held PASS (H0-5): there is none any more** (ARCHITECT, addendum 736
+  item 2, #1325).
+  - `improve --sport mlb` refuses before it evaluates, trains or compares
+    (exit 2, one line), so no page `SP-PAGE: improve --sport mlb PASS HELD`
+    comes from a release that carries #1325.
+  - `ratify-candidate --sport mlb` refuses too (exit 2, one line): "the legacy
+    improve loop that held its candidates was never a gate, so none is
+    ratified".
+  - If such a page ever comes, the host runs a release from before #1325.
+    Ratify nothing; review it with the architect.
 - **Deploying a release** (release model, 2026-09-30: `main` = BETA,
   production = tags; docs/RELEASES.md). TERMINAL (host):
   `sudo -u sp venv/bin/python deploy/hosting/sp_deploy.py [--tag vX.Y.Z]`.

@@ -234,3 +234,27 @@ def test_soccer_improve_is_unchanged(spies):
     with pytest.raises(tr.LegacySoccerImproveRefused):
         tr.improve(sport=Sport.SOCCER)
     assert spies == []
+
+
+def test_the_texts_say_that_the_loop_is_refused(monkeypatch):
+    """ARCHITECT, addendum 844 item 1(c) Q4 (#1426): the help texts, train's hint and the two page texts tell a reader
+    that improve refuses, where they told him to run it."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import cli
+    from src.web.routes.admin import ACTIONS
+
+    def out(*args):
+        res = CliRunner().invoke(cli.cli, list(args))
+        assert res.exit_code == 0, res.output
+        return " ".join(res.output.split())
+
+    assert "REFUSED for both sports, exit 2, nothing written" in out("improve", "--help")
+    assert "REFUSED for MLB" in out("ratify-candidate", "--help")
+    monkeypatch.setattr(tr, "train_fresh", lambda **kw: SimpleNamespace(version="v0-test", train_size=1))
+    hint = out("train", "--sport", "mlb")
+    assert "It stays a candidate" in hint and "cli.py improve" not in hint
+    assert ACTIONS["improve"]["description"].startswith("Refused for both sports")
+    page = (Path(cli.__file__).parent / "src/web/templates/predictions.html").read_text(encoding="utf-8")
+    assert "train + improve" not in page and "its improve job is refused for both sports" in page

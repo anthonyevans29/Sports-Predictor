@@ -205,7 +205,7 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 
 <div class="card">
   <div class="row">
-    <div><label>Predictions exports (JSON — select ALL of today's files, any sports; coverage_&lt;date&gt;.json feeds the Today and Model tabs)</label><br>
+    <div><label>Predictions exports (JSON — select ALL of today's files, any sports; coverage_&lt;date&gt;.json feeds the Today and Model tabs; window_24h.json the Next 24h and Model tabs)</label><br>
       <input type="file" id="predFile" accept=".json" multiple></div>
     <div><label>GPT feedback (optional, .txt — for side-by-side reading)</label><br>
       <input type="file" id="gptFile" accept=".txt,.md"></div>
@@ -3187,11 +3187,22 @@ function todayFailed(msg){
   $("todayEtas").innerHTML=""; $("todayEtas").hidden=true;
 }
 
+// An hourly card among the files goes to its own reader, as the connector's buttons send it (ARCHITECT 2026-12-31, addendum
+// 867 item 1(d)): "so that a hold which only the card carries is seen on every way in". It is known by that reader's own
+// test, never by its name; the name goes with it, since the folder says whose ids they are.
+function takeWindowCards(fs,did){
+  const cards=[], rest=fs.filter(f=>{ let doc=null; try{ doc=JSON.parse(f.text); }catch(e){ return true; }   // the slate path reports a file it cannot read
+    if(!doc||!doc.window||!Array.isArray(doc.fixtures)) return true;
+    cards.push({at:String(doc.exported_at||""),f}); return false; });
+  cards.sort((a,b)=>a.at.localeCompare(b.at));            // of several, the Next 24h tab is left with the newest
+  for(const {f} of cards) if(ingestWindowText(f.text,f.name)) did.cards++;
+  return rest;
+}
 // One load path for picked files and the exports mirror (F2.5): [{name, text}]. Returns what THIS load did (#589
 // review): {coverage: the coverage_v1 files it took, coverageError: why the Today tab could not draw the one shown
-// (null when it did), slate: whether the slate path ran, refused: the files it refused without desk blocks}.
+// (null when it did), cards: the hourly cards their own reader took, slate: whether the slate path ran, refused: the files it refused without desk blocks}.
 async function loadDocs(fs){
-  const did={coverage:0,coverageError:null,slate:false,refused:[]};
+  const did={coverage:0,coverageError:null,cards:0,slate:false,refused:[]};
   if(!fs.length)return did;
   keepModelCalledOff();                  // the Model view (#1266): before the files loaded are replaced
   const cov=takeCoverage(fs);            // TODAY (#589): coverage_v1 files leave the batch first, on their own path
@@ -3199,8 +3210,8 @@ async function loadDocs(fs){
   // a coverage file the page cannot draw never stops the load: its error goes to the Today summary and the slate
   // picked with it loads as ever (#589 review)
   if(cov.taken){ try{ renderToday(); }catch(e){ did.coverageError=(e&&e.message)||String(e); todayFailed(did.coverageError); } }
-  fs=cov.rest;
-  if(!fs.length){ setTab("today"); return did; }   // a coverage file alone: the loaded slate is never reset
+  fs=takeWindowCards(cov.rest,did);
+  if(!fs.length){ setTab(cov.taken?"today":"next"); return did; }   // a coverage file or an hourly card alone: the loaded slate is never reset
   rows=[]; shadowRows=[]; fileParlays=null; refusedFiles=[]; fileMetas=[]; modelDocs=[]; const sports=new Set();
   did.slate=true;
   for(const f of fs){
@@ -3230,6 +3241,9 @@ async function loadDocs(fs){
   did.refused=refusedFiles.slice();
   return did;
 }
+// the hourly card is written under one name all day: a browser says nothing of a file picked again under its own path
+// unless the last choice was cleared
+$("predFile").addEventListener("click",e=>{ e.target.value=""; });
 $("predFile").addEventListener("change",async e=>{
   const fs=Array.from(e.target.files); if(!fs.length)return;
   const did=await loadDocs(await Promise.all(fs.map(async f=>({name:f.name,text:await f.text()}))));
@@ -3239,7 +3253,7 @@ $("predFile").addEventListener("change",async e=>{
 // that fetches host/latest/* via the GitHub API with a fine-grained read-only
 // token the operator pastes once (stored in the browser, never in a file). Desk
 // files only (F1c)." Files without desk blocks are refused by loadDocs, as for
-// picked files; the token and repo live in localStorage only.
+// picked files, and an hourly card goes to its own reader; the token and repo live in localStorage only.
 const MIRROR_TOKEN_KEY="bd_mirror_token", MIRROR_REPO_KEY="bd_mirror_repo",
       MIRROR_REPO_DEFAULT="anthonyevans29/Sports-Predictor-exports";
 function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
@@ -3265,6 +3279,7 @@ async function loadLatestFromHost(){
     $("mirrorNote").textContent=`Loaded ${docs.length} file(s) from ${repo} host/latest`
       +(did.coverage?` · ${did.coverage} coverage file${did.coverage===1?"":"s"} on the Today tab`
         +(did.coverageError?` (not rendered: ${did.coverageError})`:""):"")
+      +` · window card ${did.cards}`      // said at 0 too, as the connector's note does: no card read, no hold that only it carries
       +(did.refused.length?` · ${did.refused.length} without desk blocks refused`:"");
   }catch(e){ $("mirrorNote").textContent=`Fetch failed: ${(e&&e.message)||e}`; }
 }

@@ -5,11 +5,14 @@ the GitHub API with a fine-grained read-only token the operator pastes once
 (stored in the browser, never in a file). Desk files only (F1c)."
 
 api.github.com is ROUTED inside the headless browser (no network): a listing of
-host/latest with a desk file, a legacy (no-desk) predictions file and a non-JSON file.
+host/latest with a desk file, a legacy (no-desk) predictions file, the hourly card and a non-JSON file.
 - the pasted token goes to localStorage, is cleared from the input, and is
   sent as a Bearer header; the default repo is Sports-Predictor-exports;
 - the desk file loads through the same path as picked files; the file without
   desk blocks is refused (F1c); non-JSON entries are not fetched;
+- the hourly card goes to its own reader (addendum 867 item 1(d)): it is on the Next 24h tab, it is not among
+  the files refused, and the note counts it. Picked by itself with the prediction-file picker, it opens that tab
+  and leaves the slate. The next hour's card, under the same path, is read too;
 - a load of host/latest/coverage.json alone (the Today tab's coverage_v1 file,
   #589) leaves the slate and its note says what THAT load did: the coverage
   file, and no refusal carried over from the load before it;
@@ -22,6 +25,7 @@ import http.server
 import json
 import os
 import sys
+import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -53,10 +57,15 @@ COV = {"kind": "coverage_v1", "date": NOW.strftime("%Y-%m-%d"), "now": NOW.strft
        "now_et": "", "competitions": [], "gaps": [], "roadmap": [], "roadmap_unread": None}
 
 
+CARD = {"exported_at": NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), "window": {"hours": 24}, "count": 1, "fixtures": [
+    {"match_id": 7, "competition": "NHL", "family": "NHL", "utc_date": D1, "status": "scheduled",
+     "home_team": "Boston Bruins", "away_team": "Toronto Maple Leafs"}]}
+
+
 def main():
     desk = cdf.desk_files({"nfl.json": NFL}, NOW, parlays=False)["nfl.json"]
     files = {"nfl_predictions.json": json.dumps(desk), "nfl_legacy.json": json.dumps(NFL),   # no desk blocks
-             "RESULTS.md": "# x"}
+             "window_24h.json": json.dumps(CARD), "RESULTS.md": "# x"}
     seen = {"auth": set(), "fetched": []}
     status = {"code": 200}
 
@@ -97,8 +106,32 @@ def main():
               str(seen["auth"]))
         check("non-JSON entries are not fetched", "RESULTS.md" not in seen["fetched"], str(seen["fetched"]))
         check("desk file loaded through the normal path; the non-desk file refused (F1c)",
-              "Loaded 2 file(s)" in note and "1 without desk blocks refused" in note
+              "Loaded 3 file(s)" in note and "1 without desk blocks refused" in note
               and page.evaluate("rows.length") == 1, note)
+        games = "[...document.querySelectorAll('#nextTable tbody tr')].map(t => t.children[2].textContent)"
+        check("the hourly card is on the Next 24h tab, and the note counts it",
+              page.evaluate(games) == ["Toronto Maple Leafs @ Boston Bruins"] and "· window card 1" in note, note)
+        other = os.path.join(tempfile.mkdtemp(prefix="cockpit-mirror-"), "window_24h.json")
+        with open(other, "w") as f:
+            json.dump({**CARD, "fixtures": [{**CARD["fixtures"][0], "home_team": "Dallas Stars"}]}, f)
+        cdp = page.context.new_cdp_session(page)               # the browser's own choice of a file: the script sends no event of its own
+
+        def pick(path):
+            with page.expect_file_chooser():
+                page.click("#predFile")
+            node = cdp.send("Runtime.evaluate", {"expression": "document.getElementById('predFile')"})["result"]["objectId"]
+            cdp.send("DOM.setFileInputFiles", {"objectId": node, "files": [path]})
+        pick(other)
+        page.wait_for_function("!document.getElementById('nextView').hidden")
+        check("picked by itself among the prediction files, a card opens its own tab and leaves the slate",
+              page.evaluate(games) == ["Toronto Maple Leafs @ Dallas Stars"] and page.evaluate("rows.length") == 1
+              and page.evaluate("refusedFiles.length") == 1, str(page.evaluate(games)))
+        with open(other, "w") as f:
+            json.dump({**CARD, "fixtures": [{**CARD["fixtures"][0], "home_team": "Chicago Blackhawks"}]}, f)
+        pick(other)
+        page.wait_for_timeout(500)
+        check("the next hour's card under the same path is read", page.evaluate(games) == ["Toronto Maple Leafs @ Chicago Blackhawks"],
+              str(page.evaluate(games)))
         # a coverage-only load (#589 review): the note is this load's, never the previous load's refusals
         files.clear()
         files["coverage.json"] = json.dumps(COV)

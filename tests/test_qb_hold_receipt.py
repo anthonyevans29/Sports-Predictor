@@ -1197,7 +1197,8 @@ def test_the_fixture_is_the_cockpits_import_shape():
     "ticker" but not "event" (market_ticker: the MARKET ticker), `opened`/`closed` the raw open/close timestamps, the
     date only in the ticker (parseTicker), sideFields' keys for a sport ticker. The fixture is that shape exactly."""
     html = COCKPIT.read_text()
-    assert 'new Blob([JSON.stringify(loadLedger(),null,1)]' in html               # the export: the ledger as held
+    # the export: the ledger as held, and beside its own keys one section more, what merges set aside (addendum 847 item 3(a))
+    assert 'JSON.stringify({...L,set_aside:o},null,1)' in html and "new Blob([txt]" in html
     imp = html[html.index("function importKalshiCSV("):html.index("function mveLegs(")]
     lit = re.search(r"const fx=(\{.*?\.\.\.p\});", imp, re.S).group(1)
     assert _js_keys(lit) == list(IMPORT_KEYS), _js_keys(lit)

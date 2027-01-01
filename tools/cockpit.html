@@ -305,7 +305,7 @@ details.sig pre{max-height:220px;margin:6px 0 0}
 <div id="ledgerView" hidden>
   <div class="card">
     <h2 style="margin-top:0">Ledger <span class="note">bd_ledger_v1 · fair-odds P&amp;L, pre-fee · <span id="ledgerStoreNote">store: this browser (the private store is loading…)</span></span></h2>
-    <div class="note" id="ledgerWarn" role="alert" hidden style="margin-bottom:8px;color:var(--warn);font-weight:600;white-space:pre-line"><span id="ledgerWarnText"></span> <button id="ledgerWarnBtn" class="ghost" title="Hides it here at once, and saves, so that every other device hears of it">Dismiss</button></div>
+    <div class="note" id="ledgerWarn" role="alert" aria-atomic="false" hidden style="margin-bottom:8px;color:var(--warn);font-weight:600"></div>
     <div class="note" id="ledgerKept" style="margin-bottom:8px"></div>
     <div class="note" id="ledgerExportsLine" style="margin-bottom:8px" title="ARCHITECT 2026-10-18, addendum 125 item 4 (#544): no --desk export reads a ledger summary; counts_source default 0 is the permanent reading. ARCHITECT 2026-11-01, addendum 197 item 2: a loaded v1.1 file keeps the pinned line (postseason rows sized at half until v1.2); a loaded v1.2 file shows the v1.2 line (the unit is a fraction of the pool, addendum 179); none loaded: the Cockpit's own policy's">exports read no ledger summary; policy v1.2: the unit is a fraction of the pool (addendum 179); v1.1's postseason half-sizing no longer applies</div>
     <div class="row">
@@ -901,7 +901,7 @@ const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
 // number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1447 · 2026-12-31";
+const COCKPIT_BUILD="1443 · 2026-12-31";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -976,12 +976,14 @@ function better(a,b){
   if(g(a)!==g(b)) return g(a)>g(b)?a:b;
   return (b.log_date||"")<(a.log_date||"")?b:a;
 }
-function enforceLedger(L){
+// meet (847 2(d)): at a merge and an import the two copies of one position meet before one of them is dropped; which one is
+// kept is this rule's in every case
+function enforceLedger(L,meet){
   const d={exact:0,relogged:0,fills:0};
   const pass=(keyFn,field)=>{
     const m=new Map();
     for(const c of L.calls){ const k=keyFn(c), cur=m.get(k);
-      if(!cur) m.set(k,c); else { m.set(k,better(cur,c)); d[field]++; } }
+      if(!cur) m.set(k,c); else { const keep=better(cur,c); m.set(k,meet?meet(keep,keep===cur?c:cur):keep); d[field]++; } }
     L.calls=[...m.values()];
   };
   pass(callKey,"exact");
@@ -1000,14 +1002,19 @@ function dedupeNote(d){
 // report). opts.relog: fresh captures — a position already captured on an
 // earlier day is REPRICED in place (price context updated; its id, first
 // log_date and parlay ticket id stay; last_logged records the re-log), never
-// added twice. opts.incoming: an imported graded call may replace an open
-// one; an open one never downgrades graded.
+// added twice. opts.incoming: an imported call meets the stored one by the
+// store merge's own rule (834 1(e), ledgerPick): the later stamp, and a grade,
+// a fill or an execution never goes back; here a grade, on either side, stands
+// over a void too, as before (a parlay ticket that both settled stands as the
+// later one did, whole). Equal stamps, or none: the file's (a ledger
+// corrected by hand in its export). `lost`: the versions not kept that held one
+// of these.
 function upsertCalls(L,fresh,opts){
   opts=opts||{};
   const idx=new Map(), pos=new Map();
   L.calls.forEach((c,i)=>{ const k=callKey(c); if(!idx.has(k)) idx.set(k,i);
     const p=instKey(c); if(!pos.has(p)) pos.set(p,i); });
-  let added=0,updated=0,kept=0,repriced=0;
+  let added=0,updated=0,kept=0,repriced=0,untold=0; const lost=[], again=new Map(), whole=opts.incoming?ledgerTickets(fresh,L.calls):null;
   // addendum 114 item 1 ("never substituted into the ticket"), on a later-day re-log of a stored ticket: a fresh leg that
   // misses the position index because its game moved more than the hour (movedLeg) is that leg's moved game, never a
   // ticket of its own (P-<day2>-<the same signature>). Its stored leg: the same game, pick and ticket signature, and the
@@ -1030,13 +1037,15 @@ function upsertCalls(L,fresh,opts){
     if(!idx.has(k)){
       idx.set(k,L.calls.length); pos.set(instKey(c),L.calls.length);
       L.calls.push(opts.relog?stampTiming(c,c,true):c); added++; continue; }
-    const i=idx.get(k), cur=L.calls[i];
-    if((cur.status==="graded"||pushedLeg(cur)||movedLeg(cur,c))&&c.status!=="graded"){kept++;}   // graded history is never rewritten
-    else if(opts.incoming&&JSON.stringify(cur)===JSON.stringify({...c,id:cur.id})){kept++;}
-    else if(opts.incoming){L.calls[i]={...c,id:cur.id,updated_at:c.updated_at>cur.updated_at?c.updated_at:cur.updated_at};updated++;}   // #1399: so the save stamps it later than the call it replaces
+    const i=idx.get(k), cur=L.calls[i], hold=(cur.status==="graded"||pushedLeg(cur)||movedLeg(cur,c))&&c.status!=="graded";   // graded history is never rewritten
+    if(opts.incoming){ const f={...c,id:cur.id}, p=ledgerPick(f,cur,"calls",movedLeg(cur,c)?cur:null,whole.get(c.parlay_id)); lost.push(...p.lost);
+      if(p.conflict&&ledgerUntold(f,cur)) untold++; if(p.plain) again.set(p.x,{...p,s:f,l:cur});
+      if(ledgerRecBody(p.x)===ledgerRecBody(cur)){ kept++; if(!p.conflict&&p.x.updated_at) cur.updated_at=p.x.updated_at; }      // the same record keeps the later of the two stamps, as at a merge (#1399); one the file differs from keeps its own
+      else { L.calls[i]=p.x; updated++; } }      // the save stamps it later still
+    else if(hold){kept++;}
     else {L.calls[i]=reopened(stampTiming({...cur,...c,id:cur.id},c,false));updated++;}
   }
-  return {added,updated,kept,repriced};
+  ledgerTicketsAgain(L.calls,again,lost); return {added,updated,kept,repriced,lost,untold};
 }
 // addendum 106 item 4: a re-log reopens a call void as re-dated (its kickoff is the fresh capture's); the label goes
 // with the status, and the next results intake decides again. A parlay leg the legacy join already graded (its ticket
@@ -1270,12 +1279,21 @@ function snapshotCalls(now,opts){
 // engine, as_of) already claimed, so reloading a file claims nothing twice. A
 // file OLDER than what the ledger holds for that position never reprices it.
 function autoKey(c){return [c.sport,c.game,c.kickoff||"",c.pick,c.call_type,c.engine,c.parlay_id||"",c.claim_as_of||""].join("|");}
+// The file's calls are read at its load; they are written once the store has been read (ledgerAct, 850 1(b)).
 function autoClaim(){
   if(!deskCalls.length&&!deskVenue.length&&!deskValue.length&&!deskParlays.length) return null;
+  const calls=snapshotCalls(null,{auto:true}), started=lastCapture.started;
+  return ledgerAct("logNote","The claim of this load's calls",()=>{ const ac=claimCalls(calls);
+    $("logNote").textContent=`Auto-claimed ${ac.claimed} call(s) at their file's as_of — ${ac.added} new · `
+      +`${ac.repriced+ac.updated} position(s) repriced · ${ac.again} already claimed from this file · ${ac.older} older than the ledger (kept)`
+      +` · ${started} past kickoff at as_of (not claimed). "Re-log at T-60" refreshes prices.`+dedupeNote(ac.dd)
+      +(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it."); renderLedger(); },"Load the files again");
+}
+function claimCalls(calls){
   const L=loadLedger(), seen=new Set(L.meta.auto_claims||[]), byPos=new Map();
   L.calls.forEach(c=>byPos.set(instKey(c),c));
   const fresh=[]; let again=0, older=0;
-  for(const c of snapshotCalls(null,{auto:true})){
+  for(const c of calls){
     const k=autoKey(c);
     if(seen.has(k)){again++;continue;}
     seen.add(k);
@@ -1284,18 +1302,19 @@ function autoClaim(){
     fresh.push(c);
   }
   const r=upsertCalls(L,fresh,{relog:true}); L.meta.auto_claims=[...seen]; const dd=saveLedger(L);
-  return {...r,claimed:fresh.length,again,older,started:lastCapture.started,dd};
+  return {...r,claimed:fresh.length,again,older,dd};
 }
 $("logBtn").addEventListener("click",()=>{
-  const L=loadLedger(); const fresh=snapshotCalls();
-  const r=upsertCalls(L,fresh,{relog:true}); recordBShadow(L); const dd=saveLedger(L);
+  const fresh=snapshotCalls(), {started,noKickoff}=lastCapture, parlays=fileParlays;      // the prices and the time of the press; written once the store has been read
+  return ledgerAct("logNote","The re-log",()=>{ const L=loadLedger();
+  const r=upsertCalls(L,fresh,{relog:true}); recordBShadow(L,parlays); const dd=saveLedger(L);
   const byEng={}; fresh.forEach(c=>{const k=c.engine+(c.call_type==="quarantine_shadow"?" (shadow)":c.call_type==="value_shadow"?" (value shadow)":"");byEng[k]=(byEng[k]||0)+1;});
   $("logNote").textContent=`Logged ${fresh.length} entries (${Object.entries(byEng).map(([k,n])=>`${k} ${n}`).join(" · ")||"none"}) — `
     +`${r.added} new · ${r.updated} updated · ${r.kept} already graded (kept) · ${r.repriced} positions from an earlier day repriced (not duplicated)`
-    +` · ${lastCapture.started} past kickoff (not captured)`+(lastCapture.noKickoff?` · ${lastCapture.noKickoff} with no kickoff time`:"")+"."
+    +` · ${started} past kickoff (not captured)`+(noKickoff?` · ${noKickoff} with no kickoff time`:"")+"."
     +dedupeNote(dd)
     +(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it.");
-  renderLedger();
+  renderLedger(); });
 });
 
 // ---------------------------------------------------------------------
@@ -1488,11 +1507,11 @@ function clvBlock(c,o){
   const fair={}; for(const k of ["HOME","AWAY","DRAW"]) if(f[k]!=null) fair[k]=r4(f[k]);
   if(dl) return {version:CLOSE_REF_V,q_close:null,fair,close_at:o.close.at||null,close_source:o.close.source||null,
     ref_move_claim:null,ref_move_relog:null,quoted_edge_relog:null,no_instrument:DRAW_LADDER_LABEL};
-  return {version:CLOSE_REF_V,q_close:r4(q),fair,close_at:o.close.at||null,close_source:o.close.source||null,
-    ref_move_claim:c.claim_market_p!=null?r4(q-c.claim_market_p):null,
-    ref_move_relog:c.exec_market_p!=null?r4(q-c.exec_market_p):null,
-    quoted_edge_relog:c.exec_cost!=null?r4(q-c.exec_cost):null};
+  return {version:CLOSE_REF_V,q_close:r4(q),fair,close_at:o.close.at||null,close_source:o.close.source||null,...closeMoves(c,q)};
 }
+// how far the close moved from this call's own prices: the grade's, and a merge's that changes one of them (847 2(b), 3(c))
+function closeMoves(c,q){ const r4=p=>p!=null?+(q-p).toFixed(4):null;
+  return {ref_move_claim:r4(c.claim_market_p),ref_move_relog:r4(c.exec_market_p),quoted_edge_relog:r4(c.exec_cost)}; }
 // The closing fair of the contract a fill HOLDS, in this call's game: YES on a
 // side = that side's fair; NO on a side = 1 − that side's fair (in a 3-way game
 // that is the other side OR the draw, priced as such). null = not priceable.
@@ -1501,6 +1520,25 @@ function heldContractFair(f,c,fair){
     :sameTeam(n,c.home)?"HOME":sameTeam(n,c.away)?"AWAY":null;
   if(f.no_on_role||f.no_on){ const r=f.no_on_role||roleOf(f.no_on); return r&&fair[r]!=null?1-fair[r]:null; }
   const r=f.backed_role||roleOf(f.backed); return r&&fair[r]!=null?fair[r]:null;
+}
+// THE GRADE'S ARITHMETIC, in one place (ARCHITECT 2026-12-31 10:01 ET, addendum 847 item 2(b), verbatim): "the arithmetic
+// is one function, called by the grade and by the merge, so that the two cannot compute apart". What a single with its
+// result returned, and what a ticket's legs did: at the EXECUTION price, and at the claim's (the counterfactual) beside it.
+function gradeReturns(c){
+  const sh=isShadow(c), at=(units,p)=>+settleReturn(units,c.result,p).toFixed(4), f={units_returned:at(sh?0:c.units,execP(c))};
+  if(sh) f.shadow_returned=at(c.shadow_units||0,execP(c));
+  if(c.claim_market_p!=null){ f.claim_units_returned=at(sh?0:c.units,c.claim_market_p);
+    if(sh) f.claim_shadow_returned=at(c.shadow_units||0,c.claim_market_p); }
+  return f;
+}
+function ticketReturns(legs){
+  const kept=legs.filter(l=>!l.void_redated), stake=legs[0].units;
+  const pay=price=>{ if(kept.some(l=>l.result==="loss")) return 0;
+    const live=kept.filter(l=>l.result==="win");            // void/push legs drop
+    return live.length?live.reduce((x,l)=>x/(price(l)||1),stake):stake; };
+  const ret=pay(execP), cret=kept.every(l=>l.claim_market_p!=null)?pay(l=>l.claim_market_p):null;
+  return {units_returned:+ret.toFixed(4),ticket_result:!kept.length?"push":ret===0?"loss":(kept.every(l=>l.result!=="win")?"void":"win"),
+    ...(cret!=null?{claim_units_returned:+cret.toFixed(4)}:{})};
 }
 function gradeLedger(L,outs){
   const today=localDate(); let graded=0;
@@ -1538,15 +1576,7 @@ function gradeLedger(L,outs){
     if(c.call_type!=="parlay_leg"){ const b=clvBlock(c,o); if(b) c.close_ref=b; }
     if(c.call_type!=="parlay_leg"){
       c.status="graded";
-      const u=isShadow(c)?0:c.units;
-      c.units_returned=+settleReturn(u,c.result,execP(c)).toFixed(4);       // at the EXECUTION price
-      if(isShadow(c))
-        c.shadow_returned=+settleReturn(c.shadow_units||0,c.result,execP(c)).toFixed(4);
-      if(c.claim_market_p!=null){                                           // claim-price counterfactual
-        c.claim_units_returned=+settleReturn(u,c.result,c.claim_market_p).toFixed(4);
-        if(isShadow(c))
-          c.claim_shadow_returned=+settleReturn(c.shadow_units||0,c.result,c.claim_market_p).toFixed(4);
-      }
+      Object.assign(c,gradeReturns(c));
       graded++;
     }
   }
@@ -1568,18 +1598,10 @@ function gradeLedger(L,outs){
     // settles when every remaining leg has a result — or at once on a losing leg ("all legs win" is then impossible;
     // later legs keep their own result). Every leg moved: no leg left to wait for, a push now
     if(kept.some(l=>!l.result)&&!kept.some(l=>l.result==="loss")) continue;
-    const stake=legs[0].units;
-    const pay=price=>{ if(kept.some(l=>l.result==="loss")) return 0;
-      const live=kept.filter(l=>l.result==="win");            // void/push legs drop
-      return live.length?live.reduce((x,l)=>x/(price(l)||1),stake):stake; };
-    const ret=pay(execP);
-    const cret=kept.every(l=>l.claim_market_p!=null)?pay(l=>l.claim_market_p):null;
-    const res=!kept.length?"push":ret===0?"loss":(kept.every(l=>l.result!=="win")?"void":"win");
-    const day=kept.length?kept.map(x=>x.graded_date).sort().pop():today;
+    const f=ticketReturns(legs), day=kept.length?kept.map(x=>x.graded_date).sort().pop():today;
     for(const l of kept.length?kept:legs){
       if(kept.length) l.status="graded";                    // every leg moved: the void legs keep status and label
-      l.units_returned=+ret.toFixed(4); l.ticket_result=res;
-      if(cret!=null) l.claim_units_returned=+cret.toFixed(4);
+      Object.assign(l,f);
       if(moved) l.ticket_legs=kept.length;
       l.graded_date=day; }
     graded++;
@@ -1588,7 +1610,7 @@ function gradeLedger(L,outs){
 }
 $("resultsFile").addEventListener("change",async e=>{
   const fs=Array.from(e.target.files); if(!fs.length)return;
-  await ingestResultsDocs(await Promise.all(fs.map(async f=>({name:f.name,text:await f.text()}))));
+  if(await ingestResultsDocs(await Promise.all(fs.map(async f=>({name:f.name,text:await f.text()}))))===false) e.target.value="";      // the same files, chosen again, are a change again
 });
 // The results intake, one path for picked files and for files the connector reads (the same parse, grade, harvest).
 async function ingestResultsDocs(fs){
@@ -1599,13 +1621,14 @@ async function ingestResultsDocs(fs){
     catch(err){ $("ledgerNote").textContent=`Could not parse ${f.name}: ${err.message}`; return; }
   }
   $("modelRecord").textContent=recs.join("\n");      // addendum 63 item 3: the win rate never without its line
+  if(!$("modelView").hidden) renderModelView();      // it reads no ledger, so it waits for no store
+  return ledgerAct("ledgerNote","The results' grading",()=>{      // after the claims of the same load, and on the store's ledger as they are (850 1(b))
   const L=loadLedger(); const n=gradeLedger(L,outs); const np=harvestPicks(L,picks); const dd=saveLedger(L);
   const open=L.calls.filter(c=>c.status==="open").length, lj=L.calls.filter(c=>c.legacy_join).length,
     im=L.calls.filter(c=>c.id_mismatch).length;
   $("ledgerNote").textContent=`${outs.length} finished results read · ${n} calls/tickets graded · ${open} still open (unmatched listed below) · void: ${voidCounts(L)} (listed below, out of every tally except an every-leg-moved ticket's push) · legacy join ${lj} (no match id: the ±1-day team join, listed below) · id mismatch ${im} (match id on another game: counted, never graded) · DRAW ladders ${drawLadderCount(L)} · stored predictions: ${picks.length} read, ${np} new (fills re-matched).`
     +dedupeNote(dd)+(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it.");
-  renderLedger();
-  if(!$("modelView").hidden) renderModelView();
+  renderLedger(); },"Load the results again");
 }
 
 // ---------------------------------------------------------------------
@@ -1867,10 +1890,13 @@ function renderLedger(){
   const vr=L.calls.filter(c=>c.void_redated);       // addendum 106 item 4: listed with the label, out of every tally
   const LJ=" · <b>legacy join</b>", side=c=>esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick);
   // addendum 114 item 1: a void parlay leg is a push, removed from its ticket; the line says where its ticket stands
+  // `allIn`: a merge can bring a ticket its last result; the ticket settles at a results intake alone
+  const allIn=c=>L.calls.every(x=>x.parlay_id!==c.parlay_id||x.void_redated||x.result), lastIn=L.calls.filter(c=>c.status==="open"&&c.result&&c.parlay_id&&allIn(c)).length;
   const pushNote=c=>{ if(c.call_type!=="parlay_leg") return "";
     const legs=L.calls.filter(x=>x.parlay_id===c.parlay_id), n=legs.filter(x=>!x.void_redated).length;
     const settled=ticketSettled(legs);
-    return " · a push, removed from its ticket: "+(n&&!settled?`ticket awaiting its other ${n} leg(s)`
+    return " · a push, removed from its ticket: "+(n&&!settled&&allIn(c)?`its other ${n} leg(s) in, the ticket settles at the next results intake`
+      :n&&!settled?`ticket awaiting its other ${n} leg(s)`
       :n?`ticket settled on its other ${n} leg(s)${n===1?" (a single)":""}`
       :settled?"every leg moved, the ticket settled as a push":"every leg moved, the ticket settles as a push at the next results intake")
       +(!settled&&c.match_id==null?" (no match id: checked again at each intake while its ticket is open)":""); };
@@ -1886,11 +1912,12 @@ function renderLedger(){
   const idmHTML=im.length?`<div class="note" id="idMismatch"><b>${im.length} call(s) id mismatch</b> (a loaded result row carries the call's match id for another game: match ids are machine-local; counted, never graded):`
     +im.map(c=>`<br>${esc(c.log_date)} · ${esc(c.sport)} · ${esc(c.game)} · ${side(c)} · ${esc(c.engine)} ${esc(c.call_type)} · match ${esc(c.match_id)} · ${esc(c.status)}`).join("")+"</div>":"";
   const px=v=>v==null?"—":(+v).toFixed(3), hm=s=>s?String(s).slice(5,16).replace("T"," "):"";
-  $("openList").innerHTML=voidHTML+legacyHTML+idmHTML+(waiting?`<div class="note">${waiting} parlay leg(s) graded, ticket awaiting its other legs.</div>`:"")+(open.length?`<div class="tablewrap"><table><thead><tr><th>Logged</th><th>Kickoff</th><th>Sport</th><th>Game</th><th>Pick</th><th>Engine</th><th>Type</th><th>Units</th><th>Claim</th><th>Execution</th><th>Order / fill</th><th></th></tr></thead><tbody>`
+  $("openList").innerHTML=voidHTML+legacyHTML+idmHTML+(waiting-lastIn?`<div class="note">${waiting-lastIn} parlay leg(s) graded, ticket awaiting its other legs.</div>`:"")+(lastIn?`<div class="note">${lastIn} parlay leg(s) graded, every leg of the ticket in: it settles at the next results intake, and is not in the P&amp;L before it.</div>`:"")+(open.length?`<div class="tablewrap"><table><thead><tr><th>Logged</th><th>Kickoff</th><th>Sport</th><th>Game</th><th>Pick</th><th>Engine</th><th>Type</th><th>Units</th><th>Claim</th><th>Execution</th><th>Order / fill</th><th></th></tr></thead><tbody>`
     +open.map(c=>{const early=c.exec_mode==="operator_early";
       const dl=isDrawLadder(c);                   // #1201 (651 item 2): no instrument, never executed, never filled here
       const canExec=!early&&!isShadow(c)&&!dl&&!kickedOff({utc:c.kickoff},Date.now());
-      return `<tr><td>${esc(c.log_date)}</td><td>${esc((c.kickoff||"").slice(0,16).replace("T"," "))}</td><td>${esc(c.sport)}</td><td>${esc(c.game)}</td><td>${esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick)}</td><td>${esc(c.engine)}</td><td>${esc(c.call_type)}</td><td>${esc(c.units)}</td>`
+      // what this row shows, for a press (executeEarly): every row has it, one with no button too, as a ticket's other legs
+      return `<tr class="openRow" data-id="${esc(c.id)}" data-pos="${esc(instKey(c))}" data-pick="${esc(c.pick)}" data-px="${c.exec_mode?px(execP(c)):""}" data-k="${c.exec_mode?px(c.exec_cost):""}" data-mid="${esc(c.match_id)}" data-ko="${esc(c.kickoff)}"><td>${esc(c.log_date)}</td><td>${esc((c.kickoff||"").slice(0,16).replace("T"," "))}</td><td>${esc(c.sport)}</td><td>${esc(c.game)}</td><td>${esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick)}</td><td>${esc(c.engine)}</td><td>${esc(c.call_type)}</td><td>${esc(c.units)}</td>`
       +`<td>${dl?'<span class="note">no instrument</span>':c.claim_at?`${px(c.claim_market_p)}${c.claim_exec_cost!=null?` <span class="note">k ${px(c.claim_exec_cost)}</span>`:""} <span class="note">${esc(hm(c.claim_at))}</span>`:'<span class="note">unknown (pre-rule)</span>'}</td>`
       +`<td>${auditCall(c).flagged?`<b class="caution">${TZ_FLAG}</b> `:""}${c.leg_check&&c.leg_check.status==="not_play"?`<b class="caution">${LEG_FLAG}</b> `:""}${dl?'<span class="note">no instrument</span>':c.exec_mode?`${early?"<b>early</b>":"at close"} ${px(execP(c))}${c.exec_cost!=null?` <span class="note">k ${px(c.exec_cost)}</span>`:""} <span class="note">${esc(hm(c.executed_at))}</span>`:'<span class="note">—</span>'}</td>`
       +`<td>${c.order_type?`${esc(c.order_type)} @ ${px(c.fill_price)}`:""}${dl?`<span class="note">${esc(DRAW_LADDER_LABEL)}: never executed; a contract bought by hand is the operator's own, outside the Desk</span>`:!isShadow(c)
@@ -1939,13 +1966,25 @@ function recordFill(id,type,priceText){
     +(c.exec_cost_maker!=null?` · maker cost at execution ${(+c.exec_cost_maker).toFixed(3)}`:"")
     +(c.exec_cost!=null?` · taker cost (ask+fee) at execution ${(+c.exec_cost).toFixed(3)}`:"")+dedupeNote(dd);
 }
-function executeEarly(id){
-  const L=loadLedger(), c=L.calls.find(x=>x.id===id);
-  if(!c||c.status!=="open"||c.exec_mode==="operator_early") return "Nothing to execute.";
+function executeEarly(id,seen){
+  // `seen`: the press's time, and what each open row showed then (its bet, side, price, Kalshi's cost, match and start). The read can bring this
+  // bet under another device's id, and another side or another game of the day (ledgerOneGame; #865) under this one: a bet is
+  // its position (instKey), and what no row showed is not executed. A ticket's leg whose start moved between two days' logs has
+  // neither its row's id nor its position: its row is the one that differs in the start alone
+  const {rows=[],at=new Date().toISOString()}=seen||{}, L=loadLedger(), pos=(rows.find(r=>r.id===id)||{}).pos, name=(x,k)=>k==="HOME"?x.home:k==="AWAY"?x.away:k;
+  const c=(pos&&L.calls.find(x=>instKey(x)===pos))||L.calls.find(x=>x.id===id), was=x=>rows.find(r=>r.pos===instKey(x))||rows.find(r=>r.id===x.id)||(x.parlay_id?rows.find(r=>r.pos===instKey({...x,kickoff:r.ko})):undefined);
+  if(!c) return "⚠ Nothing to execute: the bet is no longer in the ledger.";
+  const game=(id,ko)=>({match_id:id==null||id===""?null:String(id),kickoff:ko}), told=g=>`match ${g.match_id??"—"}, ${String(g.kickoff||"—").slice(0,16).replace("T"," ")}`;
+  const unlike=x=>{ const w=was(x); if(!w) return ""; const now=game(x.match_id,x.kickoff), then=game(w.mid,w.ko);
+    return w.pick!==x.pick?`is on ${name(x,x.pick)} in the ledger now, where its row showed ${name(x,w.pick)}`:ledgerOneGame(now,then)===false?`is another game in the ledger now (${told(now)}), where its row showed ${told(then)}`:""; };
+  const stop=x=>`⚠ Nothing to execute: ${x.game} ${unlike(x)} at the press. Nothing was executed.`;
+  if(unlike(c)) return stop(c);
+  if(c.status!=="open"||c.result) return `⚠ Nothing to execute: the bet is ${c.status==="void"?"void":"graded"} already.`;
+  if(c.exec_mode==="operator_early") return `⚠ Nothing to execute: it is executed already, @ ${(+execP(c)).toFixed(3)}.`;
   if(isDrawLadder(c)) return "Nothing to execute: "+DRAW_LADDER_LABEL+".";   // #1201 (651 item 2)
-  if(kickedOff({utc:c.kickoff},Date.now())) return "Past kickoff — not executable.";
-  const at=new Date().toISOString();
+  if(kickedOff({utc:c.kickoff},Date.parse(at))) return "⚠ Past kickoff — not executable.";
   const group=c.parlay_id?L.calls.filter(x=>x.parlay_id===c.parlay_id&&x.status==="open"):[c];
+  const other=group.find(unlike); if(other) return stop(other);
   for(const x of group){
     x.exec_mode="operator_early"; x.executed_at=at; x.exec_market_p=x.market_p??null;
     x.exec_cost=x.kalshi_exec_cost??null;                    // K2: the current Kalshi ask+fee, locked with it
@@ -1954,31 +1993,62 @@ function executeEarly(id){
     x.early_inputs={edge_pp:edge,qb_listed:(x.qb_listed||[]).slice(),quarantine:!!x.quarantine,
       marker_pp:EARLY_MARKER_PP,below_marker:edge==null?null:edge<EARLY_MARKER_PP};
   }
-  const dd=saveLedger(L);
+  // after the price locked, what the row showed where that was another: the price (866 2(a)), and Kalshi's cost, locked with it
+  // (ARCHITECT 2026-12-31 15:41 ET, addendum 867 item 1(h), in part: "the note names a changed Kalshi cost as it names a changed reference price")
+  const dd=saveLedger(L), p3=v=>v==null?"—":(+v).toFixed(3), at3=x=>p3(x.exec_market_p);
+  const row=x=>{ const w=was(x)||{}, now=p3(x.exec_cost), p=w.px&&w.px!==at3(x)?[w.px]:[], k=w.px&&w.k!==now?["k "+w.k]:[]; return (k.length?` k ${now}`:"")+(p.length||k.length?` (⚠ its row showed ${[...p,...k].join(" ")} at the press)`:""); }, legs=group.filter(x=>x!==c&&row(x)).map(x=>` · ${x.game} @ ${at3(x)}${row(x)}`).join("");
   const qb=group.flatMap(x=>x.qb_listed||[]);
-  return `Executed EARLY (recorded as operator_early): ${c.game}${c.parlay_id?` + ticket (${group.length} legs)`:""} @ ${(+execP(c)).toFixed(3)}`
+  return `Executed EARLY (recorded as operator_early): ${c.game}${c.parlay_id?` + ticket (${group.length} legs)`:""} @ ${(+execP(c)).toFixed(3)}${row(c)}${legs}`
     +` · edge ${c.early_inputs.edge_pp==null?"—":(c.early_inputs.edge_pp>=0?"+":"")+c.early_inputs.edge_pp+"pp"} · QB listed: ${qb.length?qb.join(", "):"none"}`
     +(c.early_inputs.below_marker?` · below the provisional ${EARLY_MARKER_PP}pp marker (recorded, not enforced)`:"")
     +(qb.length?" · ⚠ outside the doctrine's input-stable condition (recorded as such)":"")+dedupeNote(dd);
 }
+const execPress=new Set();       // the bets whose press waits for the store's read: a second press adds nothing
 $("openList").addEventListener("click",e=>{
   const f=e.target.closest(".fillBtn");
   if(f){ const id=f.dataset.id, q=sel=>Array.from(document.querySelectorAll(sel)).find(x=>x.dataset.id===id);
-    $("ledgerNote").textContent=recordFill(id,q(".fillType").value,q(".fillPx").value); renderLedger(); return; }
+    ledgerNoted(recordFill(id,q(".fillType").value,q(".fillPx").value)); renderLedger(); return; }
   const b=e.target.closest(".execBtn"); if(!b) return;
-  $("ledgerNote").textContent=executeEarly(b.dataset.id); renderLedger();
+  // EVERY PRESS READS THE STORE FIRST (ARCHITECT 2026-12-31 14:35 ET, addendum 866 item 2(a), verbatim): "every press goes
+  // through it. It reads the store, then locks the price the ledger holds then, the last file's on any device; where that is
+  // not the price the row showed at the press, the note says both." A page open since before another device's re-log locked
+  // the older price, and its save, the later one, took the newer price out of the ledger. It waits for the acts before it
+  // (a load's claims, 850 1(b)), and it locks none where one of them was refused
+  const id=b.dataset.id; if(execPress.has(id)) return;
+  const bad=ledgerActBad, at=new Date().toISOString();
+  const rows=Array.from(document.querySelectorAll("#openList tr[data-id]")).map(x=>x.dataset);
+  b.disabled=true; execPress.add(id);
+  return ledgerAct("ledgerNote","Execute now",()=>{ if(ledgerActBad!==bad) throw new Error("the act before it was not run, so the price here may be an older one. Nothing was executed; press it again");
+      $("ledgerNote").textContent=executeEarly(id,{rows,at}); renderLedger(); })
+    .then(ok=>{ if(!ok) b.disabled=false; }).finally(()=>execPress.delete(id));
 });
 $("copyPnlBtn").addEventListener("click",async()=>{
   const txt=pnlBlock(loadLedger()); $("pnlBlock").textContent=txt;
   try{ await navigator.clipboard.writeText(txt); $("ledgerNote").textContent="P&L block copied."; }
   catch(e){ $("ledgerNote").textContent="Clipboard unavailable — select the P&L block below and copy."; }
 });
-$("exportLedgerBtn").addEventListener("click",()=>{
-  const blob=new Blob([JSON.stringify(loadLedger(),null,1)],{type:"application/json"});
+// THE EXPORT CARRIES WHAT WAS SET ASIDE (847 3(a), verbatim): "the export carries them in a section of their own, which no
+// import reads back." `set_aside`: the store's documents, each with its reason and its time, and what still waits in this
+// browser or in this page alone. A store that has not answered within LEDGER_ASIDE_WAIT leaves them out, and both the file and the note say so (a
+// browser lets a page start a download, or write to the clipboard, only for a few seconds after a press)
+const LEDGER_ASIDE_WAIT=4000;
+async function ledgerExport(){
+  const o={calls:0,fills:0,sets:[]}, n=v=>v?(v.calls||[]).length+(v.fills||[]).length:0; let note="";
+  try{ await ledgerWithin((async()=>{ await ledgerBooted; if(!ledgerStoreHere()) throw new Error("the private store is not available in this view"); const a=await ledgerAsideRead(); Object.assign(o,{calls:a.calls,fills:a.fills,sets:a.docs}); })(),LEDGER_ASIDE_WAIT); }
+  catch(e){ o.not_read=String(e&&e.message||e&&e.code||e); note=` ⚠ What earlier merges set aside in the store is NOT in it (${o.not_read})${ledgerStoreHere()?": do it again for them":""}.`; }
+  const L=loadLedger();      // first: this look can itself put another tab's version aside
+  try{ const v=JSON.parse(localStorage.getItem(LEDGER_SET_ASIDE_KEY)||"null"); if(v){ o.in_this_browser=v; } }catch(e){}
+  if(n(ledgerAsidePage)) o.in_this_page=ledgerAsidePage;
+  // a version that lies in the store too is counted there
+  const wait=v=>["calls","fills"].reduce((k,kind)=>k+((v&&v[kind])||[]).filter(x=>!ledgerAsideDone.has(ledgerVersion(x,kind))).length,0), all=o.calls+o.fills+wait(o.in_this_browser)+wait(o.in_this_page); if(all) note+=` With ${all} version(s) set aside by earlier merges, in a section no import reads back.`;
+  return {txt:JSON.stringify({...L,set_aside:o},null,1),note};
+}
+$("exportLedgerBtn").addEventListener("click",async()=>{
+  $("ledgerNote").textContent="Export: reading what was set aside …"; const {txt,note}=await ledgerExport(), blob=new Blob([txt],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
   a.download=`bd_ledger_v1_${localDate()}.json`; document.body.appendChild(a); a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);
-  $("ledgerNote").textContent="Export started — if no file appears (downloads can be blocked in this view), use Copy ledger (JSON).";
+  $("ledgerNote").textContent="Export started — if no file appears (downloads can be blocked in this view), use Copy ledger (JSON)."+note;
 });
 // LEDGER SUMMARY (F1, ARCHITECT 2026-10-01): the graded-call counts
 // (postseason / value-shadow / kalshi-only n/30), plus graded counts per
@@ -2006,52 +2076,65 @@ $("exportSummaryBtn").addEventListener("click",()=>{
 // into the text box below, selected, for a manual copy. The same box takes a
 // pasted ledger back in (Import pasted), through the same merge as a file.
 $("copyLedgerBtn").addEventListener("click",async()=>{
-  const txt=JSON.stringify(loadLedger(),null,1), box=$("ledgerJson");
+  const box=$("ledgerJson"), was=box.value; $("ledgerNote").textContent="Copy ledger: reading what was set aside …"; const {txt,note}=await ledgerExport();
   try{ await navigator.clipboard.writeText(txt); box.hidden=true;
-    $("ledgerNote").textContent=`Ledger JSON copied (${txt.length} chars).`; }
-  catch(e){ box.hidden=false; box.value=txt; box.focus(); box.select();
-    $("ledgerNote").textContent="Clipboard unavailable — the ledger JSON is in the box below, selected: copy it by hand (Ctrl/Cmd+C)."; }
+    $("ledgerNote").textContent=`Ledger JSON copied (${txt.length} chars).`+note; }
+  catch(e){ if(box.value!==was){ $("ledgerNote").textContent="Clipboard unavailable, and the box below was filled meanwhile: it is left as it is. Press Copy ledger again once it is empty."; return; }
+    box.hidden=false; box.value=txt; box.focus(); box.select();
+    $("ledgerNote").textContent="Clipboard unavailable — the ledger JSON is in the box below, selected: copy it by hand (Ctrl/Cmd+C)."+note; }
 });
-function importLedgerDoc(inc){
+async function importLedgerDoc(inc,again){
   if(!inc||!Array.isArray(inc.calls)) throw new Error("not a bd_ledger_v1 file (no calls array)");
-  const L=loadLedger();
-  // the incoming calls carry the stored ledger's label (labelLegacy): an export from before it is not "updated" by it
-  const r=upsertCalls(L,labelLegacy({calls:inc.calls.map(c=>({...c}))}).calls,{incoming:true});
-  let nf=0;
-  if(Array.isArray(inc.fills)){ L.fills=L.fills||[]; const have=new Set(L.fills.map(x=>x.id));
-    inc.fills.forEach(x=>{ if(x&&x.id&&!have.has(x.id)){L.fills.push(x);have.add(x.id);nf++;} }); }
-  const dd=saveLedger(L);
-  $("ledgerNote").textContent=`Imported ${inc.calls.length} calls: ${r.added} new · ${r.updated} updated · ${r.kept} unchanged/kept`
-    +` (merged by key; graded entries never downgraded)${nf?` · ${nf} Kalshi fills added`:""}`+dedupeNote(dd)
-    +(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it.");
-  renderLedger();
+  return ledgerAct("ledgerNote","Import",()=>importApply(inc),again);
+}
+// `set_aside`, the export's own section, is not read back (847 3(a))
+async function importApply(inc){
+  for(;;){
+    const L=loadLedger();
+    // the incoming calls carry the stored ledger's label (labelLegacy): an export from before it is not "updated" by it
+    const r=upsertCalls(L,labelLegacy({calls:inc.calls.map(c=>({...c}))}).calls,{incoming:true});
+    let nf=0, fees=0; const lost={calls:r.lost,fills:[]};
+    if(Array.isArray(inc.fills)){ L.fills=L.fills||[]; const have=new Map(L.fills.map((x,i)=>[x.id,i]));
+      inc.fills.forEach(x=>{ if(!x||!x.id) return; const i=have.get(x.id); if(i===undefined){ have.set(x.id,L.fills.length); L.fills.push(x); nf++; return; }
+        const cur=L.fills[i], p=ledgerPick(x,cur,"fills"); lost.fills.push(...p.lost); if(ledgerRecBody(p.x)!==ledgerRecBody(cur)){ L.fills[i]=p.x; fees++; } else if(!p.conflict&&p.x.updated_at) cur.updated_at=p.x.updated_at; }); }
+    // 834 1(e), 316 item 2: what this import does not keep of a grade, a fill or an execution is set aside before the save, a
+    // collapsed copy included; when that write throws, nothing is imported. The page can have been edited during that write:
+    // the turn is then taken again, and ends with nothing new to set aside
+    const c=ledgerCollapse(L); lost.calls=lost.calls.concat(c.lost.calls);
+    const aside=ledgerAsideFresh({calls:lost.calls.concat(c.gone.calls),fills:lost.fills.concat(c.gone.fills)});
+    if(aside.n){ await ledgerAsidePut(aside,{reason:"not kept by a ledger import: another grade, fill or execution, or collapsed by the page's enforceLedger after it"}); continue; }
+    saveLedger(L);
+    $("ledgerNote").textContent=`Imported ${inc.calls.length} calls: ${r.added} new · ${r.updated} updated · ${r.kept} unchanged/kept`
+      +` (merged by key; a grade, a fill and an execution never go back)${ledgerUntoldText(r.untold)}${nf?` · ${nf} Kalshi fills added`:""}${fees?` · ${fees} Kalshi fill(s) took a fee or a corrected figure`:""}`+ledgerAsideText(lost)+ledgerCollapseText(c," after it")
+      +(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it.");
+    renderLedger(); return; }
 }
 $("importLedgerFile").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f)return;
-  try{ importLedgerDoc(JSON.parse(await f.text())); }
+  try{ await importLedgerDoc(JSON.parse(await f.text()),"Choose the file again"); }
   catch(err){ $("ledgerNote").textContent="Import failed: "+err.message; }
   e.target.value="";
 });
-$("importPastedBtn").addEventListener("click",()=>{
-  const box=$("ledgerJson");
-  if(box.hidden||!box.value.trim()){ box.hidden=false; box.value=""; box.focus();
+$("importPastedBtn").addEventListener("click",async()=>{
+  const box=$("ledgerJson"), txt=box.value;
+  if(box.hidden||!txt.trim()){ box.hidden=false; box.value=""; box.focus();
     $("ledgerNote").textContent="Paste a ledger JSON into the box, then press Import pasted again."; return; }
-  try{ importLedgerDoc(JSON.parse(box.value)); box.value=""; box.hidden=true; }
+  try{ if(await importLedgerDoc(JSON.parse(txt),"Press Import pasted again")&&box.value===txt){ box.value=""; box.hidden=true; } }
   catch(err){ $("ledgerNote").textContent="Import failed: "+err.message; }
 });
 // Repair: collapse duplicates already in storage (e.g. from before the key
 // was enforced on every path) and say exactly how many went.
 $("legAuditBtn").addEventListener("click",()=>{
-  $("ledgerNote").textContent=deskCalls.length?auditParlayLegs()
-    :"Load the export files of the day(s) to check first (Desk tab), then press Audit parlay legs.";
+  ledgerNoted(deskCalls.length?auditParlayLegs()
+    :"Load the export files of the day(s) to check first (Desk tab), then press Audit parlay legs.");
   renderLedger();
 });
 $("dedupeBtn").addEventListener("click",()=>{
   const L=loadLedger(), n0=L.calls.length, f0=(L.fills||[]).length;
   const dd=saveLedger(L);
-  $("ledgerNote").textContent=dd.total
+  ledgerNoted(dd.total
     ? `Dedupe: removed ${dd.total} — calls ${n0} → ${L.calls.length} (same key ${dd.exact} · re-logged on a later day ${dd.relogged}) · fills ${f0} → ${(L.fills||[]).length}. Kept: graded over open, then the earliest capture.`
-    : `Dedupe: no duplicates found (${n0} calls · ${f0} fills).`;
+    : `Dedupe: no duplicates found (${n0} calls · ${f0} fills).`);
   renderLedger();
 });
 
@@ -2850,10 +2933,10 @@ function realizedLines(L){
 }
 $("kalshiCsvFile").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f)return;
-  try{ const t=await f.text(), L=loadLedger(); const r=importKalshiCSV(t,L); const dd=saveLedger(L);   // #1399 A4: the ledger is read after the wait, so a save made meanwhile is in it
+  try{ const t=await f.text(); await ledgerAct("ledgerNote","Kalshi CSV import",()=>{ const L=loadLedger(), r=importKalshiCSV(t,L), dd=saveLedger(L);   // #1399 A4: the ledger is read after the waits, so a save made meanwhile is in it
     $("ledgerNote").textContent=`Kalshi CSV: ${r.added} fills added, ${r.dup} duplicates skipped · columns mapped: ${r.mapped.join(", ")}`
       +(r.unmapped.length?` · not found: ${r.unmapped.join(", ")}`:"")+dedupeNote(dd)+(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it.");
-    renderLedger();
+    renderLedger(); },"Choose the file again");
   }catch(err){ $("ledgerNote").textContent="Kalshi CSV import failed: "+err.message; }
   e.target.value="";
 });
@@ -2899,7 +2982,7 @@ function bShadowCardNote(b){
   return b?` · B-track shadow (not applied): exposure-capped ${b.exposure_capped} · deduped ${b.deduped}`
     +((b.qb_shared_risk||[]).length?` · QB shared risk ${b.qb_shared_risk.map(q=>`${q.player}×${q.games.length}`).join(", ")} (#192, logged)`:""):"";
 }
-function recordBShadow(L){
+function recordBShadow(L,fileParlays){
   if(!fileParlays||!fileParlays.b_track_shadow) return;
   const b=fileParlays.b_track_shadow, asof=(fileParlays.desk_meta||{}).as_of||"?";
   L.meta.b_shadow=L.meta.b_shadow||{};
@@ -3104,11 +3187,7 @@ async function loadDocs(fs){
   policy();
   renderCard();
   renderShadow();
-  const ac=autoClaim();
-  if(ac){ $("logNote").textContent=`Auto-claimed ${ac.claimed} call(s) at their file's as_of — ${ac.added} new · `
-    +`${ac.repriced+ac.updated} position(s) repriced · ${ac.again} already claimed from this file · ${ac.older} older than the ledger (kept)`
-    +` · ${ac.started} past kickoff at as_of (not claimed). "Re-log at T-60" refreshes prices.`+dedupeNote(ac.dd)
-    +(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it."); renderLedger(); }
+  did.claims=autoClaim();              // not waited for: the files show as they load, their claims are written behind them (850 1(b))
   setTab(true);
   $("askCard").hidden=!sampleNS;
   did.refused=refusedFiles.slice();
@@ -3116,7 +3195,8 @@ async function loadDocs(fs){
 }
 $("predFile").addEventListener("change",async e=>{
   const fs=Array.from(e.target.files); if(!fs.length)return;
-  await loadDocs(await Promise.all(fs.map(async f=>({name:f.name,text:await f.text()}))));
+  const did=await loadDocs(await Promise.all(fs.map(async f=>({name:f.name,text:await f.text()}))));
+  if(await did.claims===false) e.target.value="";      // the same files, chosen again, are a change again
 });
 // EXPORTS MIRROR (F2.5, ARCHITECT 2026-10-03): "a "Load latest from host" control
 // that fetches host/latest/* via the GitHub API with a fine-grained read-only
@@ -3934,14 +4014,17 @@ async function ghApplyLoad(folder,got,total,folded,failedNames,partial,seq){
   let did={coverage:0,refused:[]};
   modelNewLoad();                               // the Model view (#1266)
   if(desk.length) did=await loadDocs(desk);
-  if(res.length) await ingestResultsDocs(res);
   let winOK=0; for(const w of win) if(ingestWindowText(w.text,w.name)) winOK++;
   const failed=failedNames.length;
   // 2(d) "the note then says "PARTIAL" in the summary line"
-  ghNote((partial?`PARTIAL — the operator loaded the ${got.length} that read, knowingly: `:"")
+  const said=(partial?`PARTIAL — the operator loaded the ${got.length} that read, knowingly: `:"")
     +`Loaded ${got.length} of ${total} file(s) from ${GH_REPO} ${folder} as you — desk ${desk.length}`
     +(did.coverage?` (${did.coverage} coverage)`:"")+(did.refused&&did.refused.length?` (${did.refused.length} without desk blocks refused)`:"")
-    +` · results ${res.length} · window card ${winOK}`+(failed?` · ${failed} unreadable, NOT loaded: ${failedNames.join(", ")}`:"")+(folded?` · ${folded} older stamp(s) of the day folded (newest per kind, the mirror's latest/ rule)`:"")+` · ${new Date().toLocaleTimeString()}`);
+    +` · results ${res.length} · window card ${winOK}`+(failed?` · ${failed} unreadable, NOT loaded: ${failedNames.join(", ")}`:"")+(folded?` · ${folded} older stamp(s) of the day folded (newest per kind, the mirror's latest/ rule)`:"")+` · ${new Date().toLocaleTimeString()}`;
+  // 850 1(b): the files show as they load. What reads the store first comes after, and a claim or a grading not run is told here too
+  ghNote(said);
+  const graded=res.length?await ingestResultsDocs(res):true, claimed=desk.length?await did.claims:true, not=[claimed===false?"claims":"",graded===false?"results' grading":""].filter(Boolean);
+  if(not.length) ghNote(said+` · ⚠ this load's ${not.join(" and ")} NOT run: see the note on the ${graded===false?"Ledger":"Desk"} tab`);
 }
 // the button the operator presses knowingly (2(d)): loads exactly the subset held from the last press, once
 // 316 item 3: the held subset loads only while it belongs to the latest load
@@ -3980,6 +4063,7 @@ let ledgerLocalRev=0;          // the local copy's rev (2(a): "+1 on every saveL
 let ledgerSeenHead=null;       // the identity of the header this page last loaded or wrote (the merge itself no longer asks: 834 1(a))
 let ledgerQueued=0;            // 2(b): saveLedger calls while the store is loading
 let ledgerKnown=new Map();     // each record's body as this page last saved or loaded it (the updated_at stamp's base)
+let ledgerHeld=new Map();      // each record's body as this page last read it in the store or wrote it there
 const LEDGER_CHUNK=120000, LEDGER_SET_ASIDE_KEY="bd_ledger_v1_set_aside";
 // 2(e) chunk sets this browser started writing and has not seen replaced or deleted (a write that failed, or a page the
 // browser closed between the chunks and the header switch): kept in this browser, swept once LEDGER_KEEP has passed
@@ -3992,11 +4076,14 @@ function ledgerToken(){ return Math.random().toString(36).slice(2,8)+Date.now().
 const LEDGER_TAB=ledgerToken();   // this page load (a journal entry of another tab may still be mid-write)
 // 834 1(b) (verbatim): "The browser keeps its copy; the note says the store could not be read whole and that nothing was
 // sent to it, and it stays until a save goes through." So it is added to whatever the note says until then.
-let ledgerUnreadNote="";
-function storeNote(t){ const el=$("ledgerStoreNote"); if(el) el.textContent=t+(ledgerUnreadNote?` · ${ledgerUnreadNote()}`:""); }
-function ledgerUnreadSet(e){ const at=new Date().toLocaleTimeString(); ledgerUnreadNote=()=>`⚠ ${at}: the store could not be read whole (${e&&e.message||e&&e.code||e}): nothing was sent to it, and `
+// 843 2(b) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "Each such request gets a time limit; when it passes, the save reads NOT
+// SAVED with the line that stays." So the line says what happened (`stay`) for each of these, not for an unread store alone.
+let ledgerStayNote="";
+function storeNote(t){ const el=$("ledgerStoreNote"); if(el) el.textContent=t+(ledgerStayNote?` · ${ledgerStayNote()}`:""); }
+function ledgerStaySet(stay,byHand){ const at=new Date().toLocaleTimeString(); ledgerStayNote=()=>`⚠ ${at}: ${stay}, and `
   +(storageOK?"this browser keeps its copy. The next edit or a reload asks again":"this browser refused the copy too: only this open page holds the last edits, so do not close it. The next edit asks again")
-  +`, and this line stays until a save goes through; a store that will not read is mended by hand. Export the ledger to keep a copy`; }
+  +`, and this line stays until a save goes through`+(byHand?"; a store that will not read is mended by hand":"")+`. Export the ledger to keep a copy`; }
+function ledgerUnreadSet(e){ ledgerStaySet(`the store could not be read whole (${e&&e.message||e&&e.code||e}): nothing was sent to it`,true); }
 function ledgerHolds(){ return storageOK?"this browser's copy stands":"this browser refused the copy too: only this open page holds the last edits, so do not close it"; }
 function ledgerCached(){ return storageOK?"cached in this browser":"NOT cached in this browser (its storage refused the local save; the store holds this rev) — Export the ledger to keep a copy"; }
 // what a merge brought, overruled or set aside, until a note has told it (2(a) "never a silent drop"): the save that made
@@ -4020,11 +4107,10 @@ function ledgerRecKey(x,kind){
 }
 // a record's body for "did the page change it": its own fields less the stamp and the derived tz_audit mark (markAudit
 // recomputes that on every save)
-function ledgerRecBody(x){ if(!x||typeof x!=="object") return JSON.stringify(x); const {updated_at,tz_audit,...rest}=x; return JSON.stringify(rest); }
-function ledgerRemember(L){
-  ledgerKnown=new Map();
-  for(const kind of ["calls","fills"]) for(const x of ((L&&L[kind])||[])) ledgerKnown.set(kind+"|"+ledgerRecKey(x,kind),ledgerRecBody(x));
-}
+// (the fields' order is no change: a merge that carries a fill writes it after the grade, the page that recorded it before)
+function ledgerRecBody(x){ if(!x||typeof x!=="object") return JSON.stringify(x); return JSON.stringify(Object.keys(x).filter(k=>k!=="updated_at"&&k!=="tz_audit"&&x[k]!==undefined).sort().map(k=>[k,x[k]])); }
+function ledgerBodies(L){ const m=new Map(); for(const kind of ["calls","fills"]) for(const x of ((L&&L[kind])||[])) m.set(kind+"|"+ledgerRecKey(x,kind),ledgerRecBody(x)); return m; }
+function ledgerRemember(L){ ledgerKnown=ledgerBodies(L); }
 // 2(a) "the newer `updated_at` per record wins" needs a record's own updated_at: stamped here, on every saveLedger, on
 // each call and fill the page created (no known body) or changed (a different body) since it last saved or loaded the
 // ledger. One place for every mutation path (Log, auto-claims, grading, imports, Kalshi CSV, audits), none of which is
@@ -4056,14 +4142,15 @@ function ledgerKeepLocal(L){ const d=_saveLedgerLocal(L); ledgerMine=JSON.string
 // answer is the id-merge of the two, the later one's word on what is no record (in one millisecond: that tab's, which started from this page's text, unless the browser refused that). Where the browser takes this page's
 // saves that tab started from them, so a view also collapses the two as that tab did (else a call it collapsed would
 // count twice here) and the next store note says it: an edit starts from the view. A save collapses with the set-aside.
-let ledgerMine=null, ledgerRaw=null, ledgerSeen=null;      // ledgerSeen: the browser's text at the last read here
+let ledgerMine=null, ledgerRaw=null, ledgerSeen=null, ledgerUntoldRaw=null;      // ledgerSeen: the browser's text at the last read here
 function ledgerLocalNow(view){
   const L=_loadLedgerLocal(); if(ledgerMine===null) return L;
   let raw=null; try{ raw=localStorage.getItem(LEDGER_KEY); }catch(e){}
   ledgerSeen=raw; if(raw===ledgerMine) return L;
   const M=JSON.parse(ledgerMine); if(raw===null||raw===ledgerRaw) return labelLegacy(M);
-  const tl=L.updated_at||"", tm=M.updated_at||"", now=labelLegacy((tl>tm||(tl===tm&&storageOK)?ledgerMerge(M,L):ledgerMerge(L,M)).L);
-  if(view&&storageOK){ const d=enforceLedger(now); if(d.total) ledgerTell(dedupeNote(d)+" between this tab and another of this browser"); }
+  const tl=L.updated_at||"", tm=M.updated_at||"", m=tl>tm||(tl===tm&&storageOK)?ledgerMerge(M,L):ledgerMerge(L,M), now=labelLegacy(m.L);
+  ledgerAsideTabs(m.lost); if(m.calls.untold&&raw!==ledgerUntoldRaw){ ledgerUntoldRaw=raw; ledgerTell(` ·${ledgerUntoldText(m.calls.untold)}${LEDGER_TWO_TABS}`); }
+  if(view&&storageOK){ const c=ledgerCollapse(now); if(c.d.total){ const at=ledgerAsideTabs(c.lost,c.gone); ledgerTell(ledgerCollapseText(c,LEDGER_TWO_TABS,at)); } }
   return now;
 }
 function ledgerParse(text){ let L; try{ L=JSON.parse(text); }catch(e){ return null; } return L&&Array.isArray(L.calls)?L:null; }
@@ -4076,24 +4163,125 @@ function ledgerParse(text){ let L; try{ L=JSON.parse(text); }catch(e){ return nu
 // conflicts is in the store note. Equal bodies are no conflict, and the copy with the newer valid stamp is kept (a
 // stamped copy beats an unstamped one; a tie keeps the stored one): an edit reverted carries a newer stamp than the
 // stored body, and dropping it would let an older differing copy of a third tab win a later merge (review of this PR).
-function ledgerPick(s,l,kind){
-  const ts=Date.parse(s&&s.updated_at), tl=Date.parse(l&&l.updated_at); let x;
-  if(ledgerRecBody(s)===ledgerRecBody(l)) return {x:isFinite(tl)&&!(isFinite(ts)&&tl<=ts)?l:s,conflict:false};
-  if(isFinite(ts)&&isFinite(tl)) x=tl>ts?l:s;
-  else if(isFinite(tl)) x=l;
-  else if(isFinite(ts)) x=s;
-  else x=kind==="calls"?better(s,l):s;
-  return {x,conflict:true};
+// 834 1(e) (ARCHITECT 2026-12-30 13:21 ET, #1399, verbatim): "In a merge or an import a record never goes back. A graded
+// call stands over an open one, and a recorded fill, a fill's price or an execution stands over its absence, whatever the
+// stamps say: by your read the stamp says when a page last saw a difference and not when the record changed. Where both
+// sides hold a value for one such field and the two differ, the later stamp stays, as today, and the other is set aside
+// and counted in the note, never dropped." So the stamp still decides every other field, and between two such values,
+// except where the older version is a grade, a settled ticket or a void leg that stands: then its other fields stand too. The
+// version kept takes what it lacks from the other, and carries the later of the two stamps (an older page, which goes by
+// the stamp alone, then keeps it too). `lost`: the versions that held one of these the kept one does not hold the same.
+// ADDENDUM 847 ITEM 2 (ARCHITECT 2026-12-31 10:01 ET, on this page's seven questions), what it decides, verbatim in part:
+// (a) an execution is: "The operator's press alone". (b) "the graded copy takes the press, with its claim by (f), and its
+// returns are computed again at the execution's price; the version with the old figures is set aside and counted. A ticket
+// is computed again whole." (c) "(ii) GRADED STANDS OVER VOID at a merge, as it does at an import ... The void version is
+// set aside and counted. (iii) A waiting leg's result stands over its absence. (iv) A leg void as re-dated is out of its
+// ticket for good ... so it stands over a later copy of the leg that carries a result, at a merge as at an import"; (i) a
+// single's void against an open copy goes by the later stamp. (e) one id can name two bets (callKey has no pick and no
+// match id, #865): nothing is carried between those (ledgerOneBet). (f) an execution brings its own claim where that is the
+// earlier one. (g) a parlay ticket is one bet: where a side holds it settled every leg is that side's (both settled: the
+// later one's, by its legs' last stamp), and of two fills or executions every leg takes the later ticket's. 3(c) "A CLOSING
+// REFERENCE STANDS OVER ITS ABSENCE, as a fill does".
+const LEDGER_FILL=["order_type","fill_price","fill_recorded_at"], LEDGER_EARLY=["exec_mode","executed_at","exec_market_p","exec_cost","exec_cost_maker","early_inputs"],
+  LEDGER_GRADE=["result","ticket_result","units_returned","claim_units_returned","shadow_returned","claim_shadow_returned"], LEDGER_FEE=["open_fee","close_fee"],
+  LEDGER_RETURNS=["units_returned","claim_units_returned","shadow_returned","claim_shadow_returned"],
+  LEDGER_CLAIM=["claim_at","claim_market_p","claim_model_p","claim_exec_cost","claim_exec_cost_maker"];
+function ledgerFilled(c){ return c.order_type!=null||c.fill_price!=null; }
+function ledgerEarly(c){ return c.exec_mode==="operator_early"; }
+function ledgerSettled(c){ return c.status==="graded"||c.result!=null||c.ticket_result!=null; }
+// ONE BET OR TWO, ADDENDUM 850 ITEM 1(c) (ARCHITECT 2026-12-31 10:29 ET, verbatim), which amends 847 2(e): "EQUAL MATCH IDS
+// ARE ONE BET WHATEVER THE KICKOFFS, as built: a game moved by more than an hour is still that game, and what a moved
+// kick-off does to the key is #1294's. The hour decides where an id is missing on either side, or where the two ids differ,
+// since the two machines number one game apart." 847 2(e): "Where neither test can be made the two are one bet, as built, and
+// the note counts it" (ledgerUntold); two ids that differ with no clock time on both are two bets, as built. The hour is
+// redatedLabel's. A parlay leg is its ticket's, whose id names the day, the teams and the picks. null: no such test
+function ledgerSameStart(a,b){ const at=c=>/T\d\d:\d\d/.test(String(c.kickoff||""))&&!isPlaceholderKickoff(c.kickoff)?utcMs(c.kickoff):NaN, d=Math.abs(at(a)-at(b));
+  return isFinite(d)?d<=REDATED_DRIFT_MS:null; }
+function ledgerOneTicket(a,b){ return !!a.parlay_id&&a.parlay_id===b.parlay_id; }
+function ledgerOneGame(a,b){ return a.match_id!=null&&a.match_id===b.match_id?true:ledgerSameStart(a,b)??(a.match_id==null||b.match_id==null?null:false); }
+function ledgerOneBet(a,b){ return a.pick===b.pick&&(ledgerOneTicket(a,b)||ledgerOneGame(a,b)!==false); }
+function ledgerUntold(a,b){ return a.pick===b.pick&&!ledgerOneTicket(a,b)&&ledgerOneGame(a,b)===null; }
+function ledgerAlike(a,b,keys){ return keys.every(k=>JSON.stringify(a[k]??null)===JSON.stringify(b[k]??null)); }
+// a closing reference less its moves, which are its own call's prices against it (closeMoves)
+function ledgerClose(r){ return r?JSON.stringify([r.version,r.q_close,r.fair,r.close_at,r.close_source]):null; }
+// does y hold a grade (or a waiting leg's result), a closing reference, a fill, an early execution or a fee that x does not
+// hold the same, or is it a void that x's grade stands over (847 2(c)(ii)), or a settled bet from before x's press (2(b))?
+function ledgerLoses(x,y,kind){
+  if(!x||!y) return false;
+  if(kind==="fills") return LEDGER_FEE.concat("fees","pnl_pre","pnl_net").some(k=>y[k]!=null&&y[k]!==x[k]);
+  if(!ledgerOneBet(x,y)) return ledgerSettled(y)||ledgerFilled(y)||ledgerEarly(y);
+  return (y.status==="graded"?x.status!=="graded"||!ledgerAlike(x,y,LEDGER_GRADE):["result","ticket_result"].some(k=>y[k]!=null&&y[k]!==x[k]))
+    ||["order_type","fill_price"].some(k=>y[k]!=null&&y[k]!==x[k])||(ledgerEarly(y)&&!ledgerAlike(x,y,LEDGER_EARLY))
+    ||(!!y.close_ref&&ledgerClose(y.close_ref)!==ledgerClose(x.close_ref))||(y.status==="void"&&x.status==="graded")
+    ||(ledgerEarly(x)&&!ledgerEarly(y)&&(y.status==="graded"||y.ticket_result!=null));      // (b): "the version with the old figures", where the return is the same
+}
+// the tickets both lists hold: which side settled it (`side`), which side is later (`lead`)
+function ledgerLast(legs){ return Math.max(0,...legs.map(c=>Date.parse(c.updated_at)||0)); }
+// whose fill and whose execution a ticket takes: the later side's where every leg still in the ticket holds one there, else
+// the other's (a leg void on one device before the press has none there): never one leg from each. `settled`: the legs of
+// the side that settled it, which say what legs are still in it
+function ledgerTicketLead(sl,ll,settled){ const leg=c=>c.sport+"|"+c.game, on={s:sl,l:ll}, lead=ledgerLast(ll)>ledgerLast(sl)?"l":"s", legs=settled||sl.concat(ll), out=new Set(legs.filter(c=>c.void_redated).map(leg)),
+  whole=has=>[lead,lead==="s"?"l":"s"].find(w=>legs.every(c=>out.has(leg(c))||on[w].some(x=>leg(x)===leg(c)&&has(x))))||lead; return {lead,fill:whole(ledgerFilled),early:whole(ledgerEarly)}; }
+function ledgerTickets(sa,la){
+  const by=cs=>{ const m=new Map(); for(const c of (cs||[])) if(c.call_type==="parlay_leg"&&c.parlay_id) m.set(c.parlay_id,(m.get(c.parlay_id)||[]).concat([c])); return m; };
+  const S=by(sa), T=new Map();
+  for(const [id,ll] of by(la)){ const sl=S.get(id); if(!sl) continue; const ss=ticketSettled(sl), ls=ticketSettled(ll), side=ss&&ls?ledgerTicketLead(sl,ll).lead:ss?"s":ls?"l":null;
+    T.set(id,{...ledgerTicketLead(sl,ll,side&&(side==="s"?sl:ll)),side}); }
+  return T;
+}
+// `stay`: the version that is kept whatever the stamps say (a leg whose game moved, at an import; the copy the collapse
+// keeps); `t`: the leg's ticket, as ledgerTickets reads it. `plain`: a settled ticket's leg took the operator's execution,
+// and this is the leg without it: the caller computes that ticket again (ledgerTicketsAgain)
+function ledgerPick(s,l,kind,stay,t){
+  const ts=Date.parse(s&&s.updated_at), tl=Date.parse(l&&l.updated_at); let late;
+  if(ledgerRecBody(s)===ledgerRecBody(l)) return {x:isFinite(tl)&&!(isFinite(ts)&&tl<=ts)?l:s,conflict:false,lost:[]};
+  if(isFinite(ts)&&isFinite(tl)) late=tl>ts?l:s;
+  else if(isFinite(tl)) late=l;
+  else if(isFinite(ts)) late=s;
+  else late=kind==="calls"?better(s,l):s;
+  const old=late===s?l:s, lead=t&&t.lead?(t.lead==="s"?s:l):late, next=lead===s?l:s, of=k=>t&&t[k]?(t[k]==="s"?s:l):lead, one=kind==="fills"||ledgerOneBet(s,l), settled=!!(t&&t.side);
+  // (c): a grade over an open copy or a void; a leg void as re-dated over one still in its ticket (one with no match id is
+  // asked again at each intake while its ticket is open, gradeLedger, so there a result goes by the stamp: 856 item 3(a))
+  const stands=kind==="calls"&&late.status!=="graded"&&(old.status==="graded"||(one&&pushedLeg(old)&&!pushedLeg(late)&&(old.match_id!=null||late.result==null)));
+  const base=settled?(t.side==="s"?s:l):stay||(stands?old:late); let x=base, plain=null;
+  const take=(keys,from)=>{ for(const k of keys){ const f=keys===LEDGER_FILL?of("fill"):lead, v=from?from[k]:f[k]??(f===s?l:s)[k]; if(from?v!==x[k]:v!=null&&v!==x[k]) x={...x,[k]:v}; } };
+  if(kind==="fills") take(LEDGER_FEE);
+  else if(one){ const leg=x.call_type==="parlay_leg", single=x.status==="graded"&&!leg, done=leg&&(settled||ticketSettled([x])), w=x===s?l:s, e=of("early"), y=ledgerEarly(e)?e:e===s?l:s, r=lead.close_ref||next.close_ref;
+    take(LEDGER_FILL);
+    if(leg&&!done&&x.status==="open"&&x.result==null&&w.result!=null&&ledgerOneGame(s,l)!==false) take(["result","graded_date","legacy_join"].filter(k=>w[k]!=null),w);      // (iii)
+    const close=single&&!!r&&ledgerClose(r)!==ledgerClose(x.close_ref), press=ledgerEarly(y)&&!ledgerAlike(x,y,LEDGER_EARLY);
+    if(close) x={...x,close_ref:r};                                                                                // 3(c)
+    if(press){ if(done) plain=x;                                                                                   // (b), (f)
+      take(LEDGER_EARLY.concat(y.claim_at&&(!x.claim_at||y.claim_at<x.claim_at)?LEDGER_CLAIM:[]),y);
+      if(single&&x.result!=null){ x={...x}; for(const k of LEDGER_RETURNS) delete x[k]; Object.assign(x,gradeReturns(x)); } }
+    if(single&&(close||press)&&x.close_ref&&x.close_ref.q_close!=null) x={...x,close_ref:{...x.close_ref,...closeMoves(x,x.close_ref.q_close)}}; }
+  const stood=x!==late, at=late.updated_at?{updated_at:late.updated_at}:{};
+  if(stood) x={...x,...at};
+  return {x,conflict:true,stood,base,plain:plain&&{...plain,...at},lost:[s,l].filter(v=>ledgerLoses(x,v,kind)||(!one&&v===late&&v!==base))};
+}
+// (b) "A ticket is computed again whole": by the grade's own function, over its legs as they stand after the merge, each leg's
+// version with the old figures set aside. `again`: the pick by each leg that took an execution. A ticket short of a leg (a
+// collapse took it, #1294), or with one still waiting, is not computed: its legs stay without the execution
+function ledgerTicketsAgain(calls,again,lost){
+  const gone=v=>{ if(v&&!lost.includes(v)) lost.push(v); };
+  for(const id of new Set([...again.keys()].map(x=>x.parlay_id))){
+    const legs=calls.filter(c=>c.parlay_id===id), kept=legs.filter(l=>!l.void_redated);
+    const f=legs.length&&legs.length>=parlaySig(legs[0]).split("+").length&&(kept.every(l=>l.result)||kept.some(l=>l.result==="loss"))?ticketReturns(legs):null;
+    for(const l of legs){ const p=again.get(l), i=calls.indexOf(l); let n=l;
+      if(!f){ if(p) n=p.plain; }
+      else if(!kept.length||kept.includes(l)){ n={...l}; for(const k of LEDGER_RETURNS) delete n[k]; Object.assign(n,f); }
+      calls[i]=n; for(const v of p?[p.s,p.l]:[l]) if(ledgerLoses(n,v,"calls")) gone(v); else if(p&&lost.includes(v)) lost.splice(lost.indexOf(v),1); } }      // the same once it is computed: a load has merged the two before
 }
 function ledgerMergeList(sa,la,kind){
-  const out=[], at=new Map(), stored=new Set(), r={fromStore:0,fromLocal:0,conflicts:0,taken:0,later:0};      // later: the same record, the store's stamp
+  const out=[], at=new Map(), stored=new Set(), lost=[], again=new Map(), r={fromStore:0,fromLocal:0,conflicts:0,stood:0,taken:0,later:0,untold:0};      // later: the same record, the store's stamp
   for(const s of (sa||[])){ const k=ledgerRecKey(s,kind); if(!at.has(k)) at.set(k,out.length); stored.add(k); out.push(s); }
-  const seen=new Set();
+  const seen=new Set(), whole=kind==="calls"?ledgerTickets(sa,la):null;
   for(const l of (la||[])){ const k=ledgerRecKey(l,kind);
-    if(at.has(k)&&!seen.has(k)){ seen.add(k); const i=at.get(k), p=ledgerPick(out[i],l,kind); if(p.conflict){ r.conflicts++; if(p.x!==l) r.taken++; } else if(p.x.updated_at!==l.updated_at) r.later++; out[i]=p.x; }
+    if(at.has(k)&&!seen.has(k)){ seen.add(k); const i=at.get(k), p=ledgerPick(out[i],l,kind,null,whole&&whole.get(l.parlay_id)); if(p.conflict){ r.conflicts++; if(p.stood) r.stood++; if(kind==="calls"&&ledgerUntold(out[i],l)) r.untold++; lost.push(...p.lost); if(p.plain) again.set(p.x,{...p,s:out[i],l}); }
+      if(p.conflict&&ledgerRecBody(p.x)!==ledgerRecBody(l)) r.taken++; else if(p.x.updated_at!==l.updated_at) r.later++; out[i]=p.x; }
     else { out.push(l); if(!at.has(k)){ at.set(k,out.length-1); r.fromLocal++; } seen.add(k); } }   // a same-side duplicate is kept; enforceLedger decides it as always
   for(const k of stored) if(!seen.has(k)) r.fromStore++;
-  return {out,r};
+  ledgerTicketsAgain(out,again,lost); return {out,r,lost};
 }
 function ledgerMerge(S,Lc){
   const L={...S,...Lc};                                    // any other top-level field: this page's over the store's
@@ -4102,7 +4290,7 @@ function ledgerMerge(S,Lc){
   if(sm.auto_claims||lm.auto_claims) L.meta.auto_claims=[...new Set([...(sm.auto_claims||[]),...(lm.auto_claims||[])])];
   if(sm.b_shadow||lm.b_shadow) L.meta.b_shadow={...(sm.b_shadow||{}),...(lm.b_shadow||{})};
   const c=ledgerMergeList(S.calls,Lc.calls,"calls"); L.calls=c.out;
-  let f={r:{fromStore:0,fromLocal:0,conflicts:0,taken:0,later:0}};
+  let f={r:{fromStore:0,fromLocal:0,conflicts:0,stood:0,taken:0,later:0,untold:0},lost:[]};
   if(Array.isArray(S.fills)||Array.isArray(Lc.fills)){ f=ledgerMergeList(S.fills,Lc.fills,"fills"); L.fills=f.out; }
   const pk=g=>[g.sport,g.date,g.home,g.away].join("|"), more=(a,b)=>{ const s=new Set(b||[]); return (a||[]).some(x=>!s.has(x)); };
   if(Array.isArray(S.system_picks)||Array.isArray(Lc.system_picks)){       // a harvest cache keyed sport|date|home|away
@@ -4114,62 +4302,178 @@ function ledgerMerge(S,Lc){
   // ordinary save must not redraw the tab under a price being typed)
   const took=c.r.fromStore+c.r.taken+f.r.fromStore+f.r.taken>0||more(sm.auto_claims,lm.auto_claims)
     ||more(Object.keys(sm.b_shadow||{}),Object.keys(lm.b_shadow||{}))||more((S.system_picks||[]).map(pk),(Lc.system_picks||[]).map(pk));
-  return {L,calls:c.r,fills:f.r,took,later:c.r.later+f.r.later>0};
+  return {L,calls:c.r,fills:f.r,took,later:c.r.later+f.r.later>0,lost:{calls:c.lost,fills:f.lost}};
 }
 function ledgerMergeText(m,hRev){
   return ` · merged with the store's rev ${hRev} by id: ${m.calls.fromStore} call(s) and ${m.fills.fromStore} fill(s) came from the store, `
-    +`${m.calls.fromLocal} call(s) and ${m.fills.fromLocal} fill(s) from this page, ${m.calls.conflicts+m.fills.conflicts} differing version(s) decided by the newer updated_at`;
+    +`${m.calls.fromLocal} call(s) and ${m.fills.fromLocal} fill(s) from this page, ${m.calls.conflicts+m.fills.conflicts} differing version(s) decided by the newer updated_at`
+    +ledgerStoodText(m);
 }
-// records kept aside in this browser, never in the store, never silently gone: added to an earlier set-aside by record key
-// (a later copy of a record replaces its earlier one).
+function ledgerStoodText(m){ const n=m.calls.stood+m.fills.stood; return (n?`, but ${n} where a grade, a fill, an execution, a void leg or a closing reference stood over its absence`:"")+ledgerUntoldText(m.calls.untold); }
+// 847 2(e): "Where neither test can be made the two are one bet, as built, and the note counts it."
+function ledgerUntoldText(n){ return n?` (${n} by its id and pick alone: no clock time on both, no match id on both)`:""; }
+// WHAT IS SET ASIDE GOES INTO THE STORE (ARCHITECT 2026-12-31 10:01 ET, addendum 847 item 3(a), verbatim): "each version set
+// aside is written to the store, in documents of its own beside the kept sets; the header carries their count for my morning
+// read; the export carries them in a section of their own, which no import reads back. The page deletes none of them. Your
+// rule that a set-aside which cannot be written stops the merge, the save or the import stays."
+// Each act's versions are one document (more where they pass LEDGER_CHUNK), {id, at, clock, build, writer, reason, store_rev,
+// local_rev, calls, fills, data}: the two counts, and the versions whole in `data`. Its id is its content's, so an act that is
+// made again after a save that failed writes no second one. They lie below the header's own path, as the lists' copy does.
 // ADDENDUM 316 ITEM 2 (ARCHITECT 2026-11-09 19:00 ET, verbatim): "records count as set aside only after the set-aside
 // write returns; on failure they stay in the ledger and the note reads "SET-ASIDE FAILED (browser storage full) — N
-// records kept in the ledger"; nothing is reported kept that was not written." So this returns {n, failed}: failed is
-// true when the write threw (n records NOT set aside), and every caller then keeps those records in the ledger.
+// records kept in the ledger"; nothing is reported kept that was not written." So a caller first writes what is new
+// (ledgerAsideFresh, ledgerAsidePut) and begins again, since the page can have been edited meanwhile; it merges, saves or
+// imports only when nothing new is left to write.
+const LEDGER_ASIDE="cockpit/ledger/aside", LEDGER_ASIDE_PAGE=100;
+let ledgerAsideDone=new Set();     // each version this page has written, or read back
+let ledgerAsideN=null, ledgerAsideDue="start";      // the count as this page last knew it; whether the documents are to be counted: once a page load, and after a write
+function ledgerStoreHere(){ return !!dbNS&&ledgerStoreState!=="unavailable"; }
+function ledgerVersion(x,kind){ return `${kind}|${ledgerRecKey(x,kind)}|${x&&x.updated_at||""}|${ledgerRecBody(x)}`; }
+function ledgerAsideFresh(v){ const o={n:0}, seen=new Set();
+  for(const kind of ["calls","fills"]) o[kind]=v[kind].filter(x=>{ const id=ledgerVersion(x,kind); if(ledgerAsideDone.has(id)||seen.has(id)) return false; seen.add(id); o.n++; return true; });
+  return o; }
+function ledgerHash(t){ let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); }
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909); b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+  return (b>>>0).toString(36).padStart(7,"0")+(a>>>0).toString(36).padStart(7,"0"); }
+async function ledgerAsideWrite(v,meta){
+  try{ await ledgerAsideRead(); }catch(e){}      // another device's since: not written twice. Not read: at worst a version lies in two documents, and is counted once
+  const {at,clock}=ledgerTime(), parts=[]; let size=Infinity; v=ledgerAsideFresh(v); ledgerAsideDue="wrote";
+  for(const kind of ["calls","fills"]) for(const x of v[kind]){ const n=JSON.stringify(x).length+1; if(size+n>LEDGER_CHUNK){ parts.push({calls:[],fills:[]}); size=0; } parts[parts.length-1][kind].push(x); size+=n; }
+  for(const b of parts){ const data=JSON.stringify(b), key=ledgerHash(data);
+    for(let k=0;;k++){ const id=k?`${key}-${k}`:key, ref=dbNS.doc(`${LEDGER_ASIDE}/${id}`), was=await ledgerGet(ref);
+      if(was.exists){ if((was.data()||{}).data===data) break; continue; }      // written already; or, once in a great while, another one's id
+      await ledgerNeed(ref.set({id,at,clock,build:COCKPIT_BUILD,writer:LEDGER_TAB,...meta,calls:b.calls.length,fills:b.fills.length,data}).then(()=>{ ledgerAsideDue="wrote"; })); break; }      // counted again once it is there, a late one too
+    for(const kind of ["calls","fills"]) for(const x of b[kind]) ledgerAsideDone.add(ledgerVersion(x,kind)); }
+}
+// to the store, or, in a view without one, to this browser. A throw: nothing may be dropped
+async function ledgerAsidePut(v,meta){
+  if(!ledgerStoreHere()){ const a=ledgerAsideStore(v,meta); if(a.failed) throw ledgerAsideFailed(a.n); for(const kind of ["calls","fills"]) for(const x of v[kind]) ledgerAsideDone.add(ledgerVersion(x,kind)); return; }
+  try{ await ledgerAsideWrite(v,meta); }catch(e){ throw ledgerAsideFailed(v.n,e); }
+}
+// every version set aside, each once, with its document's own words; the documents are asked for by id, a page at a time
+async function ledgerAsideRead(){
+  if(typeof dbNS.collection!=="function") throw new Error("this runtime offers no queries (db.collection)");
+  const seen=new Set(), docs=[]; let from="";
+  for(;;){ const q=await ledgerWithin(ledgerGet(dbNS.collection(LEDGER_ASIDE).where("id",">",from).orderBy("id").limit(LEDGER_ASIDE_PAGE)));
+    for(const s of q.docs){ const d=s.data()||{}, o={...d,...JSON.parse(d.data||"{}")}; delete o.data; from=d.id;
+      for(const kind of ["calls","fills"]) o[kind]=(Array.isArray(o[kind])?o[kind]:[]).filter(x=>{ const id=ledgerVersion(x,kind); ledgerAsideDone.add(id); if(seen.has(id)) return false; seen.add(id); return true; });
+      if(o.calls.length+o.fills.length) docs.push(o); }
+    if(q.docs.length<LEDGER_ASIDE_PAGE) break; }
+  return {docs,calls:docs.reduce((n,d)=>n+d.calls.length,0),fills:docs.reduce((n,d)=>n+d.fills.length,0)};
+}
+// the header's count (`aside`: {calls, fills}; null: none is there): always a count of the documents themselves, made once a page
+// load and after each write, so what an older page's save leaves out of the header comes back. It never goes down (the page deletes
+// none). `unread`: this page, or the one before it, wrote one and could not count them since; the next count takes the mark away
+function ledgerAsideMost(a,b){ return !a?b||null:!b?a:{calls:Math.max(+a.calls||0,+b.calls||0),fills:Math.max(+a.fills||0,+b.fills||0),...(b.unread?{unread:true}:{})}; }
+async function ledgerAsideCount(h){
+  const was=ledgerAsideMost(ledgerAsideN,h&&h.aside), due=ledgerAsideDue||(was&&was.unread?"wrote":""); if(!due) return ledgerAsideN=was;
+  ledgerAsideDue="";
+  try{ const a=await ledgerAsideRead(); if(a.calls+a.fills||was) ledgerAsideN=ledgerAsideMost(was,{calls:a.calls,fills:a.fills}); }
+  catch(e){ ledgerAsideDue=ledgerAsideDue||due; ledgerAsideN=due==="wrote"?{calls:0,fills:0,...was,unread:true}:was; }
+  return ledgerAsideN; }
+// outside a save: where the count is another than the standing header's, that one field is put into it, as a look's word is
+// (ledgerLookUnanswered)
+async function ledgerAsideHead(){ const f=a=>a?`${+a.calls||0}|${+a.fills||0}|${!!a.unread}`:"";
+  try{ const h=await ledgerHead(), aside=h&&await ledgerAsideCount(h); if(aside&&f(aside)!==f(h.aside)) await ledgerWithin(dbNS.doc("cockpit/ledger").update({aside:h.aside&&h.aside.unread&&!aside.unread?{...aside,unread:false}:aside})); }catch(e){} }      // an update merges what lies in a field, so the mark is put out
+// what an earlier build, a view without the store, or a look at two tabs left in this browser goes to the store with the next
+// save, and is taken out of the browser once it is there; so does what a browser with no room left in this page's memory
+// (ledgerAsidePage). A store that does not take it stops nothing: it still lies here
+let ledgerAsidePage={calls:[],fills:[]};
+async function ledgerAsideSend(){
+  const read=()=>{ try{ const v=JSON.parse(localStorage.getItem(LEDGER_SET_ASIDE_KEY)||"null"); return v&&typeof v==="object"?v:null; }catch(e){ return null; } }, list=(v,kind)=>v&&Array.isArray(v[kind])?v[kind]:[];
+  const reason="another tab of this browser held another version of a record, or another copy of its position", v=read(), all={}; for(const kind of ["calls","fills"]) all[kind]=list(v,kind).concat(ledgerAsidePage[kind]);
+  const n=all.calls.length+all.fills.length; if(!n) return;
+  try{ const {calls,fills,...meta}=v||{reason}, f=ledgerAsideFresh(all); if(f.n) await ledgerAsideWrite(f,{reason:"left in this browser by an earlier page",...meta}); }
+  catch(e){ ledgerTell(` · ⚠ ${ledgerAsideFresh(all).n} version(s) set aside earlier lie in this ${v?`browser alone (${LEDGER_SET_ASIDE_KEY})`:"open page alone"}: the store did not take them (${e&&e.code||e&&e.message||e}); the next save tries again`); return; }
+  if(v) ledgerTell(` · ${n} version(s) an earlier view of this browser had set aside went into the store (${LEDGER_ASIDE})`);
+  const now=read(), left={}, wait=(l,kind)=>l.filter(x=>!ledgerAsideDone.has(ledgerVersion(x,kind)));
+  for(const kind of ["calls","fills"]){ left[kind]=wait(list(now,kind),kind); ledgerAsidePage[kind]=wait(ledgerAsidePage[kind],kind); }      // another tab's, since
+  try{ if(left.calls.length+left.fills.length) localStorage.setItem(LEDGER_SET_ASIDE_KEY,JSON.stringify({...now,...left})); else localStorage.removeItem(LEDGER_SET_ASIDE_KEY); }catch(e){}
+}
+// this browser's own place: added to an earlier set-aside by record key (a later copy of a record replaces its earlier one,
+// unless that one held something it lacks, or was another bet: 834 1(e)). Returns {n, failed}: failed, the write threw
 function ledgerAsideStore(aside,meta){
   const n=aside.calls.length+aside.fills.length;
   if(!n) return {n:0,failed:false};
   try{ let prev=null; try{ prev=JSON.parse(localStorage.getItem(LEDGER_SET_ASIDE_KEY)||"null"); }catch(e){ prev=null; }
     const out={};
-    for(const kind of ["calls","fills"]){ const m=new Map(); for(const x of ((prev&&Array.isArray(prev[kind]))?prev[kind]:[]).concat(aside[kind])) m.set(ledgerRecKey(x,kind),x); out[kind]=[...m.values()]; }
+    for(const kind of ["calls","fills"]){ const m=new Map(); for(const x of ((prev&&Array.isArray(prev[kind]))?prev[kind]:[]).concat(aside[kind])){ const k=ledgerRecKey(x,kind); m.set(k,(m.get(k)||[]).filter(y=>ledgerLoses(x,y,kind)||(kind==="calls"&&!ledgerOneBet(x,y))).concat([x])); } out[kind]=[].concat(...m.values()); }
     localStorage.setItem(LEDGER_SET_ASIDE_KEY,JSON.stringify({set_aside_at:new Date().toISOString(),...meta,...out})); }
   catch(e){ return {n,failed:true}; }
   return {n,failed:false};
 }
-function ledgerAsideFailText(n){ return `SET-ASIDE FAILED (browser storage full) — ${n} records kept in the ledger`; }
-function ledgerAsideFailed(n){ const e=new Error(ledgerAsideFailText(n)); e.asideFailed=true; e.n=n; return e; }
-// the id-merge, saved locally. The save runs the page's enforceLedger, which collapses two calls of one position (the
-// same instKey, two log dates: one logged on each device) by its own rule (better: graded first, then the earliest
-// capture). 2(a) "never a silent drop": what that collapse removed is named in the store note (dedupeNote, as every
-// other saveLedger caller reports it) and kept aside in this browser (review of this PR: the merge path dropped a
-// re-log's later execution price with no word). The collapse rule itself is the page's, unchanged.
-// 316 item 2: the copies the save's collapse will remove are found first (enforceLedger run on a copy of the merged
-// lists: it only re-picks among the same objects, so the save's own run removes exactly these) and written aside
-// BEFORE the save. When that write throws, the merged ledger is NOT saved (the save would remove them): this throws a
-// set-aside failure, the local copy and the store each keep their own version (the records stay in the ledger), nothing
-// reaches the store, and the next save reads the store and merges again.
-function ledgerMergeSave(S,local){
-  const m=ledgerMerge(S,local);
-  const probe={calls:m.L.calls.slice(),fills:Array.isArray(m.L.fills)?m.L.fills.slice():m.L.fills}; enforceLedger(probe);
-  const keep={calls:new Set(probe.calls),fills:new Set(probe.fills||[])};
-  const gone={calls:m.L.calls.filter(x=>!keep.calls.has(x)),fills:(m.L.fills||[]).filter(x=>!keep.fills.has(x))};
-  const a=ledgerAsideStore(gone,{reason:"collapsed by the page's enforceLedger after an id-merge with the store",store_rev:ledgerRevOf(S),local_rev:ledgerRevOf(local)});
-  if(a.failed) throw ledgerAsideFailed(a.n);
-  const n=a.n, d=ledgerSaveLocal(m.L,{noStamp:true}); if(!storageOK) ledgerRaw=ledgerSeen;      // refused: the text read just before this merge is in ledgerMine now
-  const collapse=d&&d.total?dedupeNote(d)+` after the id-merge: the page's collapse rule kept one copy per position (graded first, then the earliest capture); `
-    +`the other ${n} copy(ies) (${gone.calls.concat(gone.fills).map(x=>x.id).join("; ")}) set aside in this browser (${LEDGER_SET_ASIDE_KEY}), not in the store`:"";
-  return {L:m.L,m,d,collapse};
+function ledgerAsideFailText(n,e){ return `SET-ASIDE FAILED (${e?`the store did not take it: ${e.code||e.message||e}`:"browser storage full"}) — ${n} records kept in the ledger`; }
+function ledgerAsideFailed(n,why){ const e=new Error(ledgerAsideFailText(n,why)); e.asideFailed=true; e.n=n; e.store=!!why; return e; }
+function ledgerAsideWhere(){ return ledgerStoreHere()?`the store (${LEDGER_ASIDE}`:`this browser (${LEDGER_SET_ASIDE_KEY}`; }
+// each version by its own stamp: two of one record before one note are two
+function ledgerAsideText(lost,where){ const v=lost.calls.concat(lost.fills), more=v.length-10;
+  return v.length?` · ⚠ ${v.length} other version(s) of a record, with a grade, a fill, an execution, a closing reference or a void leg this ledger does not hold the same, set aside in ${where||ledgerAsideWhere()}: ${v.slice(0,10).map(x=>`${x.id} of ${x.updated_at||"no stamp"}`).join("; ")}${more>0?`; and ${more} more`:""})`:""; }
+// between two tabs of one browser, at a view, which cannot wait for the store: into this browser, and the next save sends it
+// on. Once for each version, and told by the next store note
+// (`gone`: copies a collapse dropped, told in its own line). Returns the place's words, or null where none took it
+const ledgerTabAside=new Set(), LEDGER_TWO_TABS=" between this tab and another of this browser";
+function ledgerAsideTabs(lost,gone){
+  const id=(x,kind)=>kind+"|"+ledgerRecKey(x,kind)+"|"+ledgerRecBody(x), now={}, told={}; for(const kind of ["calls","fills"]) now[kind]=lost[kind].concat(gone?gone[kind]:[]).filter(x=>!ledgerTabAside.has(id(x,kind)));
+  const a=ledgerAsideStore(now,{reason:"another tab of this browser held another version of a record, or another copy of its position"}), page=a.failed&&ledgerStoreHere();
+  const at=page?"this open page alone until the next save (this browser's storage is full":`this browser until the next save (${LEDGER_SET_ASIDE_KEY}`; if(!a.n) return at;
+  if(page) for(const kind of ["calls","fills"]) ledgerAsidePage[kind].push(...now[kind]);
+  else if(a.failed){ for(const kind of ["calls","fills"]) for(const x of now[kind]) ledgerHeld.delete(kind+"|"+ledgerRecKey(x,kind));
+    ledgerTell(` · ⚠ ${a.n} other version(s) of a record between this tab and another could NOT be set aside (browser storage full): Export the ledger in both`); return null; }
+  for(const kind of ["calls","fills"]){ told[kind]=now[kind].filter(x=>lost[kind].includes(x)); for(const x of now[kind]) ledgerTabAside.add(id(x,kind)); }
+  if(told.calls.length+told.fills.length) ledgerTell(ledgerAsideText(told,at)+LEDGER_TWO_TABS); return at;
 }
-function ledgerRerender(){ try{ renderProgress(); if(typeof renderLedger==="function") renderLedger(); }catch(e){ console.log("ledger re-render",e); } }
+// THE COLLAPSE AT A MERGE OR AN IMPORT (ARCHITECT 2026-12-31 10:01 ET, addendum 847 item 2(d), verbatim): "the two meet
+// under the same rule as two versions of one record, before the collapse drops one: the kept copy takes the fill and the
+// press, by (b) where it is graded. Which copy is kept is as today, and the note names it." Every other enforceLedger (a
+// page's own save, Dedupe) stays as it was (#1294). `gone`: the copies dropped; `lost`: a kept one's version with its old
+// figures; `names`: which was kept over which
+function ledgerCollapse(L){
+  const gone=[], lost=[], names=[], again=new Map(), own=new Map(), fills=(L.fills||[]).slice(), legs=id=>L.calls.filter(c=>c.parlay_id===id); let untold=0;
+  const d=enforceLedger(L,(keep,other)=>{
+    const was=again.get(keep), mine=own.get(keep)||keep, kl=keep.parlay_id&&legs(keep.parlay_id),
+      p=ledgerPick(keep,other,"calls",keep,kl?ledgerTicketLead(kl,legs(other.parlay_id),ticketSettled(kl)?kl:null):null);
+    gone.push(other); names.push(`${keep.id} over ${other.id}`+(other.log_date&&other.id===keep.id?` of ${other.updated_at||"no stamp"}`:"")); own.set(p.x,mine); if(!p.conflict) return p.x;      // `own`: of three copies, the kept one as it was held
+    if(ledgerUntold(keep,other)) untold++; if(p.lost.includes(keep)&&!lost.includes(mine)) lost.push(mine);
+    if(p.plain||was) again.set(p.x,{plain:was&&was.plain||p.plain,s:was?was.s:keep,l:other});
+    return p.x; });
+  ledgerTicketsAgain(L.calls,again,lost);
+  return {d,names,untold,gone:{calls:gone,fills:fills.filter(x=>!L.fills.includes(x))},lost:{calls:lost.filter(x=>!gone.includes(x)),fills:[]}};
+}
+function ledgerKeptText(c){ const n=c.names.length-10; return c.names.length?`: kept ${c.names.slice(0,10).join("; ")}${n>0?`; and ${n} more`:""}${ledgerUntoldText(c.untold)}`:""; }
+// the id-merge, saved locally. The save collapses two calls of one position (the same instKey, two log dates: one logged on
+// each device) by the page's own rule (better: graded first, then the earliest capture). 2(a) "never a silent drop": what
+// that collapse removed is named in the store note and set aside (review of this PR: the merge path dropped a re-log's later
+// execution price with no word).
+// 316 item 2: all of it is written aside BEFORE the save. When that write throws, the merged ledger is NOT saved (the save
+// would remove them): this throws a set-aside failure, the local copy and the store each keep their own version (the records
+// stay in the ledger), nothing of the ledger reaches the store, and the next save reads the store and merges again.
+// 834 1(e) "The page's own acts on one ledger ... are not under this rule": where S holds a record as this page last read or
+// wrote it in the store, what differs is this page's own act since, and S's is no other version
+function ledgerOthers(S,lost){ const o={}; for(const kind of ["calls","fills"]) o[kind]=lost[kind].filter(x=>!(S[kind]||[]).includes(x)||ledgerHeld.get(kind+"|"+ledgerRecKey(x,kind))!==ledgerRecBody(x)); return o; }
+async function ledgerMergeSave(S,found){
+  for(;;){
+    const local=ledgerLocalNow(), m=ledgerMerge(S,local); m.lost=ledgerOthers(S,m.lost);
+    const c=ledgerCollapse(m.L), lost={calls:m.lost.calls.concat(c.lost.calls),fills:m.lost.fills}, said=ledgerAsideText(lost), aside=ledgerAsideFresh({calls:lost.calls.concat(c.gone.calls),fills:lost.fills.concat(c.gone.fills)});
+    if(aside.n){ await ledgerAsidePut(aside,{reason:said?"not kept by an id-merge with the store: another grade, fill or execution, or collapsed by the page's enforceLedger after it"
+      :"collapsed by the page's enforceLedger after an id-merge with the store",store_rev:ledgerRevOf(S),local_rev:ledgerRevOf(local)}); continue; }      // an edit made during the write is in the next turn
+    if(!found) ledgerHeld=ledgerBodies(S);
+    ledgerSaveLocal(m.L,{noStamp:true}); if(!storageOK) ledgerRaw=ledgerSeen;      // refused: the text read just before this merge is in ledgerMine now
+    return {L:m.L,local,m,d:c.d,collapse:said+ledgerCollapseText(c," after the id-merge")}; }
+}
+function ledgerCollapseText(c,when,at=ledgerAsideWhere()){ const g=c.gone.calls.concat(c.gone.fills);
+  return c.d.total?dedupeNote(c.d)+`${when}: the page's collapse rule kept one copy per position (graded first, then the earliest capture)`+ledgerKeptText(c)
+    +(at?`; the other ${g.length} copy(ies) (${g.map(x=>x.id).join("; ")}) set aside in ${at})`:""):""; }
+// a merge draws the tab again whenever the store answers: the fill being typed there outlives it (ledgerTyped)
+function ledgerRerender(){ try{ const back=ledgerTyped(); renderProgress(); if(typeof renderLedger==="function") renderLedger(); back(); }catch(e){ console.log("ledger re-render",e); } }
 // 834 1(b): an answer is the store's only when the runtime says so. The capability's words (db, contract 0.2.114): a
 // `fromCache: true` snapshot "marks a view the store has not confirmed, such as a copy saved on an earlier visit", and
 // "a cached snapshot can also be older than what another device saved". It is asked for again, then it is no answer.
 const LEDGER_ASKS=3, LEDGER_ASK_WAIT=500;
 async function ledgerGet(ref){
-  let again=true;
+  let again=true; const get=()=>ledgerNeed(ref.get());
   for(let k=1;;k++){ let s;
     // "`unavailable` — a transient platform condition. Verbs: retry once after a short randomized delay."
-    try{ s=await ref.get(); }catch(e){ if(!(again&&e&&e.code==="unavailable")) throw e; again=false; await ledgerWait(200+300*Math.random()); s=await ref.get(); }
+    try{ s=await get(); }catch(e){ if(!(again&&e&&e.code==="unavailable")) throw e; again=false; await ledgerWait(200+300*Math.random()); s=await get(); }
     if(!(s&&s.metadata&&s.metadata.fromCache)) return s;
     if(k>=LEDGER_ASKS) throw new Error("the store did not confirm its answer: it may be a copy this browser saved earlier");
     await ledgerWait(LEDGER_ASK_WAIT); }
@@ -4223,14 +4527,25 @@ function ledgerUnread(e){ const u=new Error(String(e&&e.message||e&&e.code||e));
 // the header carries it." So `gone` keeps the ids of those that were dismissed and dropped: no page puts one back.
 const LEDGER_COUNTS=[["calls","calls"],["fills","fills"],["claims","claim keys"]];
 function ledgerCounts(L){ return {calls:((L&&L.calls)||[]).length,fills:((L&&L.fills)||[]).length,claims:new Set(((L&&L.meta)||{}).auto_claims||[]).size}; }
-function ledgerCountsText(a,b){ return LEDGER_COUNTS.map(([k,n])=>`${n} ${+a[k]||0} → ${+b[k]||0}`).join(" · "); }
+function ledgerCountsText(a,b,left){ return LEDGER_COUNTS.map(([k,n])=>`${n} ${+a[k]||0} → ${+b[k]||0}`+(left&&+left[k]>0?` (${+left[k]} taken out)`:"")).join(" · "); }
+// 843 2(a) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "the header counts the records that left the live ledger in a save, by
+// any rule, and where that count is above zero the warning stands until dismissed, whatever the net counts say." So: of what
+// this save read in the store (S), the records and claim keys that what it wrote (L) does not hold. A collapse that takes
+// one call while the save adds one leaves the counts as they were. Two records under one key are two; a call whose id now
+// names another bet has left too (another pick, or another game; a game that moved, or whose start is not known yet, is the
+// one it was). Any fall of a count is one of these.
+function ledgerLeft(S,L){ const o={};
+  for(const kind of ["calls","fills"]){ const now=new Map(); for(const x of ((L&&L[kind])||[])){ const k=ledgerRecKey(x,kind); now.set(k,(now.get(k)||[]).concat([x])); }
+    o[kind]=((S&&S[kind])||[]).filter(x=>{ const a=now.get(ledgerRecKey(x,kind))||[], i=a.findIndex(y=>kind==="fills"||!x||!y||ledgerOneBet(x,y)||instKey(x)===instKey(y)); if(i>=0) a.splice(i,1); return i<0; }).length; }
+  const has=new Set(((L&&L.meta)||{}).auto_claims||[]); o.claims=[...new Set(((S&&S.meta)||{}).auto_claims||[])].filter(k=>!has.has(k)).length; return o; }
 const LEDGER_WARN_KEY="bd_ledger_v1_store_warnings";
-let ledgerWarnMem=null, ledgerStandHead=null, ledgerWarnShown=[];
-// this browser's own part: `made`, the warnings no header carries yet; `dismissed`, the presses no header has heard of
+let ledgerWarnMem=null, ledgerStandHead=null;
+// this browser's own part: `made`, the warnings no header carries yet; `dismissed`, the presses no header has heard of;
+// `looks`, the looks that got no answer and that no header carries yet
 function ledgerWarnLocal(){ let v=null; try{ v=JSON.parse(localStorage.getItem(LEDGER_WARN_KEY)||"null"); }catch(e){}
-  const m=ledgerWarnMem||{}; return {made:((v&&v.made)||[]).concat(m.made||[]),dismissed:{...((v&&v.dismissed)||{}),...(m.dismissed||{})}}; }
+  const m=ledgerWarnMem||{}; return {made:((v&&v.made)||[]).concat(m.made||[]),dismissed:{...((v&&v.dismissed)||{}),...(m.dismissed||{})},looks:{...((v&&v.looks)||{}),...(m.looks||{})}}; }
 function ledgerWarnLocalSet(v){ v.made=[...new Map(v.made.map(f=>[f.id,f])).values()]; ledgerWarnMem=v;
-  try{ if(v.made.length||Object.keys(v.dismissed).length) localStorage.setItem(LEDGER_WARN_KEY,JSON.stringify(v)); else localStorage.removeItem(LEDGER_WARN_KEY); }catch(e){} }
+  try{ if(v.made.length||Object.keys(v.dismissed).length||Object.keys(v.looks).length) localStorage.setItem(LEDGER_WARN_KEY,JSON.stringify(v)); else localStorage.removeItem(LEDGER_WARN_KEY); }catch(e){} }
 function ledgerWarnMade(f){ const v=ledgerWarnLocal(); v.made.push(f); ledgerWarnLocalSet(v); if(ledgerStandHead) ledgerStand(ledgerStandHead); }
 // the header's warnings and those standing on this tab: a header that lost one (a page of an earlier build, a stalled
 // switch, a store emptied by hand) does not take it away, only a dismissal does
@@ -4242,25 +4557,35 @@ function ledgerGone(h){ return [...new Set(((ledgerStandHead&&ledgerStandHead.go
 // back in this PR". The header's `kept` names them, oldest first: {rev, writer, chunks, saved_at, replaced_at, calls,
 // fills, claims}. These two lines stand on the tab from the header last read or written, whatever the note says.
 function ledgerWhen(s){ const d=new Date(s); return isFinite(d)?d.toLocaleString():"—"; }
-function ledgerText(id,s){ const el=$(id); if(el.textContent!==s) el.textContent=s; }      // an alert that did not change is not read out again
+function ledgerText(id,s){ const el=$(id); if(el.textContent!==s) el.textContent=s; }
 const LEDGER_WARN_TEXT={
   fall:(f,kept)=>{ const k=kept.find(x=>(x.rev==null?0:x.rev)===(f.rev_before||0));
-    return `The save of ${ledgerWhen(f.at)} left fewer calls, fills or claim keys in the store than it found (rev ${+f.rev_before||0} → ${+f.rev||0}): ${ledgerCountsText(f.before||{},f.after||{})}. `
-      +(k?`The save before it stays in the store until ${ledgerWhen(ledgerDueAt(k))} or the first save after that.`:"The save before it is no longer kept."); },
+    return `The save of ${ledgerWhen(f.at)} `+(f.left?"took records out of the ledger":"left fewer calls, fills or claim keys in the store than it found")
+      +` (rev ${+f.rev_before||0} → ${+f.rev||0}): ${ledgerCountsText(f.before||{},f.after||{},f.left)}. `
+      +(k?`The save before it${f.left?" still holds them and":""} stays in the store `+(isFinite(ledgerDueAt(k))?`until ${ledgerWhen(ledgerDueAt(k))} or the first save after that.`:"for 14 days at least."):"The save before it is no longer kept."); },
   old_build:f=>`An older Cockpit saved last when this one looked (rev ${+f.rev||0}, saved ${ledgerWhen(f.saved_at)}). Reload every open Cockpit, on each device you opened it on: an older one deletes the save it replaces.`,
   again:f=>`At ${ledgerWhen(f.at)} (rev ${+f.rev||0}) an open Cockpit had saved ${LEDGER_AGAIN} times in a row for saves of another device, and it stopped there. What it found last goes to the store with that browser's next save. Reload or close the Cockpit on every device you are not using.`};
 function ledgerStand(h){
   h=ledgerStandHead={...h,gone:ledgerGone(h),warnings:ledgerWarnOf(h)}; const kept=Array.isArray(h.kept)?h.kept:[], at=kept.map(k=>k.saved_at).filter(Boolean).sort();
   ledgerText("ledgerKept","Earlier saves kept in the store: "+(Array.isArray(h.kept)?(kept.length||"none")+(at.length?`, the oldest from ${ledgerWhen(at[0])}`:"")+". A replaced save stays 14 days."
     :"its last save does not say (an earlier build of this page wrote it)."));
-  const open=h.warnings.filter(f=>!f.dismissed_at); ledgerWarnShown=open.map(f=>f.id);
-  ledgerText("ledgerWarnText",open.map(f=>"⚠ "+(LEDGER_WARN_TEXT[f.kind]||(()=>`A later build of this page left a warning here (${f.kind}). Reload this page.`))(f,kept)).join("\n"));
-  $("ledgerWarn").hidden=!open.length;
+  const open=h.warnings.filter(f=>!f.dismissed_at), box=$("ledgerWarn"), lines=new Map(Array.from(box.children).map(n=>[n.dataset.id,n]));
+  for(const f of open){ const say="⚠ "+(LEDGER_WARN_TEXT[f.kind]||(()=>`A later build of this page left a warning here (${f.kind}). Reload this page.`))(f,kept);
+    let n=lines.get(f.id); lines.delete(f.id); if(!n) box.append(n=ledgerWarnLine(f.id));      // a line that stands is not built, nor read out, again
+    if(n.children[0].textContent!==say) n.children[0].textContent=say; }
+  for(const n of lines.values()) n.remove();
+  box.hidden=!open.length;
 }
-$("ledgerWarnBtn").addEventListener("click",()=>{ const v=ledgerWarnLocal(), at=new Date().toISOString(); for(const id of ledgerWarnShown) v.dismissed[id]=at;
-  ledgerWarnLocalSet(v); if(ledgerStandHead) ledgerStand(ledgerStandHead);
-  const el=$("ledgerKept"); if(el.focus){ el.tabIndex=-1; el.focus(); }                      // the button that held the focus is gone
-  scheduleLedgerStore(); });                                                                 // 835 1(c): every device hears of it from the header
+// 843 2(e) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "each warning is dismissed on its own, where one press now dismisses all
+// that are shown"
+function ledgerWarnLine(id){
+  const n=document.createElement("div"), t=document.createElement("span"), b=document.createElement("button"); n.dataset.id=id; n.style.marginBottom="4px";
+  t.id="ledgerWarn-"+id; b.className="ghost"; b.style.marginLeft="6px"; b.textContent="Dismiss"; b.title="Hides this one here at once, and saves, so that every other device hears of it"; b.setAttribute("aria-describedby",t.id);
+  b.addEventListener("click",e=>{ if(e&&e.detail>1) return;      // the second half of a double click: the next line has moved under it by then
+    const v=ledgerWarnLocal(); v.dismissed[id]=new Date().toISOString(); ledgerWarnLocalSet(v); if(ledgerStandHead) ledgerStand(ledgerStandHead);
+    const next=$("ledgerWarn").children[0], el=next?next.children[0]:$("ledgerKept"); if(el.focus){ el.tabIndex=-1; el.focus(); }      // the button that held the focus is gone; the next line's words take it, not its button: a key held down is one press
+    scheduleLedgerStore(); });                                                                 // 835 1(c): every device hears of it from the header
+  n.append(t,b); return n; }
 // 835 1(e)(i), AN OLDER PAGE STILL OPEN (verbatim): "The page cannot stop it and it can say it. The header carries the
 // build's own mark. A page that finds the header written by an older build, after a save of this build, shows a warning
 // that stays until dismissed, in words the operator can act on (an older Cockpit saved last; reload every open Cockpit),
@@ -4277,10 +4602,10 @@ function ledgerBuildNo(b){ const m=/^(\d+) · (\d{4}-\d{2}-\d{2})$/.exec(b||"");
 function ledgerNewer(a,b){ return ledgerBuildNo(a)>=ledgerBuildNo(b)?a:b; }
 async function ledgerLists(){ const s=await ledgerGet(dbNS.doc(LEDGER_LISTS)), d=s.exists&&s.data(); return d&&d.build?d:null; }
 async function ledgerHeadLists(h){
-  if(!h) return h; const at=new Date().toISOString();
+  if(!h) return h; const {at,clock}=ledgerTime();
   if(!h.build&&!Array.isArray(h.kept)){ const d=await ledgerLists(); if(!d) return h;
     const on=await ledgerHead(); if(ledgerHeadId(on)!==ledgerHeadId(h)) return ledgerHeadLists(on);      // a save landed between the two reads
-    h={...h,newest:d.newest,kept:(Array.isArray(d.kept)?d.kept:[]).map(k=>({...k,replaced_at:at})),found:d.found,warnings:d.warnings,gone:d.gone}; }
+    h={...h,newest:d.newest,kept:(Array.isArray(d.kept)?d.kept:[]).map(k=>({...k,replaced_at:at,clock})),found:d.found,warnings:d.warnings,gone:d.gone,look_unanswered:d.look_unanswered,aside:d.aside}; }
   const b=ledgerBuildNo(h.build);
   return b>=ledgerBuildNo(h.newest)||b>=ledgerBuildNo(COCKPIT_BUILD)?h
     :{...h,warnings:(h.warnings||[]).concat([{id:"old_build|"+ledgerHeadId(h),kind:"old_build",at,rev:ledgerHeadRev(h),build:h.build||null,saved_at:h.saved_at||null}])};
@@ -4295,7 +4620,7 @@ async function ledgerCopyLists(w){
     const more=ledgerWarnSig(ledgerStandHead)!==was;
     await ledgerWithin(dbNS.doc(LEDGER_LISTS).set({...w.head,warnings:ledgerStandHead.warnings,gone:ledgerStandHead.gone}));
     const v=ledgerWarnLocal(), h=w.head, open=new Set(h.warnings.filter(f=>!f.dismissed_at).map(f=>f.id)), here=new Set(h.warnings.map(f=>f.id).concat(h.gone));
-    ledgerWarnLocalSet({made:v.made.filter(f=>!here.has(f.id)),dismissed:Object.fromEntries(Object.entries(v.dismissed).filter(([id])=>open.has(id)||!here.has(id)))});
+    ledgerWarnLocalSet({...v,made:v.made.filter(f=>!here.has(f.id)),dismissed:Object.fromEntries(Object.entries(v.dismissed).filter(([id])=>open.has(id)||!here.has(id)))});
     return more; }
   catch(e){ w.uncopied=e&&e.code||e&&e.message||String(e); return false; }
 }
@@ -4309,14 +4634,20 @@ async function ledgerCopyBack(w,h){
 // 835 1(a)(ii): a fourth save is called for and the page stops, so no save of its own carries this warning. It goes into the
 // copy of the lists at once: the next save of any device takes it from there, tells it and puts it in the header
 async function ledgerStop(w){
-  const f={id:ledgerToken(),kind:"again",at:new Date().toISOString(),rev:w.rev}; w.stop=true; ledgerWarnMade(f);
+  const f={id:ledgerToken(),kind:"again",at:ledgerTime().at,rev:w.rev}; w.stop=true; ledgerWarnMade(f);
   try{ const d=await ledgerWithin(ledgerLists())||w.head; await ledgerWithin(dbNS.doc(LEDGER_LISTS).set({...d,warnings:(d.warnings||[]).concat([f])}));
     const h=await ledgerWithin(ledgerHead()).catch(()=>null); if(h&&h.writer!==w.head.writer) await ledgerCopyBack(w,h); }      // this write may have landed over a later save's copy, and no look follows it
   catch(e){ w.uncopied=e&&e.code||e&&e.message||String(e); }
 }
 // one question or write a save can do without must not hold it, or the next one, back
-function ledgerWithin(p){ let t; return Promise.race([p,new Promise((_,no)=>{ t=setTimeout(()=>no(new Error("no answer in 10 seconds")),LEDGER_WAIT); })]).finally(()=>clearTimeout(t)); }
 const LEDGER_WAIT=10000, LEDGER_SLOW=60*60*1000;
+function ledgerWithin(p,ms=LEDGER_WAIT){ let t; return Promise.race([p,new Promise((_,no)=>{ t=setTimeout(()=>no(Object.assign(new Error(`no answer in ${ms/1000} seconds`),{silent:true})),ms); })]).finally(()=>clearTimeout(t)); }
+// 843 2(b): and one it needs (the lease, each read, each chunk, the switch, the look back) gets three times as long, since a
+// slow line that still gets there must go on saving. A request that is late may still land: a chunk is this write's own, a
+// lease lapses, and after a late switch the page saves again (ledgerStorePut).
+const LEDGER_NEED=30000;
+function ledgerNeed(p){ return ledgerWithin(p,LEDGER_NEED); }
+function ledgerNotSaved(stay){ return Object.assign(new Error(stay),{stay}); }
 // the journal of chunk sets this browser wrote (2(e)'s orphans): read, written and swept here only. Its key is new with
 // 834: a page of an earlier build still open in this browser deletes any set the old key names after ten minutes, a kept
 // one or a sleeping tab's among them, so what it named is moved over here once, when a page opens
@@ -4329,8 +4660,9 @@ function ledgerSetId(rev,w){ return `${rev==null?"v2":rev}|${w||""}`; }
 function ledgerJournalDrop(rev,w){ ledgerJournalSet(ledgerJournal().filter(e=>e&&ledgerSetId(e.rev,e.w)!==ledgerSetId(rev,w))); }
 // 835 1(b) (verbatim): "A replaced set is deleted only when 14 days have passed since its own save and since the save that
 // replaced it." So the save before one that goes wrong after a pause of a fortnight is still there. A date that does not
-// read is never due.
-function ledgerDueAt(k){ return Math.max(Date.parse(k.saved_at),Date.parse(k.replaced_at||k.saved_at))+LEDGER_KEEP; }
+// read is never due, and neither is one the store's clock did not give (843 2(c)): no set is replaced before it is saved, so
+// a `replaced_at` by that clock holds both, and a `saved_at` of a device set ahead only keeps the set longer.
+function ledgerDueAt(k){ return k.clock==="store"?Math.max(Date.parse(k.saved_at),Date.parse(k.replaced_at))+LEDGER_KEEP:NaN; }
 function ledgerDue(k,now){ return now>=ledgerDueAt(k); }
 // THE ONE PLACE THE PAGE DELETES A CHUNK (834 1(c): "The delete at each switch (your D1) and the sweep's reach after a
 // failed read (your E2) go"). `due`: the kept sets whose time is over, no longer in the header's list. With them go the
@@ -4338,8 +4670,9 @@ function ledgerDue(k,now){ return now>=ledgerDueAt(k); }
 // `head` names or keeps is never touched, and a save that did not read the store whole never gets here. One that could
 // not be deleted stays in the journal for the next save.
 async function ledgerSweep(head,due,dueOnly){
-  let mute=false; const now=Date.now(), stands=new Set([head].concat(head.kept||[]).map(k=>ledgerSetId(k.rev,k.writer))), m=new Map(); let left=0, swept=0;
-  for(const e of (dueOnly?[]:ledgerJournal()).concat(due)) if(e&&now-(+e.at)>=LEDGER_KEEP&&!stands.has(ledgerSetId(e.rev,e.w))) m.set(ledgerSetId(e.rev,e.w),e);
+  if(ledgerStoreAt===null) return {left:0,swept:0};       // 843 2(c)
+  let mute=false; const now=ledgerStoreAt, stands=new Set([head].concat(head.kept||[]).map(k=>ledgerSetId(k.rev,k.writer))), m=new Map(); let left=0, swept=0;
+  for(const e of (dueOnly?[]:ledgerJournal()).concat(due)) if(e&&e.clock==="store"&&now-(+e.at)>=LEDGER_KEEP&&!stands.has(ledgerSetId(e.rev,e.w))) m.set(ledgerSetId(e.rev,e.w),e);
   for(const e of m.values()){ let l=0; for(let k=0;k<(+e.n||0);k++){ if(mute){ l++; continue; } try{ await ledgerWithin(dbNS.doc(ledgerChunkId(e.rev,k,e.w)).delete()); }catch(x){ l++; mute=!(x&&x.code); } }      // no answer: the rest waits for the next save
     left+=l; if(!l){ ledgerJournalDrop(e.rev,e.w); swept++; }
     else if(due.includes(e)) ledgerJournalSet(ledgerJournal().map(x=>x&&x.w===e.w&&x.rev===e.rev?{...x,due:true}:x)); }      // no look takes it up
@@ -4361,10 +4694,20 @@ const LEDGER_CLOCKS=10*60*1000;     // two devices' clocks may differ by this mu
 // row: if a fourth is called for, the page stops, says so, and that warning stays until the operator dismisses it."
 const LEDGER_AGAIN=3;
 let ledgerAgain=0;                  // the saves in a row made for another one's sake
+let ledgerLate=0;                   // the switches in a row that were answered late
 let ledgerStrays=[];                // found: the next header's `kept` and `found` name them, so they are counted and the sweep reaches them
 let ledgerUnmerged=[];              // found, and could not be merged: tried again at each save while this page is open
+// 843 2(d) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "It is written into the header, so that my morning read sees it; and a
+// runtime with no queries says so in the note, where today it is silent." The look comes after the switch, so its field is
+// put into the header that stands by a merge of that one field, never by writing the header again (another device may have
+// switched meanwhile): `look_unanswered`, by the save's writer, {at, rev, why}, for 14 days. This browser keeps it until a
+// header of its own carries it, for a store that did not take the merge either. `at` is the save's own time (the look's ten
+// seconds are the lease's: by then the store's time is not known any more)
+async function ledgerLookUnanswered(w){
+  const x={at:w.at,rev:w.rev,why:w.unasked}, v=ledgerWarnLocal(); v.looks[w.head.writer]=x; ledgerWarnLocalSet(v);
+  try{ await ledgerWithin(dbNS.doc("cockpit/ledger").update({look_unanswered:{[w.head.writer]:x}})); }catch(e){}
+}
 async function ledgerStrayFind(head,old,due){
-  if(typeof dbNS.collection!=="function") return [];
   const past=old&&Array.isArray(old.kept)?old.kept:[], base=past[past.length-1]||old, from=Date.parse(base&&base.saved_at);
   const floor=past.length?Math.min(...[old].concat(past.slice(-2)).map(ledgerRevOf)):0;      // asked for from one save further back: a rev can run ahead (none known: every set)
   const known=[head].concat(head.kept.slice(-29)).map(k=>k.writer).filter(Boolean);
@@ -4381,28 +4724,31 @@ async function ledgerStrayFind(head,old,due){
 // could not be merged (it is not named in `kept` then, so the next save finds it again). A look can be slow, and another
 // device may have saved whole meanwhile: when it finds something the header is read once more, and what that names is no stray.
 // what came from a found set: the records the save just written did not hold (`was`) and this page now holds as the set has them
-// (a stamp alone is no change: a tab restamps what it first sees in another tab's copy)
-function ledgerCame(S,was,now){ const o={}, by=(L,k)=>new Map((L[k]||[]).map(x=>[x.id,x])), at=x=>x.updated_at||"", txt=x=>JSON.stringify({...x,updated_at:""});
-  for(const k of ["calls","fills"]){ const a=by(was,k), b=by(now,k); o[k]=(S[k]||[]).filter(x=>{ const y=a.get(x.id), z=b.get(x.id); return z&&at(z)===at(x)&&!(y&&txt(y)===txt(x)); }).length; }
+// (a stamp alone is no change: a tab restamps what it first sees in another tab's copy), or took a fill or an execution from
+function ledgerCame(S,was,now){ const o={}, by=(L,k)=>new Map((L[k]||[]).map(x=>[x.id,x])), at=x=>x.updated_at||"";
+  for(const k of ["calls","fills"]){ const a=by(was,k), b=by(now,k); o[k]=(S[k]||[]).filter(x=>{ const y=a.get(x.id), z=b.get(x.id); return z&&!(y&&ledgerRecBody(z)===ledgerRecBody(y))&&(at(z)===at(x)||(ledgerLoses(y,x,k)&&!ledgerLoses(z,x,k))); }).length; }
   const has=new Set((was.meta||{}).auto_claims||[]); o.claims=new Set(((S.meta||{}).auto_claims||[]).filter(k=>!has.has(k))).size; return o; }
 async function ledgerStrayTake(w,old){
+  if(typeof dbNS.collection!=="function"){ w.noQuery=true; return; }
   let found; try{ found=await ledgerStrayFind(w.head,old,w.due); w.found=found.map(s=>s.set);
     if(found.length){ const h=await ledgerWithin(ledgerHead()), on=(h?[h].concat(h.kept||[]):[]).map(k=>k.writer); if(!on.includes(w.head.writer)) w.again=true;
       else if(on[0]!==w.head.writer) await ledgerCopyBack(w,h);
       found=found.filter(s=>!on.includes(s.set.writer)); } }
-  catch(e){ w.unasked=e&&e.code||e&&e.message||String(e); return; }
+  catch(e){ w.unasked=e&&e.code||e&&e.message||String(e); await ledgerLookUnanswered(w); return; }
   found=ledgerUnmerged.filter(u=>!found.concat(w.head.kept.map(set=>({set}))).some(s=>s.set.writer===u.set.writer)).concat(found); ledgerUnmerged=[];
   let was=w.L; const more=m=>m.took||m.later;      // a stamp alone too: it decides against a version that comes later
-  for(const s of found){ try{ const Lc=ledgerLocalNow(), m=ledgerMerge(s.L,Lc), n=m.calls.conflicts+m.fills.conflicts;
-      let r=null; if(more(m)||more(ledgerMerge(s.L,w.L))){ r=ledgerMergeSave(s.L,Lc); w.again=true; }
+  for(const s of found){ try{ let m=ledgerMerge(s.L,ledgerLocalNow()); const lost=ledgerOthers(s.L,m.lost);
+      let r=null; if(more(m)||more(ledgerMerge(s.L,w.L))){ r=await ledgerMergeSave(s.L,true); m=r.m; w.again=true; }
+      else{ const a=ledgerAsideFresh(lost); if(a.n) await ledgerAsidePut(a,{reason:"not kept by an id-merge with a save no header named: another grade, fill or execution",store_rev:s.set.rev}); }
+      const n=m.calls.conflicts+m.fills.conflicts;
       const came=ledgerCame(s.L,was,r?r.L:m.L); was=ledgerMerge(s.L,was).L;
-      ledgerStrays.push({set:s.set,at:new Date().toISOString(),came});
+      ledgerStrays.push({set:s.set,came,...ledgerTime()});
       ledgerSay+=` · ${came.calls+came.fills+came.claims?"⚠ ":""}another device's save was found that no header named (rev ${s.set.rev}; it may also be one cut short): ${came.calls} call(s), ${came.fills} fill(s) and ${came.claims} claim key(s) came from it`
-        +(n?`, ${n} differing version(s) decided by the newer updated_at`:"");
-      if(r) ledgerTell(r.collapse); }
+        +(n?`, ${n} differing version(s) decided by the newer updated_at`+ledgerStoodText(m):"");
+      ledgerTell(r?r.collapse:ledgerAsideText(lost)); }
     catch(e){ ledgerUnmerged.push(s); ledgerJournalDrop(s.set.rev,s.set.writer);      // no sweep of this browser takes it
       w.unmerged=(w.unmerged||"")+` · ⚠ a save that no header named was found (rev ${s.set.rev}) and could NOT be merged (${e&&e.message||e}); the next save tries again`; } }
-  if(w.again) ledgerRerender();
+  if(w.again) ledgerRerender(); else if(ledgerAsideDue) await ledgerAsideHead();
 }
 // 2(e) CHUNK WRITES (verbatim): "chunks are written under the new rev's ids (`ledger_chunks/<rev>_<i>`), the header
 // switches to that rev only after every chunk succeeded, and the previous rev's chunks are deleted after the switch (a
@@ -4413,21 +4759,24 @@ async function ledgerStrayTake(w,old){
 // it is read once more, and a write that landed over this one is merged and written over next (2(a) "never a silent
 // drop", review of this PR). A write that does not stand leaves its chunks to the sweep: only the sweep deletes.
 async function ledgerStorePut(L,old,opts){
-  const rev=ledgerRevOf(L), txt=JSON.stringify(L), n=Math.max(1,Math.ceil(txt.length/LEDGER_CHUNK)), now=Date.now(), at=new Date(now).toISOString(), w=ledgerToken();
-  const before=opts.before, after=ledgerCounts(L), renew=opts.renew;
+  const lost0=opts.renew&&!(await opts.renew());       // a slow read: the lease, and with it the store's time, is asked for again
+  const rev=ledgerRevOf(L), txt=JSON.stringify(L), n=Math.max(1,Math.ceil(txt.length/LEDGER_CHUNK)), began=Date.now(), {at,clock}=ledgerTime(), now=Date.parse(at), known=clock==="store", w=ledgerToken();
+  const before=opts.before, left=opts.left, after=ledgerCounts(L), renew=opts.renew;
   const named=new Set(old?[old].concat(old.kept||[]).map(k=>k.writer):[]);
   const oldId=old?ledgerSetId(old.rev==null?null:ledgerRevOf(old),old.writer):null;
   const strays=ledgerStrays.filter(k=>!named.has(k.set.writer));
-  const prior=(old&&Array.isArray(old.kept)?old.kept:[]).concat(strays.map(k=>({...k.set,replaced_at:k.at}))).filter(k=>ledgerSetId(k.rev,k.writer)!==oldId), kept=prior.filter(k=>!ledgerDue(k,now));
-  if(old) kept.push({rev:old.rev==null?null:ledgerRevOf(old),writer:old.writer||null,chunks:+old.chunks||0,saved_at:old.saved_at||null,replaced_at:at,...before});
-  const due=prior.filter(k=>ledgerDue(k,now)).map(k=>({rev:k.rev,w:k.writer,n:k.chunks,at:Date.parse(k.saved_at),tab:LEDGER_TAB}));
-  const young=x=>now-Date.parse(x.at)<LEDGER_KEEP, all=ledgerWarnOf(old), warnings=all.filter(f=>!f.dismissed_at||young(f)), gone=ledgerGone(old).concat(all.filter(f=>!warnings.includes(f)).map(f=>f.id));
-  if(LEDGER_COUNTS.some(([k])=>after[k]<before[k])) warnings.push({id:w,kind:"fall",at,rev_before:ledgerHeadRev(old),rev,before,after});
-  const found=((old&&old.found)||[]).filter(young).concat(strays.map(k=>({at:k.at,rev:k.set.rev,writer:k.set.writer,saved_at:k.set.saved_at,...k.came})));
-  const head={rev,writer:w,chunks:n,length:txt.length,saved_at:at,build:COCKPIT_BUILD,newest:ledgerNewer(COCKPIT_BUILD,ledgerNewer((old||{}).newest,(old||{}).build)),
-    policy_version:POLICY_VERSION,...after,before:{rev:ledgerHeadRev(old),...before},kept,warnings,gone,found};
-  ledgerJournalSet(ledgerJournal().concat([{rev,w,n,at:now,tab:LEDGER_TAB}],due));
-  const lose=why=>({lost:true,at,rev,n,...why});
+  const prior=(old&&Array.isArray(old.kept)?old.kept:[]).concat(strays.map(k=>({...k.set,replaced_at:k.at,clock:k.clock}))).filter(k=>ledgerSetId(k.rev,k.writer)!==oldId)
+    .map(k=>known&&k.clock!==clock?{...k,replaced_at:at,clock}:k), kept=prior.filter(k=>!known||!ledgerDue(k,now));
+  if(old) kept.push({rev:old.rev==null?null:ledgerRevOf(old),writer:old.writer||null,chunks:+old.chunks||0,saved_at:old.saved_at||null,replaced_at:at,clock,...before});
+  const due=prior.filter(k=>!kept.includes(k)).map(k=>({rev:k.rev,w:k.writer,n:k.chunks,at:Date.parse(k.saved_at),clock,tab:LEDGER_TAB}));
+  const young=x=>!known||now-Date.parse(x.at)<LEDGER_KEEP, all=ledgerWarnOf(old), warnings=all.filter(f=>!f.dismissed_at||young(f)), gone=ledgerGone(old).concat(all.filter(f=>!warnings.includes(f)).map(f=>f.id));
+  if(LEDGER_COUNTS.some(([k])=>left[k]>0)) warnings.push({id:w,kind:"fall",at,rev_before:ledgerHeadRev(old),rev,before,after,left});
+  const found=((old&&old.found)||[]).filter(young).concat(strays.map(k=>({at,rev:k.set.rev,writer:k.set.writer,saved_at:k.set.saved_at,...k.came})));
+  const looks=h=>Object.fromEntries(Object.entries({...((h&&h.look_unanswered)||{}),...ledgerWarnLocal().looks}).filter(([,x])=>x&&young(x)));
+  const head={rev,writer:w,chunks:n,length:txt.length,saved_at:at,clock,build:COCKPIT_BUILD,newest:ledgerNewer(COCKPIT_BUILD,ledgerNewer((old||{}).newest,(old||{}).build)),
+    policy_version:POLICY_VERSION,...after,before:{rev:ledgerHeadRev(old),...before},left,kept,warnings,gone,found,look_unanswered:looks(old),aside:opts.aside||null};
+  ledgerJournalSet(ledgerJournal().map(e=>e&&known&&e.clock!==clock?{...e,at:now,clock}:e).concat([{rev,w,n,at:now,clock,tab:LEDGER_TAB}],due));
+  const lose=why=>({lost:true,at,rev,n,...why}); if(lost0) return lose({leaseLost:true});
   // a failed chunk write throws here: the header still names the old rev, which reads intact; the journal keeps this set.
   // 316 item 1 "renew while working": under the lease, a write past half the lease renews it before its next chunk and
   // before the switch; a renewal refused (the lease lapsed and another tab holds it) switches nothing. A full store
@@ -4436,22 +4785,30 @@ async function ledgerStorePut(L,old,opts){
   for(let i=0;i<n;i++){
     if(renew&&i>0&&!(await renew())) return lose({leaseLost:true});
     const put=()=>dbNS.doc(ledgerChunkId(rev,i,w)).set({i,n,rev,writer:w,saved_at:at,data:txt.slice(i*LEDGER_CHUNK,(i+1)*LEDGER_CHUNK)});
-    try{ await put(); }catch(e){ const old=due.filter(k=>named.has(k.w)); if(!(e&&e.code==="quota_exceeded"&&old.length)) throw e; await ledgerSweep(head,old,true); await put(); } }
+    try{ await ledgerNeed(put()); }catch(e){ const old=due.filter(k=>named.has(k.w)); if(!(e&&e.code==="quota_exceeded"&&old.length)) throw e; await ledgerSweep(head,old,true); await ledgerNeed(put()); } }
   if(renew&&!(await renew())) return lose({leaseLost:true});
-  if(ledgerHeadId(await ledgerHead())!==ledgerHeadId(old)) return lose();
+  // the two fields another page can have put into the header that stands since this save read it are taken from it here
+  const on=await ledgerHead(); if(ledgerHeadId(on)!==ledgerHeadId(old)) return lose();
+  head.look_unanswered={...looks(old),...looks(on)}; head.aside=ledgerAsideMost(on&&on.aside,head.aside);
   // a machine that slept in the middle of a save: its dates are old by then, and past 14 days its chunks can be gone
-  if(Date.now()-now>=LEDGER_SLOW) throw Object.assign(new Error("this save stood still for more than an hour"),{slow:true});
+  if(Date.now()-began>=LEDGER_SLOW) throw Object.assign(new Error("this save stood still for more than an hour"),{slow:true});
   // a switch the store refused outright throws; one whose answer was lost may stand: the re-read below decides
-  let sent=null; try{ await dbNS.doc("cockpit/ledger").set(head); }catch(e){ if(e&&LEDGER_REFUSED.includes(e.code)) throw e; sent=e||{}; }
+  // (843 2(b): a switch given up on can land after this page's next save, over it; once it has settled, the page saves again,
+  // LEDGER_AGAIN times in a row at most: a store that answers each switch late would be written to without end)
+  const sw=dbNS.doc("cockpit/ledger").set(head), late=()=>{ if(++ledgerLate<=LEDGER_AGAIN) scheduleLedgerStore(); };
+  let sent=null; try{ await ledgerNeed(sw); ledgerLate=0; }catch(e){ if(e&&LEDGER_REFUSED.includes(e.code)) throw e; sent=e||{}; if(sent.silent) sw.then(late,late); }
+  // 843 2(b): no answer to the switch, or to the look back at it: this page cannot say that the save stands, nor that it does not
+  const mute=e=>e&&e.silent?ledgerNotSaved(`the store did not confirm this save (${e.message}): it may or may not stand`):null;
   const fell=()=>{ for(const f of warnings) if(f.id===w) ledgerWarnMade(f); };      // a fall is this browser's too until the copy carries it
   if(!sent){ ledgerStandHead={...ledgerStandHead,kept}; fell(); }
   // 316 item 1 "then ONE re-read of the header to confirm the switch landed (the belt to the lease's braces; if it moved
   // anyway — a writer not using acquire — merge again on the next save, never drop)"
-  let now2; try{ now2=ledgerHeadId(await ledgerHead()); }catch(e){ return lose({unsure:e&&e.code||e&&e.message||String(e)}); }
-  if(now2!==ledgerHeadId(head)) return lose(sent?{unsure:sent.code||sent.message||String(sent)}:{});
-  ledgerJournalDrop(rev,w); ledgerStoreRev=rev; ledgerSeenHead=ledgerHeadId(head); ledgerStrays=[];
+  let now2; try{ now2=ledgerHeadId(await ledgerHead()); }catch(e){ if(mute(e)||mute(sent)) throw mute(e)||mute(sent); return lose({unsure:e&&e.code||e&&e.message||String(e)}); }
+  if(now2!==ledgerHeadId(head)){ if(mute(sent)) throw mute(sent); return lose(sent?{unsure:sent.code||sent.message||String(sent)}:{}); }
+  ledgerJournalDrop(rev,w); ledgerStoreRev=rev; ledgerSeenHead=ledgerHeadId(head); ledgerStrays=[]; const put=JSON.parse(txt); ledgerHeld=ledgerBodies(put);
+  const v=ledgerWarnLocal(); for(const k of Object.keys(v.looks)) if(head.look_unanswered[k]||!young(v.looks[k])) delete v.looks[k]; ledgerWarnLocalSet(v);
   ledgerStand(head); fell();
-  return {at,n,bytes:txt.length,rev,head,L:JSON.parse(txt),before,after,due};
+  return {at,n,bytes:txt.length,rev,head,L:put,before,after,due};
 }
 // 2(a) STALE SESSIONS (verbatim): "a store write first reads the header: if the header's rev is not the rev this page
 // loaded or last wrote, the page RELOADS the store, MERGES by id (calls by id, fills by id, the newer `updated_at` per
@@ -4462,33 +4819,75 @@ async function ledgerStorePut(L,old,opts){
 // read lands, with no wait between that read and the merged local save, so an edit made during the read is merged too. A
 // header that moved under the read or the write is read again (LEDGER_TRIES in all). A read that does not come whole
 // throws `unread` and nothing is written (834 1(b)); that ends the replacement of a torn store by this browser's copy.
-async function ledgerStoreSync(leased){
-  let changed=0;
-  for(let attempt=1;;attempt++){
-    let h=null, S=null;
-    try{ h=await ledgerHeadLists(await ledgerHead()); if(h) ledgerStand(h); S=await ledgerStoreWhole(h); }
+async function ledgerReadMerge(a){       // a: {k, the try; changed, the times it moved}
+  let h=null, S=null;
+  for(;;a.k++){ h=S=null;
+    try{ h=await ledgerHeadLists(await ledgerHead()); if(h) ledgerStand(h); S=await ledgerStoreWhole(h); break; }
     catch(e){ let moved=false;
-      if(e&&e.torn&&attempt<LEDGER_TRIES){ try{ moved=ledgerHeadId(await ledgerHead())!==ledgerHeadId(h); }catch(x){} }
-      if(moved){ changed++; continue; }
-      throw ledgerUnread(e); }
-    const hRev=ledgerHeadRev(h), before=ledgerCounts(S); let L=ledgerLocalNow(); ledgerStoreRev=hRev;
-    if(S){ let r; try{ r=ledgerMergeSave(S,L); }catch(e){ if(e&&e.asideFailed) throw e; throw ledgerUnread(e); }   // rev+1 over both sides
-      L=r.L; const drew=r.m.took||r.collapse;
-      // a version this page's later stamp overruled is told too, when another page wrote the header (315 2(a): "never a silent drop")
-      if(drew||(ledgerSeenHead!==ledgerHeadId(h)&&r.m.calls.conflicts+r.m.fills.conflicts>0)) ledgerTell(ledgerMergeText(r.m,hRev));
-      ledgerTell(r.collapse); if(drew) ledgerRerender(); }
+      if(e&&e.torn&&a.k<LEDGER_TRIES){ try{ moved=ledgerHeadId(await ledgerHead())!==ledgerHeadId(h); }catch(x){} }
+      if(!moved) throw ledgerUnread(e); a.changed++; } }
+  const hRev=ledgerHeadRev(h), before=ledgerCounts(S); await ledgerAsideSend(); ledgerStoreRev=hRev;
+  if(!S) return {h,S,hRev,before,L:ledgerLocalNow()};
+  let r; try{ r=await ledgerMergeSave(S); }catch(e){ if(e&&e.asideFailed) throw e; throw ledgerUnread(e); }   // rev+1 over both sides
+  const drew=r.m.took||r.d.total>0;
+  // a version this page's later stamp overruled is told too, when another page wrote the header (315 2(a): "never a silent drop")
+  if(drew||(ledgerSeenHead!==ledgerHeadId(h)&&r.m.calls.conflicts+r.m.fills.conflicts>0)) ledgerTell(ledgerMergeText(r.m,hRev));
+  ledgerTell(r.collapse); if(drew) ledgerRerender();
+  return {h,S,hRev,before,L:r.L};
+}
+async function ledgerStoreSync(leased){
+  for(const a={k:1,changed:0};;a.k++){
+    const {h,S,hRev,before,L}=await ledgerReadMerge(a);
     if(ledgerRevOf(L)<=(hRev||0)){ L.rev=hRev; ledgerSaveLocal(L,{noStamp:true}); }     // the written rev is above the header's
-    const w=await ledgerStorePut(L,h,{before,renew:leased?ledgerLeaseRenew:null});
-    w.changed=changed;
+    const w=await ledgerStorePut(L,h,{before,left:ledgerLeft(S,L),aside:await ledgerAsideCount(h),renew:leased?ledgerLeaseRenew:null});
+    w.changed=a.changed;
     // under the lease a lost write is not retried here: 316 item 1 "merge again on the next save" (the flush keeps the
     // pending flag); without a lease (an older runtime) the pre-316 retry stands
-    if(w.lost){ changed++; w.changed=changed; if(!leased&&!w.unsure&&attempt<LEDGER_TRIES) continue; }
+    if(w.lost){ w.changed=++a.changed; if(!leased&&!w.unsure&&a.k<LEDGER_TRIES) continue; }
     else{ if(await ledgerCopyLists(w)) w.again=true;
       await ledgerStrayTake(w,h);        // before the sweep: a set it takes a record from outlives this save, and with no answer only the kept sets go
       Object.assign(w,await ledgerSweep({...w.head,kept:w.head.kept.concat(w.found||[])},w.due,!!w.unasked||typeof dbNS.collection!=="function"));
       if(w.again&&ledgerAgain>=LEDGER_AGAIN) await ledgerStop(w); }
     return w;
   }
+}
+// AN IMPORT AND A RE-LOG READ THE STORE FIRST (ARCHITECT 2026-12-31 10:01 ET, addendum 847 item 3(b), verbatim): "The page
+// merges the store's ledger as a save does and then applies the file. An older export that holds another fill price or
+// another grade then meets the other device's later one on the page, where the later stamp stands, and no longer overrules it
+// at the save by a fresh stamp. Where that read does not come whole, the import or the re-log does not run and says so (834
+// item 1(b))." AND A LOAD (ARCHITECT 2026-12-31 10:29 ET, addendum 850 item 1(b), verbatim): "the file loads and shows as
+// today, and the act itself is as it is, for #1294; but its writes to the ledger wait for the store's read, as an import's and
+// the Log button's do. Where that read does not come whole they are not made, and the note says so (834 item 1(b))."
+// These run one at a time, in the order they were asked for (a folder's results are graded after its claims). Each waits for
+// the page's first read and for a save under way, and holds the next save back. In a view without the store they run on this
+// browser's copy, as they did. `id`: the note; `again`: what to press where it did not run. Returns whether it did
+// An act not run stays in front of the note for the acts that were waiting behind it: their words would wipe it at once
+let ledgerActs=Promise.resolve(), ledgerActN=0, ledgerActDone=0, ledgerActBad=0, ledgerNotRun=[];
+function ledgerTyped(){ const q=s=>document.querySelectorAll?Array.from(document.querySelectorAll(s)):[], was=q("#openList .fillType, #openList .fillPx").filter(x=>x.value).map(x=>[x.className,x.dataset.id,x.value,x===document.activeElement]);
+  return ()=>{ for(const [k,id,v,on] of was){ const x=q("#openList ."+k).find(x=>x.dataset.id===id); if(x&&!x.value){ x.value=v; if(on) x.focus(); } } }; }
+function ledgerAct(id,what,act,again){ const turn=++ledgerActN; return ledgerActs=ledgerActs.then(async()=>{
+  const over=ledgerNotRun.filter(m=>m.id===id&&turn<=m.upto).map(m=>m.text+" · ").join(""), say=t=>{ $(id).textContent=over+t; }, not=t=>{ say(t); ledgerActBad++; ledgerNotRun.push({id,text:t,upto:ledgerActN}); };
+  try{
+    if(ledgerStoreState!=="unavailable") say(`${what}: reading the store first … (nothing of it is written yet)`);
+    try{ await ledgerStoreFirst(); }
+    catch(e){ not(`⚠ ${what} was NOT run: `+(e.asideFailed?e.message:`the store could not be read whole (${e&&e.message||e})`)+`. Nothing of it was written. ${again||"Press it again"} when the store answers.`); return false; }
+    const back=ledgerTyped(); await act(); back(); const t=$(id).textContent, own=over&&t.startsWith(over)?t.slice(over.length):t; if(over) say(own);
+    if(ledgerActN>turn&&own.includes("⚠")) ledgerNotRun.push({id,text:own,upto:ledgerActN});      // the acts that wait would wipe it at once too
+    return true; }
+  catch(e){ not(`${what} failed: ${e&&e.message||e}`); return false; }
+  finally{ ledgerActDone++; if(ledgerStorePending) scheduleLedgerStore(); else if(!ledgerStoreTimer&&!ledgerStoreSaving&&ledgerStoreState==="ready") ledgerPendingClear([[LEDGER_TAB]]); }      // an act that saved nothing leaves no unsaved edit
+}); }
+// what an act that does not wait says (Record fill, Dedupe, the leg audit), a refusal included, while others wait for the store:
+// their words take its place, so it is said again after them; the last of these alone, as where nothing waits
+let ledgerNotedN=0;
+function ledgerNoted(t){ const n=$("ledgerNote"), my=++ledgerNotedN, after=()=>my!==ledgerNotedN?0:ledgerActN>ledgerActDone?ledgerActs.then(after):n.textContent.includes(t)||(n.textContent+=" · "+t); n.textContent=t; if(ledgerActN>ledgerActDone) ledgerActs.then(after); }
+async function ledgerStoreFirst(){
+  await ledgerNeed(ledgerFound); await ledgerBooted; if(!ledgerStoreHere()) return;
+  if(ledgerStoreSaving) await new Promise(r=>{ ledgerTurn=r; });
+  ledgerStoreSaving=true;
+  try{ const {h}=await ledgerReadMerge({k:1,changed:0}); ledgerSeenHead=ledgerHeadId(h); ledgerStoreState="ready"; }
+  catch(e){ if(!e.asideFailed){ ledgerUnreadSet(e); storeNote("store: could not be read"); } throw e; }
+  finally{ ledgerStoreSaving=false; }
 }
 // ADDENDUM 316 ITEM 1 (ARCHITECT 2026-11-09 19:00 ET), THE STORE LEASE, verbatim: "`DocumentReference.acquire({holder,
 // ttlMs})` is a cooperative lease on a document ... The store write becomes: acquire the lease on `cockpit/ledger`
@@ -4512,18 +4911,30 @@ async function ledgerStoreSync(leased){
 // costs one of the five.
 const LEDGER_LEASE_TTL=10000, LEDGER_LEASE_RETRIES=5, LEDGER_LEASE_WAIT=2000;
 let ledgerLeaseAt=0;
+// 843 2(c) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "The 14 days are measured by the store's own time, which the lease's
+// answer carries; a save that does not know the store's time deletes nothing." A grant says when the lease ends
+// (`expiresAt`), which is the store's clock at the grant and the length asked for. So the store's time is that of this
+// save's last grant, never ahead; null: this runtime has no lease, or its answer named no end. What is due is read by it
+// however old it is (then less is due). A date a save writes is the store's only while that grant is as young as the lease
+// it gave (a page can stall: its old grant would date a set too early), and says so (`clock:"store"`): a date the 14 days
+// count from that has not that mark (a device's clock, an earlier build's) starts at the first save that knows the time.
+let ledgerStoreAt=null;
+function ledgerTime(){ const age=Date.now()-ledgerLeaseAt; return ledgerStoreAt!==null&&age>=0&&age<=LEDGER_LEASE_TTL?{at:new Date(ledgerStoreAt).toISOString(),clock:"store"}:{at:new Date().toISOString(),clock:"device"}; }
 function ledgerHasLease(){ try{ return typeof dbNS.doc("cockpit/ledger").acquire==="function"; }catch(e){ return false; } }
 async function ledgerLeaseAcquire(){
-  const r=(await dbNS.doc("cockpit/ledger").acquire({holder:LEDGER_TAB,ttlMs:LEDGER_LEASE_TTL}))||{acquired:false};
-  if(r.acquired) ledgerLeaseAt=Date.now();
+  const r=(await ledgerNeed(dbNS.doc("cockpit/ledger").acquire({holder:LEDGER_TAB,ttlMs:LEDGER_LEASE_TTL})))||{acquired:false};
+  if(r.acquired){ ledgerLeaseAt=Date.now(); const end=Date.parse(r.expiresAt); ledgerStoreAt=isFinite(end)?end-LEDGER_LEASE_TTL:null; }
   return r;
 }
-async function ledgerLeaseRenew(){ if(Date.now()-ledgerLeaseAt<LEDGER_LEASE_TTL/2) return true; return !!(await ledgerLeaseAcquire()).acquired; }
+// 843 2(e) (verbatim): "a lease that fails is told in its own words, not as a store that could not be read"
+function ledgerLeaseFailed(e,what){ return Object.assign(ledgerNotSaved(`the store did not give this page its lease, by which one page writes at a time (${e&&e.message||e&&e.code||e}): ${what}`),{lease:true}); }
+async function ledgerLeaseRenew(){ if(Date.now()-ledgerLeaseAt<LEDGER_LEASE_TTL/2) return true;
+  try{ return !!(await ledgerLeaseAcquire()).acquired; }catch(e){ throw ledgerLeaseFailed(e,"nothing was switched, and it keeps its last whole save"); } }
 function ledgerLeaseWaitMs(r){ const exp=Date.parse(r&&r.expiresAt); return isFinite(exp)?Math.min(LEDGER_LEASE_WAIT,Math.max(0,exp-Date.now())):LEDGER_LEASE_WAIT; }
 async function ledgerStoreLeased(){
-  if(!ledgerHasLease()){ const w=await ledgerStoreSync(false); w.noLease=true; return w; }
+  if(!ledgerHasLease()){ ledgerStoreAt=null; const w=await ledgerStoreSync(false); w.noLease=true; return w; }
   for(let k=0;;k++){
-    let r; try{ r=await ledgerLeaseAcquire(); }catch(e){ throw ledgerUnread(e); }   // 834 1(b): no answer, so no whole read, and nothing sent
+    let r; try{ r=await ledgerLeaseAcquire(); }catch(e){ throw ledgerLeaseFailed(e,"nothing was sent to it"); }
     if(r.acquired){ const w=await ledgerStoreSync(true); w.busyRetries=k; return w; }
     if(k>=LEDGER_LEASE_RETRIES) return {busy:true,tries:k+1};          // "after the fifth"
     storeNote("store: busy (another tab is saving), retrying…");      // "on {acquired:false}: do not write"
@@ -4569,24 +4980,29 @@ async function ledgerStoreFlush(verb){
     else{ const stop=!!w.stop, edited=ledgerStorePending; ledgerAgain=w.again&&!stop?ledgerAgain+1:0;      // 835 1(a)(ii)
       if(w.again) ledgerStorePending=true;                       // #1399 D3: another device's save was merged: save again, and that save's note tells it
       if(stop) hold=!edited;                                     // an edit or a press made meanwhile has its own save
-      const adopted=ledgerPendingAdopted; ledgerPendingAdopted=[]; ledgerUnreadNote="";   // 834 1(b) "until a save goes through"
+      const adopted=ledgerPendingAdopted; ledgerPendingAdopted=[]; ledgerStayNote="";   // 834 1(b) "until a save goes through"
       ledgerPendingClear(ledgerStorePending||ledgerStoreTimer?adopted:adopted.concat([[LEDGER_TAB]]));   // the write landed
-      storeNote(`store: the private store (owner only), ${verb||"saved"} ${new Date(w.at).toLocaleTimeString()} · rev ${w.rev} · ${w.n} chunk(s) · ${ledgerCountsText(w.before,w.after)} · `
+      storeNote(`store: the private store (owner only), ${verb||"saved"} ${new Date(w.at).toLocaleTimeString()} · rev ${w.rev} · ${w.n} chunk(s) · ${ledgerCountsText(w.before,w.after,w.head.left)} · `
       +ledgerCached()
       +(w.changed?` · the store changed under this write ${w.changed} time(s) (another tab or device): read and merged again`:"")+(stop?` · ⚠ ${LEDGER_AGAIN} saves in a row were made for another device's: this page stops here, and the next edit saves again`+(hold?ledgerSaid():ledgerSay):w.again?"":ledgerStorePending?ledgerSay:ledgerSaid())
       +(w.unmerged||"")+(w.unasked?` · ⚠ the store did not say whether another device saved meanwhile (${w.unasked}); the next save asks again`:"")
+      +(w.noQuery?" · ⚠ this runtime offers no queries (db.collection): whether another device saved meanwhile was not asked, and cannot be":"")
       +(w.uncopied?` · the copy of this save's lists was not written (${w.uncopied}); the next save writes it again`:"")
-      +(w.swept?` · ${w.swept} chunk set(s) more than 14 days old deleted`:"")
+      +(w.swept?` · ${w.swept} chunk set(s) more than 14 days old deleted`:"")+(w.head.clock==="store"?"":" · the store's own time is not known to this save: nothing old was deleted")
       +(w.left?` · ${w.left} old chunk(s) not deleted (this browser tries again at its next save)`:"")
       +(w.busyRetries?` · waited for another tab's store lease (${w.busyRetries} retr${w.busyRetries===1?"y":"ies"})`:"")+(w.noLease?NOLEASE:"")); } }
   catch(e){
-    if(e&&e.asideFailed){ hold=true; ledgerStorePending=true;
+    if(e&&e.asideFailed){ hold=true; ledgerStorePending=true; if(e.store) ledgerStaySet("what a merge set aside could not be written to the store: the ledger was not merged and nothing of it was sent");
       storeNote(`store: ${e.message} · nothing was merged or written: the store keeps its own version, and ${ledgerHolds()}; the next save reads the store and merges again`+ledgerSaid()); }
-    else if(e&&e.unread){ hold=true; ledgerStorePending=true; ledgerUnreadSet(e); storeNote("store: NOT SAVED"+ledgerSaid()); }
+    else if(e&&(e.unread||e.stay||e.silent)){ hold=!ledgerStorePending; ledgerStorePending=true;       // an edit made meanwhile, which can be a long while now, is tried at once
+      if(e.unread) ledgerUnreadSet(e); else ledgerStaySet(e.stay||`the store did not answer this save (${e.message}): nothing was switched, and it keeps its last whole save`);
+      storeNote("store: NOT SAVED"+(e.stay&&!e.lease?", as far as this page can tell":"")+(hold?ledgerSaid():ledgerSay)); }
     else{ hold=!ledgerStorePending&&!(e&&e.slow); ledgerStorePending=true;       // an edit made meanwhile, or a save that slept, is tried at once; else the next edit, or the page's close, tries again
       storeNote(`store: SAVE FAILED (${e&&e.code||e&&e.message||e}) — ${ledgerHolds()} (the store keeps its last whole rev); Export the ledger to keep it`+(hold?ledgerSaid():ledgerSay)); } }
-  ledgerStoreSaving=false; if(ledgerStorePending&&!hold) ledgerStoreFlush();
+  ledgerStoreSaving=false; const next=ledgerTurn; ledgerTurn=null;
+  if(next) next(); else if(ledgerStorePending&&!hold) ledgerStoreFlush();      // an import or a log that waits goes first, and saves
 }
+let ledgerTurn=null;              // the act that waits for a save to end (ledgerStoreFirst)
 function scheduleLedgerStore(){
   if(!dbNS||ledgerStoreState==="unavailable"||ledgerStoreState==="loading") return;
   ledgerStorePending=true; ledgerPendingMark(); clearTimeout(ledgerStoreTimer);
@@ -4602,34 +5018,33 @@ loadLedger=function(){ return ledgerLocalNow(true); };
 saveLedger=function(L){ const d=ledgerSaveLocal(L);
   if(ledgerStoreState==="loading"||ledgerStoreState==="unavailable") ledgerPendingMark();   // #1399: a page that never reaches the store leaves its edits to be merged, not set aside, by the next one
   if(ledgerStoreState==="loading"){ ledgerQueued++; storeNote(`store: loading… (${ledgerQueued} edits queued)`); }
-  else if(ledgerStoreState==="unavailable") storeNote(LEDGER_NOSTORE+(storageOK?"":` · ⚠ NOT kept: ${ledgerHolds()}; Export the ledger to keep it`));
+  else if(ledgerStoreState==="unavailable") storeNote(LEDGER_NOSTORE+(storageOK?"":` · ⚠ NOT kept: ${ledgerHolds()}; Export the ledger to keep it`)+ledgerSaid());
   else scheduleLedgerStore();
   return d; };
 // 2(c) UNLOAD (verbatim): "`pagehide` and `visibilitychange: hidden` flush the pending write at once (no debounce)"
 function ledgerStoreFlushNow(){ if(ledgerStoreTimer||ledgerStorePending) ledgerStoreFlush(); }
 window.addEventListener("pagehide",ledgerStoreFlushNow);
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden") ledgerStoreFlushNow(); });
-// records of this browser's copy the store does not hold (or holds older), kept aside when the store wins (2(c)): never
-// a silent drop. Returns ledgerAsideStore's {n, failed} (316 item 2).
-function ledgerSetAside(S,local,sRev){
+// records of this browser's copy the store does not hold (or holds older, or without its grade, fill or execution), set aside
+// when the store wins (2(c)): never a silent drop
+function ledgerSetAside(S,local){
   const sk=new Map(); for(const kind of ["calls","fills"]) for(const x of (S[kind]||[])) sk.set(kind+"|"+ledgerRecKey(x,kind),x);
   const aside={calls:[],fills:[]};
   for(const kind of ["calls","fills"]) for(const x of (local[kind]||[])){ const s=sk.get(kind+"|"+ledgerRecKey(x,kind));
-    if(!s||(ledgerRecBody(s)!==ledgerRecBody(x)&&ledgerPick(s,x,kind).x===x)) aside[kind].push(x); }
-  return ledgerAsideStore(aside,{store_rev:sRev,local_rev:ledgerRevOf(local)});
+    const p=s&&ledgerPick(s,x,kind); if(!s||(p.conflict&&(p.x!==s||p.lost.includes(x)))) aside[kind].push(x); }
+  return aside;
 }
 const LEDGER_NOSTORE="store: this browser only (the private store is not available in this view)";
+const ledgerFound=(async()=>{ try{ return await claude.use("db"); }catch(e){ return null; } })();
 async function ledgerStoreBoot(){
-  try{ dbNS=await claude.use("db"); }catch(e){ dbNS=null; }
-  if(!dbNS){ ledgerStoreState="unavailable"; storeNote(LEDGER_NOSTORE+(ledgerQueued?` · ${ledgerQueued} edit(s) `+(storageOK?"kept in this browser":`NOT kept: ${ledgerHolds()}`):"")); return; }
+  dbNS=await ledgerFound||null;
+  if(!dbNS){ ledgerStoreState="unavailable"; storeNote(LEDGER_NOSTORE+(ledgerQueued?` · ${ledgerQueued} edit(s) `+(storageOK?"kept in this browser":`NOT kept: ${ledgerHolds()}`):"")+ledgerSaid()); return; }
   try{
     const h=await ledgerHeadLists(await ledgerHead()); if(h) ledgerStand(h);
     const S=await ledgerStoreWhole(h);
-    const queued=ledgerQueued, local=ledgerLocalNow(), pend=ledgerPendingOthers();
-    const localRaw=(function(){try{return localStorage.getItem(LEDGER_KEY);}catch(e){return null;}})();
-    ledgerStoreRev=ledgerHeadRev(h);
-    if(S){
-      const sRev=ledgerStoreRev, lRev=ledgerRevOf(local);
+    ledgerStoreRev=ledgerHeadRev(h); await ledgerAsideSend(); let asides=0;
+    while(S){                               // a turn again where something was set aside first: the page can have been edited meanwhile
+      const queued=ledgerQueued, local=ledgerLocalNow(), pend=ledgerPendingOthers(), sRev=ledgerStoreRev, lRev=ledgerRevOf(local);
       // 2(c) (verbatim): "on load the store never overwrites a NEWER local copy: if local.rev > stored.rev, the local copy
       // is written up (the id-merge first), else the store wins — the current one-way rule becomes rev-ordered."
       // 2(b): queued edits are merged and written whatever the revs say.
@@ -4640,7 +5055,7 @@ async function ledgerStoreBoot(){
       // review of the 316 push: a store write another page load of this browser wanted and never landed (the kept pending
       // flag, LEDGER_PENDING_KEY) makes this browser's copy queued edits too, whatever the revs say
       if(queued||pend.length||lRev>sRev){
-        let r; try{ r=ledgerMergeSave(S,local); }catch(e){ if(!(e&&e.asideFailed)) throw e; asideFail(e); return; }
+        let r; try{ r=await ledgerMergeSave(S); }catch(e){ if(!(e&&e.asideFailed)) throw e; asideFail(e); return; }
         ledgerQueued=0; ledgerStoreState="ready"; ledgerPendingAdopted=pend; if(r.m.calls.conflicts+r.m.fills.conflicts>0){ ledgerTell(ledgerMergeText(r.m,sRev)); ledgerSeenHead=ledgerHeadId(h); } ledgerTell(r.collapse); ledgerRerender();
         const what=queued?`${queued} queued edit(s)`:pend.length?`this browser's unsaved edit(s) (an earlier page's store write had not landed when it closed)`
           :`this browser's newer copy (rev ${lRev} > the store's ${sRev})`;
@@ -4648,26 +5063,29 @@ async function ledgerStoreBoot(){
         await ledgerStoreFlush(queued?`merged ${queued} queued edit(s) and saved`:pend.length?"merged this browser's unsaved edit(s) and saved,":"wrote this browser's newer copy up,");
         return;
       }
-      const aside=ledgerSetAside(S,local,sRev);
-      if(aside.failed){
+      const aside=ledgerAsideFresh(ledgerSetAside(S,local));
+      try{ if(aside.n){ await ledgerAsidePut(aside,{reason:"in this browser's older copy, where the store's was the later one at a load",store_rev:sRev,local_rev:lRev}); asides+=aside.n; continue; } }
+      catch(e){ if(!(e&&e.asideFailed)) throw e;
         // 316 item 2 "on failure they stay in the ledger": the store does not win over records it could not set aside, and
         // nothing is written either (review of the 316 push: an earlier draft merged and wrote up here, and with the
         // browser's storage full the write sent the older local copy over the store, dropping the store's own records).
         // This browser keeps its own copy, records included; the store's rev stands as it is; the next save reads the store
         // and merges by id (2(a)) before it writes, as every save does (834 1(a)).
-        ledgerStoreState="ready";
-        storeNote(`store: ${ledgerAsideFailText(aside.n)} · nothing was written: the store's rev ${sRev} stands as it is and is not loaded here; `
-          +`this browser shows its own copy (rev ${lRev} ≤ ${sRev}); the next save reads the store and merges by id before it writes · free browser storage, or Export the ledger to keep it`);
+        ledgerStoreState="ready"; if(ledgerQueued){ ledgerQueued=0; ledgerStorePending=true; }
+        storeNote(`store: ${e.message} · nothing was written: the store's rev ${sRev} stands as it is and is not loaded here; `
+          +`this browser shows its own copy (rev ${lRev} ≤ ${sRev}); the next save reads the store and merges by id before it writes · ${e.store?"":"free browser storage, or "}Export the ledger to keep it`);
         ledgerRerender();
         return;
       }
-      S.rev=sRev; const had=ledgerCounts(S); ledgerKeepLocal(S); ledgerLocalRev=sRev; ledgerSeenHead=ledgerHeadId(h); ledgerStoreState="ready";
+      S.rev=sRev; const had=ledgerCounts(S); ledgerHeld=ledgerBodies(S); ledgerKeepLocal(S); ledgerLocalRev=sRev; ledgerSeenHead=ledgerHeadId(h); ledgerStoreState="ready";
       storeNote(`store: the private store (owner only), rev ${sRev}${h.rev==null?" (a v2 header: read from the legacy chunks; the next save writes rev 1 and up)":""}, last saved ${h.saved_at?new Date(h.saved_at).toLocaleString():"—"} · ${had.calls} calls · ${had.fills} fills · ${ledgerCached()}`
-        +(aside.n?` · ⚠ ${aside.n} record(s) of this browser's older copy (rev ${lRev} ≤ ${sRev}) the store does not hold were set aside in this browser (${LEDGER_SET_ASIDE_KEY}), not merged`:""));
+        +(asides?` · ⚠ ${asides} record(s) of this browser's older copy (rev ${lRev} ≤ ${sRev}) the store's ledger does not hold were set aside in ${ledgerAsideWhere()}), not merged`:"")+ledgerSaid());
       ledgerRerender(); const said=ledgerWarnLocal().dismissed; if((h.warnings||[]).some(f=>!f.dismissed_at&&said[f.id])) scheduleLedgerStore();      // a press no save has carried yet
+      ledgerAsideHead();      // not waited for: what the load has read stands without it
       return;
     }
-    ledgerStoreState="ready"; ledgerQueued=0; ledgerPendingAdopted=pend;
+    const queued=ledgerQueued; let localRaw=null; try{ localRaw=localStorage.getItem(LEDGER_KEY); }catch(e){}
+    ledgerStoreState="ready"; ledgerQueued=0; ledgerPendingAdopted=ledgerPendingOthers();
     if(localRaw||queued){ storeNote("store: migrating this browser's ledger to the private store…"); await ledgerStoreFlush("migrated"); }
     else storeNote("store: the private store (owner only) — empty; the first logged call or import saves to it");
   }catch(e){
@@ -4676,7 +5094,7 @@ async function ledgerStoreBoot(){
     storeNote("store: could not read the private store"+(storageOK?"; this browser's copy stands"+(ledgerQueued?` · ${ledgerQueued} edit(s) kept in this browser`:""):""));
   }
 }
-ledgerStoreBoot();
+const ledgerBooted=ledgerStoreBoot();
 
 setTab("desk");
 

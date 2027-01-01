@@ -103,11 +103,13 @@ class BaseballConfig:
     pitcher_damping: float = 0.35  # was 0.5 under "league" anchor
     # Phase 12.6: mid-band probability recalibration. The 60-70% confidence
     # band is empirically overconfident (~-16pp on n=355) while 50-60% and
-    # 70%+ are well-calibrated. This applies a monotonic, continuity-preserving
-    # compression to favorite probabilities that fall in [recal_lo, recal_hi],
-    # pulling them toward recal_target while leaving the calibrated regions
-    # untouched. Disabled by default (recal_enabled=False) — turn on via
-    # set-config after reviewing the before/after. Reversible.
+    # 70%+ are well-calibrated. This applies a PIECEWISE map to the favorite's
+    # probability: [recal_lo, recal_hi) goes linearly onto
+    # [recal_target, recal_hi - 0.10) and every other value is left as it is.
+    # The map is NEITHER continuous NOR monotone: it drops at recal_lo and
+    # jumps at recal_hi (see _recalibrate_favorite_prob; Issue #1313).
+    # ENABLED by default (recal_enabled=True below). A model version's stored
+    # baseball_config overrides this default; set-config edits that copy.
     recal_enabled: bool = True
     recal_lo: float = 0.60      # band lower edge (50-60% below is untouched)
     recal_hi: float = 0.70      # band upper edge (70%+ above is untouched)
@@ -469,30 +471,39 @@ def _pitcher_multiplier(
 
 def _recalibrate_favorite_prob(p: float, cfg: BaseballConfig) -> float:
     """
-    Recalibrate an overconfident MID-BAND favorite probability, leaving the
-    calibrated neighbors untouched.
+    Recalibrate a MID-BAND favorite probability; the identity outside the band.
 
     Empirically (n=355): 50-60% calibrated, 60-70% overconfident (~-16pp),
-    70%+ calibrated (+2pp). The fix compresses ONLY [recal_lo, recal_hi) toward
-    the band's true rate and leaves everything else as identity:
+    70%+ calibrated (+2pp). The map is PIECEWISE. It moves ONLY
+    [recal_lo, recal_hi) and returns p unchanged everywhere else:
 
-        p < recal_lo          -> p                      (50-60% untouched)
-        recal_lo <= p < recal_hi -> linear into [recal_target, recal_hi_out]
-        p >= recal_hi         -> p                      (70%+ untouched)
+        p < recal_lo              -> p                         (identity)
+        recal_lo <= p < recal_hi  -> recal_target + frac * (hi_out - recal_target),
+                                     frac = (p - recal_lo) / (recal_hi - recal_lo)
+        p >= recal_hi             -> p                         (identity)
+
+    hi_out = recal_hi - 0.10, a fixed offset in the code, not a config field.
+    With v2's frozen constants (recal_lo 0.60, recal_hi 0.70, recal_target
+    0.555, so hi_out 0.60) the band [0.60, 0.70) goes linearly onto
+    [0.555, 0.60); 0.67 -> 0.5865.
+
+    The map is NEITHER CONTINUOUS NOR MONOTONE (Issue #1313):
+      - it DROPS at recal_lo: 0.5999 -> 0.5999, 0.6000 -> 0.5550;
+      - it JUMPS at recal_hi: 0.6999 -> 0.599955, 0.7000 -> 0.7000;
+      - the band's outputs [0.555, 0.60) overlap the identity's outputs for
+        raw [0.555, 0.60), so a higher raw favorite can come out lower
+        (0.58 -> 0.58 but 0.65 -> 0.5775), and two raw values can share one
+        output (0.58 and about 0.6556 both -> 0.58);
+      - no raw probability comes out in [0.60, 0.70).
+    With v2's constants it is increasing within each of its three pieces,
+    and only there. A favorite (p >= 0.5) comes out at 0.5 or more while
+    recal_target and hi_out are both 0.5 or more (v2: 0.555 and 0.60), so
+    the map never flips a pick.
 
     The 70%+ band is deliberately NOT shrunk: it already wins ~76% on ~74%
-    predicted, so pulling it down would make it underconfident. The two bands
-    need to move in opposite-enough ways that a single smooth curve can't do
-    it; a clamp on 60-70% can. There's a small discontinuity at recal_hi,
-    which is immaterial in practice (negligible predictive mass sits exactly
-    at the boundary, and ordering within each region is preserved).
-
-    recal_target = where recal_lo maps to (the bottom of the compressed band).
-    The band's upper input (recal_hi) maps to recal_hi_out, kept just under
-    recal_hi so the compressed band sits below the untouched 70%+ region.
-    Conservative by design: maps 67% -> ~59%, not to the raw noisy 43.6%
-    (n=39) — corrects the real overconfidence without overfitting the thin
-    extreme cell or ever inverting a pick.
+    predicted, so pulling it down would make it underconfident. The band
+    target is conservative: 67% -> ~59%, not the raw noisy 43.6% (n=39).
+    MLB v2's map is frozen and recorded (addendum 736 item 2(e)).
     """
     if not cfg.recal_enabled:
         return p

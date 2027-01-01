@@ -58,7 +58,7 @@ def test_loaddocs_lifts_coverage_out_before_the_slate_is_reset():
     """The coverage path runs first; a load of coverage files alone returns before `rows=[]`; the slate's reset never
     touches coverageDoc."""
     body = _fn(_html(), "loadDocs")
-    take, ret, reset = body.index("takeCoverage(fs)"), body.index('if(!fs.length){ setTab("today"); return did; }'), \
+    take, ret, reset = body.index("takeCoverage(fs)"), body.index('if(!fs.length){ setTab(cov.taken?"today":"next"); return did; }'), \
         body.index("rows=[]; shadowRows=[]; fileParlays=null; refusedFiles=[];")
     assert take < ret < reset
     assert "coverageDoc" not in body[reset:]
@@ -73,7 +73,7 @@ def test_loaddocs_isolates_the_coverage_render_so_the_slate_path_always_runs():
     guarded = "if(cov.taken){ try{ renderToday(); }catch(e){ did.coverageError=(e&&e.message)||String(e); " \
               "todayFailed(did.coverageError); } }"
     assert guarded in body and body.count("renderToday()") == 1
-    assert body.index(guarded) < body.index('if(!fs.length){ setTab("today"); return did; }')
+    assert body.index(guarded) < body.index('if(!fs.length){ setTab(cov.taken?"today":"next"); return did; }')
     failed = _fn(html, "todayFailed")
     assert '$("todaySummary").textContent=' in failed and '$("todayTiles").innerHTML=""' in failed
 
@@ -81,11 +81,11 @@ def test_loaddocs_isolates_the_coverage_render_so_the_slate_path_always_runs():
 def test_loaddocs_returns_what_this_load_did_and_the_mirror_note_is_built_from_it():
     """#589 review: the mirror note read the global refusedFiles after loadDocs, and a coverage-only load returns
     before refusedFiles is reset, so the note reported an earlier load's refusals. loadDocs returns this load's
-    {coverage, coverageError, slate, refused} on every return path; the note reads only that."""
+    {coverage, coverageError, cards, slate, refused} on every return path; the note reads only that."""
     html = _html()
     body = _fn(html, "loadDocs")
     assert body.startswith("async function loadDocs(fs){\n"
-                           "  const did={coverage:0,coverageError:null,slate:false,refused:[]};")
+                           "  const did={coverage:0,coverageError:null,cards:0,slate:false,refused:[]};")
     returns = re.findall(r"return[^;]*;", body)
     assert returns and all(r == "return did;" for r in returns), returns
     assert body.count("did.refused=refusedFiles.slice();") == 2       # the parse-error return and the end

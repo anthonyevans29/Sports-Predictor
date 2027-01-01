@@ -4,6 +4,7 @@ Cockpit "Model" tab headless verification (#1266; ARCHITECT addendum 646, its po
 Loads made-up mirror files through a stubbed connector, as "Load latest from host" does, and opens the Model tab at phone
 width and at desktop width. The games, the Desk's own blocks and the results are those of tests/test_cockpit_model_view.py,
 which holds each sentence; this script holds what only a browser shows. Checks:
+- a game that the mirror's hourly card holds, and no comparison yet, shows no forecast;
 - the tab opens its view, hides the others, and the page still opens and lands after a load as it did before;
 - one card for each game of the list's own day with a live model, none without the coverage file;
 - once the start passes with the tab open, only the game of the run before kick-off reads "Kicked off at";
@@ -48,10 +49,12 @@ def check(label, ok, detail=""):
 def mirror(cover=True):
     rows = [made.game(i, f"Aldmere {i}", f"Brackwell {i}", **s[0]) for i, s in enumerate(made.SENTENCES.values(), 1)]
     rows.append(made.game(90, "Corley", "Dunmore", **made.GOOD, mark="reversed"))
+    rows.append(made.game(92, "Garston", "Hexby", **made.GOOD))         # held since by the hourly card alone
     run = made.desk(rows[:1], made.AS_OF.replace(hour=14, minute=25), True)
     elsewhere = made.game(91, "Eastry", "Fenwick", **made.GOOD, ko=made.KO + timedelta(days=1))
     latest = {"soccer_PL.json": made.desk(rows + [elsewhere]), "closing_SOCCER.json": run, "soccer_PL_results.json": made.results([], "2027-01-15", vs="none"),
-              "results_tally.json": made.TALLY}
+              "results_tally.json": made.TALLY, "window_24h.json": made.hourly(home="Garston", away="Hexby", mark="reversed")}
+    latest["window_24h.json"]["fixtures"][0]["match_id"] = 92
     if cover:
         latest["coverage.json"] = {**made.COVER, "kind": "coverage_v1"}
     day, early = "soccer_PL_results_{}.json".format, made.desk(rows, made.AS_OF.replace(hour=7))
@@ -92,6 +95,8 @@ def run(pw, width, dark, zone, shots, cover=True):
     text = page.inner_text("#modelView")
     if cover:
         check("one card for each game of the list's day", cards == n, f"{cards} of {n}")
+        held = page.locator("#modelCards article", has_text="Garston v Hexby").inner_text()
+        check("the game that the hourly card alone holds shows no forecast", made.HELD in held and "%" not in held, held[:200])
         check("and the other day's game is said to have none", "It speaks for that day alone, so a game of the Premier League "
               "on another day has no card." in text and "Eastry v Fenwick" not in text)
         check("the last match day was found by the reader", "Last match day: Saturday, January 9" in text, page.evaluate("modelLast"))
@@ -121,7 +126,7 @@ def run(pw, width, dark, zone, shots, cover=True):
         page.clock.fast_forward(8 * 3600 * 1000)
         after = page.locator("#modelCards").evaluate(count)
         check("the start passes with the tab open: one game's run says it kicked off, the others' cards do not",
-              before == [0, 0] and after == [1, n - 2], f"{before} before, {after} after, {n} cards, one of them held")
+              before == [0, 0] and after == [1, n - 3], f"{before} before, {after} after, {n} cards, two of them held")
         check("and the expander is open after that redraw", opened[1] and page.evaluate(
             "k=>[...document.querySelectorAll('#modelCards details')].find(d=>d.dataset.k===k).open", opened[0]))
     page.evaluate("document.querySelectorAll('#modelView details').forEach(d=>d.open=true)")

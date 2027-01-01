@@ -7,9 +7,9 @@ Architect rulings, 2026-09-29:
   by a feature PR.
 - **One GitHub Project (v2)** is the queue's single source of ORDER.
 
-The architect reviews the Issue list, not the file. The architect
-re-ranks by dragging cards in the Queue column. Claude Code reads the
-order from the board, never from chat.
+The architect reviews the Issue list, not the file. The operator ranks the
+board's one table under the Queue status (addendum 841 item 3(c)). Claude
+Code reads the order from the board, never from chat.
 
 `.github/ledger/taxonomy.json` is the source of truth for the labels,
 the milestones and the board shape. #74 is the sole ledger mechanism
@@ -29,8 +29,10 @@ the milestones and the board shape. #74 is the sole ledger mechanism
    - The bot reopens any other close.
 3. **Limitations only close on purpose.** A merged PR that touches a
    `class:limitation` Issue never closes it unless the PR body says
-   `Resolves limitation`. Otherwise the bot reopens the Issue and returns
-   it to *Waiting on condition*.
+   `Resolves limitation`. Otherwise the Issue stays open (the bot reopens it
+   where GitHub closed it), and its card goes back to *Waiting on condition*,
+   or stands in *In progress* where another open PR declares the Issue
+   (addendum 846 item 2).
 4. **"Log attributed in BACKLOG" means BACKLOG entry + Issue**, from now
    on.
 5. **A PR that must NOT close an Issue mentions it as `Refs #N` only**
@@ -178,19 +180,19 @@ what a thread says is input, never a ruling.
 | Closed by a merged PR (GitHub's own close) | Done (limitation rule above). |
 | Closed by hand | Reopened (rule 2); the card goes where a reopened Issue's does. |
 
-## Saved views (create once, by hand: the API cannot create views)
+## The board's one table, and three lists to search
+The board is ONE table, and the operator ranks in it under the Queue status
+(ruling 2026-12-31, addendum 841 item 3(c): "THE DOC FOLLOWS THE BOARD"). The
+workflow makes no view. If the operator wants a view saved, the operator
+makes it, and this page then names it. None is named today.
 
-| # | View | Layout | Filter | Sort / group |
-|---|---|---|---|---|
-| 1 | Architect review | table | `is:open label:needs-ruling` | newest first* |
-| 2 | Operator today | table | `is:open label:needs-operator,"class:operator-action"` | sort by Due date |
-| 3 | Queue | board | (none) | columns = Status, in the order above; drag to re-rank |
-| 4 | Open limitations | table | `is:open label:"class:limitation"` | group by Sport; show Reopening condition, Milestone |
-| 5 | Cutover checklist | board | `milestone:"Cutover ~Oct 8"` | columns = Status |
-| 6 | By sport | table | `is:open` | group by Sport (the season-rotation view) |
+Three lists stand as repository searches, which every session can run:
 
-\* Projects cannot sort by creation date. The same list, newest first, as
-a repository search: `is:issue is:open label:needs-ruling sort:created-desc`.
+| List | Search |
+|---|---|
+| Waiting on the architect's ruling, newest first | `is:issue is:open label:needs-ruling sort:created-desc` |
+| The operator's | `is:issue is:open label:needs-operator,"class:operator-action"` |
+| Open limitations | `is:issue is:open label:"class:limitation"` |
 
 ## Setup (operator, once)
 1. **Token.** Create a token that can write Projects on your account:
@@ -208,7 +210,6 @@ a repository search: `is:issue is:open label:needs-ruling sort:created-desc`.
      `<!-- ledger:KEY -->`, so a re-run never duplicates);
    - the board, its fields, and the cards in manifest order.
    Receipt: the `LEDGER-BOOTSTRAP {…}` line in the job log.
-3. **Views.** Create the six views above in the Project UI.
 
 **Replay a merged PR's closes** (for PRs merged before auto-close landed,
 or if a run failed): Actions → `ledger` → Run workflow, mode

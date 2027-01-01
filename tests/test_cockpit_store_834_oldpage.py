@@ -8,7 +8,7 @@ from test_cockpit_store_834 import SCENARIOS as BASE, _keeps, runner
 
 SCENARIOS = BASE + r"""
 const OLD=fs.readFileSync(process.argv[2].replace(/[^\/]+$/,"before.js"),"utf8"), LATER=PAGE.replace(/^const COCKPIT_BUILD=.*$/m,'const COCKPIT_BUILD="99999 · 2099-01-01";');
-const COPY="cockpit/ledger/lists/last", open=(db,local,x)=>makeTab(db,Object.assign({local:local?Object.fromEntries(local.store):{}},x||{})), sees=T=>({...tab(T),warn:/An older Cockpit saved last/.test(T.el("ledgerWarnText").textContent)});
+const COPY="cockpit/ledger/lists/last", open=(db,local,x)=>makeTab(db,Object.assign({local:local?Object.fromEntries(local.store):{}},x||{})), sees=T=>({...tab(T),warn:/An older Cockpit saved last/.test(warned(T).join("\n"))});
 const save=async(db,T,n)=>{ db.clock.now+=60000; add(T,n); await T.drain(); };
 // the older page is open from before this build's first save, and saves after it
 const mixed=async(before)=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const P=open(db,null,{page:OLD}), T=open(db); await settle(); for(const n of before||["n1","n2","n3"]) await save(db,T,n); const was=head(db); return {db,P,T,was}; };
@@ -19,7 +19,7 @@ S.oldsaves=async()=>{ const {db,P,T,was}=await mixed(), o={}; await save(db,P,"p
   const n0=setKeys(db).length; db.clock.now=Date.parse(h2.kept[0].replaced_at)+14*DAY-70000; await save(db,R,"r2"); o.young=setKeys(db).length-n0; db.clock.now+=60000; await save(db,R,"r3"); o.due=/(\d+) chunk set\(s\) more than 14 days old deleted/.exec(R.note()); o.due=o.due&&+o.due[1];
   // dismissed there, gone on another device that had it on its tab too
   return o; };
-S.olddismiss=async()=>{ const {db,P,T}=await mixed(); await save(db,P,"p1"); const D=open(db), R=open(db,T); await settle(); const o={D:sees(D).warn,R:sees(R).warn}; await press(R,"ledgerWarnBtn"); o.pressed=sees(R).hidden; const R1=open(db,R); await settle(); o.reload=sees(R1).hidden; await save(db,R1,"r1"); o.head=head(db).warnings.map(f=>!!f.dismissed_at); await save(db,D,"d1"); o.D2=sees(D).hidden; const N=open(db); await settle(); o.fresh=sees(N).hidden;
+S.olddismiss=async()=>{ const {db,P,T}=await mixed(); await save(db,P,"p1"); const D=open(db), R=open(db,T); await settle(); const o={D:sees(D).warn,R:sees(R).warn}; await dismiss(R); o.pressed=sees(R).hidden; const R1=open(db,R); await settle(); o.reload=sees(R1).hidden; await save(db,R1,"r1"); o.head=head(db).warnings.map(f=>!!f.dismissed_at); await save(db,D,"d1"); o.D2=sees(D).hidden; const N=open(db); await settle(); o.fresh=sees(N).hidden;
   P.edit(L=>L.calls.push(call("p2"))); await P.drain(); const N2=open(db); await settle(); o.anew=sees(N2); return o; };
 // before any save of this build there is nothing to compare with; a store the older page alone writes warns of nothing
 S.oldalone=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const P=open(db,null,{page:OLD}); await settle(); await save(db,P,"p1"); await save(db,P,"p2"); const R=open(db); await settle(); const a=sees(R); await save(db,R,"r1"); return {a,b:sees(R),head:head(db).warnings,newest:head(db).newest===head(db).build}; };
@@ -41,15 +41,15 @@ S.latecopy=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const P=op
 // the same with a stray in the store, and the copy's second write refused: the stray is merged all the same
 S.latestray=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let wake=null, armed=false; const T=open(Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return Object.assign({},d,{set:async x=>{ if(p===COPY&&armed){ armed=false; await new Promise(r=>wake=r); } return d.set(x); }}); }})); await settle(); await save(db,T,"n1"); armed=true; add(T,"t1"); await T.fireTimers(); db.clock.now+=11000; const D=open(db); await settle(); add(D,"d1"); await D.drain(); const rev=head(db).rev+1; db.docs.set(`ledger_chunks/${rev}_0_stray`,{i:0,n:1,rev,writer:"stray",saved_at:new Date(db.clock.now).toISOString(),data:JSON.stringify(book(["s1","z9"],["f1"],{rev}))}); let k=0; db.failSet=p=>p===COPY&&k++>0; wake(); await settle(); const note=T.note(); db.failSet=null; await T.drain(); return {note,held:(await held(db)).calls}; };
 // the switch stood though its answer was lost, the copy was refused and the page closed: this browser still has the fall when an older page saved next
-S.lostanswer=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let on=false; const P=open(db,null,{page:OLD}), T=open(hooked(db,{afterSwitch:async()=>{ if(on){ on=false; throw down("unavailable"); } }})); await settle(); await save(db,T,"n1"); dupe(db); on=true; db.failSet=p=>p===COPY; db.clock.now+=60000; T.edit(()=>{}); await T.fireTimers(); await settle(); const stood=wl(db); db.failSet=null; await save(db,P,"p1"); const R=open(db,T); await settle(); return {on,stood,shown:/left fewer calls/.test(sees(R).falls)}; };
+S.lostanswer=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let on=false; const P=open(db,null,{page:OLD}), T=open(hooked(db,{afterSwitch:async()=>{ if(on){ on=false; throw down("unavailable"); } }})); await settle(); await save(db,T,"n1"); dupe(db); on=true; db.failSet=p=>p===COPY; db.clock.now+=60000; T.edit(()=>{}); await T.fireTimers(); await settle(); const stood=wl(db); db.failSet=null; await save(db,P,"p1"); const R=open(db,T); await settle(); return {on,stood,shown:/took records out/.test(sees(R).falls)}; };
 // a press on a warning no header ever carried (the page gone, the older page saved again): the next load saves once for the press, and no later one does
-S.pressleft=async()=>{ const {db,P,T}=await mixed(["n1"]); await save(db,P,"p1"); const R=open(db,T); await settle(); await press(R,"ledgerWarnBtn"); await save(db,P,"p2"); const s0=switches(db), R2=open(db,R); await settle(); await R2.drain(); const s1=switches(db), R3=open(db,R2); await settle(); await R3.drain(); return {left:R3.store.has("bd_ledger_v1_store_warnings"),saves:[s1-s0,switches(db)-s1],warn:sees(R3).warn}; };
+S.pressleft=async()=>{ const {db,P,T}=await mixed(["n1"]); await save(db,P,"p1"); const R=open(db,T); await settle(); await dismiss(R); await save(db,P,"p2"); const s0=switches(db), R2=open(db,R); await settle(); await R2.drain(); const s1=switches(db), R3=open(db,R2); await settle(); await R3.drain(); return {left:R3.store.has("bd_ledger_v1_store_warnings"),saves:[s1-s0,switches(db)-s1],warn:sees(R3).warn}; };
 // B's save makes calls fall and is slow at its copy; the stalled A lands over it, merges it and saves without the fall; then B's copy lands
 const fallkept=async shut=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const a=nap(), b=nap(); let closed=false; const A=open(hooked(db,{beforeSwitch:a.wait})), B=open(Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return p===COPY?Object.assign({},d,{set:async x=>{ await b.wait(); return d.set(x); }}):p==="cockpit/ledger"?Object.assign({},d,{set:async x=>{ if(closed) await new Promise(()=>{}); return d.set(x); }}):d; }})); await settle(); await save(db,B,"n1"); db.clock.now+=11000; a.armed=true; add(A,"a1"); await A.fireTimers(); db.clock.now+=11000; dupe(db); b.armed=true; B.edit(()=>{}); await B.fireTimers(); const stood=wl(db), slept=!b.armed; db.clock.now+=11000; a.wake(); await settle(); await A.drain(); const over=wl(db); closed=shut; b.wake(); await settle(); if(!shut) await B.drain(); const soon=wl(db), left=/fall/.test(B.store.get("bd_ledger_v1_store_warnings")||""); db.leases.clear(); db.clock.now+=60000; const E=open(db); await settle(); await save(db,E,"e1"); return {slept,stood,over,soon,left,end:[wl(db),copyw(db)]}; };
 S.fallkept=()=>fallkept(false); S.fallkeptshut=()=>fallkept(true);
 // T sleeps at its look; B dismisses the fall whole; the stalled A lands over B and closes; T wakes and finds A's header standing
 S.diskept=async()=>{ const db=makeDb(); seeded(db,15,twice("s1"),["f1"]); const l=nap(), a=nap(), T=open(hooked(db,{look:l.wait})); await settle(); T.edit(()=>{}); await T.drain(); db.clock.now+=60000; l.armed=true; add(T,"t1"); await T.fireTimers(); db.clock.now+=11000; let n=0; const A=open(hooked(db,{beforeSwitch:async()=>{ await a.wait(); if(++n>1) await new Promise(()=>{}); }})), B=open(db); await settle(); a.armed=true; add(A,"a1"); await A.fireTimers(); const asleep=!l.armed&&!a.armed;
-  db.clock.now+=11000; await press(B,"ledgerWarnBtn"); await B.fireTimers(); const stood=wl(db); a.wake(); await settle(); const over=wl(db); db.leases.clear(); db.clock.now+=5000; l.wake(); await settle(); await T.drain(); db.clock.now+=60000; const E=open(db); await settle(); add(E,"e1"); await E.drain(); const D=open(db); await settle(); return {asleep,stood,over,end:[wl(db),copyw(db)],shown:tab(D).falls}; };
+  db.clock.now+=11000; await dismiss(B); await B.fireTimers(); const stood=wl(db); a.wake(); await settle(); const over=wl(db); db.leases.clear(); db.clock.now+=5000; l.wake(); await settle(); await T.drain(); db.clock.now+=60000; const E=open(db); await settle(); add(E,"e1"); await E.drain(); const D=open(db); await settle(); return {asleep,stood,over,end:[wl(db),copyw(db)],shown:tab(D).falls}; };
 // a fall whose confirming read gets no answer: what its line says of the save before it
 S.unsurefall=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); let lost=0, arm=false; const T=open(hooked(db,{afterSwitch:async()=>{ if(arm){ arm=false; lost=99; } },get:async p=>{ if(lost>0&&p==="cockpit/ledger"){ lost--; throw down("unavailable"); } }})); await settle(); await save(db,T,"n1"); dupe(db); arm=true; db.clock.now+=60000; T.edit(()=>{}); await T.fireTimers(); return {falls:sees(T).falls,kept:head(db).kept.map(k=>k.rev),was:head(db).warnings[0].rev_before}; };
 // this build's first save lands between a loading page's read of the header and its read of the copy
@@ -64,16 +64,16 @@ S.stoplate=async()=>{ const o={}; for(const how of ["fall","dismissed"]){ const 
   const slow=Object.assign({},db,{clock:db.clock,doc:p=>{ const d=db.doc(p); return Object.assign({},d,{set:async x=>{ if(p===COPY&&armed&&(x.warnings||[]).some(f=>f.kind==="again")){ armed=false; await new Promise(r=>wake=r); } return d.set(x); }}); }});
   const T=open(hooked(slow,{look:async()=>{ if(n>0){ const h=head(db), L=book(["s1","x"+n],["f1"],{rev:h.rev}); db.docs.set(`ledger_chunks/${h.rev}_0_pl${n}`,{i:0,n:1,rev:h.rev,writer:"pl"+n--,saved_at:new Date(db.clock.now).toISOString(),data:JSON.stringify(L)}); } }})), D0=open(db); await settle();
   if(how==="dismissed"){ await save(db,D0,"d0"); dupe(db); db.clock.now+=60000; D0.edit(()=>{}); await D0.drain(); }
-  db.clock.now+=60000; add(T,"n1"); for(let k=0;k<40&&!wake&&T.timers.size;k++) await T.drain(1); const slept=!!wake; db.clock.now+=11000; const D=open(db,D0); await settle(); if(how==="dismissed") await press(D,"ledgerWarnBtn"); else { dupe(db); D.edit(()=>{}); } await D.drain(); if(wake) wake(); await settle(); await T.drain(); const kept=[head(db).kept.length,db.docs.get(COPY).kept.length];
+  db.clock.now+=60000; add(T,"n1"); for(let k=0;k<40&&!wake&&T.timers.size;k++) await T.drain(1); const slept=!!wake; db.clock.now+=11000; const D=open(db,D0); await settle(); if(how==="dismissed") await dismiss(D); else { dupe(db); D.edit(()=>{}); } await D.drain(); if(wake) wake(); await settle(); await T.drain(); const kept=[head(db).kept.length,db.docs.get(COPY).kept.length];
   await save(db,P,"p1"); const D2=open(db,D); await settle(); await D2.drain(); await save(db,D2,"d2"); o[how]={slept,kept,end:wl(db).map(f=>[f[0],f[2]]).sort()}; } return o; };
 // a header put back by hand: `kept` names every newer set, or nothing names them
 S.handput=async()=>{ const o={}; for(const how of ["asis","kept","bare"]){ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const T=open(db); await settle(); for(const n of ["n1","n2","n3"]) await save(db,T,n); const h=head(db), k=h.kept[1], live={rev:h.rev,writer:h.writer,chunks:h.chunks,saved_at:h.saved_at,replaced_at:h.saved_at,calls:h.calls,fills:h.fills,claims:h.claims};
   db.docs.set("cockpit/ledger",Object.assign(how==="asis"?{...h}:{},{rev:k.rev,writer:k.writer,chunks:k.chunks,length:db.docs.get(chunkId(k,0)).data.length,saved_at:k.saved_at,calls:k.calls,fills:k.fills,claims:k.claims},how!=="bare"?{kept:h.kept.filter(x=>x.rev>k.rev).concat([live])}:{})); const R=open(db); await settle(); const warn=sees(R).warn; await save(db,R,"r1"); o[how]={warn,held:await held(db),warnings:head(db).warnings.length}; } return o; };
 // page closed at the look: what its header alone carried is in the copy already. Then the older page saves. a: its save falls; b: it carries a dismissal
-S.copyfirst=async()=>{ const o={}; for(const k of ["fall","dismissal"]){ const db=makeDb(); seeded(db,15,[twin("P1","2026-11-08"),twin("P2","2026-11-09"),"s1"],["f1"]); const P=open(db,null,{page:OLD}); let hang=k==="fall"; const T=open(hooked(db,{look:async()=>{ if(hang) await new Promise(()=>{}); }})); await settle(); T.edit(()=>{}); await T.fireTimers(); if(k==="dismissal"){ await T.drain(); hang=true; await press(T,"ledgerWarnBtn"); await T.fireTimers(); }
+S.copyfirst=async()=>{ const o={}; for(const k of ["fall","dismissal"]){ const db=makeDb(); seeded(db,15,[twin("P1","2026-11-08"),twin("P2","2026-11-09"),"s1"],["f1"]); const P=open(db,null,{page:OLD}); let hang=k==="fall"; const T=open(hooked(db,{look:async()=>{ if(hang) await new Promise(()=>{}); }})); await settle(); T.edit(()=>{}); await T.fireTimers(); if(k==="dismissal"){ await T.drain(); hang=true; await dismiss(T); await T.fireTimers(); }
   await save(db,P,"p1"); const R=open(db); await settle(); await save(db,R,"r1"); o[k]=head(db).warnings.map(f=>[f.kind,!!f.dismissed_at]); } return o; };
 // the same with the copy refused: this browser still has its part
-S.copyrefused=async()=>{ const o={}; for(const k of ["fall","dismissal"]){ const db=makeDb(); seeded(db,15,[twin("P1","2026-11-08"),twin("P2","2026-11-09"),"s1"],["f1"]); const P=open(db,null,{page:OLD}), T=open(db); await settle(); db.failSet=p=>k==="fall"&&p===COPY; T.edit(()=>{}); await T.drain(); if(k==="dismissal"){ db.failSet=p=>p===COPY; await press(T,"ledgerWarnBtn"); await T.drain(); } db.failSet=null;
+S.copyrefused=async()=>{ const o={}; for(const k of ["fall","dismissal"]){ const db=makeDb(); seeded(db,15,[twin("P1","2026-11-08"),twin("P2","2026-11-09"),"s1"],["f1"]); const P=open(db,null,{page:OLD}), T=open(db); await settle(); db.failSet=p=>k==="fall"&&p===COPY; T.edit(()=>{}); await T.drain(); if(k==="dismissal"){ db.failSet=p=>p===COPY; await dismiss(T); await T.drain(); } db.failSet=null;
   await save(db,P,"p1"); const R=open(db,T); await settle(); await save(db,R,"r1"); o[k]={head:head(db).warnings.filter(f=>f.kind==="fall").map(f=>!!f.dismissed_at),left:R.store.has("bd_ledger_v1_store_warnings")}; } return o; };
 // the older page and this one are two tabs of ONE browser: a set this page wrote, the page asleep at its switch for eleven minutes; and what the older page's journal named before
 S.oldshare=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const z=nap(), T=open(hooked(db,{beforeSwitch:z.wait})), P=open(db,null,{page:OLD}); share(T,P); await settle(); await save(db,T,"n1"); z.armed=true; db.clock.now+=60000; add(T,"n2"); await T.fireTimers(); const asleep=!z.armed; db.clock.now+=11*60000; add(P,"p1"); await P.drain(); z.wake(); await settle(); await T.drain(); const R=open(db); await settle(); await save(db,R,"r1"); return {asleep,held:await held(db)}; };
@@ -81,7 +81,7 @@ S.oldjournal=async()=>{ const db=makeDb(); seeded(db,15,["s1"],["f1"]); const w=
   // a browser that has a list of this build's too (its entry is young), and one that refuses the new key when the page opens
   const mine={rev:8,w:"mineyoung0",n:1,at:db.clock.now,tab:"gone"}, T=makeTab(db,{local:{[OLDKEY]:was,[NEWKEY]:JSON.stringify([mine])}}); await settle(); o.joined=[T.store.has(OLDKEY),JSON.parse(T.store.get(NEWKEY)).map(e=>e.w)];
   const F=makeTab(db,{local:{[OLDKEY]:was},lsFail:k=>k===NEWKEY}); await settle(); o.refused=F.store.has(OLDKEY);
-  await save(db,T,"n1"); o.there=setKeys(db).includes("9|"+w); return o; };
+  await save(db,T,"n1"); const there=()=>setKeys(db).includes("9|"+w); o.there=[there()]; db.clock.now+=14*DAY; await save(db,T,"n2"); o.there.push(there()); return o; };
 // what stays possible: the older page's browser is full, so it writes from its older copy over what this build saved
 S.oldfull=async()=>{ const {db,P,T}=await mixed(["n1"]); P.ls.fail=()=>true; await save(db,P,"p1"); await save(db,P,"p2"); const R=open(db,T); await settle(); const o={held:await held(db),tab:sees(R)}; await save(db,R,"r1"); o.then=await held(db); return o; };
 """
@@ -165,7 +165,8 @@ def test_e_an_older_page_in_the_same_browser_does_not_reach_this_builds_sets(run
 
 
 def test_c_what_an_earlier_builds_journal_named_is_swept_by_the_14_day_rule(run):
-    assert run("oldjournal") == {"joined": [False, ["mineyoung0", "cutshort00"]], "refused": True, "there": False}
+    assert run("oldjournal") == {"joined": [False, ["mineyoung0", "cutshort00"]], "refused": True,
+                                 "there": [True, False]}       # its date is a device's: the 14 days start at the first save that knows the store's time (843 item 2(c))
 
 
 def test_e_what_an_older_page_can_still_do(run):
@@ -183,7 +184,7 @@ def test_e_a_warning_two_pages_date_differently_makes_no_save_of_its_own(run):
 
 def test_d_a_fall_that_stood_is_told_though_an_older_page_saved_before_it_was_confirmed(run):
     o = run("fallover")
-    assert o["slept"] and o["stood"][0][0] == "fall" and "left fewer calls" in o["B"] and "stays in the store until" in o["B"]
+    assert o["slept"] and o["stood"][0][0] == "fall" and "took records out" in o["B"] and "stays in the store until" in o["B"]
     assert [w[0] for w in o["head"]] == ["fall", "old_build"]
 
 
@@ -240,7 +241,7 @@ def test_835_a_dismissal_in_the_copy_alone_outlives_the_later_saves_header(run):
 
 def test_d_a_falls_line_says_where_the_save_before_it_is_from_the_first(run):
     o = run("unsurefall")
-    assert o["was"] in o["kept"] and "left fewer calls" in o["falls"]
+    assert o["was"] in o["kept"] and "took records out" in o["falls"]
     assert "stays in the store until" in o["falls"] and "no longer kept" not in o["falls"]
 
 

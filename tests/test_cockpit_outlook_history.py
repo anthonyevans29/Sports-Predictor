@@ -266,6 +266,9 @@ def test_the_hold_a_tap_found_outlives_the_next_load(tmp_path):
     card = lambda got: got["after"].split("Corley")[0]
     assert held in card(tap(tmp_path, files, then=load(B))) and "%" not in card(tap(tmp_path, files, then=load(B)))
     assert held not in card(tap(tmp_path, files, then=load(at(utc(17, 13, 45), (.5, .3, .2), (.5, .3, .2)))))         # a later comparison without it
+    hourly = tree(**{"2027-01-16": {DAY: A}, "2027-01-17": {DAY: B, "soccer_PL_2027-01-17.json": refresh(utc(17, 12, 40), (.5, .3, .2), (.5, .3, .2), mark="reversed")}})
+    for then in ("", load(B)):                                                                        # the hourly refresh's mark as well: it has a time of its own
+        assert held in card(tap(tmp_path, hourly, then=then)) and "%" not in card(tap(tmp_path, hourly, then=then))
 
 
 def test_the_tap_finds_its_game_whatever_the_ids_and_the_start(tmp_path):

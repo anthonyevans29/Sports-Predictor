@@ -3132,7 +3132,7 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
     Then its outcome line, last (addendum 497 item 2 step (2), _improve_outcome): exit 1 when a model could not be
     scored on the holdout; a holdout under 30 games is a routine state, one named line, exit 0.
     """
-    from src.walters.training import LegacySoccerImproveRefused, improve
+    from src.walters.training import LegacyMlbImproveRefused, LegacySoccerImproveRefused, improve
     from src.db.schema import Sport
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
     try:
@@ -3140,6 +3140,10 @@ def improve_cmd(sport: str, holdout_days: int, min_delta: float,
                          hold_on_pass=hold_on_pass)
     except LegacySoccerImproveRefused as e:
         console.print(f"[red]✗ {e}[/red]")
+        raise SystemExit(2)
+    except LegacyMlbImproveRefused as e:
+        # 736 item 2(b): a plain print, so the refusal is ONE physical line (Rich would wrap it)
+        print(f"✗ {e}", flush=True)
         raise SystemExit(2)
     color = "green" if result.promoted else ("magenta" if result.held else "yellow")
     label = "PROMOTED" if result.promoted else ("HELD" if result.held else "REJECTED")
@@ -3227,14 +3231,21 @@ def ratify_candidate_cmd(sport: str, version: str, yes: bool):
     Refuses unless the version is status "held" and the production version it
     was gated against is still production. Nothing is written on refusal.
     """
-    from src.walters.training import ratify_candidate
+    from src.walters.training import MLB_RATIFY_REFUSAL, LegacyMlbImproveRefused, ratify_candidate
     from src.db.schema import Sport
+    # 736 item 2(b): refused before the --yes check and before any read; one plain line (Rich would wrap it)
+    if sport == "mlb":
+        print(f"✗ {MLB_RATIFY_REFUSAL}", flush=True)
+        raise SystemExit(2)
     if not yes:
         console.print("[red]✗ Ratification is explicit: re-run with --yes.[/red]")
         raise SystemExit(2)
     sport_enum = Sport.SOCCER if sport == "soccer" else Sport.MLB
     try:
         receipt = ratify_candidate(sport_enum, version)
+    except LegacyMlbImproveRefused as e:
+        print(f"✗ {e}", flush=True)
+        raise SystemExit(2)
     except ValueError as e:
         console.print(f"[red]✗ REFUSED: {e}[/red]")
         raise SystemExit(1)
@@ -11842,7 +11853,10 @@ def availability_nflverse_cmd(season, file_path):
     facts, players unmapped (counted), teams mapped by the NFL competition's stored tla (unmapped: NULL with the text,
     the observation `partial`). A 304 or a byte-identical file takes the status of the payload it is unchanged from
     (`complete`, or `empty` after a header-only one; addendum 382 item 3) with 0 rows; a raised call is `failed`
-    (exit 1). Writes the live DB only (no --db: a copy is never written), under the chains' DB lock; the raw file under
+    (exit 1). Writes the live DB only (no --db: a copy is never written), under the chains' DB lock, which is waited for
+    with the file in hand. By hand beside another run (a chain's, say) the file is asked for twice, no row is lost or
+    stored twice, and this run can end `failed` where the other stored a later answer first: the next read brings its
+    rows. A lock that never comes free (three hours) is refused, the line naming the file kept. The raw file is under
     logs/availability/nflverse_depth_charts/<date>/ when it changed, never under data/. Prints the receipt and "Depth
     charts: nflverse (CC BY 4.0)". A missing DB, an unmigrated store or a refused --file exits 2, nothing written.
     src/availability/nflverse.py; docs/specs/availability-record.md section 9."""
@@ -11876,9 +11890,11 @@ def availability_nhl_observe_cmd(dry_run):
     scripts/nhl_leaders_order_receipt.py reads it), T+20 the boxscore (eventual_starter, post hoc: each goalie with toi
     above zero; two in net flagged); a poll more than five minutes past its time is a `missed` row, no call. Players
     unmapped (counted); teams by nhl_goalies' ruled name path; match by its link or match_game, else NULL with the
-    gameId (the observation `partial`). A tick with no poll due takes no lock; one with a poll due holds the chains'
-    DB lock. Writes the live DB only (no --db). Exit 0; 1 on the NHL day's first failed schedule read (one notice a
-    day); 2 refused (no DB file, the store not migrated since #835 item 2's poll key), nothing written.
+    gameId (the observation `partial`). The pages are asked with no lock held; each poll's row is
+    written under the chains' DB lock, taken for it alone (849 item 5(a)). By hand beside the host's timer, --dry-run
+    only. Writes the live DB only (no --db). Exit 0; 1 on the NHL day's first failed schedule read (one notice a day)
+    or a tick stopped after its ten rounds of asking; 2 refused (no DB file, the store not migrated since #835 item 2's
+    poll key), nothing written.
     src/availability/nhl_landing.py; docs/specs/availability-record.md section 10."""
     from src.availability import nhl_landing as nl
     from src.availability import record as rec

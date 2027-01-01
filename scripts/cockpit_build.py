@@ -81,7 +81,8 @@ def check_base(base_ref: str, root: Path | None = None, pr: int | None = None, e
         faults.append(f"the stamp is the base's ({b[0]} · {b[1]}): a PR that changes the page sets its own")
     if b is not None and order(h) < order(b):
         faults.append(f"the stamp {h[0]} · {h[1]} orders before the base's {b[0]} · {b[1]}: the page orders by the date and "
-                      f"then by the number, so the stamp carries the date of this head (addendum 872 item 3(c))")
+                      f"then by the number, so the stamp carries the date of this head (addendum 872 item 3(c))"
+                      + ("; of two stamps of one day the lower number is the older one" if h[1] == b[1] else ""))
     if pr is not None and h[0] != pr:
         faults.append(f"the stamp names #{h[0]}, the PR is #{pr}")
     try:
@@ -92,5 +93,6 @@ def check_base(base_ref: str, root: Path | None = None, pr: int | None = None, e
         for f in faults:
             echo(f"✗ COCKPIT BUILD: {COCKPIT_REL} changed; {f}")
         return 1
-    echo(f"✓ COCKPIT BUILD: {COCKPIT_REL} changed and carries its own stamp: build #{h[0]} · {h[1]}")
+    unread = "" if b is not None or base is None else " (the base's stamp could not be read: the order was not checked)"
+    echo(f"✓ COCKPIT BUILD: {COCKPIT_REL} changed and carries its own stamp: build #{h[0]} · {h[1]}{unread}")
     return 0

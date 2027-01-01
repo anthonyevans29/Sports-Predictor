@@ -123,7 +123,8 @@ def test_a_stamp_orders_after_the_one_it_replaces(tmp_path, base, head, ok):
     assert rc == (0 if ok else 1)
     if not ok:
         assert out == [f"✗ COCKPIT BUILD: tools/cockpit.html changed; the stamp {head[0]} · {head[1]} orders before the base's {base[0]} · {base[1]}: the page "
-                       "orders by the date and then by the number, so the stamp carries the date of this head (addendum 872 item 3(c))"]
+                       "orders by the date and then by the number, so the stamp carries the date of this head (addendum 872 item 3(c))"
+                       + ("; of two stamps of one day the lower number is the older one" if head[1] == base[1] else "")]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")

@@ -32,9 +32,9 @@ LABEL = "a double chance on a draw pick is 1X or X2, the Desk prices neither: no
 CAPTURE_FNS = ("utcMs", "localDate", "kickedOff", "asOfMs", "fileQuar", "rowQuar", "isQuarShadow", "baseCall",
                "isDrawLadder", "snapshotCalls", "stampTiming")
 RELOG_FNS = ("utcMs", "localDate", "isPlaceholderKickoff", "redatedLabel", "isDrawLadder", "stampTiming", "callKey",
-             "parlaySig", "instKey", "pushedLeg", "movedLeg", "reopened", "upsertCalls")
+             "parlaySig", "instKey", "pushedLeg", "movedLeg", "reopened", "ticketSettled", "ledgerTicketsAgain", "upsertCalls")
 GRADE_FNS = ("utcMs", "localDate", "kickedOff", "isPlaceholderKickoff", "redatedLabel", "voidCounts", "pushedLeg",
-             "ticketSettled", "legResult", "settleReturn", "isShadow", "isDrawLadder", "drawLadderCount", "clvBlock",
+             "ticketSettled", "legResult", "settleReturn", "isShadow", "isDrawLadder", "drawLadderCount", "clvBlock", "closeMoves", "gradeReturns", "ticketReturns",
              "execP", "gradeLedger", "auditCall", "settledBets", "agg", "earlyMarkerLine", "clvLines",
              "ledgerSummary", "gradedCount", "postseasonGraded", "intlGraded", "valueShadowGraded", "kalshiOnlyGraded", "recordFill", "executeEarly")
 

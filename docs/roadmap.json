@@ -258,6 +258,15 @@
           }
         },
         {
+          "what": "merge-teams' copy mode, one PR (addendum 500 item 3(c), re-dated by 808 item 2(a)); #1379",
+          "owner": "code",
+          "due": "2027-01-08",
+          "done": {
+            "date": "2026-12-31",
+            "receipt": "#1398, merged at 24fe356e 2026-12-31T14:34:50Z, head e513314f (read whole and ruled merge-ready, addendum 842 item 2); done-marked by ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 2(d), verbatim: \"(d) DEV 1: the roadmap's step on lane ncaa for #1379 is marked by a roadmap PR after the merge.\""
+          }
+        },
+        {
           "what": "the 2027 college candidate declares, with 302 item 3's spread pre-check on the declared constants before any gate run (ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1): \"not `closed` while #79 is open. The lane takes state `to declare` (the vocabulary's word NHL's lane uses) with ONE dated step\"; owner architect, due 2027-02-01, \"a commitment to do the step, 59 item 5(c)\")",
           "owner": "architect",
           "due": "2027-02-01",
@@ -334,7 +343,7 @@
         {
           "what": "ELC's confirmation (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 3(b) and 4(c); leagues-elc-v1's window was read ONCE on 12-09 and PASSED, status confirming): the 60th qualifying ELC 2026/27 game after the opening (match 9834, kickoff 2026-12-06T12:00:00Z), in the window's order (447 C1), is final, at the same bar, read once by leagues-confirmation-read the day after it; the due date is the count of the stored schedule from the opening on the host's copy of 2026-12-09 (ARCHITECT 2026-12-09 10:38 ET, addendum 688 item 2(b), #1092 comment 7556515353, verbatim): \"THE 60th: MATCH 9894, KICKOFF 2026-12-29 20:15:00Z, SCHEDULED. The 61st is match 9895 at 2027-01-01 12:30:00Z, so no tie sits at the boundary.\" The caveat stands with the date, as BL1's step carries one (688 item 2(d), verbatim): \"every game assumed to get a three-way close and a stored prospective row; a game moved or lost moves the date with a moved line.\" The confirmation's one read is allowed from 2026-12-30 (688 item 2(d)); the fence stands from the opening's kickoff, inclusive, until the confirmation is recorded (685 item 3(c)); ELC stays market-only on the Desk until its own addendum (685 items 3(a) and 4(b))",
           "owner": "calendar",
-          "due": "2026-12-29",
+          "due": "2027-01-02",
           "done": null
         },
         {
@@ -369,6 +378,22 @@
           "now": "2026-12-20",
           "why": "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c), verbatim in part: \"step (c) keeps its text and its due moves from 2026-12-06 to 2026-12-20, the next league's, with its moved line (this addendum; ELC read 12-09, PASS).\" ELC's window was read once on 12-09 and PASSED (685 item 2); PD's and SA's 60th (2026-12-20) is the next league's; no bar moves",
           "ruling": "ARCHITECT 2026-12-09 07:26 ET, addendum 685 item 4(c)"
+        },
+        {
+          "moved_on": "2026-12-29",
+          "which": "ELC's confirmation (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 3(b) and 4(c); leagues-elc-v1's window was read ONCE on 12-09 and PASSED, status confirming): the 60th qualifying ELC 2026/27 game after the opening (match 9834, kickoff 2026-12-06T12:00:00Z), in the window's order (447 C1), is final, at the same bar, read once by leagues-confirmation-read the day after it; the due date is the count of the stored schedule from the opening on the host's copy of 2026-12-09 (ARCHITECT 2026-12-09 10:38 ET, addendum 688 item 2(b), #1092 comment 7556515353, verbatim): \"THE 60th: MATCH 9894, KICKOFF 2026-12-29 20:15:00Z, SCHEDULED. The 61st is match 9895 at 2027-01-01 12:30:00Z, so no tie sits at the boundary.\" The caveat stands with the date, as BL1's step carries one (688 item 2(d), verbatim): \"every game assumed to get a three-way close and a stored prospective row; a game moved or lost moves the date with a moved line.\" The confirmation's one read is allowed from 2026-12-30 (688 item 2(d)); the fence stands from the opening's kickoff, inclusive, until the confirmation is recorded (685 item 3(c)); ELC stays market-only on the Desk until its own addendum (685 items 3(a) and 4(b))",
+          "was": "2026-12-29",
+          "now": "2026-12-31",
+          "why": "the read is made at the first host sitting after the 60th game, Thu 2026-12-31, which 688 item 2(d) allows (832 item 3(b)); the step's text and its owner are unchanged",
+          "ruling": "ARCHITECT 2026-12-29 17:19 ET, addendum 832 item 3(b) (the step is not marked done by it), verbatim: \"(b) MOVED LINE, lane leagues, the step \"ELC's confirmation\": its due goes from 2026-12-29 to 2026-12-31. Why: the step's text has the read on the day after the 60th game, and the read is made at the first host sitting after that game, Thu 2026-12-31, which 688 item 2(d) allows; whether the game is final with its close and its stored row is what Thursday's preflight reads. Its text and its owner are unchanged, and it is not marked done.\""
+        },
+        {
+          "moved_on": "2026-12-31",
+          "which": "ELC's confirmation (ARCHITECT 2026-12-09 07:26 ET, addendum 685 items 3(b) and 4(c); leagues-elc-v1's window was read ONCE on 12-09 and PASSED, status confirming): the 60th qualifying ELC 2026/27 game after the opening (match 9834, kickoff 2026-12-06T12:00:00Z), in the window's order (447 C1), is final, at the same bar, read once by leagues-confirmation-read the day after it; the due date is the count of the stored schedule from the opening on the host's copy of 2026-12-09 (ARCHITECT 2026-12-09 10:38 ET, addendum 688 item 2(b), #1092 comment 7556515353, verbatim): \"THE 60th: MATCH 9894, KICKOFF 2026-12-29 20:15:00Z, SCHEDULED. The 61st is match 9895 at 2027-01-01 12:30:00Z, so no tie sits at the boundary.\" The caveat stands with the date, as BL1's step carries one (688 item 2(d), verbatim): \"every game assumed to get a three-way close and a stored prospective row; a game moved or lost moves the date with a moved line.\" The confirmation's one read is allowed from 2026-12-30 (688 item 2(d)); the fence stands from the opening's kickoff, inclusive, until the confirmation is recorded (685 item 3(c)); ELC stays market-only on the Desk until its own addendum (685 items 3(a) and 4(b))",
+          "was": "2026-12-31",
+          "now": "2027-01-02",
+          "why": "the preflight of 2026-12-31 counts 49 of the 60 final on the host's copy; Tuesday's eleven are made final there by Friday's chain of 2027-01-01 14:00Z, so the first sitting whose copy can hold them is Saturday's (839 item 2(f)); the step's text and its owner are unchanged",
+          "ruling": "ARCHITECT 2026-12-31 08:02 ET, addendum 839 item 2(f) (the step is not marked done by it), verbatim: \"(f) MOVED LINE, lane leagues, the step \"ELC's confirmation\": its due goes from 2026-12-31 to 2027-01-02. Why: today's preflight counts 49 of the 60 final on the host's copy; Tuesday's eleven are made final there by Friday's chain of 2027-01-01 14:00Z, so the first sitting whose copy can hold them is Saturday's, which the operator has taken. Its text and its owner are unchanged, and it is not marked done.\""
         }
       ]
     },
@@ -911,13 +936,19 @@
           "what": "the registry entry mlb-v2, its own small PR after the lane declaration on #97 of 2026-12-18, which writes its certification text; the tests that pin no MLB entry change there (addendum 601 item 4(i), 4(j))",
           "owner": "code",
           "due": "2026-12-29",
-          "done": null
+          "done": {
+            "date": "2026-12-25",
+            "receipt": "#1333, merged at 5073c62a 2026-12-25T12:07:33Z, head 2842c59e (the block of addendum 800 item 3); done-marked by ARCHITECT 2026-12-25 08:10 ET, addendum 801 item 2(c), verbatim: \"(c) DEV 1 — lane mlb-retire's step, the registry entry mlb-v2, due 2026-12-29, is done four days early: mark it in the roadmap's file with its receipt, #1333's merge, in tonight's records PR.\""
+          }
         },
         {
           "what": "the Desk's MLB market-only rule, its own small PR (addendum 744 item 2(d))",
           "owner": "code",
           "due": "2027-01-08",
-          "done": null
+          "done": {
+            "date": "2026-12-25",
+            "receipt": "#1332, merged at 55434171 2026-12-25T12:07:03Z, head 53fc10ab (the block of addendum 800 item 3, recorded by addendum 801 item 2); done-marked by ARCHITECT 2026-12-25 21:45 ET, addendum 812 item 4, verbatim: \"4. DEV 1's Q1 OF 01:26Z: YES, MARK IT. Lane mlb-retire's step \"the Desk's MLB market-only rule, its own small PR (addendum 744 item 2(d))\", due 2027-01-08, is done on #1332's merge: 55434171, at 12:07:03Z on 2026-12-25, head 53fc10ab, recorded by 801 item 2. Mark it in Saturday night's records PR with that receipt and this item quoted. No date moves.\""
+          }
         },
         {
           "what": "PR TWO: the read-only surfaces of addendum 601 item 4(f), A16, A17, A19, A20, A21, A24, A25, B7 and B8 (addendum 601 item 4(j))",
@@ -1157,13 +1188,19 @@
           "what": "the soccer injuries feed into the availability record, one PR on #1052 (addendum 762 item 3)",
           "owner": "code",
           "due": "2027-01-15",
-          "done": null
+          "done": {
+            "date": "2026-12-25",
+            "receipt": "#1357, merged at 7d503fd7 2026-12-25T14:39:57Z, head 348b33ce (addendum 806 item 1); done-marked by ARCHITECT 2026-12-25 08:46 ET, addendum 803 item 6, verbatim: \"6. DEV 1 — THE ROADMAP's TWO STEPS of lane availability-record, in the records PR that records this addendum, after #1357's merge: the feed's PR (code, due 2027-01-15) done on its merge, and my read (architect, due 2027-01-22) done on this addendum, item 1 quoted. No date moves.\" It rides this records PR by ARCHITECT 2026-12-25 09:48 ET, addendum 806 item 1(b), verbatim: \"(b) DEV 1 — #1357 merged before tonight's records PR, so 803 item 6's two marks ride tonight's (804 item 2).\""
+          }
         },
         {
           "what": "the architect's read of the soccer injuries feed's PR, whole (addendum 762 item 3(j))",
           "owner": "architect",
           "due": "2027-01-22",
-          "done": null
+          "done": {
+            "date": "2026-12-25",
+            "receipt": "addendum 803 item 1 (ARCHITECT 2026-12-25 08:46 ET), verbatim: \"1. DEV 4 — #1357 IS READ WHOLE AT 8918f97e. IT IS SOUND, AND IT IS WHAT 762 ITEM 3 ORDERED, point by point. (a) THE LIST (3(a), 3(c)): one injury_status assertion for each entry the injuries table was given, the fixture under entry_fixture_id and entry_fixture_date, and the raw answer kept with its sha256 by the hook in the fetch. (b) THE LIST AT AN INSTANT (3(b)): list_at reads the team's latest complete or empty observation through history(), a failed read is passed over, and the test pins the entry that dropped: absent from the list, still open under as_of. (c) THE HOOK (3(g)): after the commit, never fatal, no provider call. Its one line prints counts and bytes and no name. (d) THE GUARD STEP (3(f)): one transaction, the guard's SQL before and after, the other seven compared and named. soccer-v23 is untouched and still refuses (3(e)). The coverage is the Premier League's sync alone (3(i)). (e) YOUR SIX THINGS TO KNOW are heard: the first four as built; the fifth, v23's own texts, stay; the sixth is 769 item 4. DEV 3's read of 12-23 is on the PR, as 3(j) asks: the sync behaves as before.\" Done-marked by the same addendum's item 6 (on this addendum, item 1 quoted)"
+          }
         }
       ],
       "earliest_live": null,
@@ -1353,8 +1390,11 @@
         {
           "what": "the first PAPER record: the first KXATPMATCH / KXWTAMATCH event the chain captures on or after 12-28 (269 item 2; the United Cup's own series KXUNITEDCUPMATCH is out of scope); the first host tennis PAPER page on a tag that carries the wiring PR, its deploy receipt (the chain's timer enabled by the architect's block)",
           "owner": "operator",
-          "due": "2026-12-28",
-          "done": null
+          "due": "2027-01-11",
+          "done": {
+            "date": "2026-12-31",
+            "receipt": "both halves on 2026-12-31, on the host at v1.6.16: the chain's first run captured its first events at 12:20Z, 15 matches, 1 ATP and 14 WTA (addendum 838 items 1(c) and 4, #1092 comment 8253872720), and the 24-hour page exported at 13:06:29Z is the first host page that carries a tennis row. Done-marked by ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 5 (#1092 comment 8256648968), verbatim: \"5. TENNIS (838 item 4): THE FIRST HOST PAGE WITH A TENNIS ROW is the 24-hour page exported at 13:06:29Z today: 13 WTA rows, each with the venue's price and no call. The page of 14:06Z holds one ATP row beside them. Both halves of the roadmap's step are met on 2026-12-31. DEV 4 \u2014 mark it by a roadmap PR.\""
+          }
         },
         {
           "what": "Form A (#838, 7150800815 (h)): a declaration with its name, cohort, bar and interval written before any result, or a written no (addendum 695 item 7(b))",
@@ -1366,7 +1406,16 @@
       "earliest_live": null,
       "live_needs": "No model and no call (addendum 261 item 4). ARCHITECT 2026-11-05 11:40 ET, addendum 261 item 2(e), verbatim: \"A MODEL: NONE DECLARED. Tennis is the one new sport with a known public mechanism (surface-specific Elo) and a literature in which it has held its own against the market — modestly, and mostly before 2015. A candidate declares only on the certified pot, at a frozen gate written before any result; earliest_live null.\" NOTE (ARCHITECT 2026-11-06 12:20 ET, addendum 270 item 6, verbatim): \"results source: Kalshi settlement (269); history pot: Kalshi settled markets (270); tennis-data.co.uk closed by access from the US (270 item 1), its terms and listing on #838; the GitHub archive closed by licence (270 item 3)\". THE SOURCES, RULED on the stage-1 receipt (ARCHITECT 2026-11-06, addendum 269 items 1-3, 11:40 ET, and addendum 270 items 1-5, 12:20 ET; verbatim in the records PR's ledger entry): the market-only record is the two tour series KXATPMATCH and KXWTAMATCH \"and nothing else\" (269 item 1, K1); \"THE MATCHER KEYS ON THE MARKET'S yes_sub_title, NEVER THE EVENT TITLE\" (K2); \"for the MARKET-ONLY record, KALSHI'S OWN SETTLEMENT IS THE RESULTS SOURCE\" (269 item 2): 'yes' / 'no' names the winner (expiration_value), 'scalar' is its own status with the fraction kept and NO winner, '' is not settled (269 item 3(b)); the score, the sets, the retirement's point and the official winner of an incomplete match are \"NULL AND LABELLED (law 4) until a source serves them under terms we have read\" (269 item 2). The wiring PR (12-12) reads 269 item 3(a)-(f) before anything is mapped: the series' contract_terms_url clause on incomplete matches QUOTED on the PR before the status map (3(c)); the adapter pages to the last page, a cursor left a refusal (3(d)); the fee M for the two series READ from the schedule, KXATPMATCH and KXWTAMATCH (1.0, 1.0) (274 item 1(b), not in #848). \"the first PAPER record is the first KXATPMATCH / KXWTAMATCH event the chain captures on or after 12-28\" (269 item 2). tennis-data.co.uk is CLOSED as a SOURCE \"by ACCESS, not by terms\" (270): \"a source is readable for this project only from where the project's machines run — the laptop and the host, both in the US — by a plain client, under terms we have quoted\" (270 item 1); stage 2 does not run, block_1106_tennis_stage2.txt is WITHDRAWN and the --user-agent PR of 269 item 4(c)(ii) is NOT built (270). The GitHub match archive is CLOSED by its licence, Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (270 item 3: \"A non-commercial licence closes a source for this project\"). THE HISTORY POT is Kalshi's own settled markets (270 item 5): it ACCRUES from 12-28 under the chain as the PAPER record itself; a ONE-TIME read-only backfill of the 2026 season's settled markets only on the day a model lane asks for it, \"by a block of mine, and not before — no model lane exists, so no backfill is scheduled\"; \"A future tennis model candidate is declared on this pot or not at all; a paid results API is named in that declaration, not bought before it (261 item 3).\" No date moves (269, 270). Undated lines: the operator's paste on #838, verbatim, of the 'Legal disclaimer' and 'Liability Disclaimer' pages and the data pages' listing for 2025 and 2026, men's and women's (270 item 2); the licence line from the original repository's README, read on the laptop (270 item 3); the wiring waits for the off-season window (261 item 3); the chain's timer is the architect's block (261 item 0). THE HISTORY-POT STEP (due 2027-01-10) REMOVED by a quoted ruling (ARCHITECT 2026-11-06 19:35 ET, addendum 278 item 1; the validator's rule, addendum 61 item 4: \"A step's due is never cleared: a step is done, moved, or removed by a quoted ruling\"), on addendum 270 item 5, verbatim: \"THE HISTORY POT, RULED: Kalshi's own settled markets are the pot — Kalshi-native, the mission's own word. [...] The pot ACCRUES from 12-28 under the chain as the PAPER record itself; a ONE-TIME read-only backfill of the 2026 season's settled markets (704 ATP and 864 WTA events read in stage 1) is possible on the day a model lane asks for it, by a block of mine, and not before — no model lane exists, so no backfill is scheduled.\" THE UNDATED STEP, recorded here and not as a step (src/roadmap.py validate() requires every step's due to be a real date, so an undated step does not validate; a ruling may add validator support): ARCHITECT 2026-11-07 16:15 ET, addendum 287 item 2, verbatim: \"THE RECORDS after the merge (286 item 4(f)): the wiring step done early 11-07; the new undated step \"the kickoff instant ruled from THE TIMES; the retraction fix; the timer enabled by the architect's block after both\"; in the next records PR.\" It is addendum 286 item 4(f)'s step (ARCHITECT 2026-11-07 14:55 ET, verbatim: \"a new undated step on the lane: \"the kickoff instant ruled from the served receipt's THE TIMES; the timer enabled by the architect's block after it\"; the first PAPER record on or after 12-28 stands and now depends on that step\") with the retraction fix added: the chain ships disabled and no tennis row is written in production before the kickoff ruling (286 item 4(a)); the retraction fix rides the kickoff follow-up PR with its fail-first test, and sp-tennis-daily.timer is enabled only after both are on the host (287 item 2). THE TOUR SEASON, a records note (ARCHITECT 2026-11-07 14:55 ET, addendum 286 item 4(b), verbatim): \"the tour season (the 2027 season opening in late December 2026) is a records note on the lane, and a model lane that ever needs tour seasons declares the boundary from the tours' published calendars, never from a date guessed here.\" THE UNDATED STEP'S TEXT, RULED (ARCHITECT 2026-11-08 07:50 ET, addendum 289 item 1(a), verbatim): \"the kickoff = the served occurrence_datetime; the retraction fix; the expiration_value shape read; the timer enabled by the architect's block after the stored receipt\". It is recorded here and not as a step, for the reason above (src/roadmap.py validate() requires every step's due to be a real date); the 287 item 2 text above is superseded by 289 item 1(a) and stays as the record. THE KICKOFF, RULED from THE TIMES (ARCHITECT 2026-11-08 07:55 ET, addendum 288 item 1, the RULED sentences verbatim): \"RULED: a tennis row's kickoff = the event's occurrence_datetime, as served, UTC; both markets of the event must carry the same value (a difference refuses the event with its own label, counted); absent on both → expected_expiration_time by the same rule; absent on all four → the row is stored with the conservative UTC+14 instant AND the label START_UNREAD, so it is never captured and the receipt counts it. The stored kickoff is re-read on every sync (a postponed match's market \"will remain open and close after the rescheduled match has finished (within two weeks)\" — the venue's own words below — so the instant moves and the row follows it). The coverage day is the ET day of the kickoff, which is the ticker's date; the shared matcher's date-only rule therefore reads the right row; the IN_PLAY refusal fires at the real start. The chain's three ticker days at 06:53Z now write rows whose kickoffs lie ahead.\" THE CONTRACT CLAUSE (ARCHITECT 2026-11-08 07:55 ET, addendum 288 item 3, from its clause sentence to the early_close_condition, verbatim; source: the tennis served receipt the architect read in addendum 288, \"12:29Z, 22 calls, exit 0\"): \"[...] quoted from rules_secondary (686 distinct values, one sentence common to every market; CONTRACT_TERMS_QUOTE fills from this): \"If the match does not occur (signaled by a ball being played) due to a player injury, walkover, forfeiture, or any other cancellation (all before the match starts), the market will resolve to a fair price in accordance with the rules. If this match is postponed or delayed, the market will remain open and close after the rescheduled match has finished (within two weeks).\" And rules_primary: \"If <player> wins the <A> vs <B> professional tennis match in the <event> after a ball has been played, then the market resolves to Yes.\" early_close_condition on every market: \"This market will close and expire after a winner is declared.\" [...]\" THE LISTING'S EROSION, a records note (ARCHITECT 2026-11-09 12:25 ET, addendum 308 item 1(b): \"the lane's text names the erosion\"; the limitation #905): the venue's /markets listing is not a stable history, as settled markets leave it (30 events of ~1,500 between the 11-08 and 11-09 served reads, 308 item 1), so, RULED (308 item 1(a), verbatim): \"the history pot is what the DB stores from the first load on, as 270 item 5 already has it (\"no backfill is scheduled\") — the 7-day window stands, no back-load by windows\". NOTE (ARCHITECT 2026-12-10, addendum 695 item 8(b)): the GitHub match archive, closed by licence by 270 item 3, was reopened by the operator's decision of 2026-11-24 (addendum 518 item 2): fetched by the architect's block alone onto the laptop, nothing of it in the repo; a candidate may name it as history.",
       "vs_close": "n/a: no model; the lane prices nothing (addendum 261 item 4: no model, no call, no Desk family). The close is captured for the PAPER record from the wiring PR on (item 0).",
-      "moved": []
+      "moved": [
+        {
+          "moved_on": "2026-12-28",
+          "which": "the first PAPER record: the first KXATPMATCH / KXWTAMATCH event the chain captures on or after 12-28 (269 item 2; the United Cup's own series KXUNITEDCUPMATCH is out of scope); the first host tennis PAPER page on a tag that carries the wiring PR, its deploy receipt (the chain's timer enabled by the architect's block)",
+          "was": "2026-12-28",
+          "now": "2027-01-11",
+          "why": "the step is done by the first event of either series that the chain captures, and on its date the venue lists none open and the host's chain is not yet enabled (821 item 3(e)); the step's text and its owner are unchanged",
+          "ruling": "ARCHITECT 2026-12-28 08:08 ET, addendum 821 item 3(e) (MOVED LINE; the step is not marked done by it), verbatim: \"(c) NOTHING IS LOST BY IT. This morning's laptop console reads no open market in KXATPMATCH and none in KXWTAMATCH. By the ATP's published 2027 calendar, as I read it today, its first tournaments after the United Cup begin on Mon 2027-01-04; the United Cup, from 01-01, is its own series and out of scope (269 item 2). [...] (e) MOVED LINE, lane tennis-market-only, the step \"the first PAPER record\": its due goes from 2026-12-28 to 2027-01-11. This amends 756 item 2(d)'s sentence that the step does not move. Why: the step is done by the first event of either series that the chain captures, and on its date the venue lists none open and the host's chain is not yet enabled. Its text and its owner are unchanged, and it is not marked done.\""
+        }
+      ]
     },
     {
       "lane": "inferred-layer",
@@ -1480,6 +1529,37 @@
       "earliest_live": null,
       "live_needs": "ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(a), verbatim: \"Q2. THE 2027 CANDIDATE's TEST SEASON IS THE 2027 SEASON AS IT ACCRUES: regular season and postseason, preseason out, every game that kicks off after the declaration's stamp. It is not 2026.\" Item 1(d), verbatim: \"THE COST, SAID PLAINLY: the NFL has no certified model before the end of the 2027 season (465 item 4(a)). It stays market-only through it; the pages, the shadows and the record go on. No date is a reason to rule otherwise (59 item 5(c)).\" Item 1(k), verbatim: \"THE FENCE OF 465 ITEM 4(a) STANDS UNTIL THAT DECLARATION: no session and not I compute a figure of any candidate on a 2026 game before it says how the warm-up is fitted.\"",
       "vs_close": "not read: no candidate is declared and nothing is priced (addendum 731 item 1(j): the declaration is the architect's by 2027-04-30). The gate reads no close: its bar is the baseline's, and the close printed beside the run and kept in the candidate's forward record is named in the declaration (addendum 731 item 1(g); 415 item 2)",
+      "moved": []
+    },
+    {
+      "lane": "record-tools",
+      "title": "The record's tools: a register of the standing rules, an index of the addenda, a glossary (tooling, no model)",
+      "issue": 1445,
+      "registry_id": null,
+      "state": "to declare",
+      "steps": [
+        {
+          "what": "the register of the standing rules, one PR: a data file under docs/, a command that prints it and writes nothing, and a check in CI (ARCHITECT 2026-12-31 13:50 ET, addendum 864 item 2(a)), its seed the architect's (item 2(b))",
+          "owner": "code",
+          "due": "2027-01-11",
+          "done": null
+        },
+        {
+          "what": "the index of the addenda, one PR: generated by a script from the repository's own record, CI failing where the file is not what the script writes (addendum 864 item 2(c))",
+          "owner": "code",
+          "due": "2027-01-15",
+          "done": null
+        },
+        {
+          "what": "the glossary, one PR: the project's own words in plain words, each with where it is defined, for a reader of the public repository who has read nothing else (addendum 864 item 2(d))",
+          "owner": "code",
+          "due": "2027-01-22",
+          "done": null
+        }
+      ],
+      "earliest_live": null,
+      "live_needs": "ARCHITECT 2026-12-31 13:50 ET, addendum 864 item 2, verbatim: \"2. DEV 1 — THREE THINGS, THREE SMALL PRs, in this order, begun once v1.6.17 is deployed and its records are in. One Issue for the three, a lane; and three dated steps on the roadmap, by a roadmap PR, since a dated order needs both. They are read-only code under the stop rule.\" Item 2(b), verbatim in part: \"(b) ITS SEED IS MINE: by Mon 2027-01-04 I post what I hold as in force, by addendum and item, with my answer to your wider read (826 item 6), whose twenty orders get their home by it.\" Item 2(e), verbatim: \"(e) NOT BUILT: a summary of each addendum written by hand. A second telling of a ruling drifts from the first, and the index's line is the header's own words.\" Tooling, not a model: the lane is done when its three steps are done, and no model goes live from it. Each due date is the day of a reviewable head, 12:00 ET.",
+      "vs_close": "n/a: no model; the lane prices nothing (addendum 864 item 2: read-only code)",
       "moved": []
     }
   ]

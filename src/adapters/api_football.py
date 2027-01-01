@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 import requests
 
@@ -198,6 +200,25 @@ _STATUS_MAP = {
 }
 
 
+@dataclass
+class RawAnswer:
+    """ONE READ'S ANSWER AS SERVED (ARCHITECT 2026-12-23, addendum 762 item 3(a), verbatim in part: "THE RAW ANSWER is
+    kept as the observation's payload with its sha256, by a raw-bytes hook in the adapter's fetch"): the URL asked
+    (its parameters in it, no key: the key is a header), our clock when the answer came, its HTTP status and its bytes.
+    `fetched_at` stays None where no answer came (the request raised). Nothing here writes a file."""
+    endpoint: str
+    fetched_at: datetime | None = None
+    http_status: int | None = None
+    body: bytes | None = None
+
+    def keep(self, resp) -> None:
+        """The answer just received, before its status or JSON is read. It never raises: a sync does not fail here."""
+        self.fetched_at = utc_now_naive()
+        status, body = getattr(resp, "status_code", None), getattr(resp, "content", None)
+        self.http_status = status if isinstance(status, int) else None
+        self.body = body if isinstance(body, bytes) else None
+
+
 class APIFootballAdapter(DataAdapter):
     source_name = "api_football"
     supported_sports = frozenset({Sport.SOCCER})
@@ -222,6 +243,9 @@ class APIFootballAdapter(DataAdapter):
             self._session.headers.update({"x-apisports-key": self.api_key})
 
         self._last_request_ts: float = 0.0
+        # THE RAW ANSWER of the last injuries read (addendum 762 item 3(a)): see RawAnswer. Read by the availability
+        # record's soccer feed alone (src/availability/soccer_injuries.py); no value this adapter returns reads it.
+        self.last_injuries_answer: RawAnswer | None = None
 
     # ------------------------------------------------------------------
     # HTTP
@@ -233,7 +257,7 @@ class APIFootballAdapter(DataAdapter):
             time.sleep(_RATE_LIMIT_SECONDS - elapsed)
         self._last_request_ts = time.monotonic()
 
-    def _get(self, path: str, params: dict | None = None) -> dict:
+    def _get(self, path: str, params: dict | None = None, raw: RawAnswer | None = None) -> dict:
         self._throttle()
         url = f"{self.base_url}/{path.lstrip('/')}"
         log.debug("GET %s params=%s", url, params)
@@ -242,6 +266,8 @@ class APIFootballAdapter(DataAdapter):
             log.warning("Rate limited by API-Football, sleeping 60s")
             time.sleep(60)
             resp = self._session.get(url, params=params, timeout=30)
+        if raw is not None:                      # addendum 762 item 3(a): the answer as served, before it is read
+            raw.keep(resp)
         resp.raise_for_status()
         payload = resp.json()
         # API-Football returns errors in payload, not always via HTTP status
@@ -450,8 +476,11 @@ class APIFootballAdapter(DataAdapter):
         Each dict has: player_name, player_position, reason, type,
         fixture_source_id, fixture_date (ISO timestamp string, may be None).
         """
+        self.last_injuries_answer = None
         params = {"team": team_source_id, "season": self._season_to_year(season)}
-        data = self._get("injuries", params=params)
+        # the answer as served, beside the rows returned below (RawAnswer); its URL names the team by the provider's id
+        self.last_injuries_answer = RawAnswer(f"{self.base_url}/injuries?{urlencode(params)}")
+        data = self._get("injuries", params=params, raw=self.last_injuries_answer)
 
         # Dedupe per player by fixture timestamp — keep the latest record per
         # player. Using timestamp as the comparison; None timestamps lose to
@@ -490,7 +519,11 @@ class APIFootballAdapter(DataAdapter):
         of kickoff. Returns one dict per player slot.
 
         Each dict has: team_source_id, formation, is_starter, player_name,
-        player_position, shirt_number.
+        player_position, shirt_number, and player_source_id: the provider's own
+        player id as text, None where the slot carries none (null, empty or
+        0: list_players reads a falsy id the same way) (ARCHITECT 2026-12-30,
+        addendum 836 item 1(e)). The live line-up store alone reads it
+        (src/ingestion/cup_lineups_live.py); no `lineups` row does.
 
         Skips entries where the upstream player name is missing/null (sometimes
         the API returns placeholder slots before final lineup is announced).
@@ -516,6 +549,7 @@ class APIFootballAdapter(DataAdapter):
                     "player_name": name.strip(),
                     "player_position": p.get("pos"),
                     "shirt_number": p.get("number"),
+                    "player_source_id": str(p["id"]) if p.get("id") else None,
                 })
             for slot in team_block.get("substitutes", []) or []:
                 p = slot.get("player") or {}
@@ -529,6 +563,7 @@ class APIFootballAdapter(DataAdapter):
                     "player_name": name.strip(),
                     "player_position": p.get("pos"),
                     "shirt_number": p.get("number"),
+                    "player_source_id": str(p["id"]) if p.get("id") else None,
                 })
         return out
 

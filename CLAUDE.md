@@ -223,11 +223,12 @@ become MORE binding under an income goal, never less."
   SP_SKIP_FAMILIES and the sync hold: quiet only while no unfinished MLB
   game is stored on the host (533 item 4(d)). The hold stood on v1.6.14,
   production from 2026-12-01 14:58Z: "the MLB sync hold's line still names
-  MLB alone" (addendum 622 item 1(c)). Production is v1.6.15 from
+  MLB alone" (addendum 622 item 1(c)). Production was v1.6.15 from
   2026-12-20 18:33Z (addendum 741 item 2(c)); of the hold, 741 item 2(i):
   "its line named MLB alone at 16:39Z, on v1.6.14, by the operator's read;
   the deploy writes no setting. I read the line on v1.6.15 at Monday's
-  sitting."
+  sitting." Production is v1.6.16 from 2026-12-27 19:12Z (addendum 817
+  item 1); of its deploy, 817 item 4: "no setting was written".
   MLB 2027 (addendum 744): MARKET-ONLY, no Desk call from v2, by a typed
   Desk rule in the NFL's form (its PR's head 2027-01-08). v2 is the frozen
   reference arm a successor is measured against: pitcher-less (601) and,
@@ -390,11 +391,12 @@ become MORE binding under an income goal, never less."
   one-time read of 2026's settled markets is the architect's OPERATOR
   block on the laptop, by 2026-11-30 (533 item 3 Q4). The wiring
   merged 11-07 (#868); the kickoff was ruled 11-08 from THE TIMES (the
-  served occurrence_datetime, addendum 288 item 1), and the timer stays
-  disabled until the kickoff follow-up PR (with the retraction fix), the
-  served receipt's re-run and the map ruling, the stored receipt, and the
-  architect's block after the tag that carries all of it (addendum 288
-  item 5); the first PAPER record on or after 12-28 depends on those steps.
+  served occurrence_datetime, addendum 288 item 1), and the timer
+  stayed disabled under addendum 288 item 5 until 2026-12-31, when the
+  architect's block ran the chain once on the host and enabled it
+  (addendum 838): 25 timers enabled there, none held. The first PAPER
+  record waits on a host page that carries a tennis row, read by the
+  architect (838 item 4).
 - **Basketball (NBA, NCAAMB, WNBA)**: market-only on API-Sports
   basketball (the Pro plan on the shared account; API_BASKETBALL_KEY
   falling back to API_FOOTBALL_KEY; addendum 271), no model and no call;

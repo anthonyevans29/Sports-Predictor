@@ -1119,6 +1119,11 @@ class CupLineupObservation(Base):
     neither team), 'empty' (an answer with no lineup), 'failed' (the call raised; error kept), 'missed' (the poll's time
     passed by more than MISSED_AFTER with no call made: no call, no lineup). late: the call was made more than
     LATE_LIMIT after scheduled_at. Created by migrate_cup_lineup_observations.py.
+
+    THE PREMIER LEAGUE's rows sit here too since addendum 836 item 1 (ARCHITECT 2026-12-30; #1406), "PL" in
+    `competition`; no column changed. A reader of the cups names the cups: the table's own name does not leave the
+    league out. `lineup` holds each player's name with the provider's own id ("id", text) since the same item; a row
+    stored before it has no "id".
     """
 
     __tablename__ = "cup_lineup_observations"
@@ -1155,8 +1160,11 @@ class CupLineupObservation(Base):
 # ---------------------------------------------------------------------------
 
 # The fixed vocabularies, verbatim from the ruling. Sources: item 3's three words (the third is the paid feed's, used
-# only if the operator names one on 11-13). Statuses: item 1(a), "Step B's five, the same meanings". Kinds: item 1(b).
-AVAILABILITY_SOURCES = ("nflverse_depth_charts", "nhl_api_landing", "sportsdataio_goalies")
+# only if the operator names one on 11-13), and the soccer injuries feed's (ARCHITECT 2026-12-23, addendum 762 item 3(d):
+# "THE SOURCE WORD: api_football_injuries"). A store migrated before a word was added refuses it until
+# migrate_availability_record.py's step SOURCE-VOCABULARY-GUARD has run there (762 item 3(f)).
+# Statuses: item 1(a), "Step B's five, the same meanings". Kinds: item 1(b).
+AVAILABILITY_SOURCES = ("nflverse_depth_charts", "nhl_api_landing", "sportsdataio_goalies", "api_football_injuries")
 AVAILABILITY_STATUSES = ("complete", "partial", "empty", "failed", "missed")
 AVAILABILITY_KINDS = ("depth_rank", "projected_starter", "confirmed_starter", "eventual_starter", "inactive",
                       "injury_status", "plays_for")

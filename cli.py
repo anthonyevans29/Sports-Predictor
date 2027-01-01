@@ -921,7 +921,8 @@ def dedupe_matches_cmd(competition_code, source, apply, backup_path, sample, orp
     odds and snapshots reference): fresh status/scores/kickoff, new id (old
     kept as <source>_prev), every referencing row re-pointed, then the empty
     newer row deleted. Clusters of 3+, swapped pairs and unique-table
-    conflicts are reported, never merged; so are a pair with the provider's
+    conflicts are reported, never merged; so are a pair whose two rows both
+    hold a line-up poll of one kickoff (#1408), a pair with the provider's
     placeholder team on a side and a pair whose two scores differ (the twin
     guard, #1108, addendum 533 item 1). Every run (the pair path and
     --orphans) prints one record line (addendum 254 item 2(4)): "record
@@ -991,6 +992,9 @@ def _dedupe_outcome(r, orphans):
 
 
 @cli.command("merge-teams")
+@click.option("--db", "db_path", default=None, metavar="COPY",
+              help="Dry run a .backup copy instead of the live DB (mode=ro + immutable=1; never under data/, never the "
+                   "live DB, no sidecar beside it). Never with --apply.")
 @click.option("--apply", is_flag=True, help="MERGE the named pairs (default: dry run, writes nothing).")
 @click.option("--pair", "pairs", multiple=True, metavar="KEPT:MERGED",
               help="With --apply: a pair to merge, by its two ids as the dry run printed them (repeatable). "
@@ -998,25 +1002,48 @@ def _dedupe_outcome(r, orphans):
 @click.option("--backup", "backup_path", default=None,
               help="Required with --apply: a .backup file taken just before (integrity checked; its teams count "
                    "must equal the live DB's), as dedupe-matches has it.")
-def merge_teams_cmd(apply, pairs, backup_path):
+def merge_teams_cmd(db_path, apply, pairs, backup_path):
     """ONE PROGRAM IS ONE TEAM ROW (ARCHITECT 2026-10-12, addendum 44 item 3; #426, #358). Two team rows are a
     candidate pair only when their names are equal once unescaped and reduced to letters and digits without case,
     their sport is the same, no stored game has the two playing each other, and no day holds a game of each.
     --apply: the lower id keeps its row, every reference to the other is re-pointed, the other row's provider id is
     recorded on it, and the emptied row is deleted. Anything else is listed and left; a unique-table conflict or a
     reference the command does not know refuses the pair, naming the table. Nothing is applied before the
-    architect has read the dry run."""
+    architect has read the dry run.
+    The file (ARCHITECT 2026-12-25, addendum 808 item 2(a); #1379): the dry run opens the live DB read-only (mode=ro),
+    or with --db COPY a .backup copy (mode=ro + immutable=1); --apply writes the live DB only. A database file that is
+    absent is refused before anything is opened, the backup included, and never created. The dry run refuses a file it
+    cannot read in one line. Each of these exits 2. (Beside a live file in WAL mode that nothing else holds open, SQLite
+    itself leaves its -wal and -shm on a read-only open, as every mode=ro read of the live DB does.)"""
     import json as _json
+    import os as _os
     import sqlite3
+    from pathlib import Path
 
+    from src.db import database as _db
     from src.db.schema import Team as _T
     from src.ingestion import team_merge as tm
     from src.timeutil import utc_now_naive
 
     if not settings.database_url.startswith("sqlite:///"):
         raise click.ClickException("merge-teams reads a SQLite database only")
+    if db_path is not None and apply:
+        raise click.UsageError("REFUSED: --db reads a copy and a copy is never written; --apply runs on the live DB "
+                               "only, after the dry run.")
     if pairs and not apply:
         raise click.UsageError("--pair names a pair to merge and is read only with --apply")
+
+    def refused(why):
+        click.echo(f"MERGE-TEAMS REFUSED: {why}")
+        raise SystemExit(2)
+
+    # the live file as this command has always named it: the URL's own text, percent escapes kept (_live_db_files)
+    live = Path(settings.database_url.replace("sqlite:///", ""))
+    needed = [live]
+    if apply:                                    # and the file the app's sessions open, where the backup check counts
+        url = _db.SessionLocal.kw["bind"].url
+        if url.get_backend_name() == "sqlite" and url.database and url.database != ":memory:":
+            needed.append(Path(_os.path.abspath(url.database.removeprefix("file:"))))     # as SQLAlchemy opens it
     if apply:
         # addendum 50 item 5(a): "--apply without a pair is refused"; the pairs are read before anything is opened
         if not pairs:
@@ -1026,10 +1053,42 @@ def merge_teams_cmd(apply, pairs, backup_path):
             named = [tm.parse_pair(x) for x in pairs]
         except ValueError as e:
             raise click.UsageError(f"REFUSED: {e}")
-        _verify_backup(backup_path, "teams", _T)
-    con = sqlite3.connect(settings.database_url.replace("sqlite:///", ""), isolation_level=None)
+    if db_path is None:
+        for f in needed:                         # 808 item 2(a)(i) and (iii): before the backup's open too
+            try:
+                f = f.resolve()
+                found = f.is_file()
+            except (OSError, RuntimeError) as e:                    # an unreadable folder, a symlink loop
+                refused(f"{f} cannot be read ({type(e).__name__}: {e}); nothing read")
+            if not found:
+                refused(f"no database at {f}; merge-teams never creates one (law 5); nothing read")
+        if apply:
+            _verify_backup(backup_path, "teams", _T)
+        path, mode = live.resolve(), "rw" if apply else "ro"        # neither mode creates a database
+        try:
+            con = sqlite3.connect(path.as_uri() + f"?mode={mode}", uri=True, isolation_level=None)
+        except sqlite3.Error as e:
+            refused(f"{path} cannot be read ({type(e).__name__}: {e}); nothing written")
+    else:
+        from src.walters import db_copy
+        try:
+            path = db_copy.check_copy(db_path)
+            if any(path.samefile(f) for f in _live_db_files()):
+                raise db_copy.CopyRefused(f"REFUSED: --db {db_path} is the live DB: --db reads a .backup copy only; "
+                                          "nothing read")
+            con = db_copy.connect_copy(path)
+        except db_copy.CopyRefused as e:
+            refused(str(e).removeprefix("REFUSED: "))
+        except (OSError, RuntimeError) as e:     # the live path cannot be compared with: never read as "another file"
+            refused(f"--db {db_path}: the live DB's path cannot be checked against it ({type(e).__name__}: {e}); "
+                    "nothing read")
     try:
-        p = tm.plan(con)
+        try:
+            p = tm.plan(con)
+        except sqlite3.DatabaseError as e:       # not a database, empty, behind the code, or locked: SQLite says which
+            refused(f"{path} cannot be read ({type(e).__name__}: {e}); nothing written")
+        if db_path is not None:
+            click.echo(f"MERGE-TEAMS · reads the copy {path} (mode=ro + immutable=1)")
         click.echo(f"MERGE-TEAMS · {'APPLY' if apply else 'DRY RUN (nothing written)'} · candidate pairs "
                    f"{len(p['candidates'])} · listed and left {len(p['left'])}")
         ent = p["entity_names"]
@@ -1038,7 +1097,7 @@ def merge_teams_cmd(apply, pairs, backup_path):
         for sp, v in sorted(ent.items()):
             for tid, name in v:
                 click.echo(f"    {sp} team {tid} {name!r}")
-        click.echo(f"  references read from the live DB: {', '.join(p['refs'])}")
+        click.echo(f"  references read from the {'live DB' if db_path is None else 'copy'}: {', '.join(p['refs'])}")
         if p["unknown_refs"]:
             click.echo(f"  columns the command does not know (a pair with rows there is refused): "
                        f"{', '.join(p['unknown_refs'])}")
@@ -1871,17 +1930,21 @@ def sync_lineups_history_cmd(competition_code, season, dry_run, max_calls, save,
 
 
 @cli.command("observe-cup-lineups")
-@click.option("--competition", "codes", multiple=True, type=click.Choice(("CL", "UEL", "EFL", "FAC")),
-              help="Repeatable; default all four cups.")
+@click.option("--competition", "codes", multiple=True, type=click.Choice(("CL", "UEL", "EFL", "FAC", "PL")),
+              help="Repeatable; default the four cups and the Premier League.")
 @click.option("--loop", is_flag=True, help="Tick every 30 s until no poll of the window's fixtures remains.")
 @click.option("--dry-run", is_flag=True, help="Print the due polls; no call, nothing written.")
 def observe_cup_lineups_cmd(codes, loop, dry_run):
-    """CUPS STEP B, THE LIVE T-15 OBSERVATION STORE (ARCHITECT 2026-10-23, addendum 158 item 3(a); #106). For the
-    stored cup fixtures kicking off within 3 hours, each due poll (T-15, the label poll; T-5 and T+10, later reads that
-    catch a correction) asked once and appended to cup_lineup_observations: scheduled and observed time, the
-    team-mapped elevens, status complete / partial / empty / failed / missed, late flagged. Append-only: the first
-    complete observation is preserved, a later correction is its own row; a re-dated fixture starts a fresh poll set.
-    A real tick holds the chains' DB lock; a missing DB file is refused, never created. Writes nothing else.
+    """CUPS STEP B, THE LIVE T-15 OBSERVATION STORE (ARCHITECT 2026-10-23, addendum 158 item 3(a); #106), and since
+    addendum 836 item 1 (ARCHITECT 2026-12-30; #1406) the Premier League's starting elevens in the same store. For the
+    stored fixtures of the four cups and the Premier League kicking off within 3 hours, each due poll (T-15, the label
+    poll; T-5 and T+10, later reads that catch a correction) asked once and appended to cup_lineup_observations:
+    scheduled and observed time, the team-mapped elevens (each player with the provider's own id), status complete /
+    partial / empty / failed / missed, late flagged. Append-only: the first complete observation is preserved, a later
+    correction is its own row; a re-dated fixture starts a fresh poll set.
+    The provider is asked with no lock held; each row is written under the chains' DB lock, taken for it alone (842
+    item 4(b)). By hand beside the host's timer, --dry-run only: of two runs that ask one poll, the first row written
+    stands. A missing DB file is refused, never created. Writes nothing else, and nothing prices from it.
     src/ingestion/cup_lineups_live.py."""
     from src.ingestion.cup_lineups_live import COMPETITIONS, Refused, run
     from src.walters.venue_quote_age import Refused as ReadRefused
@@ -11766,6 +11829,9 @@ def availability_cmd(sport, as_of_s, clock, match_id, team, kind, show_history, 
         click.echo(f"  ({unread} assertion(s) of the sport carry no source stamp: not read under the source clock)")
     for line in rec.attributions(srcs):
         click.echo(line)
+    if "api_football_injuries" in srcs:
+        click.echo("  (api_football_injuries: these are open intervals, not a team's list: an entry that dropped off "
+                   "the provider's list stays open; the list at an instant is soccer_injuries.list_at)")
 
 
 @cli.command("availability-graph-rebuild")
@@ -11833,7 +11899,10 @@ def availability_nflverse_cmd(season, file_path):
     facts, players unmapped (counted), teams mapped by the NFL competition's stored tla (unmapped: NULL with the text,
     the observation `partial`). A 304 or a byte-identical file takes the status of the payload it is unchanged from
     (`complete`, or `empty` after a header-only one; addendum 382 item 3) with 0 rows; a raised call is `failed`
-    (exit 1). Writes the live DB only (no --db: a copy is never written), under the chains' DB lock; the raw file under
+    (exit 1). Writes the live DB only (no --db: a copy is never written), under the chains' DB lock, which is waited for
+    with the file in hand. By hand beside another run (a chain's, say) the file is asked for twice, no row is lost or
+    stored twice, and this run can end `failed` where the other stored a later answer first: the next read brings its
+    rows. A lock that never comes free (three hours) is refused, the line naming the file kept. The raw file is under
     logs/availability/nflverse_depth_charts/<date>/ when it changed, never under data/. Prints the receipt and "Depth
     charts: nflverse (CC BY 4.0)". A missing DB, an unmigrated store or a refused --file exits 2, nothing written.
     src/availability/nflverse.py; docs/specs/availability-record.md section 9."""
@@ -11867,9 +11936,11 @@ def availability_nhl_observe_cmd(dry_run):
     scripts/nhl_leaders_order_receipt.py reads it), T+20 the boxscore (eventual_starter, post hoc: each goalie with toi
     above zero; two in net flagged); a poll more than five minutes past its time is a `missed` row, no call. Players
     unmapped (counted); teams by nhl_goalies' ruled name path; match by its link or match_game, else NULL with the
-    gameId (the observation `partial`). A tick with no poll due takes no lock; one with a poll due holds the chains'
-    DB lock. Writes the live DB only (no --db). Exit 0; 1 on the NHL day's first failed schedule read (one notice a
-    day); 2 refused (no DB file, the store not migrated since #835 item 2's poll key), nothing written.
+    gameId (the observation `partial`). The pages are asked with no lock held; each poll's row is
+    written under the chains' DB lock, taken for it alone (849 item 5(a)). By hand beside the host's timer, --dry-run
+    only. Writes the live DB only (no --db). Exit 0; 1 on the NHL day's first failed schedule read (one notice a day)
+    or a tick stopped after its ten rounds of asking; 2 refused (no DB file, the store not migrated since #835 item 2's
+    poll key), nothing written.
     src/availability/nhl_landing.py; docs/specs/availability-record.md section 10."""
     from src.availability import nhl_landing as nl
     from src.availability import record as rec

@@ -504,7 +504,10 @@ def _mlb_store_odds(s, match, rows) -> tuple[int, bool] | None:
         APPENDED (market 1X2, source api_baseball, n_books = complete books),
         de-vigged under the #207 contract — the history the close falls back
         to (src/walters/close.py grading_close), as sync-odds-football does
-        for NFL. An incomplete board (no book with both sides) appends nothing.
+        for NFL and college from #1141's PR on (addendum 763). Before it that
+        sync pooled every 1X2 offer, a one-sided book's among them, and its
+        n_books counted the offers on the fuller side, not complete books.
+        An incomplete board (no book with both sides) appends nothing.
     Returns (odds rows written, snapshot appended)."""
     from src.db.schema import Odds, OddsSnapshot
     from src.walters.close import BINARY, close_1x2, priced
@@ -1787,7 +1790,7 @@ class IngestionService:
         from datetime import datetime
         from src.db.schema import CompetitionTeam, Injury
 
-        result = SyncResult()
+        result, reads = SyncResult(), []
         with session_scope() as s:
             comp = self._get_competition(s, competition_code)
             if not comp:
@@ -1808,8 +1811,9 @@ class IngestionService:
 
             now = utc_now_naive()
             for team in teams:
-                self._sync_injuries_for_team(s, team, season, now, result)
+                self._sync_injuries_for_team(s, team, season, now, result, reads)
 
+        self._record_injuries(reads)             # after the commit, never fatal (addendum 762 item 3(g))
         log.info("sync_injuries(%s): %s", competition_code, result)
         return result
 
@@ -1824,7 +1828,7 @@ class IngestionService:
         playing, hitting the API for all 20 PL teams is wasteful.
         """
         from datetime import datetime
-        result = SyncResult()
+        result, reads = SyncResult(), []
         if not team_ids:
             return result
         with session_scope() as s:
@@ -1835,12 +1839,45 @@ class IngestionService:
                 result.failed_reads.append(f"team {tid}: not in DB, no read made")
             now = utc_now_naive()
             for team in teams:
-                self._sync_injuries_for_team(s, team, season, now, result)
+                self._sync_injuries_for_team(s, team, season, now, result, reads)
+        self._record_injuries(reads)             # after the commit, never fatal (addendum 762 item 3(g))
         log.info("sync_injuries_for_teams(%s): %s", team_ids, result)
         return result
 
+    def _note_injuries_read(self, reads, team, source_id, status: str, entries=(), error=None) -> None:
+        """One team's read for the availability record (addendum 762 item 3): only the soccer adapter keeps its raw
+        answer (api_football.RawAnswer), so no other sport's read is noted. It never raises."""
+        answer = getattr(self.adapter, "last_injuries_answer", None)
+        if reads is None or self.source != "api_football" or answer is None:
+            return
+        try:
+            from src.availability.soccer_injuries import TeamRead
+            reads.append(TeamRead(team_id=team.id, source_team=str(source_id), answer=answer, status=status,
+                                  entries=[dict(e) for e in entries], at=utc_now_naive(),
+                                  error=f"{type(error).__name__}: {error}" if error is not None else None))
+        except Exception as e:  # noqa: BLE001 - the sync's rows and exit never depend on the record
+            log.warning("availability record: team %s not noted: %s", getattr(team, "id", None), type(e).__name__)
+
+    def _record_injuries(self, reads) -> None:
+        """THE HOOK (ARCHITECT 2026-12-23, addendum 762 item 3(g)), verbatim: "after the sync's commit, non-fatal, no
+        provider call added, the sync's exit and --strict as they are." One plain line, printed before the command's
+        own summary; whatever goes wrong here is that line's and the log's to say, never the sync's."""
+        if not reads:
+            return
+        try:
+            from src.availability import soccer_injuries
+            line = soccer_injuries.record_reads(reads).line()
+        except Exception as e:  # noqa: BLE001 - non-fatal, by the ruling
+            log.warning("availability record: the injuries hook failed: %s", type(e).__name__)
+            line = (f"  availability record (api_football_injuries): NOT RECORDED, the hook failed "
+                    f"({type(e).__name__}); the injuries sync stands")
+        try:
+            print(line, flush=True)
+        except Exception as e:  # noqa: BLE001 - a stream that cannot be written is not the sync's failure
+            log.warning("availability record: its line could not be printed: %s", type(e).__name__)
+
     def _sync_injuries_for_team(
-        self, s, team, season: str, now, result: SyncResult,
+        self, s, team, season: str, now, result: SyncResult, reads: list | None = None,
     ) -> None:
         """Fetch and write injuries for a single team. Mutates `result`.
 
@@ -1867,6 +1904,7 @@ class IngestionService:
             log.warning("Injury fetch failed for team %d: %s", team.id, e)
             result.skipped += 1
             result.failed_reads.append(f"team {team.id} ({team.name}): fetch failed: {type(e).__name__}")
+            self._note_injuries_read(reads, team, source_id, "failed", error=e)
             return
         if not injuries:              # addendum 40 item 4: the provider answered, with no entry (named, not failed)
             result.empty_answers.append(team.name)
@@ -1899,6 +1937,7 @@ class IngestionService:
         s.query(Injury).filter(Injury.team_id == team.id).delete()
         kept = 0
         player_ids: list = []         # #458: (row, provider player id), written after the flush
+        stored: list = []             # the entries the table is given, as the adapter returned them (762 item 3(a))
         for inj in injuries:
             pname = inj.get("player_name")
             if not pname or not str(pname).strip():
@@ -1935,8 +1974,10 @@ class IngestionService:
             s.add(row)
             if inj.get("player_source_id") is not None:
                 player_ids.append((row, inj["player_source_id"]))
+            stored.append(inj)
             result.created += 1
             kept += 1
+        self._note_injuries_read(reads, team, source_id, "complete" if injuries else "empty", stored)
         # THE PROVIDER PLAYER ID (ARCHITECT 2026-10-17, addendum 112 item 10, #458): "key by provider player id,
         # name as display only". The column is unmapped (the ORDER LINE note): stored by guarded Core SQL after the
         # flush, a no-op until migrate_injury_player_source_id.py has run.
@@ -3070,8 +3111,23 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     Each sync also APPENDS the de-vigged 1X2 book consensus to odds_snapshots
     (architect 2026-09-29, value-side grading): the Odds rows are replaced
     every sync, so without this NFL kept no call-time book market to anchor
-    a value side against. Same shape as the MLB capture-odds path; every
-    Kalshi reader filters source == "kalshi", so these rows never mix in.
+    a value side against. Every Kalshi reader filters source == "kalshi", so
+    these rows never mix in.
+
+    THE SESSION IS THE CLOSE'S OWN RULE (ARCHITECT 2026-12-18, addendum 731 item 2; 2026-12-23, addendum 763; #1141):
+    close_1x2 over the fetch's Odds rows as stored, the rule sync_odds and _mlb_store_odds already write under and the
+    page's close reads. Each complete book (HOME and AWAY, each above 1.0) is de-vigged on its own and the books are
+    averaged; n_books counts those books; one book's two bets count once; no books floor. The session's source time is
+    the oldest over the rows the close priced. NO SESSION is written where no book is complete, or where the fetch is
+    stamped at or after our kickoff ("An in-game price is never a close"): the Odds rows are replaced all the same, one
+    progress line names the competition and the teams and never a book, and the ids are returned under "no_session" by
+    cause. Sessions stored before this rule pooled every offer (average, then normalise) and stay as they are.
+
+    A SERVED PRICE AT OR BELOW ZERO IS NO PRICE (ARCHITECT 2026-12-31, addendum 844 item 2(a), law 4; #1141): "A SERVED
+    PRICE AT OR BELOW ZERO IS NO PRICE AND IS NOT STORED." Its row is left out, whatever its market; the game's other
+    rows are written. One progress line names the competition and the teams and never a book, and the ids are returned
+    under "not_a_price". An answer that holds no other row is an answer with no rows: the stored board stays, and the
+    game is under "not_priced" ("no rows").
 
     THE PRICE BELONGS TO THE TEAM (ARCHITECT 2026-11-08, addendum 295 item 5(b), #885): on a row whose
     external_ids["provider_orientation"] is "reversed" (the upsert's record, item 5(a)) the provider's HOME selection
@@ -3092,7 +3148,7 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     from src.db.database import session_scope
     from src.db.schema import Match, MatchStatus, Odds, OddsSnapshot, Sport
     from src.ingestion.score_orientation import provider_mismatch, provider_reversed, selection_by_team
-    from src.walters.value import MarketSnapshot
+    from src.walters.close import close_1x2, outcomes_for, priced
 
     def report(msg):
         if progress:
@@ -3119,6 +3175,10 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
     mismatch_unpriced: list[int] = []   # addendum 297 C(ii): the ids refused (key "mismatch"), never fetched
     # addendum 502 Q7: reason -> [stored match ids] of every game the run left unpriced, counted (no exit change)
     not_priced: dict[str, list] = {}
+    # addendum 763 item 2 points 1 and 2: reason -> [stored match ids] of every game whose rows were stored and whose
+    # fetch wrote no 1X2 session (such a game is priced, so it is never in not_priced)
+    no_session: dict[str, list] = {}
+    not_a_price: list[int] = []     # addendum 844 item 2(a): the ids served a price at or below zero, that row left out
     created = games = snapshots = 0
     deferred_total = recovered = 0
     games_by_comp: dict[str, int] = {}
@@ -3190,7 +3250,14 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
         recovered = sum(1 for _, _, r, _ in fetched if r > 0)
         recovered_label = by_comp([x for x, _, r, _ in fetched if r > 0])
         deferred_label = by_comp(deferred_first)
-        for m, rows, _, fetched_at in fetched:
+        for m, served, _, fetched_at in fetched:
+            # A SERVED PRICE AT OR BELOW ZERO IS NO PRICE AND IS NOT STORED (addendum 844 item 2(a), law 4): readers
+            # outside this writer divide by every stored price
+            rows = [ow for ow in served if ow.price_decimal > 0]
+            if len(rows) < len(served):
+                not_a_price.append(m.id)
+                report(f"    · {comp_of(m)}: {len(served) - len(rows)} served price(s) at or below zero not stored "
+                       f"for {m.away_team.name} @ {m.home_team.name}")
             if not rows:
                 report(f"    · {comp_of(m)}: no odds yet for {m.away_team.name} @ {m.home_team.name}")
                 not_priced.setdefault("no rows", []).append(m.id)
@@ -3198,54 +3265,42 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
             s.query(Odds).filter(Odds.match_id == m.id,
                                  Odds.source == ad.source_name).delete()
             # THE PRICE BELONGS TO THE TEAM (addendum 295 item 5(b), #885): on a row the upsert lists as reversed the
-            # provider's HOME price is OUR AWAY selection (and the mirror); the stored selection is used for the rows
-            # AND the 1X2 devig below, so the snapshot follows the stored orientation
+            # provider's HOME price is OUR AWAY selection (and the mirror); the close below reads the rows as stored,
+            # so the snapshot follows the stored orientation
             swap = provider_reversed(m.external_ids)
             if swap:
                 swapped.append(m.id)
-            sel_of = {id(ow): selection_by_team(ow.selection, swap) for ow in rows}
-            src_pairs = []          # (row, the provider's own time) — addendum 32 item 4; None = unknown
+            fresh = []
             for ow in rows:
                 o = Odds(match_id=m.id, market=ow.market,
-                         selection=sel_of[id(ow)], bookmaker=ow.bookmaker,
+                         selection=selection_by_team(ow.selection, swap), bookmaker=ow.bookmaker,
                          price_decimal=ow.price_decimal, line=ow.line,
                          source=ad.source_name,
                          captured_at=fetched_at)
+                o.source_updated_at = ow.source_updated_at   # the provider's own time (addendum 32 item 4)
                 s.add(o)
-                src_pairs.append((o, ow.source_updated_at))
+                fresh.append(o)
                 created += 1
             games += 1
             games_by_comp[comp_of(m)] = games_by_comp.get(comp_of(m), 0) + 1
-            by_sel: dict[str, list[tuple[str, float]]] = {}
-            used = []
-            for ow in rows:
-                if ow.market == "1X2":
-                    by_sel.setdefault(sel_of[id(ow)], []).append((ow.bookmaker, ow.price_decimal))
-                    used.append(ow)
-            implied = MarketSnapshot(market="1X2", by_selection=by_sel).average_implied() if by_sel else {}
-            over = sum(implied.values())
-            if over > 0:
-                stamp = fetched_at
-                n_books = max(len(v) for v in by_sel.values())
-                from src.timeutil import oldest_source_time
-                src_upd = oldest_source_time(used)
-                snap_rows = []
-                for sel, prob in implied.items():
+            # THE CLOSE'S OWN RULE (addendum 763; #1141), strictly before our kickoff as the page's close reads
+            # (nfl_predict): a rate-limited game is fetched again in the same run, so a fetch can come after it
+            cl = close_1x2(fresh, m.utc_date, outcomes_for(m.sport))
+            snap_rows = []
+            if priced(cl):
+                for sel, prob in cl["fair"].items():
                     sn = OddsSnapshot(match_id=m.id, market="1X2", selection=sel,
-                                      devig_prob=prob / over, line=None, n_books=n_books,
-                                      captured_at=stamp, source=ad.source_name)
+                                      devig_prob=prob, line=None, n_books=cl["books"],
+                                      captured_at=cl["captured_at"], source=ad.source_name)
                     s.add(sn)
                     snap_rows.append(sn)
                     snapshots += 1
             else:
-                src_upd, snap_rows = None, []
-            # SOURCE TIME by guarded Core SQL after the flush (addendum 35 item 2): the columns are unmapped, so a
-            # database that has not run migrate_odds_source_updated_at.py writes its rows and snapshots and
-            # nothing to the field
-            from src.db.database import write_source_times
-            s.flush()
-            write_source_times(s, "odds", [(o.id, t) for o, t in src_pairs])
-            write_source_times(s, "odds_snapshots", [(sn.id, src_upd) for sn in snap_rows])
+                why = "fetched at or after kickoff" if fetched_at >= m.utc_date else "no complete book"
+                no_session.setdefault(why, []).append(m.id)
+                report(f"    · {comp_of(m)}: no 1X2 session for {m.away_team.name} @ {m.home_team.name} "
+                       f"({why}; its odds rows are stored)")
+            _write_book_source_times(s, fresh, snap_rows, cl)
     if deferred_total:
         report(f"  rate limit: {deferred_total} game(s) deferred ({deferred_label}) · {recovered} recovered after the "
                f"window" + (f" ({recovered_label})" if recovered else ""))
@@ -3259,4 +3314,8 @@ def sync_odds_nfl(progress=None, match_ids: set[int] | None = None) -> dict:
             # addendum 297 C(ii): every row refused because its key reads "mismatch" (not fetched, not priced)
             "orientation_mismatch_unpriced": mismatch_unpriced,
             # addendum 502 Q7: every game left unpriced, by cause (football_not_priced_line)
-            "not_priced": not_priced}
+            "not_priced": not_priced,
+            # addendum 763: every game whose rows were stored and whose fetch wrote no 1X2 session, by cause
+            "no_session": no_session,
+            # addendum 844 item 2(a): every game served a price at or below zero (that row is not stored)
+            "not_a_price": not_a_price}

@@ -130,10 +130,11 @@ ONCE PER MACHINE-ERA (231 item 2(a); 232 item 2): match ids are machine-local, s
 files with THAT machine's copy, and counts the rows of ONE era, bounded by the closing run's start instant in UTC
 (232 item 2(b)). The laptop run: --exports the laptop's own exports/ (its closing_NFL_*.json), --db the laptop's
 .backup copy, --through the era boundary (2026-10-26T12:00:00Z, the architect's block passes it). The host run:
---exports the laptop's cumulative pull of the host's exports, exports/host/ (deploy/hosting/pull_exports.py: a flat
-directory, nothing pulled ever removed; 232 item 2(c)), --db the host's pulled backup, --from the era boundary. The
-mirror checkout's host/ tree (host/<YYYY-MM-DD>/closing_NFL_*.json) is read the same way and stays a second source;
-its 14-day retention is not in the receipt's path (232 item 2(c); a line for the record). The two consoles are posted
+--exports the host's own exports directory for the season (a read of the whole season runs on the host, on a daily
+backup, by the architect's block), or the mirror checkout's host/ tree (host/<YYYY-MM-DD>/closing_NFL_*.json, read the
+same way) for 14 days, with the host's pulled backup as --db; --from the era boundary. The laptop's exports/host/
+(deploy/hosting/pull_exports.py), 232 item 2(c)'s source, is "not kept current, never the season" (addendum 478 item
+1(c), which replaces 232 item 2(c) on the source). The two consoles are posted
 together; each console's COUNT is ONE run's count, labelled with its era and its bound (232 item 2(a)); the script
 takes no other run's count as an input and adds none: the sum is the architect's arithmetic on the two consoles,
 stated on #446 (232 item 2(a), which replaces 231 item 2(a)'s "the two counts' sum, stated on both consoles": no
@@ -168,7 +169,7 @@ WHAT IT READS (each reading the conservative one, law 4; the keys are printed wi
   <exports>/<YYYY-MM-DD>/, so --exports the mirror's host/ tree reads host/<date>/closing_NFL_*.json, 231 item 2(a);
   latest/ is never read, its files being copies of a dated folder's newest, which would read one run twice; no other
   subfolder is read; a file name found in more than one dated folder is counted on the SOURCES line, each copy read,
-  the newest folder's copy the later of two equal runs; a flat directory, exports/host/ the laptop's pull, and a tree
+  the newest folder's copy the later of two equal runs; a flat directory, the host's exports/, and a tree
   of dated folders, the mirror's, are read alike, 232 item 2(c)), the closing family NFL, the rows of the runs IN THE
   BOUND only (THE BOUND above). One row per game, exec_cohorts' rule (the void rule's selection): the newest
   run's row whose recorded start is within the Desk's clock drift (desk_policy.DESK_CLOCK_DRIFT) of the match's
@@ -375,14 +376,19 @@ RULING_232_2 = ("#810 (#807) — RULED, one push, then my block: (a) THE SUM: ea
                 "#810 merges; the laptop run the same day.")
 MACHINE_ERA = ("MACHINE-ERA (231 item 2(a); 232 item 2): one run per machine-era, the two consoles posted together — "
                "the laptop run (--exports its own exports/, --db its own copy, --through the era boundary) and the host "
-               "run (--exports exports/host/, the laptop's cumulative pull of the host's exports, pull_exports.py, "
-               "flat, nothing pulled ever removed; --db the host's pulled backup; --from the era boundary); the era "
+               "run (--exports the host's own exports directory for the season, or the mirror's host/ tree for 14 days; "
+               "the laptop's exports/host/ is not kept current, never the season, addendum 478 item 1(c); --db the "
+               "host's backup; --from the era boundary); the era "
                "boundary is the closing run's start instant in UTC, a run start exactly at it the host era's (232 item "
                "2(b)); this console's COUNT is ONE run's count, labelled with its era and its bound; the script takes "
                "no other run's count as an input and adds none: the sum is the architect's arithmetic on the two "
                "consoles, stated on #446 (232 item 2(a)); the SOURCES line names the directory and the copy read, and "
                "the architect's block pairs them (a directory and a copy of different machines is the operator's "
                "error, which the script cannot detect)")
+# beside the printed ruling 232 item 2, which stays word for word (addendum 842 item 1(b)(ii))
+SOURCE_478 = ("THE SOURCE SINCE (ARCHITECT 2026-11-23 16:57 ET, addendum 478 item 1(c), which amends 232 item 2(c) on the "
+              "source): the host's directory for the season, the mirror for 14 days, the laptop's exports/host \"not kept "
+              "current, never the season\"")
 INSTANT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")  # ASCII digits only   # a UTC instant, 2026-10-26T12:00:00Z (232 item 2(b))
 OUTSIDE = "outside the bound (not counted)"
 UNKNOWN = "run start unknown, outside every bound"
@@ -671,7 +677,8 @@ def in_bound(run: datetime | None, lo: datetime | None, hi: datetime | None) -> 
 def read_closings(exports_dir, lo: datetime | None = None, hi: datetime | None = None) -> dict:
     """redated.closing_rows (the one reader) on <exports_dir>, and on each dated folder <exports_dir>/<YYYY-MM-DD>/
     (the mirror's layout, deploy/hosting/exports_mirror.py: --exports the mirror's host/ tree reads
-    host/<date>/closing_*.json, 231 item 2(a); a flat directory, exports/host/, is its top alone, 232 item 2(c));
+    host/<date>/closing_*.json, 231 item 2(a); a flat directory, the host's own exports/ for the season (addendum 478
+    item 1(c)), is its top alone);
     latest/ and any other subfolder are never read. The same shape as closing_rows' ("rows", "files", "unreadable",
     "runs"), merged: each match's entries IN THE BOUND (in_bound: lo inclusive, hi exclusive, on the run start) from
     every folder, oldest run first (equal runs keep the folder order, the newest dated folder last), plus "dated": the
@@ -929,6 +936,7 @@ def report(s, exports_dir, ledger: dict | None, db_text: str, ledger_text: str, 
     echo(f"RULING (ARCHITECT 2026-11-03 07:55 ET, addendum 225 item 3, verbatim): \"{RULING_225_3}\"")
     echo(f"RULING (ARCHITECT 2026-11-03 09:40 ET, addendum 231 item 2, verbatim): \"{RULING_231_2}\"")
     echo(f"RULING (ARCHITECT 2026-11-03 11:10 ET, addendum 232 item 2, verbatim): \"{RULING_232_2}\"")
+    echo(SOURCE_478)
     def span(r):
         return f"{r[0]:%Y-%m-%d %H:%M}Z to {r[1]:%Y-%m-%d %H:%M}Z" if r else "—"
     runs = (f"runs {span(out['runs'])}" if lo is None and hi is None else      # a bounded run: both spans, labelled
@@ -1030,10 +1038,11 @@ def main(argv=None) -> int:
                                                          "its dated folders <YYYY-MM-DD>/ (a flat directory and the "
                                                          "mirror's tree alike; latest/ never read). Default exports. "
                                                          "One machine's pair with --db (231 item 2(a)): the laptop's "
-                                                         "own exports/ with the laptop's copy (--through), or "
-                                                         "exports/host/, the laptop's cumulative pull "
-                                                         "(pull_exports.py), with the host's pulled backup (--from; "
-                                                         "232 item 2(c)); the mirror's host/ tree a second source")
+                                                         "own exports/ with the laptop's copy (--through), or the "
+                                                         "host's own exports directory for the season, the mirror's "
+                                                         "host/ tree for 14 days, with the host's backup (--from); the "
+                                                         "laptop's exports/host/ is not kept current, never the season "
+                                                         "(addendum 478 item 1(c), which amends 232 item 2(c))")
     ap.add_argument("--from", dest="from_", default=None, metavar="INSTANT",
                     help="bound the closing run's start, INCLUSIVE (start >= INSTANT), a UTC instant "
                          "YYYY-MM-DDTHH:MM:SSZ (232 item 2(b)): the host era's run, --from 2026-10-26T12:00:00Z; "

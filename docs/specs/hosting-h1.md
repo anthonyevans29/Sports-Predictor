@@ -64,8 +64,8 @@ set by `SP_IMPROVE_HOLD_ON_PASS=1`, which the chain template sets.
 | sp-backup | (daily .backup) | daily 09:30 UTC | — |
 | sp-availability-daily | availability-daily (ARCHITECT 2026-11-04, addendum 252 item 3(a); 259 item 2(d)): one step, `availability-nflverse --season 2026`, the nflverse depth-chart release file into the availability record (a conditional GET; UNMETERED: github.com, never api-sports); inside no other chain; `go_on`: its failure is receipted and paged as a sync-step failure, stopping nothing; needs `migrate_availability_record.py` run (else it refuses, exit 2, and pages); enabled only by the architect's block (252 item 7) | daily 08:45 UTC | — |
 | sp-mlb-morning | mlb-morning (improve HOLDS on PASS; results-tally last) | daily 09:45 UTC | daily |
-| sp-soccer-morning-after | soccer-morning-after: after `evaluate --sport soccer`, `export-results --sport soccer --competition PL --days 7` (ARCHITECT 2026-11-08, addendum 294 item D: the seven slate days ending yesterday, each day with a graded game written, yesterday's always; this timer runs Sun/Mon/Tue, sp-pl-midweek-grade runs the same export Wed/Thu/Fri once the architect's block enables it (addendum 669 item 3), and no timer runs it on Saturday); after every sync the bare `export-soccer-expansion-shadow` (ARCHITECT 2026-10-30, addendum 185 D2: the shadow export closes every soccer sync chain; rows until the next chain's export: its fire + `EXPORT_WINDOW_MARGIN`, 2 h, addendum 188 item 4; each run its own new file), then, LAST, `results-tally --host-export` (addendum 230 item 2(b), 289 item 3: exports/RESULTS.md + exports/results_tally.json, the DB mode=ro, mirrored) | Sun/Mon/Tue 09:50 UTC | daily |
-| sp-pl-midweek-grade | pl-midweek-grade (ARCHITECT 2026-12-07, addendum 669 item 3; Form C of 650 item 3; H0-10 as amended): the Premier League's midweek grading run, morning-after's PL steps alone: `sync-matches --competition PL --season 2026/27`, `evaluate --sport soccer`, `export-results --sport soccer --competition PL --days 7`, then, LAST, `results-tally --host-export`; no shadow export, no expansion league, no `go_on`; off SYNC_CHAIN_TIMERS, its name outside the `sp-soccer-*` glob (669 item 3 Q1); on T11's TIMERS_BY_BLOCK and THE HELD LIST until the architect's OPERATOR block enables it after a tag carries it | Wed/Thu/Fri 09:50 UTC | daily |
+| sp-soccer-morning-after | soccer-morning-after: after `evaluate --sport soccer`, `export-results --sport soccer --competition PL --days 7` (ARCHITECT 2026-11-08, addendum 294 item D: the seven slate days ending yesterday, each day with a graded game written, yesterday's always; this timer runs Sun/Mon/Tue, sp-pl-midweek-grade runs the same export Wed/Thu/Fri (addendum 669 item 3; enabled on the host 2026-12-28, addendum 824 item 2), and no timer runs it on Saturday); after every sync the bare `export-soccer-expansion-shadow` (ARCHITECT 2026-10-30, addendum 185 D2: the shadow export closes every soccer sync chain; rows until the next chain's export: its fire + `EXPORT_WINDOW_MARGIN`, 2 h, addendum 188 item 4; each run its own new file), then, LAST, `results-tally --host-export` (addendum 230 item 2(b), 289 item 3: exports/RESULTS.md + exports/results_tally.json, the DB mode=ro, mirrored) | Sun/Mon/Tue 09:50 UTC | daily |
+| sp-pl-midweek-grade | pl-midweek-grade (ARCHITECT 2026-12-07, addendum 669 item 3; Form C of 650 item 3; H0-10 as amended): the Premier League's midweek grading run, morning-after's PL steps alone: `sync-matches --competition PL --season 2026/27`, `evaluate --sport soccer`, `export-results --sport soccer --competition PL --days 7`, then, LAST, `results-tally --host-export`; no shadow export, no expansion league, no `go_on`; off SYNC_CHAIN_TIMERS, its name outside the `sp-soccer-*` glob (669 item 3 Q1); on T11's TIMERS_BY_BLOCK, enabled only by the architect's OPERATOR block after a tag carries it. ENABLED on the host 2026-12-28 at 13:13Z by that block on v1.6.16 (e72c1edd), and off THE HELD LIST (ARCHITECT 2026-12-28, addendum 824 item 2); it keeps its `TIMERS_BY_BLOCK` class (356 item 2) | Wed/Thu/Fri 09:50 UTC | daily |
 | sp-nfl-grade | nfl-grade | Mon/Tue/Fri 10:00 UTC | daily |
 | sp-soccer-friday | soccer-prematch, no longer data only: the syncs (ARCHITECT 2026-10-25, addendum 166 item 6(B): the PL `predict` and the PL window `export-predictions` are retired; the closing watch's slate stage writes `soccer_PL_<start>_to_<end>.json`): the PL `sync-matches` / `sync-odds` / `sync-injuries`, the expansion leagues' `sync-matches` / `sync-odds`, their capture-only `sync-kalshi-soccer`, the PL `sync-kalshi-soccer`; then, last, the bare `export-soccer-expansion-shadow` (ARCHITECT 2026-10-30, addendum 185 D2; reads the DB only, UNMETERED) | Fri 14:00 UTC | — |
 | sp-soccer-saturday | soccer-prematch, no longer data only: the syncs (as sp-soccer-friday, ARCHITECT 2026-10-25, addendum 166 item 6(B)), then, last, the host-only bare `export-soccer-expansion-shadow` (addendum 185 D2; R6) | Sat 10:30 Europe/London | — |
@@ -74,7 +74,7 @@ set by `SP_IMPROVE_HOLD_ON_PASS=1`, which the chain template sets.
 | sp-nhl-daily | nhl-daily (inactive before 2026-09-29; override `SP_NHL_ACTIVE_FROM`) | daily 16:00 UTC | daily |
 | sp-nba-daily | nba-daily (ARCHITECT 2026-11-05, addendum 261 item 1(b); 271 item 3(d), (h): market-only, no model, no call): `sync-matches --competition NBA --season 2026` as three single-day UTC steps, `{yesterday}`, `{today}` and `{tomorrow}` (ARCHITECT 2026-11-06, addendum 274 item 2(3): "THE WINDOW — THREE UTC DAYS", nhl-daily's own; api_basketball sends a date only when from == to; 274 item 2(9): "6 calls a day"), then `sync-kalshi-nba` (KXNBAGAME, the shared matcher); no coverage step: it runs before intl-daily's 07:20 UTC `coverage --json` (#805, addendum 225 item 5: one writer), so that write reads the fresh NBA rows. Shipped on `TIMERS`; the architect's TERMINAL (host) block enables it (T11, below) | daily 06:47 UTC | daily |
 | sp-ncaamb-daily | ncaamb-daily (ARCHITECT 2026-11-12, addendum 352 items 2-3; 353 item 2: NCAA men's basketball, market-only, no model, no call): `sync-matches --competition NCAAMB --season 2026` as three single-day UTC steps, `{yesterday}`, `{today}` and `{tomorrow}` (nba-daily's shape, 352 item 3(iii)), then `sync-kalshi-ncaamb` (KXNCAAMBGAME); the 2026-27 season only (352 item 3(iv)); no coverage write (intl-daily's 07:20 is the one); on T11's TIMERS_BY_BLOCK, enabled only by the architect's block after the laptop's first load and certification, the deploy of the tag that carries it, and the host's first load and certification (352 item 4). ENABLED on the host 2026-12-04 by that block on v1.6.14 (07de3583), after the host's first NCAAMB load and its stored certification, and off THE HELD LIST (ARCHITECT 2026-12-04, addendum 648 item 1); it keeps its `TIMERS_BY_BLOCK` class (356 item 2) | daily 07:07 UTC | daily |
-| sp-tennis-daily | tennis-daily (ARCHITECT 2026-11-05, addendum 261 item 2(c); 2026-11-06, addendum 269 items 1-3: market-only, no model, no call; Kalshi's two tour series are the fixture source and the results source): `sync-matches --competition ATP` and `--competition WTA` over the ticker days `{yesterday}` .. `{tomorrow}` (the adapter `kalshi_tennis` reads each series to its last page, 269 item 3(d); the players first, from the same read; no `--season`: the ticker's year; never wider than 7 days, addendum 270 item 5: no backfill), then `sync-kalshi-atp` and `sync-kalshi-wta` (the shared matcher, then the player check); no coverage step: it runs before intl-daily's 07:20 UTC `coverage --json` (addendum 274 item 2(2): one writer). Shipped on T11's `TIMERS_BY_BLOCK` (addendum 351 item 2; #953): never enabled by T11's fresh-host line; the architect's own block enables it once 288 item 5's prerequisites are met | daily 06:53 UTC | daily |
+| sp-tennis-daily | tennis-daily (ARCHITECT 2026-11-05, addendum 261 item 2(c); 2026-11-06, addendum 269 items 1-3: market-only, no model, no call; Kalshi's two tour series are the fixture source and the results source): `sync-matches --competition ATP` and `--competition WTA` over the ticker days `{yesterday}` .. `{tomorrow}` (the adapter `kalshi_tennis` reads each series to its last page, 269 item 3(d); the players first, from the same read; no `--season`: the ticker's year; never wider than 7 days, addendum 270 item 5: no backfill), then `sync-kalshi-atp` and `sync-kalshi-wta` (the shared matcher, then the player check); no coverage step: it runs before intl-daily's 07:20 UTC `coverage --json` (addendum 274 item 2(2): one writer). Shipped on T11's `TIMERS_BY_BLOCK` (addendum 351 item 2; #953): never enabled by T11's fresh-host line; the architect's own block enables it once 288 item 5's prerequisites are met. ENABLED on the host 2026-12-31 by that block on v1.6.16 (e72c1edd), after the chain's first run there, and off THE HELD LIST (ARCHITECT 2026-12-31, addendum 838); it keeps its `TIMERS_BY_BLOCK` class (356 item 2) | daily 06:53 UTC | daily |
 | sp-ncaa-market | ncaa-market (H0-11: enabled with the rest); from 2026-10-02 `sync-matches` NCAA yesterday + today runs first (#254), plus tomorrow from 2026-10-07 | Tue + Wed 16:00 (midweek FBS games, added 2026-10-07), Thu 16:00 (Thursday-night slates, added 2026-09-28), Fri 16:00, Sat 13:00 UTC | — |
 | sp-ncaa-schedule | ncaa-schedule (ARCHITECT 2026-10-09, addendum 19 item 3: "the stored kickoff of every NCAA game in the next seven days is at most one day old"): `sync-matches` NCAA, single-day calls today..today+7, then `refresh-by-id --competition NCAA --days 7` (addendum 21 item 1: every stored SCHEDULED game in those days refreshed by its own id; the listing no longer carries games that have not started); then, last, `export-ncaa-predictions --id ncaa-elo-v2 --dormant-ok` (ARCHITECT 2026-11-03, addendum 230 item 1(b): the college shadow, dormant, exit 0 and nothing written, while the verdict is null or FAIL); the export runs whether or not `refresh-by-id` succeeded (`go_on`, ARCHITECT 2026-11-03, addendum 236 item 3(4): the chain's exit stays the refresh's, so it pages) | daily 10:35 + 22:35 UTC | — |
 | sp-nfl-prematch | nfl-prematch (was sp-nfl-predict / nfl-predict; ARCHITECT 2026-10-25, addendum 166 item 6(B): `predict-nfl` and `export-nfl-predictions` are retired, the closing watch's slate stage writes `nfl_predictions_<date>.json`): `sync-injuries` NFL, `capture-weather-nfl` | Thu 18:00, Sun 14:00 UTC | — |
@@ -85,7 +85,7 @@ set by `SP_IMPROVE_HOLD_ON_PASS=1`, which the chain template sets.
 | sp-intl-daily | intl-daily (the incremental intl sync, the v3 venue step, the UNL shadow export; then the cups' daily schedule read, `sync-matches` EFL, CL, UEL and FAC 2026/27, #707, ARCHITECT 2026-10-27, each cup's `sync-teams` immediately before it, #728, ARCHITECT 2026-11-01, addendum 204 item 3(b); a cup's failed `sync-teams` does not stop the chain: that cup's `sync-matches` and every later cup and wave line still run, the exit is the first failure's and the summary line names the step, addendum 207 item 4; then, from the tag that carries ARCHITECT 2026-12-18, addendum 731 item 4, the second wave's daily lines, `sync-matches` EL1, SCO, NED, CZE, AUT and SUI 2026/27 (`chains.WAVE_CODES`), 731 item 4(a) Q4 and Q5: last among the syncs, with no `sync-teams` before them (a new club enters by `weekly-fullseason`'s list, 731 Q9(i)) and no `go_on`, no new timer and no shadow export after them, and no wave line on `soccer-morning-after`; METERED, so under `SP_PARALLEL_MODE=designated` they run on a designated day only (the host's mode is full, 731 Q9(ii)); then, LAST, `coverage --json`, #805, ARCHITECT 2026-11-03, addendum 225 item 5: read-only, it writes exports/coverage_<date>.json, which the step's mirror push carries to host/latest/coverage.json; its failure blocks no sync step, since none follows it, and the chain's exit carries it; a failed step that stops the chain before it, a cup's or a wave league's `sync-matches` or an intl step, or a failed daily backup before any step, sp_run then running no step, leaves that day without a host coverage file) | daily 07:20 UTC | daily |
 | sp-mlb-history | mlb-history (MLB PHASE A: the api-sports fallback's MLB history; sync only) | daily 10:30 UTC | daily |
 | sp-window | window (the next-24h card and delta pages); from the next deploy (ARCHITECT 2026-10-24, addendum 164 item 2(a)) also the capture-only Kalshi sync of PD `KXLALIGAGAME`, SA `KXSERIEAGAME`, BL1 `KXBUNDESLIGAGAME`, FL1 `KXLIGUE1GAME` and ELC `KXEFLCHAMPIONSHIPGAME`, and from the tag that carries ARCHITECT 2026-12-18, addendum 731 item 4, of the second wave's six (`chains.WAVE_CODES`, market-only): EL1 `KXEFLL1GAME`, SCO `KXSCOTTISHPREMGAME`, NED `KXEREDIVISIEGAME`, CZE `KXCZEFLGAME`, AUT `KXAUTBUNDESGAME` and SUI `KXSWISSLEAGUEGAME` (`chains.WINDOW_KALSHI_CAPTURE_ONLY`: one `sync-kalshi-soccer --competition <code>` per league, one series per call, when the league's next kickoff is near or imminent; no export, no call, no venue line on the card; the Desk makes no venue call on the six, `desk_policy.WAVE_VENUE_COMPS`, 731 Q2) | hourly at :05, hours 00-03 and 06-23 UTC (H0-3) | — |
-| sp-cup-observe | (cli.py observe-cup-lineups, one tick, all four cups; not a chain): cups Step B's live T-15 observation store (ARCHITECT 2026-10-27, addendum 169 item 4(i)); a tick with no poll due ends without the DB lock | every 5 minutes at :00..:55, hours 00-03 and 06-23 UTC (H0-3) | — |
+| sp-cup-observe | (cli.py observe-cup-lineups, one tick, the command's default set: all four cups and, from the tag that carries ARCHITECT 2026-12-30, addendum 836 item 1 (#1406), the Premier League; not a chain): cups Step B's live T-15 observation store (ARCHITECT 2026-10-27, addendum 169 item 4(i)); a tick with no poll due ends without the DB lock | every 5 minutes at :00..:55, hours 00-03 and 06-23 UTC (H0-3) | — |
 | sp-availability-observe | (cli.py availability-nhl-observe, one tick; not a chain): the availability record's NHL landing watch (ARCHITECT 2026-11-04, addendum 252 item 3(b); 2026-11-11, addendum 340 item 3: "a STANDALONE unit on the cup-observe pattern"): the NHL schedule at most hourly per NHL day (no row), the landing page at T-120 .. T-0 and the boxscore at T+20 per game into the record; a poll more than five minutes past its time a `missed` row; a tick with no poll due takes no lock; needs `migrate_availability_record.py` run since #835 item 2's poll key (else it refuses, exit 2, and pages); enabled only by the architect's block (252 item 7; 340 item 3) | every 5 minutes at :00..:55, hours 00-03 and 06-23 UTC (H0-3) | — |
 | sp-availability-graph | (cli.py availability-graph-rebuild; not a chain): the availability record's graph projection (ARCHITECT 2026-11-04, addendum 252 item 4; 2026-11-11, addendum 347 item 5: LadybugDB `ladybug` 0.22.3, host-only, requirements-graph.txt): rebuilt whole from the newest daily `.backup` copy in /var/backups/sports-predictor whose `.sha256` sidecar matches (refused when older than 26 h), opened mode=ro + immutable=1, into logs/availability/graph/availability.lbug, one line of rebuild.jsonl beside it per run; its own unit with no EnvironmentFile, PrivateNetwork, ProtectSystem=strict, one writable directory (347 item 5(b)); read by nothing (347 item 5(c)); on T11's `TIMERS_BY_BLOCK` (addendum 351 item 2), enabled only by the architect's block once the engine is installed and its directory made, and, since addendum 378 item 5, only on a build after the next tag carries the unit's fix (the engine was installed 2026-11-14 13:08Z and the first run refused by the fence, 378 item 1; on THE HELD LIST until then). ENABLED on the host 2026-11-15T20:01Z by that block on v1.6.9, on a build, and off THE HELD LIST (ARCHITECT 2026-11-15, addendum 404 item 1); it keeps its `TIMERS_BY_BLOCK` class (356 item 2) | daily 10:20 UTC (after sp-backup 09:30) | — |
 | sp-closing-watch | (closing.py watch, NFL and SOCCER; not a chain) — enabled at the cutover, 2026-10-26 13:47Z (T11 `TIMERS`; ARCHITECT 2026-10-26, addendum 168 item 5; held for the cutover ruling until then, C7) | every minute (the one H0-3 exemption, by name) | — |
@@ -547,6 +547,18 @@ read-only:
      to kickoff · home: books <p>, Kalshi <p>`, and is listed in the
      `window_page` receipt's `wave_flag_flips`. The daily digest still shows
      the flag on the row.
+   - The page (ARCHITECT 2026-12-24, addendum 798 item 3(d)): its title counts
+     every change it sends; its body shows at most 25 of them, the urgent
+     classes first (quarantine flips, line moves), then a changed call, then
+     the rest, each group in the card's order. Where the body shows fewer
+     changes than the title counts, its last line is `+ <n> more change(s)
+     not shown`. The priority is high where any change sent is urgent.
+     The body is built to the bytes that are sent (addendum 801 item 3):
+     `sp_notify.BODY_BYTES` (4000) is the one limit `deliver` cuts by, and
+     changes are added in that order while the encoded body, with room kept
+     for the last line it would need, still fits. The last line counts every
+     change the body does not show, whether the 25 or the bytes left it out,
+     so nothing of the body is cut on the way to the phone.
    - One daily digest on the first run at or after 08:00 ET.
    - Quiet hours are 00:00–07:00 ET. Only the QUARANTINE-CLASS deltas page
      then, at high priority: quarantine flips, and line moves (ruling
@@ -811,7 +823,9 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   (addendum 648 item 1(e); 356 item 2). sp-pl-midweek-grade.timer joins it by addendum 669 item 3 (Form C; its
   prerequisite: a tag that carries it, then the architect's OPERATOR block, which reads the host's four settings by
   the repo's own reader and stops if the parallel mode is not full, 669 item 3 Q6), on THE HELD LIST from the merge
-  that ships it (356 item 2; 669 item 3 Q4). Each timer on it
+  that ships it (356 item 2; 669 item 3 Q4); enabled on the host 2026-12-28 by the architect's block, off THE HELD
+  LIST, and it keeps the class (addendum 824 item 2; 356 item 2). sp-tennis-daily.timer was enabled on the host
+  2026-12-31 by the architect's block, off THE HELD LIST, and it keeps the class (addendum 838; 356 item 2). Each timer on it
   keeps its own recipe below, which ends with its `timers.enabled` line; sp_deploy's receipt counts the list's timers
   not enabled as it counts `MLB_LAPTOP_ONLY`'s (held off by T11). The list replaces the ORDER note that kept
   `sp-availability-graph.timer` out of T11's enable by hand.
@@ -894,8 +908,11 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   sudo -u sp venv/bin/python deploy/hosting/sp_run.py ncaa-schedule   # first run now, receipted
   ```
 - `sp-cup-observe.timer` (ARCHITECT 2026-10-27, addendum 169 item 4(i); every 5 minutes, hours 00-03 and 06-23 UTC):
-  cups Step B's live store, one `observe-cup-lineups` tick for all four cups, no `--loop`. A tick with no poll due
-  reads and ends without the DB lock. A refusal (no DB file, the store not migrated, no API-Football key) fails the
+  cups Step B's live store, one `observe-cup-lineups` tick for all four cups, no `--loop`. The Premier League joins them
+  by the command's default set from the tag that carries it (ARCHITECT 2026-12-30, addendum 836 item 1(d)): the unit names
+  no competition, so no unit file changes and nothing is installed or enabled for it. A tick with no poll due
+  reads and ends without the DB lock; one with polls due asks the provider with no lock held and takes the lock for each
+  row it writes (ARCHITECT 2026-12-31, addendum 842 item 4(b); the service file's own comment is older). A refusal (no DB file, the store not migrated, no API-Football key) fails the
   unit, which pages through `sp-notify@cup-observe`. On a live host that predates it, after the deploy of the tag that
   carries it (until then the operator runs the loop by hand on cup days):
   ```
@@ -1032,7 +1049,7 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   OPERATOR BLOCK, after the deploy of the tag that carries it; the block reads `SP_PARALLEL_MODE`,
   `SP_DESIGNATED_DAYS`, `SP_SYNC_HOLD` and `SP_EXPORTS_MIRROR_REMOTE` by the repo's own reader and stops if the
   parallel mode is not full (669 item 3 Q6). Until then sp_deploy's receipt counts it on `TIMERS_BY_BLOCK`, held off by
-  T11, and it is on THE HELD LIST (section O). It has never been started, so it has no stamp: its first run is its
+  T11, and it is on THE HELD LIST (section O). A timer never started has no stamp: its first run is its
   next firing (332 item 2; 333 item 2(b)). The block's shape (the recipe ends with the timers.enabled line, addendum
   168 item 2):
   ```
@@ -1042,6 +1059,12 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   echo sp-pl-midweek-grade.timer | sudo tee -a /etc/sports-predictor/timers.enabled
   systemctl list-timers sp-pl-midweek-grade.timer --no-pager   # receipt: next elapse on the next Wed, Thu or Fri 09:50 UTC
   ```
+  **ENABLED on the host 2026-12-28 at 13:13Z** by the architect's OPERATOR block, on v1.6.16 (e72c1edd) (ARCHITECT
+  2026-12-28 08:41 ET, addendum 824 items 1 and 2). 824 item 2, verbatim in part: "THE FOUR SETTINGS, by the
+  repository's own reader (669 item 3 Q6): the parallel mode full, the designated days not set, the sync hold naming
+  MLB alone, the mirror's remote set. Each step left with 0. AFTER: enabled and active, 24 names with its own line
+  once, none missing, none stray, and its chain's service inactive: enabling started no run. ITS FIRST RUN IS WED
+  2026-12-30 AT 09:50Z, for Tuesday's games." The recipe above stays as the block's shape for a fresh host.
 - `sp-tennis-daily.timer` (ARCHITECT 2026-11-05, addendum 261 item 2(c): "the chain tennis-daily"; 2026-11-06,
   addendum 269 items 1-3; daily 06:53 UTC): the tennis market-only daily, `sync-matches` for ATP and WTA over the
   ticker days `{yesterday}` .. `{tomorrow}` and `sync-kalshi-atp`, `sync-kalshi-wta`. 06:53 is off every chain
@@ -1059,6 +1082,14 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   echo sp-tennis-daily.timer | sudo tee -a /etc/sports-predictor/timers.enabled
   systemctl list-timers sp-tennis-daily.timer --no-pager   # receipt: next elapse at 06:53 UTC
   ```
+  **ENABLED on the host 2026-12-31** by the architect's block (its console 12:18Z to 12:20Z), on v1.6.16 (e72c1edd)
+  (ARCHITECT 2026-12-31 07:23 ET, addendum 838 item 1). Two steps came before the recipe above, since this host held
+  no tennis row: the two competition rows, ATP and WTA, by `sync-competitions` (834 item 5(a); 838 item 1(b)), and the
+  chain's first run, started once through its own unit and read (838 item 1(c): "exit 0, four steps of four, 26.6
+  seconds"). A host whose database holds no tennis competition row needs those two rows first; the first run may wait
+  for the next firing, or the block starts it once and says so (332 item 2(b); 834 item 5(c)).
+  838 item 1(d), verbatim in part: "enabled and active, 25 names on the list, its own line there once, the next
+  firing 2027-01-01 06:53 UTC. Enabling started no run." The recipe above stays as the block's shape for a fresh host.
 - **A CHANGED timer on a live host** (e.g. `sp-ncaa-market.timer` gained Tue + Wed 16:00 UTC, ARCHITECT
   2026-10-07, addendum 2 item 8a). `sp_deploy.py` checks out the tag but does not install unit files, so
   after the deploy of the tag that carries the change:
@@ -1277,8 +1308,12 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     corrected in place to this, with this addendum quoted". Why: T11's `TIMERS` names 21 timers (27 across its three
     lists at v1.6.8, at v1.6.9 and at v1.6.10), and a fixed count also passes a host that is missing one
     expected timer and running one stray one (Codex on #914, confirmed). The quote's "today" is 2026-11-10's list.
-    The current list is THE HELD LIST below: from the merge of the build PR of addendum 669 item 3, two,
-    sp-tennis-daily and sp-pl-midweek-grade (356 item 2; 669 item 3 Q4). From 2026-12-04 to then, one, sp-tennis-daily (addendum 648 item 1(f):
+    The current list is THE HELD LIST below: since 2026-12-31 none, 25 timers enabled (addendum 838 item 2: "the list
+    naming no timer until #1342 brings its template"). From 2026-12-28 at 13:13Z to then, one, sp-tennis-daily
+    (addendum 824 item 2(a): "THE HELD LIST ON THE HOST IS NOW ONE: sp-tennis-daily.timer, installed and disabled").
+    From the merge of the build
+    PR of addendum 669 item 3 to then it was two, with sp-pl-midweek-grade (356 item 2; 669 item 3 Q4).
+    From 2026-12-04 to that merge, one, sp-tennis-daily (addendum 648 item 1(f):
     "sp-ncaamb-daily.timer COMES OFF THE HELD LIST in your record of this item; the tennis timer stays on it,
     disabled"). From 2026-11-15T20:01Z it was two, with sp-ncaamb-daily (addendum 404 item 1: "THE HELD LIST ON THE
     HOST IS NOW TWO"). At the v1.6.9 deploy it was three, with sp-availability-graph (addendum 402 item 1(c)), as on
@@ -1286,7 +1321,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     TERMINAL (host), in bash, as any user (it reads, it changes nothing). `HELD` copies THE HELD LIST below, by name:
     ```
     f=/etc/sports-predictor/timers.enabled
-    HELD="sp-tennis-daily.timer sp-pl-midweek-grade.timer"   # THE HELD LIST below, by name
+    HELD=""   # THE HELD LIST below, by name
     expected=$(tr -s ' \t\r' '\n' < "$f" | sed '/^$/d' | grep -vxF -f <(printf '%s\n' $HELD) | sort -u)
     observed=$(systemctl list-units --type=timer --state=active --no-legend --plain 'sp-*.timer' | awk '{print $1}' | sort -u)
     missing=$(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$observed") | sed '/^$/d')
@@ -1305,15 +1340,15 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     - `HELD:` is the post-check's separate "held timers still disabled" item: a held timer whose unit file is
       enabled fails it even while it is not running (it would start at the next boot). Disabled, masked, or no unit
       file (a held timer never installed) passes; a state systemctl cannot read fails. The `held` lines print each
-      held timer's unit-file state and active state as the receipt.
+      held timer's unit-file state and active state as the receipt. With no timer held (`HELD=""`) it prints no `held`
+      line and `HELD: PASS`; `TIMERS:` then expects every name in `timers.enabled`.
     - An unreadable or empty `timers.enabled` fails, never passes on two empty sets (law 4).
   - **THE HELD LIST (addendum 323 item 1).** Each hold enters and leaves this list with its addendum. The recipe's
     `HELD` line copies it, by name:
 
     | Timer | Held by | Lifts when |
     |---|---|---|
-    | `sp-tennis-daily.timer` | ARCHITECT 2026-11-08, addendum 288 item 5 | the architect's block (288 item 5). Its other condition, the tag that carries the map, is met: the map (#900, tennis-E) is in every tag from v1.6.6 on, and production is v1.6.15 from 2026-12-20 18:33Z (addendum 741 item 2(c); before it v1.6.14 from 2026-12-01 14:58Z, addendum 622 item 1(b); v1.6.13 from 2026-11-28 17:10Z, addendum 588 item 1; v1.6.12 from 2026-11-27 18:25Z, addendum 580 item 2; v1.6.10 before those, addendum 436 item 1(d)) |
-    | `sp-pl-midweek-grade.timer` | ARCHITECT 2026-12-07, addendum 669 item 3 (Q4; 356 item 2: from the merge that ships it) | the architect's OPERATOR block after a tag carries it, which reads `SP_PARALLEL_MODE`, `SP_DESIGNATED_DAYS`, `SP_SYNC_HOLD` and `SP_EXPORTS_MIRROR_REMOTE` by the repo's own reader and stops if the parallel mode is not full (669 item 3 Q6). v1.6.15 carries it, and from its deploy (2026-12-20 18:33Z) its file is installed and disabled (addendum 741 item 2(e)); the enabling is dated to the sitting of Mon 2026-12-28 (addendum 756 item 2(b), amending 743 item 2(b)) |
+    | *(none)* | no hold stands since 2026-12-31 (ARCHITECT 2026-12-31, addendum 838 item 2) | — |
 
     - **The rule that joins THE HELD LIST and `TIMERS_BY_BLOCK` (ARCHITECT 2026-11-12 12:25 ET, addendum 356 item 2,
       verbatim in part):** "THE HELD LIST AND `TIMERS_BY_BLOCK` STAY TWO LISTS. They say different things.
@@ -1330,7 +1365,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     - A held timer that is not installed yet (`sp-availability-graph.timer` and `sp-ncaamb-daily.timer`, each until its
       block) passes the `HELD:` line as "no unit file", as that line already reads it. On v1.6.8 both read not-found on
       the host: their unit files are in the checkout, none is in /etc/systemd/system, and install.sh runs only in the
-      architect's enabling blocks (addendum 374 item 2). sp-tennis-daily.timer is installed and reads disabled.
+      architect's enabling blocks (addendum 374 item 2). sp-tennis-daily.timer was installed and read disabled,
+      until 2026-12-31 (addendum 838).
       Since 2026-11-14 13:08Z `sp-availability-graph`'s two unit files are installed and its timer reads disabled
       (addendum 378 item 1(a)), so it passes the `HELD:` line as disabled; `sp-ncaamb-daily.timer` still reads not-found.
       On v1.6.9 the same: sp-availability-graph.timer disabled, sp-ncaamb-daily.timer not installed, sp-tennis-daily.timer
@@ -1361,6 +1397,17 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
       LIST stands." And (741 item 2(f), verbatim in part): "the 23 names of the enabled list are the 23 active timers,
       none missing and none stray; no failed unit". So the `HELD:` line reads sp-pl-midweek-grade.timer installed and
       disabled, which passes.
+      On v1.6.16 (deployed 2026-12-27 19:12Z, from v1.6.15) (ARCHITECT 2026-12-27 14:19 ET, addendum 817 item 4,
+      verbatim in part): "the 23 enabled timers active, none missing, none stray; no failed unit" and "No install.sh
+      ran, no setting was written, no timer was touched and the web service was not restarted". And (ARCHITECT
+      2026-12-27 09:04 ET, addendum 814 item 5(e), verbatim): "HELD AS BEFORE: sp-tennis-daily.timer and
+      sp-pl-midweek-grade.timer." So the `HELD:` line reads as it read on v1.6.15, which passes.
+      Since 2026-12-28 at 13:13Z sp-pl-midweek-grade.timer is enabled and off the list (addendum 824 item 2), so the
+      `HELD:` line reads the one left: sp-tennis-daily.timer (installed, disabled). The enabled timers read 24 (824
+      item 2, verbatim in part): "24 names with its own line once, none missing, none stray".
+      Since 2026-12-31 sp-tennis-daily.timer is enabled and off the list (addendum 838), so the list names no timer
+      and the check prints no `held` line. The enabled timers read 25 (838 item 1(e), verbatim in part): "25 timers on
+      the list and 25 active; no failed unit".
     - **`sp-availability-graph` on the host (ARCHITECT 2026-11-14 08:23 ET, addendum 378).**
       - **The install, 2026-11-14 13:08Z** (378 item 1(a), verbatim in part): "Successfully installed ladybug-0.22.3",
         pip exit 0, by the recorded hash, wheel only. The two unit files were installed, "byte-identical to the
@@ -1381,6 +1428,41 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         NAMED NOW: the failure page of 2026-11-14 13:08Z for sp-availability-graph.service, my block's first run,
         refused by the fence. The probe ran without OnFailure and leaves no receipt row."
 
+    - **Lifted: `sp-tennis-daily.timer`** (held by addendum 288 item 5 from 2026-11-08; its row on main read: "the architect's block (288 item 5). Its other condition, the tag that carries the map, is met: the map (#900, tennis-E) is in every tag from v1.6.6 on", with each production tag since). It is the last timer of the list, which names none from this lift until lane inferred-layer's template enters it (834 item 5(e)).
+      The lift (ARCHITECT 2026-12-31 07:23 ET, addendum 838 items 1(d), 1(e) and 2, verbatim):
+      >    (d) CHANGE THREE: the timer enabled by the runbook's recipe, each step read back: enabled and active, 25
+      >        names on the list, its own line there once, the next firing 2027-01-01 06:53 UTC. Enabling started no
+      >        run.
+      >    (e) AFTER: 25 timers on the list and 25 active; no failed unit; six receipt lines since the block began and
+      >        none failing; the checkout untouched; the disk at 63%.
+      > 2. THE HOLD OF 288 ITEM 5 IS LIFTED, by the block it names. DEV 1 — the record now, as 834 item 5(e) and 835
+      >    item 4 have it: the tennis timer off THE HELD LIST, 25 enabled, the list naming no timer until #1342 brings
+      >    its template; the three tests of tests/test_hold_search_recipe.py changed in that same record. It changes
+      >    tests, so it is its own PR and I read it before it merges. DEV 4 — when it is on main, merge main into
+      >    #1342 and into #1343 and give the heads.
+
+      The order it carries out (ARCHITECT 2026-12-30 13:21 ET, addendum 834 item 5(e), verbatim):
+      >    (e) AFTER ITS CONSOLE IS READ, and not before: DEV 1 records the timer off THE HELD LIST, with 25 enabled.
+      >        The list then names no timer until #1342 brings the lane's sp-inferred template; DEV 4's #1342 and
+      >        #1343 take that count. The first PAPER record's due stays 2027-01-11.
+
+      It stays on `TIMERS_BY_BLOCK`, its class (356 item 2: "a timer keeps that class after it is enabled").
+    - **Lifted: `sp-pl-midweek-grade.timer`** (held by addendum 669 item 3 Q4, with 356 item 2, from the merge of its build PR, #1265; its row on main read: "the architect's OPERATOR block after a tag carries it, which reads `SP_PARALLEL_MODE`, `SP_DESIGNATED_DAYS`, `SP_SYNC_HOLD` and `SP_EXPORTS_MIRROR_REMOTE` by the repo's own reader and stops if the parallel mode is not full (669 item 3 Q6). v1.6.15 carries it, and from its deploy (2026-12-20 18:33Z) its file is installed and disabled (addendum 741 item 2(e)). v1.6.16, deployed 2026-12-27 19:12Z, touched no timer (addendum 817 item 4, verbatim in part: "No install.sh ran, no setting was written, no timer was touched and the web service was not restarted"), and the timer is held as before (addendum 814 item 5(e)); the enabling is dated to the sitting of Mon 2026-12-28 (addendum 756 item 2(b), amending 743 item 2(b))").
+      The lift (ARCHITECT 2026-12-28 08:41 ET, addendum 824 item 2, verbatim):
+      > 2. THE MIDWEEK GRADING TIMER IS ENABLED (669 item 3; 756 item 2(b)), by the runbook's own recipe. BEFORE: 23
+      >    names on the list and 23 active, none missing, none stray, no failed unit and no chain running; the timer
+      >    disabled and off the list; the installed file equal to the tag's; no stamp of an earlier run. THE FOUR
+      >    SETTINGS, by the repository's own reader (669 item 3 Q6): the parallel mode full, the designated days not
+      >    set, the sync hold naming MLB alone, the mirror's remote set. Each step left with 0. AFTER: enabled and
+      >    active, 24 names with its own line once, none missing, none stray, and its chain's service inactive:
+      >    enabling started no run. ITS FIRST RUN IS WED 2026-12-30 AT 09:50Z, for Tuesday's games.
+      >    (a) THE HELD LIST ON THE HOST IS NOW ONE: sp-tennis-daily.timer, installed and disabled.
+      >    (b) DEV 1 — the runbook's held list and its section O take this item in tonight's records PR: the midweek
+      >        row leaves the list with this item quoted, and the enabled timers read 24.
+      >    (c) DEV 4 — your item 5 of 13:38Z is right: #1342's held count and its HELD line are set once DEV 1's
+      >        records PR is on main, and #1343 takes it the same day.
+
+      It stays on `TIMERS_BY_BLOCK`, its class (356 item 2: "a timer keeps that class after it is enabled").
     - **Lifted: `sp-ncaamb-daily.timer`** (held by addendum 356 item 2 from #957's merge, 2026-11-12 20:46Z; its row on main read: "the architect's enabling block after the host's NCAAMB load and stored certification").
       The lift (ARCHITECT 2026-12-04 08:50 ET, addendum 648 item 1(e) and the first sentence of 1(f), verbatim):
       "(e) THE TIMER: sp-ncaamb-daily installed by hosting-h1's recipe, enabled and active, written to
@@ -1428,18 +1510,22 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         verbatim): "a first enable that wants an immediate run starts the service explicitly (`systemctl start
         sp-chain@<chain>.service`) and says so in its block; sp-tennis-daily's block (288 item 5, when it comes) does
         NOT: its first run is its next 06:53Z firing, read the morning after — the laptop's daily step covers the days
-        before." This corrects 330 item 2's "the next instance: its block says so" (Codex on #918, #920).
+        before." This corrects 330 item 2's "the next instance: its block says so" (Codex on #918, #920). AMENDED for
+        that block (ARCHITECT 2026-12-30 13:21 ET, addendum 834 item 5(c), verbatim in part): "The block starts the chain once at
+        the sitting and says so, as the same item allows a first enabling that wants a run." It did, on 2026-12-31
+        (addendum 838 item 1(c)).
         - Of the 27 timers the pack ships (read at v1.6.8, b3c5fbcf; v1.6.9, 482de3fd; v1.6.10, 67f02dfc; v1.6.11, 3b63269b; v1.6.12, 412003a7; v1.6.13, 019a1e2f, and v1.6.14, 07de3583, add none), 24 carry `Persistent=true`
           (the build PR of addendum 669 item 3 adds a 28th, `sp-pl-midweek-grade.timer`, with `Persistent=true`: 28
-          and 25 from the tag that carries it, v1.6.15, 8f071805, as read there);
+          and 25 from the tag that carries it, v1.6.15, 8f071805, as read there; v1.6.16, e72c1edd, adds none, 28 and
+          25 as read there);
           `sp-closing-watch.timer`, `sp-cup-observe.timer` and `sp-availability-observe.timer` carry `Persistent=false`.
           Read the unit under
           `deploy/hosting/systemd/` before the lift. What decides the catch-up is systemd's stamp,
           `/var/lib/systemd/timers/stamp-<name>.timer` (`stat` it before the lift). systemd 255 (Ubuntu 24.04) writes
           it when the timer first STARTS and again at each firing. So a timer that was enabled once and stopped
           before its first firing also catches up; only a timer that has never been started has no stamp (the
-          runbook's 09-28 nfl-grade note is that first-enable case, and sp-tennis-daily, installed and never enabled,
-          is another).
+          runbook's 09-28 nfl-grade note is that first-enable case, and sp-tennis-daily, installed and never enabled
+          until 2026-12-31, was another: "Enabling started no run", addendum 838 item 1(d)).
         - The 11-10 lift of `sp-ncaa-market.timer` at 21:13Z ran the missed Tuesday 16:00Z firing at 21:13:38Z, under
           v1.6.6's season-scoped key. The read covers that run's receipt rows, its counting lines (created, updated,
           `provider_id_collision`, `orientation_reversed`, Kalshi matched, the export), its exit, and the timer's
@@ -1447,7 +1533,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
       - **How to find every chain (search the resolved steps, not the source text):** a literal grep of
         `deploy/hosting/chains.py` misses steps built from constants: `["sync-matches", *PL]` (chains.py:174, 188 and
         205) holds no `"PL"` string for a grep to find, though four shipped timers run it (Codex on #918; the fourth,
-        sp-pl-midweek-grade, addendum 669 item 3, is on THE HELD LIST, not enabled on the host). So the search reads the
+        sp-pl-midweek-grade, addendum 669 item 3, enabled on the host since 2026-12-28, addendum 824 item 2). So the search reads the
         resolved `CHAINS` and maps each chain to the timers whose `Unit=` names it. TERMINAL (laptop or host), in the
         checkout, read-only; `C` is the competition code the hold names:
         ```
@@ -1504,8 +1590,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         On this branch, `C=NCAA` prints ncaa-market (sp-ncaa-market.timer) and ncaa-schedule (sp-ncaa-schedule.timer),
         then the two chains built at run time. `C=PL` prints soccer-prematch (sp-soccer-friday.timer,
         sp-soccer-saturday.timer), soccer-morning-after (sp-soccer-morning-after.timer), pl-midweek-grade
-        (`sp-pl-midweek-grade.timer (on THE HELD LIST: not enabled on the host)`, from the merge of the build PR of
-        addendum 669 item 3 until its enabling block) and soccer-closing
+        (sp-pl-midweek-grade.timer, plain since its enabling on 2026-12-28, addendum 824 item 2) and soccer-closing
         (`sp-closing-watch.timer (closing.py watch --family SOCCER)`), then the same two. A closing chain resolves
         through `CLOSING_FAMILIES` and the `--family` arguments of `sp-closing-watch.service`'s `ExecStart` (NFL and
         SOCCER on the host); MLB's resolves to the laptop's launchd closing watch (Codex on #918, ruled by 332 item
@@ -1519,11 +1604,11 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
           `sp_common.t11_lists()` (the parser the deploy receipt uses), so a timer on `MLB_LAPTOP_ONLY` is never
           printed. A chain whose timers are all on that list prints only the routine. A timer on THE HELD LIST
           (the set-check recipe's `HELD=` line) is printed with "(on THE HELD LIST: not enabled on the host)":
-          today `C=ATP` and `C=WTA` print tennis-daily that way, since sp-tennis-daily is installed and never
-          enabled (288 item 5). `C=NCAAMB` printed ncaamb-daily that way from #957's merge (356 item 2) until
-          2026-12-04; since addendum 648 item 1(f) it prints `sp-ncaamb-daily.timer` plain. `C=PL` prints
-          pl-midweek-grade that way from the merge of the build PR of addendum 669 item 3 (356 item 2) until the
-          addendum of its enabling block.
+          `C=ATP` and `C=WTA` printed tennis-daily that way (288 item 5) until
+          2026-12-31; since addendum 838 item 2 they print `sp-tennis-daily.timer` plain. `C=NCAAMB` printed ncaamb-daily that way from #957's merge (356 item 2) until
+          2026-12-04; since addendum 648 item 1(f) it prints `sp-ncaamb-daily.timer` plain. `C=PL` printed
+          pl-midweek-grade that way from the merge of the build PR of addendum 669 item 3 (356 item 2) until
+          2026-12-28; since addendum 824 item 2 it prints `sp-pl-midweek-grade.timer` plain.
           That marking extends 333 item 3(i)'s "never a host timer that is not enabled" from
           `MLB_LAPTOP_ONLY` to the held list; ACCEPTED (ARCHITECT 2026-11-11 08:45 ET, addendum 335 item 3(2),
           verbatim): "a held timer is printed marked "(on THE HELD LIST: not enabled on the host)"". `C=MLB` prints mlb-morning and
@@ -1603,8 +1688,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
           `SP_SYNC_HOLD`. It shipped as its own small PR, #925 (Issue #921), merged 2026-11-11 and in every tag from
           v1.6.7; production v1.6.10 carried it (addendum 436 item 1(d)), production v1.6.12 from 2026-11-27 18:25Z
           (addendum 580 item 2), production v1.6.13 from 2026-11-28 17:10Z (addendum 588 item 1), production
-          v1.6.14 from 2026-12-01 14:58Z (addendum 622 item 1(b)), and production v1.6.15 does from 2026-12-20
-          18:33Z (addendum 741 item 2(c)). (333
+          v1.6.14 from 2026-12-01 14:58Z (addendum 622 item 1(b)), production v1.6.15 from 2026-12-20 18:33Z
+          (addendum 741 item 2(c)), and production v1.6.16 does from 2026-12-27 19:12Z (addendum 817 item 1). (333
           item 3(iii), verbatim): "SP_SYNC_HOLD (#921) honors the same path: its design covers intl-sync, or says in
           its body why not."
     - **The deploy's receipt:** 323 item 1 rules that the deploy's report of timers missing from `timers.enabled`
@@ -1707,8 +1792,9 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
       - **Where it runs.** The laptop holds from #925's merge (main, 2026-11-11). The host holds from the tag that carries
         it, v1.6.7 (deployed 2026-11-12), and so on production v1.6.10 (addendum 436 item 1(d)), production v1.6.12
         (from 2026-11-27 18:25Z; addendum 580 item 2), production v1.6.13 (from 2026-11-28 17:10Z; addendum 588
-        item 1), production v1.6.14 (from 2026-12-01 14:58Z; addendum 622 item 1(b)) and production v1.6.15 (from
-        2026-12-20 18:33Z; addendum 741 item 2(c)). Before v1.6.7 a host hold
+        item 1), production v1.6.14 (from 2026-12-01 14:58Z; addendum 622 item 1(b)), production v1.6.15 (from
+        2026-12-20 18:33Z; addendum 741 item 2(c)) and production v1.6.16 (from 2026-12-27 19:12Z; addendum 817 item
+        1). Before v1.6.7 a host hold
         was the procedure above (timers), as 332 item 3 says.
       - **THE HOST HOLDS MLB (from 2026-11-25).** Why: the operator's Baseball API plan drops to the free tier from
         2026-11-25 until the new season (ARCHITECT 2026-11-24 18:27 ET, addendum 522 item 1), and the host's
@@ -1730,7 +1816,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
         2026-12-01 09:58 ET, addendum 622 item 1(c), verbatim in part: "the MLB sync hold's line still names MLB
         alone"). Of v1.6.15 (ARCHITECT 2026-12-20 13:39 ET, addendum 741 item 2(i), verbatim): "THE MLB SYNC HOLD: its
         line named MLB alone at 16:39Z, on v1.6.14, by the operator's read; the deploy writes no setting. I read the
-        line on v1.6.15 at Monday's sitting."
+        line on v1.6.15 at Monday's sitting." v1.6.16, deployed 2026-12-27 19:12Z, wrote no setting (addendum 817
+        item 4, verbatim in part: "no setting was written").
         **Its lifting condition: the host holds MLB from 2026-11-25, lifted
         only by the architect's block with the plan's renewal before the 2027 season** (531 item 1(d), whose words are
         "hosting-h1 section O and the release record say the host holds MLB from 2026-11-25, lifted only by my block
@@ -1892,7 +1979,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
   syncs no expansion league and carries no branch. Saturday stays out (650 item 3(c)). It is a TIMERS_BY_BLOCK
   timer, held until the architect's OPERATOR block enables it after a tag carries it; the build PR writes THE HELD
   LIST's row and its `HELD=` line in the commit that adds the timer file (669 item 3 Q4). Until it is enabled, the
-  host grades a midweek round on Sunday (650 item 3(d)).
+  host grades a midweek round on Sunday (650 item 3(d)). It is enabled on the host since 2026-12-28 at 13:13Z, its
+  first run Wed 2026-12-30 at 09:50Z (addendum 824 item 2).
 - **Seasons (H0-8).**
   - NHL turns itself on at 2026-09-29, the 2026-27 opening day (operator-confirmed
     2026-09-28; the old 2026-10-07 was 2025-derived).
@@ -1930,7 +2018,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
 | H0-7 | CONFIRMED: 08/12/16/20 America/New_York. The operation's clock is Eastern, and DST follows the zone. |
 | H0-8 | Resolved per H0-6's principle (operator control). NHL is encoded as `active_from` (ruled 2026-09-29, the 2026-27 opening day; host override `SP_NHL_ACTIVE_FROM`, amended 2026-09-28); MLB off is an operator `systemctl disable` after the World Series, BACKLOG-recorded. |
 | H0-9 | results-tally at the end of mlb-morning. |
-| H0-10 | Resolved: operator-started `soccer-prematch --set` runs; no midweek timers, except one for a grading run alone (amended 2026-12-07, addendum 669 item 3, Form C of addendum 650 item 3): `sp-pl-midweek-grade.timer`, Wed, Thu and Fri 09:50 UTC, the Premier League only, held until the architect's enabling block. |
+| H0-10 | Resolved: operator-started `soccer-prematch --set` runs; no midweek timers, except one for a grading run alone (amended 2026-12-07, addendum 669 item 3, Form C of addendum 650 item 3): `sp-pl-midweek-grade.timer`, Wed, Thu and Fri 09:50 UTC, the Premier League only, held until the architect's enabling block; enabled on the host 2026-12-28 (addendum 824 item 2). |
 | H0-11 | NCAA timer ON, enabled with the rest (a live sport with Saturday slates). |
 | H0-12 | Resolved per law 1: the list is generated from a read-only DB query (T9), never assumed. A missing list fails loudly. |
 | H0-13 | ntfy.sh private topic (`NTFY_TOPIC` in `.env`): zero cost, no account, works from any unit. The receipts log stays the permanent record; a held PASS pages AND logs. |

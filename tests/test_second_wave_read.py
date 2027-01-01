@@ -290,6 +290,9 @@ STATUS = {"errors": [], "response": {"account": {"firstname": "Synthfirst", "ema
                                      "requests": {"current": 12, "limit_day": 7500}}}
 
 
+CLOCK = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+
+
 def status_router(seen, resp=None, kwargs=None):
     def get(url, headers=None, params=None, timeout=None, **kw):
         seen.append((url, dict(headers or {})))
@@ -318,6 +321,10 @@ def test_status_makes_one_call_prints_plan_and_limit_never_key_or_account(monkey
     assert "PLAN: 'SynthPro'" in out and "limit_day 7500" in out
     assert "x-ratelimit-requests-limit" in out and "requests made this run: 1" in out
     body = out_file.read_text()
+    # The run's own clock, in the printed header and in the receipt's run_at and its copy of that header: on the planted
+    # day it reads as the planted date, so it is taken out before the look.
+    assert len(re.findall(CLOCK, out)) == 1 and len(re.findall(CLOCK, body)) == 2
+    out, body = re.sub(CLOCK, "", out), re.sub(CLOCK, "", body)
     for s in (KEY, "Synthfirst", "synthetic@example.invalid", "account", "email", "2027-01-01"):
         assert s not in out, s
         assert s not in body, s

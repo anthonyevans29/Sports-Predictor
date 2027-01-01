@@ -44,13 +44,5 @@
   },
   "text": ["Reopening condition"],
   "date": ["Due date"]
- },
- "views": [
-  {"name": "Architect review", "layout": "table", "filter": "is:open label:needs-ruling", "sort": "newest first (repo search: is:issue is:open label:needs-ruling sort:created-desc)"},
-  {"name": "Operator today", "layout": "table", "filter": "is:open label:needs-operator,\"class:operator-action\"", "sort": "Due date ascending"},
-  {"name": "Queue", "layout": "board", "filter": "", "group": "Status (column order: Queue, In progress, Waiting on condition, Done); drag to re-rank"},
-  {"name": "Open limitations", "layout": "table", "filter": "is:open label:\"class:limitation\"", "group": "Sport", "fields": "Title, Sport, Reopening condition, Milestone"},
-  {"name": "Cutover checklist", "layout": "board", "filter": "milestone:\"Cutover ~Oct 8\"", "group": "Status"},
-  {"name": "By sport", "layout": "table", "filter": "is:open", "group": "Sport"}
- ]
+ }
 }

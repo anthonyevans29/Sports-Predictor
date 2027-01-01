@@ -1,3 +1,5 @@
+<img src="docs/assets/logo.svg" alt="The Sports Predictor logo: the letters S and P, with an arrow rising through the P" width="120">
+
 # Sports Predictor
 
 Each statement here names its receipt: a path, a command, an addendum or an
@@ -132,7 +134,7 @@ to enable, holds back 3 (`MLB_LAPTOP_ONLY`) and leaves 4 (`TIMERS_BY_BLOCK`),
 sp-pl-midweek-grade among them (addendum 669 item 3), each to the architect's own
 enabling block. `sp-availability-daily`,
 `sp-nba-daily` and `sp-tennis-daily` reached `main` after v1.6.4; their enablement
-is the architect's block (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
+is the architect's block, sp-tennis-daily's on 2026-12-31 (addendum 838) (docs/specs/hosting-h1.md, T11; addendum 252 item 7;
 addendum 271 item 3(h); addendum 284 item 1(b)).
 
 | Timer | Runs | When |
@@ -140,11 +142,11 @@ addendum 271 item 3(h); addendum 284 item 1(b)).
 | sp-backup · sp-backup-prune | `.backup` · retention | daily 09:30 · 05:30 |
 | sp-soccer-friday · sp-soccer-saturday | chain soccer-prematch | Fri 14:00 UTC · Sat 10:30 Europe/London |
 | sp-soccer-morning-after | chain soccer-morning-after | Sun-Tue 09:50 |
-| sp-pl-midweek-grade | chain pl-midweek-grade (addendum 669 item 3; held: enabled only by the architect's block) | Wed-Fri 09:50 |
+| sp-pl-midweek-grade | chain pl-midweek-grade (addendum 669 item 3; enabled on the host 2026-12-28 by the architect's block, addendum 824 item 2) | Wed-Fri 09:50 |
 | sp-nfl-lines · sp-nfl-grade · sp-nfl-prematch | chains of those names | daily 15:00 · Mon, Tue, Fri 10:00 · Thu 18:00, Sun 14:00 |
 | sp-nhl-daily · sp-intl-daily · sp-availability-daily | chains of those names | 16:00 · 07:20 · 08:45 |
 | sp-nba-daily | chain nba-daily | 06:47 |
-| sp-tennis-daily | chain tennis-daily | 06:53 |
+| sp-tennis-daily | chain tennis-daily (enabled on the host 2026-12-31 by the architect's block, addendum 838) | 06:53 |
 | sp-ncaa-market · sp-ncaa-schedule · sp-mlb-history | chains of those names | Tue-Fri 16:00, Sat 13:00 · 10:35, 22:35 · 10:30 |
 | sp-weekly-fullseason · sp-exports-squash | chain weekly-fullseason · mirror squash | Sun 06:00 · Sun 06:10 |
 | sp-window · sp-cup-observe · sp-closing-watch | chain window · `observe-cup-lineups` · closing watch | :05 · every 5 min (both in hours 00-03, 06-23) · every minute |

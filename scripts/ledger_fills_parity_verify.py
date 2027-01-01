@@ -149,22 +149,27 @@ def main():
         page.click("#tabLedger")
         page.set_input_files("#kalshiCsvFile", csv_path)
         page.wait_for_function("document.getElementById('ledgerNote').textContent.includes('Kalshi CSV')")
+        # each step below writes the stored text and opens the page on it: since #1409 (834 item 1) an open page merges a
+        # text written under it into its own copy and collapses the fixture's calls of one key (dh1/dh2, lsd/dld)
         # fill matcher lane (2026-10-06): an MLB doubleheader told apart by the ticker's ET start time, and a
         # three-way NO (composite, two outcomes) that must never match a single-side straight
         page.evaluate("""(x) => { const L = loadLedger(); L.calls.push(...x.calls); L.fills.push(...x.fills);
             localStorage.setItem('bd_ledger_v1', JSON.stringify(L)); }""", EXTRA)
+        page.reload()
         # grade c1 (KC home, picked HOME) with a close, so executedPositions has positions
         page.evaluate("""() => { const L = loadLedger();
             const c = L.calls.find(x => x.id === 'c1');
             Object.assign(c, {status: 'graded', result: 'win', graded_date: '2026-09-28',
               close_ref: {version: 'p0-3 v2', q_close: 0.62, fair: {HOME: 0.62, AWAY: 0.38}}});
             localStorage.setItem('bd_ledger_v1', JSON.stringify(L)); }""")
+        page.reload()
         # the soccer calls graded with a three-way close (SOCCER_FAIR), so the soccer CLV line is compared too
         page.evaluate("""(x) => { const L = loadLedger();
             for (const id of x.ids) Object.assign(L.calls.find(c => c.id === id), {status: 'graded', result: 'win',
               graded_date: '2096-11-22', close_ref: {version: 'p0-3 v2', fair: x.fair}});
             localStorage.setItem('bd_ledger_v1', JSON.stringify(L)); }""", {"ids": list(SOCCER_GRADED),
                                                                             "fair": SOCCER_FAIR})
+        page.reload()
         # #1201 (651 1(b)-(c)): the DRAW ladder closed as the rule closes it: not graded, the per-side fair kept
         page.evaluate("""(x) => { const L = loadLedger();
             Object.assign(L.calls.find(c => c.id === 'dld'), {status: 'graded', result: null, graded_date: '2096-11-28',
@@ -172,6 +177,7 @@ def main():
               close_ref: {version: 'p0-3 v2', q_close: null, fair: x.fair, ref_move_claim: null, ref_move_relog: null,
                           quoted_edge_relog: null, no_instrument: x.label}});
             localStorage.setItem('bd_ledger_v1', JSON.stringify(L)); }""", {"fair": SOCCER_FAIR, "label": DRAW_LADDER_LABEL})
+        page.reload()
         L = page.evaluate("loadLedger()")
         js = page.evaluate("classifyFills(loadLedger())")
         jlots = page.evaluate("lotCounts(classifyFills(loadLedger()).filter(f => f.fill_class === 'desk'))")

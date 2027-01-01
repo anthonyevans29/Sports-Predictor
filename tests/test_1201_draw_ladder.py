@@ -36,7 +36,8 @@ RELOG_FNS = ("utcMs", "localDate", "isPlaceholderKickoff", "redatedLabel", "isDr
 GRADE_FNS = ("utcMs", "localDate", "kickedOff", "isPlaceholderKickoff", "redatedLabel", "voidCounts", "pushedLeg",
              "ticketSettled", "legResult", "settleReturn", "isShadow", "isDrawLadder", "drawLadderCount", "clvBlock", "closeMoves", "gradeReturns", "ticketReturns",
              "execP", "gradeLedger", "auditCall", "settledBets", "agg", "earlyMarkerLine", "clvLines",
-             "ledgerSummary", "gradedCount", "postseasonGraded", "intlGraded", "valueShadowGraded", "kalshiOnlyGraded", "recordFill", "executeEarly")
+             "ledgerSummary", "gradedCount", "postseasonGraded", "intlGraded", "valueShadowGraded", "kalshiOnlyGraded",
+             "pressedBet", "fillPlan", "recordFill", "executeEarly")
 
 
 def _run(tmp_path, fns, prelude, body, name):

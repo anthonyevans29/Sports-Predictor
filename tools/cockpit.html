@@ -938,8 +938,9 @@ function renderVenue(){
 const LEDGER_KEY="bd_ledger_v1", POLICY_VERSION="v1.2";
 // THE BUILD STAMP (ARCHITECT 2026-11-10 10:45 ET, addendum 319 item 3): "the page carries `COCKPIT_BUILD = "<PR number>
 // · <YYYY-MM-DD>"` and shows it in the header chip ("build #911 · 2026-11-10"); every Cockpit PR sets it to its own
-// number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line.
-const COCKPIT_BUILD="1444 · 2027-01-01";
+// number and date". `ledger.py check-cockpit-build` (CI) refuses a PR that changes this file and not this line, and one whose
+// mark does not order after the base's (ledgerBuildNo; ARCHITECT 2027-01-01 08:07 ET, addendum 872 item 3(c))
+const COCKPIT_BUILD="1455 · 2027-01-01";
 { const el=document.getElementById("buildChip"); if(el) el.textContent="build #"+COCKPIT_BUILD; }
 let storageOK=true;
 // THE LEDGER CARD'S POLICY LINE (#ledgerExportsLine; ARCHITECT 2026-11-01 08:45 ET, addendum 197 item 2, verbatim):
@@ -1192,9 +1193,9 @@ let lastAudit={flagged:0,fallback:0,excluded:0,legNotPlay:0};
 // (law 4). Never deletes; the latest same-day check wins.
 const LEG_FLAG="leg not a play (#183)";
 function exportDay(r){ const t=utcMs(r.exportedAt); return isFinite(t)?localDate(new Date(t)):null; }
-function auditParlayLegs(){
+function auditParlayLegs(calls){      // `calls`: the files' Desk calls, as loaded at the press
   const L=loadLedger(), at=new Date().toISOString(), byGame=new Map();
-  for(const x of deskCalls){ const r=x.r, k=[r.sport,r.home,r.away,r.utc].join("|");
+  for(const x of calls){ const r=x.r, k=[r.sport,r.home,r.away,r.utc].join("|");
     if(!byGame.has(k)) byGame.set(k,[]); byGame.get(k).push({x,day:exportDay(r)}); }
   let checked=0,notPlay=0,unchecked=0; const tickets=new Set();
   for(const c of L.calls){ if(c.call_type!=="parlay_leg") continue;
@@ -1656,7 +1657,7 @@ async function ingestResultsDocs(fs){
   for(const f of fs){
     try{ const doc=JSON.parse(f.text); outs=outs.concat(outcomesFromDoc(doc)); picks=picks.concat(picksFromDoc(doc,f.name));
       recs=recs.concat(recordLines(doc,f.name)); takeModelResults(doc,f.name); }
-    catch(err){ $("ledgerNote").textContent=`Could not parse ${f.name}: ${err.message}`; return; }
+    catch(err){ ledgerTold(`Could not parse ${f.name}: ${err.message}`); return; }
   }
   $("modelRecord").textContent=recs.join("\n");      // addendum 63 item 3: the win rate never without its line
   if(!$("modelView").hidden) renderModelView();      // it reads no ledger, so it waits for no store
@@ -1950,12 +1951,13 @@ function renderLedger(){
   const idmHTML=im.length?`<div class="note" id="idMismatch"><b>${im.length} call(s) id mismatch</b> (a loaded result row carries the call's match id for another game: match ids are machine-local; counted, never graded):`
     +im.map(c=>`<br>${esc(c.log_date)} · ${esc(c.sport)} · ${esc(c.game)} · ${side(c)} · ${esc(c.engine)} ${esc(c.call_type)} · match ${esc(c.match_id)} · ${esc(c.status)}`).join("")+"</div>":"";
   const px=v=>v==null?"—":(+v).toFixed(3), hm=s=>s?String(s).slice(5,16).replace("T"," "):"";
+  const back=ledgerTyped();      // what is being typed in the rows outlives the redraw
   $("openList").innerHTML=voidHTML+legacyHTML+idmHTML+(waiting-lastIn?`<div class="note">${waiting-lastIn} parlay leg(s) graded, ticket awaiting its other legs.</div>`:"")+(lastIn?`<div class="note">${lastIn} parlay leg(s) graded, every leg of the ticket in: it settles at the next results intake, and is not in the P&amp;L before it.</div>`:"")+(open.length?`<div class="tablewrap"><table><thead><tr><th>Logged</th><th>Kickoff</th><th>Sport</th><th>Game</th><th>Pick</th><th>Engine</th><th>Type</th><th>Units</th><th>Claim</th><th>Execution</th><th>Order / fill</th><th></th></tr></thead><tbody>`
     +open.map(c=>{const early=c.exec_mode==="operator_early";
       const dl=isDrawLadder(c);                   // #1201 (651 item 2): no instrument, never executed, never filled here
       const canExec=!early&&!isShadow(c)&&!dl&&!kickedOff({utc:c.kickoff},Date.now());
-      // what this row shows, for a press (executeEarly): every row has it, one with no button too, as a ticket's other legs
-      return `<tr class="openRow" data-id="${esc(c.id)}" data-pos="${esc(instKey(c))}" data-pick="${esc(c.pick)}" data-px="${c.exec_mode?px(execP(c)):""}" data-k="${c.exec_mode?px(c.exec_cost):""}" data-mid="${esc(c.match_id)}" data-ko="${esc(c.kickoff)}"><td>${esc(c.log_date)}</td><td>${esc((c.kickoff||"").slice(0,16).replace("T"," "))}</td><td>${esc(c.sport)}</td><td>${esc(c.game)}</td><td>${esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick)}</td><td>${esc(c.engine)}</td><td>${esc(c.call_type)}</td><td>${esc(c.units)}</td>`
+      // what this row shows, for a press (pressedBet): every row has it, one with no button too, as a ticket's other legs
+      return `<tr class="openRow" data-id="${esc(c.id)}" data-pos="${esc(instKey(c))}" data-pick="${esc(c.pick)}" data-px="${c.exec_mode?px(execP(c)):""}" data-k="${c.exec_mode?px(c.exec_cost):""}" data-f="${esc(fillText(c))}" data-mid="${esc(c.match_id)}" data-ko="${esc(c.kickoff)}"><td>${esc(c.log_date)}</td><td>${esc((c.kickoff||"").slice(0,16).replace("T"," "))}</td><td>${esc(c.sport)}</td><td>${esc(c.game)}</td><td>${esc(c.pick==="HOME"?c.home:c.pick==="AWAY"?c.away:c.pick)}</td><td>${esc(c.engine)}</td><td>${esc(c.call_type)}</td><td>${esc(c.units)}</td>`
       +`<td>${dl?'<span class="note">no instrument</span>':c.claim_at?`${px(c.claim_market_p)}${c.claim_exec_cost!=null?` <span class="note">k ${px(c.claim_exec_cost)}</span>`:""} <span class="note">${esc(hm(c.claim_at))}</span>`:'<span class="note">unknown (pre-rule)</span>'}</td>`
       +`<td>${auditCall(c).flagged?`<b class="caution">${TZ_FLAG}</b> `:""}${c.leg_check&&c.leg_check.status==="not_play"?`<b class="caution">${LEG_FLAG}</b> `:""}${dl?'<span class="note">no instrument</span>':c.exec_mode?`${early?"<b>early</b>":"at close"} ${px(execP(c))}${c.exec_cost!=null?` <span class="note">k ${px(c.exec_cost)}</span>`:""} <span class="note">${esc(hm(c.executed_at))}</span>`:'<span class="note">—</span>'}</td>`
       +`<td>${c.order_type?`${esc(c.order_type)} @ ${px(c.fill_price)}`:""}${dl?`<span class="note">${esc(DRAW_LADDER_LABEL)}: never executed; a contract bought by hand is the operator's own, outside the Desk</span>`:!isShadow(c)
@@ -1966,6 +1968,7 @@ function renderLedger(){
           :'<span class="note">shadow — never filled</span>'}</td>`
       +`<td>${canExec?`<button class="ghost execBtn" data-id="${esc(c.id)}">Execute now</button>`:""}</td></tr>`;}).join("")
     +"</tbody></table></div>":'<div class="note">No unmatched open calls.</div>');
+  back();
   $("realized").innerHTML=realizedHTML(L);
   $("pnlBlock").textContent=pnlBlock(L);
 }
@@ -1978,43 +1981,77 @@ function renderLedger(){
 // 8pp marker flags early executions below it; revisit after 50 executed
 // positions (a parlay ticket is one position).
 const EARLY_MARKER_PP=8, EARLY_REVIEW_N=50;
+// A PRESS ON A ROW (Execute now: ARCHITECT 2026-12-31 14:35 ET, addendum 866 item 2(a); Record fill: 20:28 ET, addendum 869 item
+// 3(a), verbatim: "RECORD FILL is built like the press: its bet is found by its position and compared with its row; where the
+// ledger's record is another side or another game, or is settled, nothing is recorded and the note says so; the price recorded is
+// the operator's own, as typed; the note names a reference price or a Kalshi cost that the row did not show.")
+// `rows`: what each open row showed at the press (its bet, side, price, Kalshi's cost, fill, match and start). The read can bring this
+// bet under another device's id, and another side or another game of the day (ledgerOneGame; #865) under this one: a bet is
+// its position (instKey), and what no row showed is not pressed. It is compared with the row that was pressed, and a ticket's other
+// leg with the row of its id: another row can show what the ledger holds now. A leg whose start moved between two days' logs has
+// neither its row's id nor its position: its row is the one that differs in the start alone. Of two logs of one bet that no read
+// has joined yet, the one pressed is the one that the save keeps (better)
+function rowGame(id,ko){ return {match_id:id==null||id===""?null:String(id),kickoff:ko}; }
+function pressedBet(L,id,rows){
+  const pos=(rows.find(r=>r.id===id)||{}).pos, name=(x,k)=>k==="HOME"?x.home:k==="AWAY"?x.away:k;
+  const c=(pos&&L.calls.filter(x=>instKey(x)===pos).reduce((a,b)=>a?better(a,b):b,null))||L.calls.find(x=>x.id===id), was=x=>rows.find(r=>r.id===(x===c?id:x.id))||rows.find(r=>r.pos===instKey(x))||(x.parlay_id?rows.find(r=>r.pos===instKey({...x,kickoff:r.ko})):undefined);
+  const told=g=>`match ${g.match_id??"—"}, ${String(g.kickoff||"—").slice(0,16).replace("T"," ")}`;
+  const unlike=x=>{ const w=was(x); if(!w) return ""; const now=rowGame(x.match_id,x.kickoff), then=rowGame(w.mid,w.ko);
+    return w.pick!==x.pick?`is on ${name(x,x.pick)} in the ledger now, where its row showed ${name(x,w.pick)}`:ledgerOneGame(now,then)===false?`is another game in the ledger now (${told(now)}), where its row showed ${told(then)}`:""; };
+  return {c,was,unlike};
+}
 // ORDER TYPE + FILL (architect 2026-09-29): the operator records how a position
 // was actually placed on Kalshi — order_type "limit" (resting, maker) or
 // "market" (took the ask, taker) — and the fill price in dollars. Recorded,
 // never inferred; shadows are never executable, so they never take a fill.
 // Re-recording replaces the previous record (receipted in the note).
-function recordFill(id,type,priceText){
-  const L=loadLedger(), c=L.calls.find(x=>x.id===id);
-  if(!c||c.status!=="open") return "Nothing to record.";
-  if(isShadow(c)) return "Shadow positions are never executed — no fill to record.";
-  if(isDrawLadder(c)) return "Nothing to record: "+DRAW_LADDER_LABEL+" (never executed; a contract bought by hand is the operator's own, outside the Desk).";
-  if(!["limit","market"].includes(type)) return "Order type must be limit or market.";
+function price3(v){ return v==null?"—":(+v).toFixed(3); }
+function fillText(c){ return ledgerFilled(c)?`${c.order_type} @ ${c.fill_price}`:""; }
+// what a press would write, or `no`: why it writes nothing. `hid`: the versions whose fill no row showed, recorded on another device
+// since: this one takes their place, as the later one did at a save, and they are set aside as there (834 1(e), fillPressed). A
+// fill of this page's own, recorded while the next one waited, is no such version
+const fillMine=new Set();
+function fillPlan(L,id,type,priceText,seen){
+  const rows=(seen||{}).rows||[], {c,was,unlike}=pressedBet(L,id,rows), stop=x=>({no:`⚠ Nothing to record: ${x.game} ${unlike(x)} at the press. Nothing was recorded.`});
+  if(!c) return {no:"⚠ Nothing to record: the bet is no longer in the ledger."};
+  if(unlike(c)) return stop(c);
+  if(c.status!=="open") return {no:`⚠ Nothing to record: the bet is ${c.status==="void"?"void":"graded"} already.`};      // a ticket is open until it is settled whole: a leg that has its result takes the fill with the others, as before
+  if(isShadow(c)) return {no:"Shadow positions are never executed — no fill to record."};
+  if(isDrawLadder(c)) return {no:"Nothing to record: "+DRAW_LADDER_LABEL+" (never executed; a contract bought by hand is the operator's own, outside the Desk)."};
+  if(!["limit","market"].includes(type)) return {no:"Order type must be limit or market."};
   const raw=String(priceText||"").replace(/[$¢\s]/g,"");
   const px=raw===""?NaN:Number(raw);                // strict: "0.99x" is refused, never read as 0.99
   const price=px>1?px/100:px;                       // accept 0.59 or 59(¢)
-  if(!(price>=0.01&&price<=0.99)) return `Fill price must be 0.01–0.99 (or 1–99¢); got "${priceText}".`;
-  const prev=c.order_type?`${c.order_type} @ ${(+c.fill_price).toFixed(2)}`:null;
+  if(!(price>=0.01&&price<=0.99)) return {no:`Fill price must be 0.01–0.99 (or 1–99¢); got "${priceText}".`};
   const group=c.parlay_id?L.calls.filter(x=>x.parlay_id===c.parlay_id&&x.status==="open"):[c];
-  for(const x of group){ x.order_type=type; x.fill_price=+price.toFixed(4); x.fill_recorded_at=new Date().toISOString(); }
+  const other=group.find(unlike); if(other) return stop(other);
+  const to={order_type:type,fill_price:+price.toFixed(4)}, hid=rows.length?group.filter(x=>ledgerFilled(x)&&!fillMine.has(x.fill_recorded_at)&&fillText(x)!==fillText(to)&&fillText(x)!==(was(x)||was(c)||{}).f):[];
+  return {c,was,group,to,hid};
+}
+function recordFill(id,type,priceText,seen){
+  const L=loadLedger(), {no,c,was,group,to,hid}=fillPlan(L,id,type,priceText,seen); if(no) return no;
+  const prev=c.order_type?`${c.order_type} @ ${(+c.fill_price).toFixed(2)}`:null, gone=[...new Set(hid.map(fillText))].join(", ");
+  for(const x of group){ x.order_type=to.order_type; x.fill_price=to.fill_price; x.fill_recorded_at=new Date().toISOString(); fillMine.add(x.fill_recorded_at); }
   const dd=saveLedger(L);
   const jb=c.kalshi_join_bid;
-  return `Recorded ${type} fill @ ${price.toFixed(2)} for ${c.game}${c.parlay_id?` + ticket (${group.length} legs)`:""}`
-    +(prev?` (replaces ${prev})`:"")
+  // the prices it is read beside, where its row showed others
+  const row=x=>{ const w=was(x), p=x.exec_mode?price3(execP(x)):"", k=x.exec_mode?price3(x.exec_cost):""; if(!w||(w.px===p&&w.k===k)) return "";
+    return ` · ⚠ ${x.game} is @ ${p||"—"}${w.k!==k?` k ${k||"—"}`:""} in the ledger now, where its row showed ${[w.px!==p?w.px||"—":"",w.k!==k?"k "+(w.k||"—"):""].filter(Boolean).join(" ")} at the press`; };
+  return `Recorded ${type} fill @ ${to.fill_price.toFixed(2)} for ${c.game}${c.parlay_id?` + ticket (${group.length} legs)`:""}`
+    +(prev?` (replaces ${prev})`:"")+(gone?` · ⚠ it takes the place of ${gone}, which its row did not show at the press: set aside in ${ledgerAsideWhere()})`:"")
     +(type==="limit"&&jb!=null?` · join bid at capture was ${(+jb).toFixed(2)}`:"")
     +(c.exec_cost_maker!=null?` · maker cost at execution ${(+c.exec_cost_maker).toFixed(3)}`:"")
-    +(c.exec_cost!=null?` · taker cost (ask+fee) at execution ${(+c.exec_cost).toFixed(3)}`:"")+dedupeNote(dd);
+    +(c.exec_cost!=null?` · taker cost (ask+fee) at execution ${(+c.exec_cost).toFixed(3)}`:"")+group.map(row).join("")+dedupeNote(dd);
+}
+// Record fill pressed: what it would take the place of unseen is set aside first; when that write throws, nothing is recorded
+async function fillPressed(id,type,priceText,seen){
+  for(;;){ const aside=ledgerAsideFresh({calls:fillPlan(loadLedger(),id,type,priceText,seen).hid||[],fills:[]}); if(!aside.n) return recordFill(id,type,priceText,seen);
+    try{ await ledgerAsidePut(aside,{reason:"another fill, which its row did not show, replaced by Record fill"}); }catch(e){ throw new Error(e.message+". Nothing was recorded; press it again"); } }
 }
 function executeEarly(id,seen){
-  // `seen`: the press's time, and what each open row showed then (its bet, side, price, Kalshi's cost, match and start). The read can bring this
-  // bet under another device's id, and another side or another game of the day (ledgerOneGame; #865) under this one: a bet is
-  // its position (instKey), and what no row showed is not executed. A ticket's leg whose start moved between two days' logs has
-  // neither its row's id nor its position: its row is the one that differs in the start alone
-  const {rows=[],at=new Date().toISOString()}=seen||{}, L=loadLedger(), pos=(rows.find(r=>r.id===id)||{}).pos, name=(x,k)=>k==="HOME"?x.home:k==="AWAY"?x.away:k;
-  const c=(pos&&L.calls.find(x=>instKey(x)===pos))||L.calls.find(x=>x.id===id), was=x=>rows.find(r=>r.pos===instKey(x))||rows.find(r=>r.id===x.id)||(x.parlay_id?rows.find(r=>r.pos===instKey({...x,kickoff:r.ko})):undefined);
+  // `seen`: the press's time, and its rows
+  const {rows=[],at=new Date().toISOString()}=seen||{}, L=loadLedger(), {c,was,unlike}=pressedBet(L,id,rows);
   if(!c) return "⚠ Nothing to execute: the bet is no longer in the ledger.";
-  const game=(id,ko)=>({match_id:id==null||id===""?null:String(id),kickoff:ko}), told=g=>`match ${g.match_id??"—"}, ${String(g.kickoff||"—").slice(0,16).replace("T"," ")}`;
-  const unlike=x=>{ const w=was(x); if(!w) return ""; const now=game(x.match_id,x.kickoff), then=game(w.mid,w.ko);
-    return w.pick!==x.pick?`is on ${name(x,x.pick)} in the ledger now, where its row showed ${name(x,w.pick)}`:ledgerOneGame(now,then)===false?`is another game in the ledger now (${told(now)}), where its row showed ${told(then)}`:""; };
   const stop=x=>`⚠ Nothing to execute: ${x.game} ${unlike(x)} at the press. Nothing was executed.`;
   if(unlike(c)) return stop(c);
   if(c.status!=="open"||c.result) return `⚠ Nothing to execute: the bet is ${c.status==="void"?"void":"graded"} already.`;
@@ -2033,7 +2070,7 @@ function executeEarly(id,seen){
   }
   // after the price locked, what the row showed where that was another: the price (866 2(a)), and Kalshi's cost, locked with it
   // (ARCHITECT 2026-12-31 15:41 ET, addendum 867 item 1(h), in part: "the note names a changed Kalshi cost as it names a changed reference price")
-  const dd=saveLedger(L), p3=v=>v==null?"—":(+v).toFixed(3), at3=x=>p3(x.exec_market_p);
+  const dd=saveLedger(L), p3=price3, at3=x=>p3(x.exec_market_p);
   const row=x=>{ const w=was(x)||{}, now=p3(x.exec_cost), p=w.px&&w.px!==at3(x)?[w.px]:[], k=w.px&&w.k!==now?["k "+w.k]:[]; return (k.length?` k ${now}`:"")+(p.length||k.length?` (⚠ its row showed ${[...p,...k].join(" ")} at the press)`:""); }, legs=group.filter(x=>x!==c&&row(x)).map(x=>` · ${x.game} @ ${at3(x)}${row(x)}`).join("");
   const qb=group.flatMap(x=>x.qb_listed||[]);
   return `Executed EARLY (recorded as operator_early): ${c.game}${c.parlay_id?` + ticket (${group.length} legs)`:""} @ ${(+execP(c)).toFixed(3)}${row(c)}${legs}`
@@ -2042,10 +2079,18 @@ function executeEarly(id,seen){
     +(qb.length?" · ⚠ outside the doctrine's input-stable condition (recorded as such)":"")+dedupeNote(dd);
 }
 const execPress=new Set();       // the bets whose press waits for the store's read: a second press adds nothing
+const fillWaits=new Map();       // and the fill that waits, by bet: the same one pressed again adds nothing, another one follows it and replaces it
+function openRows(){ return Array.from(document.querySelectorAll("#openList tr[data-id]")).map(x=>x.dataset); }
 $("openList").addEventListener("click",e=>{
+  // RECORD FILL WAITS FOR THE STORE'S READ TOO (addendum 869 item 3, in part): "On a page open since before another device's load,
+  // Record fill saves with the later stamp, and the older price is back in the store with nothing set aside; the press after it
+  // reads the store, locks that older price and marks nothing, since its row shows the same." Once it ran, its boxes are empty, as before
   const f=e.target.closest(".fillBtn");
-  if(f){ const id=f.dataset.id, q=sel=>Array.from(document.querySelectorAll(sel)).find(x=>x.dataset.id===id);
-    ledgerNoted(recordFill(id,q(".fillType").value,q(".fillPx").value)); renderLedger(); return; }
+  if(f){ const id=f.dataset.id, q=(sel,of=id)=>Array.from(document.querySelectorAll(sel)).find(x=>x.dataset.id===of), type=q(".fillType").value, px=q(".fillPx").value, fill=type+"|"+px;
+    if(fillWaits.get(id)===fill) return; fillWaits.set(id,fill); const rows=openRows();
+    return ledgerAct("ledgerNote","Record fill",async()=>{ $("ledgerNote").textContent=await fillPressed(id,type,px,{rows});
+      const w=rows.find(r=>r.id===id)||{}, at=(openRows().find(r=>r.pos===w.pos)||{id}).id, [a,b]=[".fillType",".fillPx"].map(s=>q(s,at));      // its row can have taken another device's id
+      if(a&&b&&a.value===type&&b.value===px) a.value=b.value=""; renderLedger(); }).finally(()=>{ if(fillWaits.get(id)===fill) fillWaits.delete(id); }); }
   const b=e.target.closest(".execBtn"); if(!b) return;
   // EVERY PRESS READS THE STORE FIRST (ARCHITECT 2026-12-31 14:35 ET, addendum 866 item 2(a), verbatim): "every press goes
   // through it. It reads the store, then locks the price the ledger holds then, the last file's on any device; where that is
@@ -2054,16 +2099,15 @@ $("openList").addEventListener("click",e=>{
   // (a load's claims, 850 1(b)), and it locks none where one of them was refused
   const id=b.dataset.id; if(execPress.has(id)) return;
   const bad=ledgerActBad, at=new Date().toISOString();
-  const rows=Array.from(document.querySelectorAll("#openList tr[data-id]")).map(x=>x.dataset);
-  b.disabled=true; execPress.add(id);
+  const rows=openRows(); b.disabled=true; execPress.add(id);
   return ledgerAct("ledgerNote","Execute now",()=>{ if(ledgerActBad!==bad) throw new Error("the act before it was not run, so the price here may be an older one. Nothing was executed; press it again");
       $("ledgerNote").textContent=executeEarly(id,{rows,at}); renderLedger(); })
     .then(ok=>{ if(!ok) b.disabled=false; }).finally(()=>execPress.delete(id));
 });
 $("copyPnlBtn").addEventListener("click",async()=>{
-  const txt=pnlBlock(loadLedger()); $("pnlBlock").textContent=txt;
-  try{ await navigator.clipboard.writeText(txt); $("ledgerNote").textContent="P&L block copied."; }
-  catch(e){ $("ledgerNote").textContent="Clipboard unavailable — select the P&L block below and copy."; }
+  const txt=pnlBlock(loadLedger()), lacks=ledgerLacks(); $("pnlBlock").textContent=txt;
+  try{ await navigator.clipboard.writeText(txt); ledgerTold("P&L block copied."+lacks); }
+  catch(e){ ledgerTold("Clipboard unavailable — select the P&L block below and copy."+lacks); }
 });
 // THE EXPORT CARRIES WHAT WAS SET ASIDE (847 3(a), verbatim): "the export carries them in a section of their own, which no
 // import reads back." `set_aside`: the store's documents, each with its reason and its time, and what still waits in this
@@ -2072,8 +2116,9 @@ $("copyPnlBtn").addEventListener("click",async()=>{
 const LEDGER_ASIDE_WAIT=4000;
 async function ledgerExport(){
   const o={calls:0,fills:0,sets:[]}, n=v=>v?(v.calls||[]).length+(v.fills||[]).length:0; let note="";
-  try{ await ledgerWithin((async()=>{ await ledgerBooted; if(!ledgerStoreHere()) throw new Error("the private store is not available in this view"); const a=await ledgerAsideRead(); Object.assign(o,{calls:a.calls,fills:a.fills,sets:a.docs}); })(),LEDGER_ASIDE_WAIT); }
+  try{ await ledgerWithin((async()=>{ await ledgerBooted; await ledgerActs; if(!ledgerStoreHere()) throw new Error("the private store is not available in this view"); const a=await ledgerAsideRead(); Object.assign(o,{calls:a.calls,fills:a.fills,sets:a.docs}); })(),LEDGER_ASIDE_WAIT); }
   catch(e){ o.not_read=String(e&&e.message||e&&e.code||e); note=` ⚠ What earlier merges set aside in the store is NOT in it (${o.not_read})${ledgerStoreHere()?": do it again for them":""}.`; }
+  note+=ledgerLacks();      // the same few seconds
   const L=loadLedger();      // first: this look can itself put another tab's version aside
   try{ const v=JSON.parse(localStorage.getItem(LEDGER_SET_ASIDE_KEY)||"null"); if(v){ o.in_this_browser=v; } }catch(e){}
   if(n(ledgerAsidePage)) o.in_this_page=ledgerAsidePage;
@@ -2081,13 +2126,13 @@ async function ledgerExport(){
   const wait=v=>["calls","fills"].reduce((k,kind)=>k+((v&&v[kind])||[]).filter(x=>!ledgerAsideDone.has(ledgerVersion(x,kind))).length,0), all=o.calls+o.fills+wait(o.in_this_browser)+wait(o.in_this_page); if(all) note+=` With ${all} version(s) set aside by earlier merges, in a section no import reads back.`;
   return {txt:JSON.stringify({...L,set_aside:o},null,1),note};
 }
-$("exportLedgerBtn").addEventListener("click",async()=>{
+$("exportLedgerBtn").addEventListener("click",()=>ledgerTelling(async()=>{
   $("ledgerNote").textContent="Export: reading what was set aside …"; const {txt,note}=await ledgerExport(), blob=new Blob([txt],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
   a.download=`bd_ledger_v1_${localDate()}.json`; document.body.appendChild(a); a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);
-  $("ledgerNote").textContent="Export started — if no file appears (downloads can be blocked in this view), use Copy ledger (JSON)."+note;
-});
+  ledgerTold("Export started — if no file appears (downloads can be blocked in this view), use Copy ledger (JSON)."+note);
+}));
 // LEDGER SUMMARY (F1, ARCHITECT 2026-10-01): the graded-call counts
 // (postseason / value-shadow / kalshi-only n/30), plus graded counts per
 // rule tag. It feeds nothing outside this page: no --desk export reads a
@@ -2107,20 +2152,20 @@ $("exportSummaryBtn").addEventListener("click",()=>{
   a.download="ledger_summary.json"; document.body.appendChild(a); a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);
   box.hidden=false; box.value=txt;
-  $("ledgerNote").textContent="Ledger summary exported (also in the box below). It feeds nothing outside this page: no --desk export reads it (#544).";
+  ledgerTold("Ledger summary exported (also in the box below). It feeds nothing outside this page: no --desk export reads it (#544)."+ledgerLacks());
 });
 // Clipboard-export fallback: the embedded view can block downloads, so the
 // same JSON goes to the clipboard — and, when the clipboard is refused too,
 // into the text box below, selected, for a manual copy. The same box takes a
 // pasted ledger back in (Import pasted), through the same merge as a file.
-$("copyLedgerBtn").addEventListener("click",async()=>{
+$("copyLedgerBtn").addEventListener("click",()=>ledgerTelling(async()=>{
   const box=$("ledgerJson"), was=box.value; $("ledgerNote").textContent="Copy ledger: reading what was set aside …"; const {txt,note}=await ledgerExport();
   try{ await navigator.clipboard.writeText(txt); box.hidden=true;
-    $("ledgerNote").textContent=`Ledger JSON copied (${txt.length} chars).`+note; }
-  catch(e){ if(box.value!==was){ $("ledgerNote").textContent="Clipboard unavailable, and the box below was filled meanwhile: it is left as it is. Press Copy ledger again once it is empty."; return; }
+    ledgerTold(`Ledger JSON copied (${txt.length} chars).`+note); }
+  catch(e){ if(box.value&&box.value!==was){ ledgerTold("Clipboard unavailable, and the box below was filled meanwhile: it is left as it is. Press Copy ledger again once it is empty."); return; }
     box.hidden=false; box.value=txt; box.focus(); box.select();
-    $("ledgerNote").textContent="Clipboard unavailable — the ledger JSON is in the box below, selected: copy it by hand (Ctrl/Cmd+C)."+note; }
-});
+    ledgerTold("Clipboard unavailable — the ledger JSON is in the box below, selected: copy it by hand (Ctrl/Cmd+C)."+note); }
+}));
 async function importLedgerDoc(inc,again){
   if(!inc||!Array.isArray(inc.calls)) throw new Error("not a bd_ledger_v1 file (no calls array)");
   return ledgerAct("ledgerNote","Import",()=>importApply(inc),again);
@@ -2150,31 +2195,35 @@ async function importApply(inc){
 $("importLedgerFile").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f)return;
   try{ await importLedgerDoc(JSON.parse(await f.text()),"Choose the file again"); }
-  catch(err){ $("ledgerNote").textContent="Import failed: "+err.message; }
+  catch(err){ ledgerTold("Import failed: "+err.message); }
   e.target.value="";
 });
 $("importPastedBtn").addEventListener("click",async()=>{
   const box=$("ledgerJson"), txt=box.value;
   if(box.hidden||!txt.trim()){ box.hidden=false; box.value=""; box.focus();
-    $("ledgerNote").textContent="Paste a ledger JSON into the box, then press Import pasted again."; return; }
+    ledgerTold("Paste a ledger JSON into the box, then press Import pasted again."); return; }
   try{ if(await importLedgerDoc(JSON.parse(txt),"Press Import pasted again")&&box.value===txt){ box.value=""; box.hidden=true; } }
-  catch(err){ $("ledgerNote").textContent="Import failed: "+err.message; }
+  catch(err){ ledgerTold("Import failed: "+err.message); }
 });
 // Repair: collapse duplicates already in storage (e.g. from before the key
 // was enforced on every path) and say exactly how many went.
-$("legAuditBtn").addEventListener("click",()=>{
-  ledgerNoted(deskCalls.length?auditParlayLegs()
-    :"Load the export files of the day(s) to check first (Desk tab), then press Audit parlay legs.");
-  renderLedger();
+// 869 item 3(b), verbatim: "DEDUPE AND THE LEG AUDIT run behind the same door, on what the read brought. Each act is otherwise as
+// it is (847 item 4)." The read's merge collapses by the same rule and sets the other copies aside: Dedupe says so
+function pressOnce(b,done){ const x=$(b), on=x===document.activeElement; x.disabled=true; return done.finally(()=>{ x.disabled=false; if(on&&document.activeElement===document.body) x.focus({preventScroll:true}); }); }
+$("legAuditBtn").addEventListener("click",()=>{ const calls=deskCalls;
+  return pressOnce("legAuditBtn",ledgerAct("ledgerNote","Audit parlay legs",()=>{ $("ledgerNote").textContent=calls.length?auditParlayLegs(calls)
+    :"Load the export files of the day(s) to check first (Desk tab), then press Audit parlay legs.";
+  renderLedger(); }));
 });
-$("dedupeBtn").addEventListener("click",()=>{
+$("dedupeBtn").addEventListener("click",()=>pressOnce("dedupeBtn",ledgerAct("ledgerNote","Dedupe",read=>{
   const L=loadLedger(), n0=L.calls.length, f0=(L.fills||[]).length;
   const dd=saveLedger(L);
-  ledgerNoted(dd.total
+  $("ledgerNote").textContent=dd.total
     ? `Dedupe: removed ${dd.total} — calls ${n0} → ${L.calls.length} (same key ${dd.exact} · re-logged on a later day ${dd.relogged}) · fills ${f0} → ${(L.fills||[]).length}. Kept: graded over open, then the earliest capture.`
-    : `Dedupe: no duplicates found (${n0} calls · ${f0} fills).`);
+    : read&&read.total?`Dedupe: no duplicates left (${n0} calls · ${f0} fills): the store's read removed them just before, and they are set aside (the store's line names them). Kept: graded over open, then the earliest capture.`
+    : `Dedupe: no duplicates found (${n0} calls · ${f0} fills).`;
   renderLedger();
-});
+})));
 
 // ---------------------------------------------------------------------
 // KALSHI FILLS — realized P&L, two-book accounting (architect 2026-09-27).
@@ -2975,7 +3024,7 @@ $("kalshiCsvFile").addEventListener("change",async e=>{
     $("ledgerNote").textContent=`Kalshi CSV: ${r.added} fills added, ${r.dup} duplicates skipped · columns mapped: ${r.mapped.join(", ")}`
       +(r.unmapped.length?` · not found: ${r.unmapped.join(", ")}`:"")+dedupeNote(dd)+(storageOK?"":" ⚠ browser storage unavailable — Export the ledger to keep it.");
     renderLedger(); },"Choose the file again");
-  }catch(err){ $("ledgerNote").textContent="Kalshi CSV import failed: "+err.message; }
+  }catch(err){ ledgerTold("Kalshi CSV import failed: "+err.message); }
   e.target.value="";
 });
 
@@ -4392,7 +4441,8 @@ const LEDGER_TAB=ledgerToken();   // this page load (a journal entry of another 
 // 843 2(b) (ARCHITECT 2026-12-31 09:37 ET, verbatim): "Each such request gets a time limit; when it passes, the save reads NOT
 // SAVED with the line that stays." So the line says what happened (`stay`) for each of these, not for an unread store alone.
 let ledgerStayNote="";
-function storeNote(t){ const el=$("ledgerStoreNote"); if(el) el.textContent=t+(ledgerStayNote?` · ${ledgerStayNote()}`:""); }
+let ledgerLine="";      // the line as it was last said, without what a read since has added
+function storeNote(t,read){ if(!read) ledgerLine=t; const el=$("ledgerStoreNote"); if(el) el.textContent=t+(ledgerStayNote?` · ${ledgerStayNote()}`:""); }
 function ledgerStaySet(stay,byHand){ const at=new Date().toLocaleTimeString(); ledgerStayNote=()=>`⚠ ${at}: ${stay}, and `
   +(storageOK?"this browser keeps its copy. The next edit or a reload asks again":"this browser refused the copy too: only this open page holds the last edits, so do not close it. The next edit asks again")
   +`, and this line stays until a save goes through`+(byHand?"; a store that will not read is mended by hand":"")+`. Export the ledger to keep a copy`; }
@@ -4776,8 +4826,8 @@ async function ledgerMergeSave(S,found){
 function ledgerCollapseText(c,when,at=ledgerAsideWhere()){ const g=c.gone.calls.concat(c.gone.fills);
   return c.d.total?dedupeNote(c.d)+`${when}: the page's collapse rule kept one copy per position (graded first, then the earliest capture)`+ledgerKeptText(c)
     +(at?`; the other ${g.length} copy(ies) (${g.map(x=>x.id).join("; ")}) set aside in ${at})`:""):""; }
-// a merge draws the tab again whenever the store answers: the fill being typed there outlives it (ledgerTyped)
-function ledgerRerender(){ try{ const back=ledgerTyped(); renderProgress(); if(typeof renderLedger==="function") renderLedger(); back(); }catch(e){ console.log("ledger re-render",e); } }
+// a merge draws the tab again whenever the store answers
+function ledgerRerender(){ try{ renderProgress(); if(typeof renderLedger==="function") renderLedger(); }catch(e){ console.log("ledger re-render",e); } }
 // 834 1(b): an answer is the store's only when the runtime says so. The capability's words (db, contract 0.2.114): a
 // `fromCache: true` snapshot "marks a view the store has not confirmed, such as a copy saved on an earlier visit", and
 // "a cached snapshot can also be older than what another device saved". It is asked for again, then it is no answer.
@@ -5146,7 +5196,7 @@ async function ledgerReadMerge(a){       // a: {k, the try; changed, the times i
   // a version this page's later stamp overruled is told too, when another page wrote the header (315 2(a): "never a silent drop")
   if(drew||(ledgerSeenHead!==ledgerHeadId(h)&&r.m.calls.conflicts+r.m.fills.conflicts>0)) ledgerTell(ledgerMergeText(r.m,hRev));
   ledgerTell(r.collapse); if(drew) ledgerRerender();
-  return {h,S,hRev,before,L:r.L};
+  return {h,S,hRev,before,L:r.L,d:r.d};
 }
 async function ledgerStoreSync(leased){
   for(const a={k:1,changed:0};;a.k++){
@@ -5174,31 +5224,45 @@ async function ledgerStoreSync(leased){
 // These run one at a time, in the order they were asked for (a folder's results are graded after its claims). Each waits for
 // the page's first read and for a save under way, and holds the next save back. In a view without the store they run on this
 // browser's copy, as they did. `id`: the note; `again`: what to press where it did not run. Returns whether it did
-// An act not run stays in front of the note for the acts that were waiting behind it: their words would wipe it at once
-let ledgerActs=Promise.resolve(), ledgerActN=0, ledgerActDone=0, ledgerActBad=0, ledgerNotRun=[];
-function ledgerTyped(){ const q=s=>document.querySelectorAll?Array.from(document.querySelectorAll(s)):[], was=q("#openList .fillType, #openList .fillPx").filter(x=>x.value).map(x=>[x.className,x.dataset.id,x.value,x===document.activeElement]);
-  return ()=>{ for(const [k,id,v,on] of was){ const x=q("#openList ."+k).find(x=>x.dataset.id===id); if(x&&!x.value){ x.value=v; if(on) x.focus(); } } }; }
-function ledgerAct(id,what,act,again){ const turn=++ledgerActN; return ledgerActs=ledgerActs.then(async()=>{
-  const over=ledgerNotRun.filter(m=>m.id===id&&turn<=m.upto).map(m=>m.text+" · ").join(""), say=t=>{ $(id).textContent=over+t; }, not=t=>{ say(t); ledgerActBad++; ledgerNotRun.push({id,text:t,upto:ledgerActN}); };
+// What an act said, run or not, stays in front of the note until no act waits: the next one's words would wipe it at once
+// (Record fill, Dedupe and the leg audit wait here too, 869 item 3). An act is given what the read's merge collapsed
+let ledgerActs=Promise.resolve(), ledgerActN=0, ledgerActDone=0, ledgerActBad=0, ledgerActSaid=[], ledgerTellN=0;
+const LEDGER_NO_PRICE=["Record fill","Dedupe","Audit parlay legs"];      // not run, they leave no older price behind: Execute now reads the store itself
+// a press that is no act (a file that cannot be read, a copy) says so at once, and no act under way wipes it. An export or a copy of
+// the ledger waits for the acts (ledgerTelling) and stands after what they said; any other copy says what it lacks (ledgerLacks)
+function ledgerOver(id){ return ledgerActSaid.filter(m=>m.id===id).map(m=>m.text+" · ").join(""); }
+function ledgerTold(t){ const id="ledgerNote", o=(ledgerActSaid=ledgerActSaid.filter(m=>m.id!==id||m.text!==t),ledgerOver(id)); if(ledgerActN>ledgerActDone||ledgerTellN) ledgerActSaid.push({id,text:t}); $(id).textContent=o+t; }
+function ledgerToldAll(){ if(ledgerActN===ledgerActDone&&!ledgerTellN) ledgerActSaid=[]; }
+async function ledgerTelling(f){ let on=1; const off=()=>{ ledgerTellN-=on; on=0; ledgerToldAll(); }, t=setTimeout(off,LEDGER_ASIDE_WAIT+LEDGER_WAIT); ledgerTellN++; try{ return await f(); }finally{ clearTimeout(t); off(); } }      // a clipboard can leave it without an answer
+function ledgerLacks(){ return ledgerActN>ledgerActDone?" ⚠ What is still waiting for the store (a fill, a load) is NOT in it: do it again once the ledger's note says it was done.":""; }
+// what is typed in the open rows outlives a redraw, with the focus and the caret: it goes back to its own bet's row (its position, or
+// its id where the start alone moved), never to the other side or the other game that the row of its id shows now. A row's two boxes
+// go together: of two rows that became one, the boxes of the one with a price
+function ledgerTyped(){ const q=s=>document.querySelectorAll?Array.from(document.querySelectorAll(s)):[], rows=()=>q("#openList tr[data-id]").map(x=>x.dataset), then=rows(),
+    was=q("#openList .fillType, #openList .fillPx").filter(x=>x.value||x===document.activeElement).map(x=>({k:x.className,id:x.dataset.id,v:x.value,on:x===document.activeElement,a:x.selectionStart,b:x.selectionEnd})),
+    px=t=>was.some(u=>u.id===t.id&&u.k==="fillPx"&&u.v);
+  return ()=>{ const now=rows(), from=new Map(); for(const t of was.filter(px).concat(was.filter(t=>!px(t)))){ const w=then.find(r=>r.id===t.id), to=!w?t:now.find(r=>r.id===w.id&&r.pos===w.pos)||now.find(r=>r.pos===w.pos)
+        ||now.find(r=>r.id===w.id&&r.pick===w.pick&&ledgerOneGame(rowGame(r.mid,r.ko),rowGame(w.mid,w.ko))!==false);
+      if(!to||(from.has(to.id)&&from.get(to.id)!==t.id)) continue; from.set(to.id,t.id); const x=q("#openList ."+t.k).find(x=>x.dataset.id===to.id);
+      if(x&&!x.value){ x.value=t.v; if(t.on){ x.focus({preventScroll:true}); if(t.a!=null) x.setSelectionRange(t.a,t.b); } } } }; }
+function ledgerAct(id,what,act,again){ ledgerActN++; return ledgerActs=ledgerActs.then(async()=>{
+  let came=false; const say=t=>{ $(id).textContent=ledgerOver(id)+t; }, not=t=>{ say(t); if(!LEDGER_NO_PRICE.includes(what)) ledgerActBad++; ledgerActSaid.push({id,text:t}); };
   try{
     if(ledgerStoreState!=="unavailable") say(`${what}: reading the store first … (nothing of it is written yet)`);
-    try{ await ledgerStoreFirst(); }
+    let read; try{ read=await ledgerStoreFirst(); came=true; }
     catch(e){ not(`⚠ ${what} was NOT run: `+(e.asideFailed?e.message:`the store could not be read whole (${e&&e.message||e})`)+`. Nothing of it was written. ${again||"Press it again"} when the store answers.`); return false; }
-    const back=ledgerTyped(); await act(); back(); const t=$(id).textContent, own=over&&t.startsWith(over)?t.slice(over.length):t; if(over) say(own);
-    if(ledgerActN>turn&&own.includes("⚠")) ledgerNotRun.push({id,text:own,upto:ledgerActN});      // the acts that wait would wipe it at once too
+    await act(read); const own=$(id).textContent; say(own); ledgerActSaid.push({id,text:own});      // an act writes its note whole
     return true; }
   catch(e){ not(`${what} failed: ${e&&e.message||e}`); return false; }
-  finally{ ledgerActDone++; if(ledgerStorePending) scheduleLedgerStore(); else if(!ledgerStoreTimer&&!ledgerStoreSaving&&ledgerStoreState==="ready") ledgerPendingClear([[LEDGER_TAB]]); }      // an act that saved nothing leaves no unsaved edit
+  finally{ ledgerActDone++; ledgerToldAll(); if(ledgerStorePending) scheduleLedgerStore();
+    else if(!ledgerStoreTimer&&!ledgerStoreSaving&&ledgerStoreState==="ready"){ ledgerPendingClear([[LEDGER_TAB]]);      // an act that saved nothing leaves no unsaved edit
+      if(came&&ledgerSay) storeNote(ledgerLine+" · read since, nothing of the ledger written to it"+ledgerSay,true); } }      // what its read set aside is told now, and by the next save again
 }); }
-// what an act that does not wait says (Record fill, Dedupe, the leg audit), a refusal included, while others wait for the store:
-// their words take its place, so it is said again after them; the last of these alone, as where nothing waits
-let ledgerNotedN=0;
-function ledgerNoted(t){ const n=$("ledgerNote"), my=++ledgerNotedN, after=()=>my!==ledgerNotedN?0:ledgerActN>ledgerActDone?ledgerActs.then(after):n.textContent.includes(t)||(n.textContent+=" · "+t); n.textContent=t; if(ledgerActN>ledgerActDone) ledgerActs.then(after); }
 async function ledgerStoreFirst(){
   await ledgerNeed(ledgerFound); await ledgerBooted; if(!ledgerStoreHere()) return;
   if(ledgerStoreSaving) await new Promise(r=>{ ledgerTurn=r; });
   ledgerStoreSaving=true;
-  try{ const {h}=await ledgerReadMerge({k:1,changed:0}); ledgerSeenHead=ledgerHeadId(h); ledgerStoreState="ready"; }
+  try{ const {h,d}=await ledgerReadMerge({k:1,changed:0}); ledgerSeenHead=ledgerHeadId(h); ledgerStoreState="ready"; return d; }
   catch(e){ if(!e.asideFailed){ ledgerUnreadSet(e); storeNote("store: could not be read"); } throw e; }
   finally{ ledgerStoreSaving=false; }
 }

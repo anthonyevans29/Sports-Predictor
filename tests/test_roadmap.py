@@ -168,7 +168,8 @@ def test_lanes_data_is_the_print_as_data_with_no_eta_for_an_undated_lane(tmp_pat
                                                                  "inferred-layer",        # addendum 375 item 3(c)
                                                                  "mlb-successor",         # addendum 632 item 5: earliest_live null
                                                                  "nfl-2027",              # addendum 731 item 1(l): earliest_live null
-                                                                 "record-tools"}          # addendum 864 item 2: tooling, earliest_live null
+                                                                 "record-tools",          # addendum 864 item 2: tooling, earliest_live null
+                                                                 "cockpit-host-word"}     # addendum 876 item 2(b): a cure, earliest_live null
     # ncaa: since ARCHITECT 2026-11-09 09:35 ET, addendum 302 item 3, the one run's step done on the #79 console and the
     # two on-PASS steps cleared by the FAIL; ARCHITECT 2026-11-09 12:50 ET, addendum 309 item 3(1): state "to declare"
     # with ONE dated step, the 2027 candidate's declaration due 2027-02-01 (owner architect): its next step
@@ -334,6 +335,7 @@ BROKEN = [
 # ARCHITECT 2026-12-03 08:12 ET, addendum 632 item 5: lane mlb-successor on #1231, "competitions MLB".
 # ARCHITECT 2026-12-18 09:09 ET, addendum 731 item 1(l): lane nfl-2027 on #780; the order names no competitions.
 # ARCHITECT 2026-12-31 13:50 ET, addendum 864 item 2: lane record-tools on #1445, tooling for no competition.
+# ARCHITECT 2027-01-01 18:21 ET, addendum 876 item 2(b): lane cockpit-host-word on #1448; the order names no code.
 RULED_COMPETITIONS = {"unl": ["UNL"], "pd": ["PD"], "leagues": ["PD", "SA", "BL1", "FL1", "ELC"], "ncaa": ["NCAA"],
                       "nhl": ["NHL"], "cups": ["CL", "EFL", "UEL"], "nfl-qb": ["NFL"], "nfl-v2": ["NFL"],
                       "nfl-confirm": ["NFL"], "mlb-pitchers": ["MLB"], "pl-availability": ["PL"],
@@ -345,7 +347,8 @@ RULED_COMPETITIONS = {"unl": ["UNL"], "pd": ["PD"], "leagues": ["PD", "SA", "BL1
                       "mlb-retire": ["MLB"],   # addendum 472 item 1: competitions ["MLB"]
                       "mlb-successor": ["MLB"],   # addendum 632 item 5: competitions MLB
                       "nfl-2027": None,   # addendum 731 item 1(l): the order names no competitions, so none is set
-                      "record-tools": None}   # addendum 864 item 2: tooling, no competition
+                      "record-tools": None,   # addendum 864 item 2: tooling, no competition
+                      "cockpit-host-word": None}   # addendum 876 item 2: soccer on the page, no code named, so none is set
 
 
 def test_each_lane_carries_the_ruled_competitions():
@@ -1608,3 +1611,29 @@ def test_the_real_roadmap_appends_lane_record_tools_with_its_three_dated_steps()
         lines, _ = rm.report(date(2026, 12, 31))
         nxt = [x for x in lines if x.startswith("  next: the register of the standing rules, one PR:")]
         assert len(nxt) == 1 and nxt[0].endswith(" · code · due 2027-01-11 · in 11 days")
+
+
+def test_the_real_roadmap_appends_lane_cockpit_host_word_with_its_one_dated_step():
+    """ARCHITECT 2027-01-01 18:21 ET, addendum 876 item 2(b), in part, verbatim: "ONE SMALL PR OF ITS OWN, above the
+    history page (59 item 5): a reviewable head by Mon 2027-01-04 12:00 ET" and "the step goes onto the roadmap with
+    #1448, in your next roadmap PR." A cure of the Cockpit's page: no model, no competition named, no earliest_live.
+    The lane stands after record-tools; a later lane may append after it."""
+    doc = _real()
+    names = [x["lane"] for x in doc["lanes"]]
+    assert names.count("cockpit-host-word") == 1 and names.index("cockpit-host-word") > names.index("record-tools")
+    ln = _lane(doc, "cockpit-host-word")
+    assert (ln["issue"], ln["registry_id"], ln["earliest_live"]) == (1448, None, None)
+    assert "competitions" not in ln
+    step = ln["steps"][0]
+    assert step["what"].startswith("the cure, one small PR of its own: ")
+    assert (step["owner"], step["due"]) == ("code", "2027-01-04")
+    for part in ("holds on the same two teams, home and away, at any start, within the files that are loaded.",
+                 "a reviewable head by Mon 2027-01-04 12:00 ET, merged after the tag is cut.",
+                 "the step goes onto the roadmap with #1448, in your next roadmap PR."):
+        assert ln["live_needs"].count(part) == 1, part
+    assert ln["vs_close"].startswith("n/a: no model; the lane prices nothing")
+    assert rm.validate(doc) == []
+    if not step["done"]:                                 # the step open: the lane's next line
+        lines, _ = rm.report(date(2027, 1, 2))
+        nxt = [x for x in lines if x.startswith("  next: the cure, one small PR of its own: ")]
+        assert len(nxt) == 1 and nxt[0].endswith(" · code · due 2027-01-04 · in 2 days")

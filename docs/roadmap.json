@@ -1561,6 +1561,25 @@
       "live_needs": "ARCHITECT 2026-12-31 13:50 ET, addendum 864 item 2, verbatim: \"2. DEV 1 — THREE THINGS, THREE SMALL PRs, in this order, begun once v1.6.17 is deployed and its records are in. One Issue for the three, a lane; and three dated steps on the roadmap, by a roadmap PR, since a dated order needs both. They are read-only code under the stop rule.\" Item 2(b), verbatim in part: \"(b) ITS SEED IS MINE: by Mon 2027-01-04 I post what I hold as in force, by addendum and item, with my answer to your wider read (826 item 6), whose twenty orders get their home by it.\" Item 2(e), verbatim: \"(e) NOT BUILT: a summary of each addendum written by hand. A second telling of a ruling drifts from the first, and the index's line is the header's own words.\" Tooling, not a model: the lane is done when its three steps are done, and no model goes live from it. Each due date is the day of a reviewable head, 12:00 ET.",
       "vs_close": "n/a: no model; the lane prices nothing (addendum 864 item 2: read-only code)",
       "moved": []
+    },
+    {
+      "lane": "cockpit-host-word",
+      "title": "The Cockpit: the host's word that a soccer game is held or off holds on the live page (a cure, no model)",
+      "issue": 1448,
+      "registry_id": null,
+      "state": "to declare",
+      "steps": [
+        {
+          "what": "the cure, one small PR of its own: for soccer and for the laptop's rows alone, the host's word that a game is held or off holds on the same two teams at any start (ARCHITECT 2027-01-01 18:21 ET, addendum 876 items 2(a) and 2(b))",
+          "owner": "code",
+          "due": "2027-01-04",
+          "done": null
+        }
+      ],
+      "earliest_live": null,
+      "live_needs": "ARCHITECT 2027-01-01 18:21 ET, addendum 876 item 2, verbatim in part: \"(a) FORM (b). For soccer alone and for the laptop's rows alone, the host's word, its hold and its word that a game is off alike, holds on the same two teams, home and away, at any start, within the files that are loaded. A later list of the host's lifts it, as today.\" \"(b) ONE SMALL PR OF ITS OWN, above the history page (59 item 5): a reviewable head by Mon 2027-01-04 12:00 ET, merged after the tag is cut.\" \"DEV 1: the step goes onto the roadmap with #1448, in your next roadmap PR.\" A cure on the Cockpit's page, not a model: the lane is done when its step is done, and no model goes live from it. The due date is the day of a reviewable head, 12:00 ET. It merges after v1.6.17's tag is cut.",
+      "vs_close": "n/a: no model; the lane prices nothing (addendum 876 item 2: a cure of the page)",
+      "moved": []
     }
   ]
 }

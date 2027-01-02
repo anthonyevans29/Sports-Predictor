@@ -53,6 +53,18 @@ def test_fit_is_train_only_over_the_declared_grid_and_ties_go_to_v1():
     assert (sel["c_mult"], sel["k_mult"]) == (1.0, 1.0)
 
 
+@pytest.fixture
+def no_ruled_line(tmp_path, monkeypatch):
+    """An invented table (addendum 857 item 1(f)): no line the repository's table is given rules an id here; and the
+    provider's adapter cannot be built."""
+    from src.adapters.api_football import APIFootballAdapter
+    from src.ingestion import intl_venues as iv
+    monkeypatch.setattr(APIFootballAdapter, "__init__", lambda self, *a, **k: pytest.fail("the real adapter was built"))
+    path = tmp_path / "lines.json"
+    path.write_text(json.dumps({"lines": []}))
+    monkeypatch.setattr(iv, "LINES_PATH", path)
+
+
 def _world(tmp_path):
     from src.db.database import init_db, session_scope
     from src.db.schema import Competition, Match, MatchStatus, Sport, Team
@@ -84,7 +96,7 @@ def _world(tmp_path):
     return save, ids
 
 
-def test_venue_sync_route_b_derives_v3_and_plans(tmp_path):
+def test_venue_sync_route_b_derives_v3_and_plans(tmp_path, no_ruled_line):
     from src.db.database import session_scope
     from src.db.schema import IntlMatchVenue
     from src.ingestion import intl_venues as iv
@@ -96,9 +108,11 @@ def test_venue_sync_route_b_derives_v3_and_plans(tmp_path):
         calls = []
 
         def _get(self, path, params):
-            self.calls.append(params["country"])
             served = {"Germany": [{"id": 9001, "country": "Germany"}, {"id": 9002, "country": "Germany"}],
                       "France": [{"id": 9003, "country": "France"}]}
+            if "id" in params:                  # 480 item 1(b): the by-id answer names the same country
+                return {"response": [v for vs in served.values() for v in vs if v["id"] == params["id"]]}
+            self.calls.append(params["country"])
             return {"response": served.get(params["country"], [])}
 
     vd = tmp_path / "venues"
@@ -139,7 +153,7 @@ def test_repo_declaration_v2_on_v1s_test_set():
     assert "interpretation, stated so it can be" in doc and "c_mult" in doc and "k_mult" in doc
 
 
-def test_venue_payload_with_none_fields_does_not_crash(tmp_path):
+def test_venue_payload_with_none_fields_does_not_crash(tmp_path, no_ruled_line):
     """REGRESSION (laptop, 2026-10-02): intl-venue-sync crashed at
     intl_venues.py:112 — Counter.update(dict) adds the dict's VALUES as counts,
     so a served venue with a None field (capacity, address, image ...) raised

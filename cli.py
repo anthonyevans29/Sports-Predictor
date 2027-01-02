@@ -2337,19 +2337,34 @@ def intl_home_abroad_receipt_cmd(since, out_path):
 @click.option("--from-dir", "save_dir", required=True, help="The intl-sync --save directory (venue ids, 0 calls).")
 @click.option("--venues-dir", default=None, help="Save (and replay) the /venues responses here (never under data/).")
 @click.option("--plan", "plan_only", is_flag=True, help="Print the route-B call count; fetch nothing, write nothing.")
-@click.option("--max-calls", default=230, show_default=True, help="Refuse a plan needing more /venues calls.")
-def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls):
+@click.option("--max-calls", default=230, show_default=True, help="Refuse a plan needing more /venues?country calls "
+              "(the by-id calls are not in the plan).")
+@click.option("--by-id-dir", default=None, help="Where the by-id answers are kept and read (default: the folder by_id "
+              "under --venues-dir; never under data/).")
+@click.option("--max-by-id-calls", default=60, show_default=True, help="At most this many by-id calls a run, for the "
+              "grounds of fixtures still to come, of new rows and of rows an earlier run stored as not asked, the "
+              "soonest kickoff first; last, for a ruled ground listed under several countries, to choose the one to "
+              "store. The rest wait for the next run, a flag kept at its ground until then.")
+def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls, by_id_dir, max_by_id_calls):
     """intl-neutral-v3 INGEST (intl-elo-v2 (b), ARCHITECT 2026-10-02): venue ids
     from the saved /fixtures, /venues?country=<home country> per distinct home
     country (route B), neutral_v3 = venue country != home country into
-    intl_match_venue (derived, labelled; never a provider fact). Take the
+    intl_match_venue (derived, labelled; never a provider fact). THE RULED
+    TABLE (addendum 480 item 1; src/ingestion/intl_venue_lines.json) decides a
+    venue it has a line for; elsewhere the stored country stands only where the
+    provider's by-id answer names the same one, else the flag is unknown. Not
+    asked is no news: a row keeps its flag at its ground until that answer is
+    there (addendum 857 item 1(a)). A played fixture's flag moves only by
+    intl-venue-override --apply; the first flag at a ground alone is this
+    step's, also after the kickoff, and each is named (item 1(b)). Take the
     .backup first. Upsert, never deletes."""
     from src.db.database import init_db
     from src.ingestion import intl_venues as iv
 
     init_db()   # additive: creates intl_match_venue if missing
     try:
-        r = iv.sync(save_dir, venues_dir=venues_dir, plan_only=plan_only, max_calls=max_calls)
+        r = iv.sync(save_dir, venues_dir=venues_dir, plan_only=plan_only, max_calls=max_calls, by_id_dir=by_id_dir,
+                    max_by_id_calls=max_by_id_calls)
     except iv.VenueError as e:
         click.echo(str(e))
         raise SystemExit(2)
@@ -2359,9 +2374,25 @@ def intl_venue_sync_cmd(save_dir, venues_dir, plan_only, max_calls):
                f"· /venues?country calls {p['calls']}")
     if plan_only:
         return
-    click.echo(f"  provider calls this run {r['calls']} · venues resolved {r['venues_resolved']} · /venues keys "
-               "(law 1): " + ", ".join(sorted(r["venue_keys"])))
+    click.echo(f"  /venues?country calls this run {r['calls']} · venues resolved {r['venues_resolved']} · /venues "
+               "keys (law 1): " + ", ".join(sorted(r["venue_keys"])))
     click.echo("  neutral_v3: " + " · ".join(f"{k} {v}" for k, v in sorted(r["neutral_v3"].items())))
+    # 431 item 2(c): "sync() counts those rows on a line of their own"; every count prints at 0 too (law 2)
+    q, c = r["by_id"], r["table"]
+    click.echo(f"  by-id answers (480 item 1(b)): grounds with one kept {q['kept']} · /venues?id calls this run "
+               f"{q['calls']} · grounds to ask still without one {q['not_asked']} · games unknown until it is there "
+               f"{c['unasked']} (with a known flag at another ground before {c['unasked_was_known']})"
+               + (f" · NOT ALL ASKED: {q['stopped']}" if q["stopped"] else ""))
+    if q["unread"]:
+        click.echo(f"  SAVED ANSWERS THAT CANNOT BE READ, passed over (move each aside and re-run): "
+                   + ", ".join(q["unread"]))
+    click.echo("  kept as stored, no by-id answer for their ground yet (857 item 1(a)): games still to come "
+               f"{c['to_come_not_asked']} · played {c['played_not_asked']}")
+    click.echo(f"  the ruled venue table: {r['lines']} lines · games still to come changed at once {c['to_come']} · "
+               f"played games: pending intl-venue-override --apply {c['played_pending']} · a first flag at their "
+               f"ground written after the kickoff (857 item 1(b)) {c['finished']}")
+    for mid, before, after in r["finished"]:
+        click.echo(f"    - match {mid} · neutral_v3 {before} -> {after}")
     click.echo(f"  RULE: {iv.NEUTRAL_V3_RULE}")
 
 
@@ -2418,6 +2449,84 @@ def intl_venue_resolve_cmd(save_dir, venues_dir, aliases_path, plan_only, max_ca
     click.echo(f"  home-country spellings with no exact venue-country match ({len(sp)}; alias candidates for a ruling, "
                "never auto-mapped): " + (", ".join(sp[:40]) + (" …" if len(sp) > 40 else "") if sp else "none"))
     click.echo(f"  RULE: {iv.RESOLVE_RULE}")
+
+
+@cli.command("intl-venue-override")
+@click.option("--db", "db", default=None,
+              help="A .backup copy of the database OUTSIDE data/ (law 5; addendum 346's fence, as intl-elo-confirm "
+                   "--db): the dry run reads the copy, opened mode=ro + immutable=1, never created, refused under "
+                   "data/, as the app's configured database, when missing, or with a -wal/-shm/-journal beside it; "
+                   "its path and sha256 are printed. Never with --apply.")
+@click.option("--venues-dir", default="exports/intl_venues", show_default=True,
+              help="The saved /venues?country answers (intl-venue-sync --venues-dir): which ids name different "
+                   "grounds. A dry run says so when there are none; --apply is refused.")
+@click.option("--by-id-dir", default=None,
+              help="The kept by-id answers (venue_id_<id>.json, as intl-venue-by-id --out-dir keeps them). Default: "
+                   "the folder by_id under --venues-dir.")
+@click.option("--apply", "apply_", is_flag=True,
+              help="Write the re-derived neutral_v3 to the app's database (on the host, by the architect's block, "
+                   "after the tag and a .backup). Refused with --db, when the confirmation cohort cannot be read, when "
+                   "more than two cohort fixtures move, when no saved country answer is there, and while a row "
+                   "reads as not asked (its ground needs a by-id answer and none is kept). Without it nothing is "
+                   "written: the receipt only.")
+def intl_venue_override_cmd(db, venues_dir, by_id_dir, apply_):
+    """THE RULED VENUE TABLE (ARCHITECT 2026-11-23, addendum 480 item 1; 160 item 2's keyed override): re-derives
+    neutral_v3 for every intl_match_venue row with a venue id or a flag from its stored countries, the ruled lines
+    (src/ingestion/intl_venue_lines.json) and the answers kept on this machine, and prints the receipt: the lines, the
+    ids where the condition fails and no line rules them, and every row whose neutral_v3 changes, with its flag before
+    and after, by competition-season, the confirmation cohort's fixtures among them named (more than two: STOP, to the
+    architect). It asks the provider nothing (intl-venue-by-id does) and reads no score. The stored venue_country stays
+    the provider's; the rule names the line, or the cause of an unknown. The receipt holds the provider's rows, so it goes
+    to the architect and never on an Issue or a PR (480 item 2). A DRY RUN unless --apply."""
+    from src.ingestion import intl_venues as iv
+
+    try:
+        if db is None:
+            r = iv.rederive(apply=apply_, venues_dir=venues_dir, by_id_dir=by_id_dir)
+        else:
+            if apply_:
+                raise iv.OverrideRefused("--apply writes the app's database and never a copy: --apply with --db is "
+                                         "refused; nothing read, nothing written")
+            from sqlalchemy.exc import DBAPIError as _DBAPIError
+
+            from src.walters import intl_shadow as us
+            from src.walters import mlb_pitchers_gate as _mpg
+            try:
+                copy = us.check_copy(db)
+                try:
+                    sha_before = us.copy_sha256(copy)
+                except OSError as err:
+                    raise iv.OverrideRefused(f"--db {copy}: the copy could not be hashed ({err!r}); nothing read, "
+                                             "nothing written")
+                click.echo(f"--db {copy} · sha256 {sha_before} · a .backup copy, opened "
+                           f"{_mpg.COPY_URI_QUERY.lstrip('?')} (the app's database is not read)")
+                try:
+                    with _mpg.readonly_session(copy) as _s:
+                        r = iv.rederive(s=_s, venues_dir=venues_dir, by_id_dir=by_id_dir)
+                        try:                                   # only the two checks after the read (#940 item 2)
+                            sha_after = us.copy_sha256(copy)
+                            sides_after = us.copy_sidecars(copy)
+                        except OSError as err:
+                            raise iv.OverrideRefused(f"--db {copy}: the copy could not be re-read after the read "
+                                                     f"({err!r})")
+                except _DBAPIError as err:
+                    raise iv.OverrideRefused(f"--db {copy}: the copy could not be read ({err.orig!r})")
+            except us.ShadowRefused as e:
+                raise iv.OverrideRefused(str(e)) from None
+            if sides_after:
+                raise iv.OverrideRefused(f"--db {copy} changed during the read: {', '.join(sides_after)} appeared "
+                                         "beside it, which immutable=1 ignores; the receipt is not tied to the copy")
+            if sha_after != sha_before:
+                raise iv.OverrideRefused(f"--db {copy} changed during the read (sha256 {sha_before[:16]}… before, "
+                                         f"{sha_after[:16]}… after): the receipt is not tied to the printed copy")
+    except iv.OverrideRefused as e:
+        if e.result is not None:                       # the rows it would have changed, written nowhere
+            for line in iv.rederive_lines(e.result):
+                click.echo(line)
+        click.echo(f"REFUSED: {e}")
+        raise SystemExit(2)
+    for line in iv.rederive_lines(r):
+        click.echo(line)
 
 
 @cli.command("intl-venue-by-id")

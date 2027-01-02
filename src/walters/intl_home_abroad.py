@@ -21,7 +21,10 @@ Definitions (law 1: read from src/db/schema.py and src/ingestion/intl_venues.py)
   fixtures both count (an upcoming fixture with a known venue is evidence);
 - "outside the team's country" = intl_match_venue.neutral_v3 IS TRUE, which
   the ingest derives as norm(venue country) != norm(home team's country)
-  (NEUTRAL_V3_RULE). Share = abroad / known (neutral_v3 not NULL);
+  (NEUTRAL_V3_RULE). Share = abroad / known (neutral_v3 not NULL). The venue
+  country printed is the one the flag was derived from: the ruled line's as the
+  row's own rule names it (intl_venues.ruled_country; ARCHITECT 2026-11-23,
+  addendum 480 item 1), never the table as it is now, else the stored one;
 - unknown venue (law 4) = no intl_match_venue row, or neutral_v3 NULL: never
   in the share's denominator, always counted and labelled per team.
 
@@ -51,6 +54,7 @@ def receipt(s, since: datetime = DEFAULT_SINCE) -> dict:
 
     from src.db.schema import Competition, IntlMatchVenue, Match, Team
     from src.ingestion.intl_history import CODE_BY_NAME
+    from src.ingestion.intl_venues import ruled_country
 
     codes = tuple(dict.fromkeys(code for _, code in CODE_BY_NAME))
     comps = {c.id: c.code for c in s.execute(select(Competition).where(Competition.code.in_(codes))).scalars()}
@@ -107,7 +111,7 @@ def receipt(s, since: datetime = DEFAULT_SINCE) -> dict:
         if v.neutral_v3:
             p["abroad"] += 1
             p["abroad_finished" if st == "finished" else "abroad_upcoming"] += 1
-            p["venue_countries"][v.venue_country or "(venue country not stored)"] += 1
+            p["venue_countries"][ruled_country(v.rule) or v.venue_country or "(venue country not stored)"] += 1
 
     rows = []
     for tid, p in per.items():
@@ -145,7 +149,8 @@ def format_receipt(r: dict, run_at: datetime | None = None) -> str:
            f"competitions: {', '.join(r['competitions']) or 'none stored'}",
            f"listed-home games kicking off >= {r['since']:%Y-%m-%d} (finished + upcoming; never-played left out: "
            + (", ".join(f"{k} {v}" for k, v in sorted(r["excluded_status"].items())) or "none") + ")",
-           "abroad = intl_match_venue.neutral_v3 TRUE (venue country != home team's country, NEUTRAL_V3_RULE); "
+           "abroad = intl_match_venue.neutral_v3 TRUE (venue country, the ruled line's where one decides the row, != "
+           "home team's country, NEUTRAL_V3_RULE); "
            "share = abroad / known; unknown venue (neutral_v3 NULL or no venue row) is EXCLUDED from the share "
            "and counted (law 4).",
            "No home-abroad list is produced here: the list is ruled by name from this receipt (ruling (3)).",

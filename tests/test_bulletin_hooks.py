@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from tests.test_closing_runs import (  # noqa: F401  (box is a fixture)
-    NOW, REAL_PUSH, at, box, c, call_pages, mc, receipts, runs)
+    NOW, REAL_PUSH, REAL_QUEUE, at, box, c, call_pages, mc, receipts, runs)
 from tests.test_slate_run import NFL_FILE, PAGE, et, slate_pages, slates, the_day, tick
 
 pytestmark = pytest.mark.usefixtures("nfl_market_only_off")
@@ -56,12 +56,14 @@ def bulletin_lines():
 
 
 def watch_push(box, monkeypatch, seen, fam="NFL"):
-    """push_mirror, recording what exports/bulletins/<fam>/2026-10-11/ held when it was called."""
-    def push(label="closing"):
+    """The closing's publication (since 736 item 3: mirror_queue, the snapshot under the lock that the push carries),
+    recording what exports/bulletins/<fam>/2026-10-11/ held when it was taken."""
+    def queue(label="closing"):
         seen.append((label, pairs(box, fam)))
         box.pushes.append(label)
-        return {"exit": 0, "tail": ["pushed"]}
-    monkeypatch.setattr(mc, "push_mirror", push)
+        return {"queued": f"{len(box.pushes):020d}-{label}", "files": 1, "bulletins": len(pairs(box, fam)),
+                "skipped": 0}
+    monkeypatch.setattr(mc, "mirror_queue", queue)
 
 
 def test_the_hooks_write_where_the_mirror_reads():
@@ -81,7 +83,7 @@ def test_6e_a_closing_run_writes_the_pair_before_the_push(real, monkeypatch, cap
     assert mc.run("NFL", start=at(35), now=NOW) == 0
     r = runs("NFL")[-1]
     assert seen == [("closing", NFL_PAIRS)]                                  # the pair BEFORE the push
-    assert r["exit"] == 0 and r["push"]["exit"] == 0 and "failed" not in r
+    assert r["exit"] == 0 and r["mirror"]["queued"] and "failed" not in r
     assert r["bulletin"]["exit"] == 0 and r["bulletin"]["command"] == (
         f"python cli.py bulletin --closing-file {NFL_CLOSING} --out-dir exports/bulletins")
     assert "bulletin_failed" not in r and "bulletin_refused" not in r and "bulletin_failure_notification" not in r
@@ -94,7 +96,8 @@ def test_6e_a_closing_run_writes_the_pair_before_the_push(real, monkeypatch, cap
     # the render's console is passed through as it printed it (its path and URL lines), then the push line, unchanged
     assert "  BULLETIN NFL closing: 8 file(s) written from closing_NFL_2026-10-11T1700Z.json" in out
     assert out.count("    no mirror URL: --out-dir is not the mirror's subtree") == 8   # the checkout is not this repo
-    assert "· exports mirror (laptop, closing): exit 0 pushed" in out
+    assert "· exports mirror (laptop, closing): queued 00000000000000000001-closing (1 file(s), 8 bulletin(s)); " \
+        "pushed once the lock is released" in out
     assert out.index("BULLETIN NFL closing") < out.index("· exports mirror (laptop, closing)")
     md = (real.repo / "exports" / "bulletins" / "NFL" / "2026-10-11" / NFL_PAIRS[0]).read_text()
     assert md.startswith("# ") and bulletin.FOOTER.split(".")[0] in bulletin.display_text(md)
@@ -114,7 +117,7 @@ def test_6e_a_render_failure_leaves_exit_0_receipts_bulletin_failed_notifies_and
     assert r["bulletin_failure_notification"]["text"] == text and real.notes[-1] == text
     assert r["bulletin_failure_notification"]["channel"] == "card+screen"
     assert [p["title"] for p in real.pages] == ["NFL closing 13:00 ET", "NFL closing"]   # the page, then the notice
-    assert real.pushes == ["closing"] and r["push"]["exit"] == 0                          # the push proceeds
+    assert real.pushes == ["closing"] and r["mirror"]["queued"]                          # the push proceeds
     assert r["closing_file"]["file"] == NFL_CLOSING and "closing_file_failed" not in r
     assert mc.watch(now=NOW + timedelta(minutes=1), families=("NFL",)) == 0
     assert len(runs("NFL")) == 1 and len(call_pages(real)) == 1 and len(bulletin_lines()) == 1   # not run again
@@ -132,7 +135,7 @@ def test_a_refusal_is_receipted_bulletin_refused_notified_and_the_push_proceeds(
     assert r["bulletin"]["exit"] == 2 and r["bulletin"]["error"].startswith("BULLETIN REFUSED NFL closing: ")
     assert {x["pattern"] for x in bulletin_lines()[-1]["bulletin_refused"]} == {"contract_count"}
     assert real.notes[-1] == f"{HEAD} REFUSED (exit 2, {NFL_CLOSING}) · not run again\nmachine: laptop"
-    assert seen == [("closing", [])] and r["push"]["exit"] == 0               # nothing written; the push proceeds
+    assert seen == [("closing", [])] and r["mirror"]["queued"]               # nothing written; the push proceeds
 
 
 def test_a_timeout_is_a_failure_and_the_push_proceeds(real, monkeypatch):
@@ -144,7 +147,7 @@ def test_a_timeout_is_a_failure_and_the_push_proceeds(real, monkeypatch):
     assert r["bulletin"]["error"] == "timed out after 0.01s (killed)"
     assert real.notes[-1] == (f"{HEAD} FAILED (timed out after 0.01s (killed), {NFL_CLOSING}) · not run again\n"
                               "machine: laptop")
-    assert real.pushes == ["closing"] and r["push"]["exit"] == 0
+    assert real.pushes == ["closing"] and r["mirror"]["queued"]
 
 
 def test_an_exception_at_the_boundary_never_reaches_the_run(box, monkeypatch):
@@ -166,7 +169,7 @@ def test_an_exit_2_without_the_renders_refusal_line_is_a_failure(real, monkeypat
     assert r["exit"] == 0 and r["bulletin"]["exit"] == 2 and r["bulletin_failed"] is True and "bulletin_refused" not in r
     assert "can't open file" in r["bulletin"]["error"]
     assert real.notes[-1] == f"{HEAD} FAILED (exit 2, {NFL_CLOSING}) · not run again\nmachine: laptop"
-    assert real.pushes == ["closing"] and r["push"]["exit"] == 0
+    assert real.pushes == ["closing"] and r["mirror"]["queued"]
 
 
 def test_a_usage_error_exit_2_is_a_failure_and_the_guards_line_a_refusal(box, monkeypatch):
@@ -189,7 +192,7 @@ def test_a_notice_that_raises_never_reaches_the_run_and_the_push_proceeds(box, m
     assert mc.run("NFL", start=at(35), now=NOW) == 0
     r = runs("NFL")[-1]
     assert r["exit"] == 0 and r["bulletin_failed"] is True and "failed" not in r
-    assert box.pushes == ["closing"] and r["push"]["exit"] == 0
+    assert box.pushes == ["closing"] and r["mirror"]["queued"]
 
 
 # a stand-in cli.py: it starts a long-lived process of its own, writes that pid to its last argument, prints a verdict
@@ -298,13 +301,24 @@ def test_the_mlb_closing_takes_the_same_hook_and_its_push_lands_under_laptop_bul
 
 
 def test_the_push_names_this_machines_role(box, monkeypatch):
-    """push_mirror (the real one) runs exports_mirror.py push with --role from SP_EXPORTS_MIRROR_ROLE: laptop on the
-    laptop, so the kept subtree goes to laptop/bulletins/ (exports_mirror.bulletin_plan's <role>/bulletins/<rel>)."""
+    """The closing's publication carries the role from SP_EXPORTS_MIRROR_ROLE: laptop on the laptop, so the kept
+    subtree goes to laptop/bulletins/ (exports_mirror.bulletin_plan's <role>/bulletins/<rel>). Since 736 item 3 the
+    closing queues it (the real mirror_queue: a snapshot whose manifest names the role, the publisher pushing it as
+    that role) and install-push alone runs `exports_mirror.py push --role <role> --label install`."""
+    (box.repo / "exports" / "bulletins" / "NFL" / "2026-10-11").mkdir(parents=True)
+    (box.repo / "exports" / "bulletins" / "NFL" / "2026-10-11" / "301_x_closing.md").write_text("# x\n")
+    q = REAL_QUEUE("closing")
+    assert q["queued"] and q["bulletins"] == 1
+    man = exports_mirror._read_manifest(exports_mirror.pending_root() / exports_mirror.PENDING_Q / q["queued"])
+    assert man["role"] == "laptop" and man["label"] == "closing" and list(man["bulletins"]) == [
+        "bulletins/NFL/2026-10-11/301_x_closing.md"]
     got = []
-    monkeypatch.setattr(mc.subprocess, "run", lambda argv, **k: got.append(argv) or subprocess.CompletedProcess(
+    monkeypatch.setattr(mc.subprocess, "run", lambda argv, **k: got.append((argv, k)) or subprocess.CompletedProcess(
         argv, 0, "pushed\n", ""))
     assert REAL_PUSH()["exit"] == 0
-    assert got[0][-4:] == ["--role", "laptop", "--label", "closing"]
+    assert got[0][0][-5:] == ["push", "--role", "laptop", "--label", "install"]
+    assert got[0][1]["timeout"] == mc.INSTALL_PUSH_TIMEOUT_S == (
+        exports_mirror.SNAPSHOT_LOCK_WAIT_S + mc.MIRROR_TIMEOUT_S + 15)          # the push's own DB-lock wait, then it
 
 
 # ===================================================================================== the slate stage ==
@@ -315,11 +329,12 @@ def test_the_slate_hook_runs_after_the_link_and_before_the_push(real, monkeypatc
     the_day(real, monkeypatch)
     seen = []
 
-    def push(label="closing"):
+    fake_queue = mc.mirror_queue
+
+    def push(label="closing"):        # the publication's snapshot (736 item 3), which the push carries
         seen.append((label, pairs(real, "NFL", "2026-10-18"), (real.repo / NFL_FILE).is_file()))
-        real.pushes.append(label)
-        return {"exit": 0, "tail": ["pushed"]}
-    monkeypatch.setattr(mc, "push_mirror", push)
+        return fake_queue(label)
+    monkeypatch.setattr(mc, "mirror_queue", push)
     assert tick(et(7, 0)) == 0
     (s,) = slates()
     assert s["exit"] == 0 and s["bulletin"]["exit"] == 0 and "failed" not in s

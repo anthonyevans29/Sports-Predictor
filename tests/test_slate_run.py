@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from tests.test_closing_runs import (  # noqa: F401  (box is a fixture)
-    MACHINE, box, c, dp, hold_lock, make_db, mc, receipts, row, runs)
+    MACHINE, box, c, dp, hold_lock, lock_free, make_db, mc, receipts, row, runs)
 
 # addendum 214: this module pins the Desk chain on NFL rows (sizing, orders, legs, pages), which still runs under NFL
 # market-only; it runs with the rule off, as main ran it (tests/test_nfl_market_only_214.py pins the rule on).
@@ -475,12 +475,18 @@ def test_a_file_without_desk_calls_fails(box, monkeypatch):
 
 
 def test_a_failed_push_fails_the_attempt_and_pages_no_slate(box, monkeypatch):
+    """739 item 2 Q2: "a failed push still fails the attempt and pages its RUN BY HAND line": the publisher runs once
+    the lock is released, and its failure is the attempt's, notified once (the publisher's notice IS that line); the
+    receipt line comes after the lock's release too."""
     the_day(box, monkeypatch)
-    monkeypatch.setattr(mc, "push_mirror", lambda label="closing": box.pushes.append(label) or {"exit": 1,
-                                                                                            "tail": ["rejected"]})
+    box.publish_rc = 1
     assert tick(et(7, 0)) == mc.NOTIFIED
     assert slates()[0]["failed"] == "push" and box.pushes == ["slate"] and slate_pages(box) == []
     assert box.notes == [f"SLATE NFL FAILED: mirror push (exit 1) — RUN BY HAND: {BLOCK} · attempt 1/3\n{MACHINE}"]
+    assert [(x["unit"], x["lock_free"]) for x in box.publishes] == [("slate", True)] and box.queue_locks == [False]
+    assert box.receipt_locks[-1] is True                                  # the slate's line, after the lock's release
+    assert slates()[0]["outcomes"] == {"generated": "slate file linked", "mirrored": "failed (exit 1)",
+                                       "notified": "not paged"}
     # As built, in addendum 133 item 3(a)'s order (the link, THEN the push, THEN the page): the push comes after the
     # link, so a push that fails leaves the checked file standing in exports/ (the docs say so). RULED (ARCHITECT
     # 2026-10-18, addendum 134 item 1(i)): "the checked file stands in exports/ (it passed; the next push carries it;
@@ -533,20 +539,29 @@ def test_a_passing_attempt_links_the_kept_export_into_exports_then_pushes_then_p
         (k,) = (box.repo / "logs").glob("*-nfl-slate.nfl_predictions_2026-10-18.json")
         return k
 
-    def push(label="closing"):
-        events.append(("push", label, os.path.samefile(f, kept())))
-        box.pushes.append(label)
-        return {"exit": 0, "tail": ["pushed"]}
+    fake_queue, fake_publish = mc.mirror_queue, mc.mirror_publish
+
+    def queue(label="closing"):
+        events.append(("queue", label, os.path.samefile(f, kept()), lock_free()))
+        return fake_queue(label)
+
+    def publish(jobs, unit="closing", say=None):
+        events.append(("push", unit, os.path.samefile(f, kept()), lock_free()))
+        return fake_publish(jobs, unit, say)
 
     def page(title, body, priority="default"):
-        events.append(("page", title, os.path.samefile(f, kept())))
+        events.append(("page", title, os.path.samefile(f, kept()), lock_free()))
         return fake_page(title, body, priority)
-    monkeypatch.setattr(mc, "push_mirror", push)
+    monkeypatch.setattr(mc, "mirror_queue", queue)
+    monkeypatch.setattr(mc, "mirror_publish", publish)
     monkeypatch.setattr(mc, "page_phone", page)
     assert tick(et(7, 0)) == 0
     (s,) = slates()
     k = box.repo / NFL_KEPT.format(s["run_id"])
-    assert events == [("push", "slate", True), ("page", "NFL slate 2026-10-18", True)]     # link → push → page
+    # link → push → page (739 item 2 Q2): the snapshot under the lock, the push and the page once it is released
+    assert events == [("queue", "slate", True, False), ("push", "slate", True, True),
+                      ("page", "NFL slate 2026-10-18", True, True)]
+    assert s["push"] == {"queued": f"{1:020d}-slate", "exit": 0, "mirrored": "pushed", "state": "published"}
     assert s["exit"] == 0 and os.path.samefile(f, k) and f.read_bytes() != EARLIER          # one file, two names
     assert s["export_written"] == {"file": NFL_KEPT.format(s["run_id"]), "sha256": sha(k)}
     assert s["slate_file"] == {"file": NFL_FILE, "sha256": sha(f)} and sha(f) == sha(k)

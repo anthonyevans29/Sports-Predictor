@@ -1,4 +1,4 @@
-**2027-01-01 — The roadmap gains lane cockpit-host-word on #1448: the cure of a held or called-off soccer game whose forecast shows again on the live page, a head by Mon 2027-01-04 (ARCHITECT 2027-01-01 18:21 ET, addendum 876 item 2(b)). The roadmap and its test. DEV 1 (Lane A), #000.**
+**2027-01-01 — The roadmap gains lane cockpit-host-word on #1448: the cure of a held or called-off soccer game whose forecast shows again on the live page, a head by Mon 2027-01-04 (ARCHITECT 2027-01-01 18:21 ET, addendum 876 item 2(b)). The roadmap and its test. DEV 1 (Lane A), #1459.**
 - **The order, addendum 876 items 2(a) to 2(c), verbatim:**
 
   > 2. DEV 2 — THE CURE OF 875 item 3(b) IS RULED, on your facts of 16:44Z and 17:07Z.

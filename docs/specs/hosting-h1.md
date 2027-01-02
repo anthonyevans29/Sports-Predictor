@@ -88,6 +88,7 @@ set by `SP_IMPROVE_HOLD_ON_PASS=1`, which the chain template sets.
 | sp-cup-observe | (cli.py observe-cup-lineups, one tick, the command's default set: all four cups and, from the tag that carries ARCHITECT 2026-12-30, addendum 836 item 1 (#1406), the Premier League; not a chain): cups Step B's live T-15 observation store (ARCHITECT 2026-10-27, addendum 169 item 4(i)); a tick with no poll due ends without the DB lock | every 5 minutes at :00..:55, hours 00-03 and 06-23 UTC (H0-3) | — |
 | sp-availability-observe | (cli.py availability-nhl-observe, one tick; not a chain): the availability record's NHL landing watch (ARCHITECT 2026-11-04, addendum 252 item 3(b); 2026-11-11, addendum 340 item 3: "a STANDALONE unit on the cup-observe pattern"): the NHL schedule at most hourly per NHL day (no row), the landing page at T-120 .. T-0 and the boxscore at T+20 per game into the record; a poll more than five minutes past its time a `missed` row; a tick with no poll due takes no lock; needs `migrate_availability_record.py` run since #835 item 2's poll key (else it refuses, exit 2, and pages); enabled only by the architect's block (252 item 7; 340 item 3) | every 5 minutes at :00..:55, hours 00-03 and 06-23 UTC (H0-3) | — |
 | sp-availability-graph | (cli.py availability-graph-rebuild; not a chain): the availability record's graph projection (ARCHITECT 2026-11-04, addendum 252 item 4; 2026-11-11, addendum 347 item 5: LadybugDB `ladybug` 0.22.3, host-only, requirements-graph.txt): rebuilt whole from the newest daily `.backup` copy in /var/backups/sports-predictor whose `.sha256` sidecar matches (refused when older than 26 h), opened mode=ro + immutable=1, into logs/availability/graph/availability.lbug, one line of rebuild.jsonl beside it per run; its own unit with no EnvironmentFile, PrivateNetwork, ProtectSystem=strict, one writable directory (347 item 5(b)); read by nothing (347 item 5(c)); on T11's `TIMERS_BY_BLOCK` (addendum 351 item 2), enabled only by the architect's block once the engine is installed and its directory made, and, since addendum 378 item 5, only on a build after the next tag carries the unit's fix (the engine was installed 2026-11-14 13:08Z and the first run refused by the fence, 378 item 1; on THE HELD LIST until then). ENABLED on the host 2026-11-15T20:01Z by that block on v1.6.9, on a build, and off THE HELD LIST (ARCHITECT 2026-11-15, addendum 404 item 1); it keeps its `TIMERS_BY_BLOCK` class (356 item 2) | daily 10:20 UTC (after sp-backup 09:30) | — |
+| sp-inferred@ | (cli.py inferred-read, one run; not a chain): the inferred layer's timed reader, A TEMPLATE, one instance per listed news domain, `sp-inferred@<source>.timer` starting `sp-inferred@<source>.service` (ARCHITECT 2026-12-03, addendum 634 items 2(b), 4(b) and 5; 637 item 1(c); lane inferred-layer, #992): shadow only, its claims in the domain's own private store, never sports.db. The two reads by a claim's fetch time against the stored start (634 item 4(b)): MORNING, 12 to 4 hours before, asked for from eight and a half hours before (the design's section 7.3, "a morning read at T-8h"); LATE, 120 to 45 minutes before. By these hours every start from 15:20Z on, through the night to 10:50Z, gets a MORNING read and a start after 10:50Z and before 15:20Z gets none; every start from 12:05Z to 04:20Z gets a LATE one; so every start from 16:00Z to 03:30Z gets both. No run starts from 03:00Z to 10:59Z and each is stopped after 30 minutes, so none holds a source's lock at the 09:30Z backup (691 item 3(a)). No failure page: a failed run is a failed unit and, where the reader came to its own end, a receipt line (a run stopped at the 30 minutes may leave none). On T11's TIMERS_BY_BLOCK and THE HELD LIST until the architect's enabling block (634 item 5) | hourly at :20, hours 00-02 and 11-23 UTC | — |
 | sp-closing-watch | (closing.py watch, NFL and SOCCER; not a chain) — enabled at the cutover, 2026-10-26 13:47Z (T11 `TIMERS`; ARCHITECT 2026-10-26, addendum 168 item 5; held for the cutover ruling until then, C7) | every minute (the one H0-3 exemption, by name) | — |
 | *(none)* | soccer-refresh | **operator-started** (H0-6) | fresh prerefresh |
 
@@ -807,7 +808,8 @@ TIMERS="sp-backup.timer sp-backup-prune.timer sp-soccer-friday.timer sp-soccer-s
   sp-closing-watch.timer sp-cup-observe.timer sp-availability-daily.timer sp-nba-daily.timer
   sp-availability-observe.timer"
 MLB_LAPTOP_ONLY="sp-mlb-morning.timer sp-mlb-preslate.timer sp-clv-capture.timer"   # NOT enabled: statsapi 406 on the DO ASN (H1b note)
-TIMERS_BY_BLOCK="sp-availability-graph.timer sp-tennis-daily.timer sp-ncaamb-daily.timer sp-pl-midweek-grade.timer"   # NOT enabled by T11: each by the architect's own block once its prerequisite is met (addendum 351 item 2)
+TIMERS_BY_BLOCK="sp-availability-graph.timer sp-tennis-daily.timer sp-ncaamb-daily.timer sp-pl-midweek-grade.timer
+  sp-inferred@.timer"   # NOT enabled by T11: each by the architect's own block once its prerequisite is met (addendum 351 item 2)
 echo $TIMERS | sudo tee /etc/sports-predictor/timers.enabled   # the list H2 steps 2 and 6 reuse
 systemctl enable --now sp-boot-receipt.service sp-web.service
 systemctl enable --now $TIMERS
@@ -825,10 +827,13 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   the repo's own reader and stops if the parallel mode is not full, 669 item 3 Q6), on THE HELD LIST from the merge
   that ships it (356 item 2; 669 item 3 Q4); enabled on the host 2026-12-28 by the architect's block, off THE HELD
   LIST, and it keeps the class (addendum 824 item 2; 356 item 2). sp-tennis-daily.timer was enabled on the host
-  2026-12-31 by the architect's block, off THE HELD LIST, and it keeps the class (addendum 838; 356 item 2). Each timer on it
-  keeps its own recipe below, which ends with its `timers.enabled` line; sp_deploy's receipt counts the list's timers
-  not enabled as it counts `MLB_LAPTOP_ONLY`'s (held off by T11). The list replaces the ORDER note that kept
-  `sp-availability-graph.timer` out of T11's enable by hand.
+  2026-12-31 by the architect's block, off THE HELD LIST, and it keeps the class (addendum 838; 356 item 2).
+  sp-inferred@.timer, the inferred layer's reader, joins it by addendum 634 item 5 (its prerequisites are the
+  paragraph below, "The inferred reader on a fresh host"), on THE HELD LIST from the merge that ships it. It is a
+  TEMPLATE: the list names its file, and what is enabled is one instance per listed domain, by the instance's own
+  name. Each timer on it keeps its own recipe below, which ends with its `timers.enabled` line (the template's is in
+  words); sp_deploy's receipt counts the list's timers not enabled as it counts `MLB_LAPTOP_ONLY`'s (held off by
+  T11). The list replaces the ORDER note that kept `sp-availability-graph.timer` out of T11's enable by hand.
   ARCHITECT 2026-11-12 12:25 ET, addendum 356 item 2, verbatim: "a `TIMERS_BY_BLOCK` timer is on THE HELD LIST from
   the merge that ships it until my block enables it; the enabling block's addendum takes it off." The two lists stay
   two (section O, THE HELD LIST): `TIMERS_BY_BLOCK` is a timer's class, THE HELD LIST its state today.
@@ -1090,6 +1095,36 @@ systemctl list-timers 'sp-*' --no-pager     # receipt: next-elapse for each
   for the next firing, or the block starts it once and says so (332 item 2(b); 834 item 5(c)).
   838 item 1(d), verbatim in part: "enabled and active, 25 names on the list, its own line there once, the next
   firing 2027-01-01 06:53 UTC. Enabling started no run." The recipe above stays as the block's shape for a fresh host.
+- **The inferred reader on a fresh host: `sp-inferred@.timer` and the private stores** (ARCHITECT 2026-12-03, addendum
+  642 item 3 Q3: "T11's fresh-host paragraph: (b), in PR 2, beside its timer rows, naming the credential file"; the
+  design, docs/specs/inferred-layer.md section 2; lane inferred-layer, #992). T11's enable leaves this timer off, and a
+  restore brings nothing of the layer back. The private stores are backed up on the host alone and never pulled, by
+  design, so a fresh host starts with none and every lineage starts again. The steps are named here in order and in
+  words; the blocks are the architect's and OPERATOR ONLY (addendum 198 item 6(i); 691 item 5).
+  1. **The stores, in 691 item 5's order:** the disk's line and the backup pull; `install.sh` and the reload; the two
+     folders, `/var/lib/sports-predictor/private` and `/var/backups/sports-predictor-private`, owner sp, mode 0700; the
+     line of `SP_PRIVATE_DIR` in host.env; a restart of every long-running sp unit; the proof that a masked unit can
+     list neither folder; only then `private-init`, once for the calls ledger (`inferred_calls`) and once for each
+     listed domain. This enables no timer.
+  2. **THE KEY IS A FILE OF ITS OWN: `/etc/sports-predictor/anthropic-api-key`**, owner root:root, mode 0600, holding
+     the value alone, "put there by the operator's own hand through a hidden prompt of my block" (634 item 2(h)). The
+     value goes nowhere else: not host.env, not the checkout's `.env`, no unit's environment. systemd passes the file to
+     the `sp-inferred@` instances (`LoadCredential=`) and to the bench's by-hand run alone (634 item 2(h); under the id
+     `anthropic-api-key`), which needs systemd 247 or later: the block reads the host's version before the install (the
+     host read 255 on 2026-11-16, addendum 409 item 4(a)). With no such file the unit fails before any code runs.
+  3. **The two caps** in host.env, by NAME: `SP_INFERRED_DAILY_CALLS` and `SP_INFERRED_DAILY_TOKENS`. The operator sets
+     both after the controlled tests (634 item 2(e)); while either is unset the reader refuses.
+  4. **What each instance needs:** its domain on the list (`src/private/domains.json`, which ships empty: a domain
+     enters it by the architect's ruling on its terms receipt, 634 item 2(g); 753 item 6), and its lineage's declared
+     start in the register, by an addendum, at least a day ahead (634 item 4(i)).
+  5. **The enable, last,** one instance at a time by its own name, `sp-inferred@<source>.timer`, and that name, never
+     the template's, added to `/etc/sports-predictor/timers.enabled` (addendum 168 item 2). sp_deploy's receipt compares
+     file names, so it goes on counting the template on `TIMERS_BY_BLOCK` as not enabled after an instance is; an
+     instance running and not in the file is named on its second line. `sp_cutover.py` cannot carry an instance: its
+     name pattern has no "@", so it refuses a `timers.enabled` that holds one ("timers list has non-timer names"), and
+     its preflight refuses one that is active and off the list. Until an addendum opens that file to the change, a
+     cutover (a move to a new host) can run only before the first enable, or once every instance is disabled and off
+     the list.
 - **A CHANGED timer on a live host** (e.g. `sp-ncaa-market.timer` gained Tue + Wed 16:00 UTC, ARCHITECT
   2026-10-07, addendum 2 item 8a). `sp_deploy.py` checks out the tag but does not install unit files, so
   after the deploy of the tag that carries the change:
@@ -1308,11 +1343,12 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     corrected in place to this, with this addendum quoted". Why: T11's `TIMERS` names 21 timers (27 across its three
     lists at v1.6.8, at v1.6.9 and at v1.6.10), and a fixed count also passes a host that is missing one
     expected timer and running one stray one (Codex on #914, confirmed). The quote's "today" is 2026-11-10's list.
-    The current list is THE HELD LIST below: since 2026-12-31 none, 25 timers enabled (addendum 838 item 2: "the list
-    naming no timer until #1342 brings its template"). From 2026-12-28 at 13:13Z to then, one, sp-tennis-daily
-    (addendum 824 item 2(a): "THE HELD LIST ON THE HOST IS NOW ONE: sp-tennis-daily.timer, installed and disabled").
-    From the merge of the build
-    PR of addendum 669 item 3 to then it was two, with sp-pl-midweek-grade (356 item 2; 669 item 3 Q4).
+    The current list is THE HELD LIST below: from the merge of lane inferred-layer's PR 2, one, the template
+    sp-inferred@ (356 item 2; 634 item 5; addendum 834 item 5(e)). From 2026-12-31 to then, none, 25 timers enabled
+    (addendum 838 item 2: "the list naming no timer until #1342 brings its template"). From 2026-12-28 at 13:13Z to
+    2026-12-31, one, sp-tennis-daily (addendum 824 item 2(a): "THE HELD LIST ON THE HOST IS NOW ONE:
+    sp-tennis-daily.timer, installed and disabled"). From the merge of the build PR of addendum 669 item 3 to then it
+    was two, with sp-pl-midweek-grade (356 item 2; 669 item 3 Q4).
     From 2026-12-04 to that merge, one, sp-tennis-daily (addendum 648 item 1(f):
     "sp-ncaamb-daily.timer COMES OFF THE HELD LIST in your record of this item; the tennis timer stays on it,
     disabled"). From 2026-11-15T20:01Z it was two, with sp-ncaamb-daily (addendum 404 item 1: "THE HELD LIST ON THE
@@ -1321,7 +1357,7 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     TERMINAL (host), in bash, as any user (it reads, it changes nothing). `HELD` copies THE HELD LIST below, by name:
     ```
     f=/etc/sports-predictor/timers.enabled
-    HELD=""   # THE HELD LIST below, by name
+    HELD="sp-inferred@.timer"   # THE HELD LIST below, by name
     expected=$(tr -s ' \t\r' '\n' < "$f" | sed '/^$/d' | grep -vxF -f <(printf '%s\n' $HELD) | sort -u)
     observed=$(systemctl list-units --type=timer --state=active --no-legend --plain 'sp-*.timer' | awk '{print $1}' | sort -u)
     missing=$(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$observed") | sed '/^$/d')
@@ -1330,8 +1366,12 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
     echo "expected $(printf '%s\n' "$expected" | sed '/^$/d' | wc -l), observed $(printf '%s\n' "$observed" | sed '/^$/d' | wc -l) (information)"
     if [ ! -s "$f" ] || [ -z "$expected" ]; then echo "TIMERS: FAIL (timers.enabled unreadable, empty, or every name held)"
     elif [ -z "$missing" ] && [ -z "$stray" ]; then echo "TIMERS: PASS"; else echo "TIMERS: FAIL"; fi
-    heldon=""; for t in $HELD; do st=$(systemctl show -p UnitFileState --value "$t" 2>&1) || st=unreadable
-      echo "held $t: ${st:-no unit file} / $(systemctl is-active "$t" 2>&1)"
+    heldon=""; for t in $HELD; do case "$t" in
+      *@.timer) st=$(systemctl is-enabled "$t" 2>&1); case "$st" in not-found) st="";; "") st=unreadable;; esac
+        on=$(systemctl list-units --type=timer --state=active --no-legend --plain "${t%.timer}*.timer" 2>&1) || on=unreadable
+        on=$(echo $(printf '%s\n' "$on" | awk '{print $1}')); on="active instances: ${on:-none}";;
+      *) st=$(systemctl show -p UnitFileState --value "$t" 2>&1) || st=unreadable; on=$(systemctl is-active "$t" 2>&1);; esac
+      echo "held $t: ${st:-no unit file} / $on"
       case "$st" in disabled|masked|masked-runtime|"") ;; *) heldon="$heldon $t";; esac; done
     [ -z "$heldon" ] && echo "HELD: PASS (every held timer disabled)" || echo "HELD: FAIL (not disabled:$heldon)"
     ```
@@ -1342,13 +1382,18 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
       file (a held timer never installed) passes; a state systemctl cannot read fails. The `held` lines print each
       held timer's unit-file state and active state as the receipt. With no timer held (`HELD=""`) it prints no `held`
       line and `HELD: PASS`; `TIMERS:` then expects every name in `timers.enabled`.
+    - A held TEMPLATE (`sp-inferred@.timer`) stands for every instance of it. A template is a file, not a unit, so
+      `systemctl show` has no state to give for it and its line reads `systemctl is-enabled`: `disabled` while no
+      instance is enabled, `indirect` once one is (which fails, as it should while the template is held), `not-found`
+      where the file was never installed (which passes as "no unit file"). Its active instances are printed by name; one
+      that is active and not in `timers.enabled` also shows under `stray:`.
     - An unreadable or empty `timers.enabled` fails, never passes on two empty sets (law 4).
   - **THE HELD LIST (addendum 323 item 1).** Each hold enters and leaves this list with its addendum. The recipe's
     `HELD` line copies it, by name:
 
     | Timer | Held by | Lifts when |
     |---|---|---|
-    | *(none)* | no hold stands since 2026-12-31 (ARCHITECT 2026-12-31, addendum 838 item 2) | — |
+    | `sp-inferred@.timer` | ARCHITECT 2026-12-03, addendum 634 item 5: "Every sp-inferred timer is on THE HELD LIST until my enabling block." (356 item 2: from the merge that ships it). The template's row holds every instance | that block: the architect's, OPERATOR ONLY. The block that makes the private stores comes before it and does not lift this (691 item 5: "Every sp-inferred timer stays on THE HELD LIST."); the reader's own steps are T11's paragraph "The inferred reader on a fresh host" |
 
     - **The rule that joins THE HELD LIST and `TIMERS_BY_BLOCK` (ARCHITECT 2026-11-12 12:25 ET, addendum 356 item 2,
       verbatim in part):** "THE HELD LIST AND `TIMERS_BY_BLOCK` STAY TWO LISTS. They say different things.
@@ -1408,6 +1453,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
       Since 2026-12-31 sp-tennis-daily.timer is enabled and off the list (addendum 838), so the list names no timer
       and the check prints no `held` line. The enabled timers read 25 (838 item 1(e), verbatim in part): "25 timers on
       the list and 25 active; no failed unit".
+      From the merge of lane inferred-layer's PR 2 the list names sp-inferred@.timer, so the check prints its `held`
+      line: `no unit file` until an `install.sh` run on a tag that carries it, then `disabled`. Both pass.
     - **`sp-availability-graph` on the host (ARCHITECT 2026-11-14 08:23 ET, addendum 378).**
       - **The install, 2026-11-14 13:08Z** (378 item 1(a), verbatim in part): "Successfully installed ladybug-0.22.3",
         pip exit 0, by the recorded hash, wheel only. The two unit files were installed, "byte-identical to the
@@ -1518,7 +1565,8 @@ sqlite3 -readonly "$f" "PRAGMA integrity_check;"; sha256sum "$f"; cat "$f.sha256
           (the build PR of addendum 669 item 3 adds a 28th, `sp-pl-midweek-grade.timer`, with `Persistent=true`: 28
           and 25 from the tag that carries it, v1.6.15, 8f071805, as read there; v1.6.16, e72c1edd, adds none, 28 and
           25 as read there);
-          `sp-closing-watch.timer`, `sp-cup-observe.timer` and `sp-availability-observe.timer` carry `Persistent=false`.
+          `sp-closing-watch.timer`, `sp-cup-observe.timer` and `sp-availability-observe.timer` carry `Persistent=false`,
+          and so does the template `sp-inferred@.timer`, a 29th (lane inferred-layer's PR 2): 29 and 25 from its merge.
           Read the unit under
           `deploy/hosting/systemd/` before the lift. What decides the catch-up is systemd's stamp,
           `/var/lib/systemd/timers/stamp-<name>.timer` (`stat` it before the lift). systemd 255 (Ubuntu 24.04) writes

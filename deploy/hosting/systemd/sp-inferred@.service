@@ -1,0 +1,46 @@
+# The inferred layer's timed reader on the host, ONE INSTANCE PER LISTED NEWS DOMAIN (lane inferred-layer, PR 2;
+# ARCHITECT 2026-12-03, addendum 634 item 2(b): "one templated sp-inferred instance per domain: YES"; 637 item 1(c)).
+# The instance's name is the source's name on the domain list (src/private/domains.json), written %i below, never %I,
+# which would turn a "-" into a "/". Shadow only: the claims go into the domain's own private store, never sports.db.
+#
+# THE KEY (634 item 2(h)): "one root-only file (root:root, 0600), put there by the operator's own hand through a hidden
+# prompt of my block, passed by systemd's LoadCredential to the sp-inferred instances and to the bench's by-hand run
+# alone. It is in no unit's environment, not in host.env and not in the checkout's .env". The file is
+# /etc/sports-predictor/anthropic-api-key. systemd reads it as root and gives this unit its own copy, under
+# $CREDENTIALS_DIRECTORY. This needs systemd 247 or later ("The build names the systemd version this needs and my block
+# reads the host's before the install"). The path is absolute, so with no such file the unit fails before any code
+# runs. No SetCredential= line gives it a fallback.
+#
+# THE STORES: this unit writes them, so it carries no masking line (634 item 2(l): "the masking line on every sp unit
+# that does not need the live stores"; tests/test_private_masking.py NO_LINE).
+#
+# NO FAILURE PAGE, on purpose: sp_notify's page sends the last lines of the unit's journal off the host, and sp_notify
+# does not know this unit (it would name a chain). A failed run is read from the failed unit and, where the reader came
+# to its own end, from its receipt line: a run stopped at the bound below may leave none.
+#
+# Shipped DISABLED: every instance is held until the architect's enabling block (634 item 5; THE HELD LIST,
+# docs/specs/hosting-h1.md section O).
+[Unit]
+Description=sports-predictor inferred reader, source %i (inferred-read, shadow only)
+Wants=network-online.target
+# Ordered after the daily backup, which takes each source's lock without waiting (691 item 3(a)): a reader started while
+# a backup is running or queued (one that catches up after downtime) waits for it to end. Ordering only: it never pulls
+# a backup in. The timer's hours keep clear of the 09:30 UTC backup itself (sp-inferred@.timer).
+After=network-online.target sp-backup.service
+
+[Service]
+Type=oneshot
+User=sp
+Group=sp
+WorkingDirectory=/opt/sports-predictor
+EnvironmentFile=-/etc/sports-predictor/host.env
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+LoadCredential=anthropic-api-key:/etc/sports-predictor/anthropic-api-key
+Environment=OPEN_BROWSER=false
+ExecStart=/opt/sports-predictor/venv/bin/python cli.py inferred-read --source %i
+# The run holds its source's lock to its end, so the bound is also the longest it can hold it: with the timer's hours,
+# no run reaches the 09:30 UTC backup, and none is still running at the next hour's start.
+TimeoutStartSec=30min

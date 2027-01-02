@@ -41,11 +41,12 @@ import sqlite3
 import stat
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from sqlalchemy import create_engine, event, inspect, text
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from src.private import schema as ps
@@ -513,6 +514,33 @@ def migrate_files(repo: Path | None = None) -> list:
     return sorted(p.name for p in repo.iterdir() if p.is_file() and MIGRATE_RE.fullmatch(p.name))
 
 
+@contextmanager
+def opened(source: str, root: Path | None = None):
+    """The engine of a source's store, for every writer but private-init. Spec 4: it "refuses if `<source>/` or a
+    migrated `store.db` is absent". "rw", for a caller that only reads too: a crash inside a commit leaves a journal
+    that SQLite must roll back before anything is read, which it cannot do "ro"."""
+    engine = engine_for(require_store(source, root), "rw")
+    try:
+        with Session(engine) as session:
+            if not all(migrated(session, file) for file in migrate_files()):
+                raise Refused(f"the store {source!r} is not migrated: it lacks a table of its type, or does not "
+                              "record one of the migrate_private_*.py files (spec 4)")
+        yield engine
+    finally:
+        engine.dispose()
+
+
+def roll_back(path) -> None:
+    """For a caller that then opens the store "ro" (the private backup, the destroy): what opened() says of a crash's
+    journal, done first. SQLite's own locks keep it off a commit under way. It raises nothing for a file that is no
+    store: the opening that follows says what is wrong with it."""
+    try:
+        with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=rw", uri=True)) as con:
+            con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+    except sqlite3.Error:
+        pass
+
+
 def _sha256(p: Path) -> str:
     h = hashlib.sha256()
     with open(p, "rb") as f:
@@ -526,7 +554,9 @@ def _staging_re(source: str) -> re.Pattern:
 
 
 def _utc_iso(now: datetime | None) -> str:
-    return (now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    """isoformat, not strftime: "%Y" writes the year 1, which some sites print for no date, without its zeros."""
+    at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    return at.replace(tzinfo=None).isoformat(timespec="seconds") + "Z"
 
 
 def init_store(source: str, store_type_: str, *, root: Path | None = None, repo: Path | None = None,

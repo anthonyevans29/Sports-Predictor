@@ -119,6 +119,17 @@ def _key_line(r: dict) -> str:
     if k == "deploy":
         return (f"{r.get('from_release') or r.get('from_sha')} -> {r.get('to_release') or r.get('to_sha')}"
                 f" ({r.get('to_sha')})")
+    if k in ("private-backup", "private-prune"):
+        # addendum 691 item 3(b): "one branch for the two private kinds, naming the source and the error"
+        if k == "private-backup":         # no source: the failure is not one source's (the folder, the import)
+            head = f"{r.get('source') or 'no source'} {_q(r.get('file'))} integrity={_q(r.get('integrity'))}"
+        else:                             # one line for every source: how many files by source, never their names
+            files = r.get("files")
+            by = (", ".join(f"{n} {len(v) if isinstance(v, list) else '?'}" for n, v in sorted(files.items())) or "0"
+                  if isinstance(files, dict) else "?")
+            head = f"{'deleted' if r.get('applied') else 'would delete (report-only)'}: {by}"
+        # one line whatever it holds: a damaged copy's integrity answer runs over several, and would break the table
+        return " ".join((head + (f" ERROR {r['error']}" if r.get("error") else "")).split())
     return ""
 
 

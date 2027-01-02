@@ -146,9 +146,13 @@ ASR_FIELDS = ("kind", "player_id", "source_player_id", "player_name", "team_id",
               "source_stamp")
 NOT_FROM_THE_CALLER = ("recorded_at", "observation_id", "sport", "id")
 
-# the deploy's secret names (deploy/hosting/sp_common.py SECRET_ENV) and any variable named like a credential
-_SECRET_ENV = ("API_FOOTBALL_KEY", "API_BASEBALL_KEY", "API_AMERICAN_FOOTBALL_KEY", "API_HOCKEY_KEY", "ODDS_API_KEY",
-               "CFBD_API_KEY", "NTFY_TOPIC", "NTFY_CARD_TOPIC")
+# the deploy's secret names (deploy/hosting/sp_common.py SECRET_ENV) and any variable named like a credential.
+# ANTHROPIC_API_KEY is here by ARCHITECT 2026-12-03, addendum 634 item 2(h): "The name ANTHROPIC_API_KEY stands in the
+# two secret lists, which the build makes agree." sp_common.py is not among the files 637 item 1 opens to the lane, so
+# its list still lacks that one name; tests/test_inferred_units.py pins the difference at exactly that.
+_SECRET_ENV = ("API_FOOTBALL_KEY", "API_BASEBALL_KEY", "API_AMERICAN_FOOTBALL_KEY", "API_HOCKEY_KEY",
+               "API_BASKETBALL_KEY", "ODDS_API_KEY", "CFBD_API_KEY", "ANTHROPIC_API_KEY", "NTFY_TOPIC",
+               "NTFY_CARD_TOPIC")
 _SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD)$")
 # A credential-like NAME: one of its words (split at '_', '-' and a camel-case hump) is a credential word, or ends in
 # one. "api_token", "access_key", "client_secret", "apiKey", "X-Api-Key", "sig" are; "hockey", "monkey", "design" are

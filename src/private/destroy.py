@@ -368,6 +368,7 @@ def run(source: str, ruling: str, *, write_receipt, echo=print, runner=None, wan
         broot = st.private_backup_dir()
         folder = st.require_store(source, root).parent
         bdir = st.backup_source_dir(source, broot)
+        st.roll_back(folder / st.STORE_FILE)       # what a crash inside a commit left would make its type unreadable
         store_type = st.store_type(folder / st.STORE_FILE)
         if store_type is None:
             raise Refused(f"{folder / st.STORE_FILE} has no readable type (its private_store row): a type is never "

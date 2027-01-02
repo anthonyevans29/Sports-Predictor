@@ -188,18 +188,20 @@ def test_220_the_real_registry_declares_sa_fl1_elc_at_the_stamp_and_bl1_at_its_o
     (ARCHITECT 2026-11-02 16:35 ET, addendum 222 item 4(b)): leagues-pd-v1
     is in DECLARATION_IDS, checked() reads it though PD is the surviving set, and its cut is the same stamp. Every
     other competition and season is never fenced. ELC's one read is recorded (PASS, ARCHITECT 2026-12-09, addendum
-    685): confirming, its cut the confirmation's opening (447 C2, 448 item 1(a)), the rest of its entry as declared.
+    685) and so is its confirmation (NOT CONFIRMED, ARCHITECT 2027-01-02, addendum 878): closed, its fence lifted (448
+    item 1(b); 878 item 3(c)), the rest of its entry as declared.
     PD's and SA's one reads are recorded (ARCHITECT 2026-12-22, addenda 751 and 752 item 1(a)): PD PASSED, confirming,
     its cut the opening (match 16299's kickoff, inclusive); SA was REJECTED, closed, its fence lifted (448 item 1(b))."""
     stamp = datetime(2026, 11, 2, 18, 10)
     assert lw.PRE_DECLARATION_CUT == datetime(2026, 10, 30, 15, 0)
     assert lw.surviving() == ["PD"] and "PD" in lw.SURVIVING_RULED
     elc = lw.declaration("ELC")
-    assert elc is not None and elc["declared_at"] == "2026-11-02T18:10:00Z" and elc["status"] == "confirming"
-    assert lw.checked("ELC", elc) == (stamp, FROZEN) and lw.verdict_recorded(elc) and not lw.lifted(elc)
-    cut = datetime(2026, 12, 6, 12, 0) - lw.OPENING_INCLUSIVE
-    assert lw.fence_cutoff("ELC", SEASON) == cut == lw.fence_cutoff("ELC", None)
-    assert lw.fence_cutoff("ELC", "2025/26") is None
+    assert elc is not None and elc["declared_at"] == "2026-11-02T18:10:00Z" and elc["status"] == "closed"
+    assert (elc["verdict"]["verdict"], elc["confirmation"]["outcome"]) == ("PASS", "NOT_CONFIRMED")
+    assert lw.checked("ELC", elc) == (stamp, FROZEN) and lw.verdict_recorded(elc) and lw.lifted(elc)
+    assert lw.opening(elc) == (datetime(2026, 12, 6, 12, 0), 9834)
+    for season in (SEASON, None, "2025/26"):
+        assert lw.fence_cutoff("ELC", season) is None                           # lifted: its confirmation is recorded
     pd_ = lw.declaration("PD")      # read ONCE 2026-12-22 and PASSED (ARCHITECT 2026-12-22, addendum 751): confirming
     assert pd_ is not None and pd_["declared_at"] == "2026-11-02T18:10:00Z"
     assert (pd_["status"], pd_["run"]["run_at"], pd_["verdict"]["verdict"], pd_["verdict"]["at"]) == (

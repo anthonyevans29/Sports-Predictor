@@ -1,0 +1,4 @@
+## 2027-01-02 (#1463: 1359-nfl-writer-texts — the texts on the NFL and college 1X2 snapshot name the change of rule by its tag, v1.6.17 (addendum 763 item 2 point 5; #1359))
+- **What they say now:** before v1.6.17 (2027-01-02) `sync-odds-football` pooled every offer and then normalised; from that tag on it de-vigs each complete book on its own and averages. Sessions stored before the tag stay as they are and no column marks them, so each text keeps the old description for them.
+- **Where:** two comments of src/walters/venue_quote_age.py, two lines of docs/specs/venue-quote-age.md, the docstrings, comments and five printed texts of scripts/closing_book_gap_receipt.py and scripts/nfl_snapshot_devig_receipt.py, one line of scripts/README.md and comments in three test files.
+- Words alone: no count, rule, price, export, Desk call, model or timer changes. Refs #1141, #1355.

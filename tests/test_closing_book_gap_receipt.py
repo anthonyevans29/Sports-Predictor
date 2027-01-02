@@ -44,8 +44,9 @@ F2 = (0.600012, 0.399988)                  # page fair 0.6000 / 0.4000
 SENTINELS = ("777.77", "4242", "31337", "9999", "SecretBook", "88.88", "6161")
 
 # THE NFL PREMISE (the pre-PR review's P1): three books at different overrounds in one fetch. The page's fair is
-# close_1x2's (de-vigged per complete book, then averaged; nfl_predict.py:268-275), the snapshot's is
-# sync_odds_nfl's (the mean implied per selection over every offer, over their sum; service.py:3019-3036).
+# close_1x2's (de-vigged per complete book, then averaged; nfl_predict.py:268-275), the snapshot's is the one
+# sync_odds_nfl stored before v1.6.17 (2027-01-02): the mean implied per selection over every offer, over their sum.
+# From that tag on it stores close_1x2's own fair (#1355); the sessions stored before it stay in the season's record.
 BOOKS = {"A": (1.50, 2.60), "B": (1.55, 2.40), "C": (1.45, 2.85)}
 
 
@@ -215,8 +216,8 @@ def nfl_page():
             nrow(203, source="spread_derived", dk=desk("PASS")),          # fair not the 1X2 consensus
             nrow(204, dk=desk("PLAY", "AWAY", "books", 0.4), to_at=ND + "17:40:00"),   # 6-12 h; line_move differs
             nrow(205, mismatched=True, kalshi_prob=None, dk=desk("PASS")),
-            # the pooled snapshot of the page's own fetch, unequal at 4 places; an EARLIER session that equals the
-            # page is never taken (by capture time, NFL); line_move's to_at agrees
+            # the pooled snapshot (stored before v1.6.17) of the page's own fetch, unequal at 4 places; an EARLIER
+            # session that equals the page is never taken (by capture time, NFL); line_move's to_at agrees
             nrow(206, fair=PAGE206, dk=desk("PASS"), to_at=ND + "17:50:00")]
 
 

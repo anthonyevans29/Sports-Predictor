@@ -69,24 +69,31 @@ WHAT IT READS (law 1: every key below was read from the code at origin/main c53a
   odds_snapshots (match_id, market, selection, devig_prob, captured_at, source, and source_updated_at only where the
   copy has the column: unmapped, found by PRAGMA table_info). The rows read: market "1X2", source "api_football" for
   SOCCER (api_football.py:202) and "api_american_football" for NFL (api_american_football.py:145; its 1X2 snapshots
-  are written by service.sync_odds_nfl, service.py:3019-3047, one captured_at per fetch, the session's stamp
-  oldest_source_time over the 1X2 rows used).
+  are written by service.sync_odds_nfl, one captured_at per fetch, the session's stamp oldest_source_time over the
+  1X2 rows used: every 1X2 row of the fetch before THE CUT below, the rows the close priced from it on).
+- THE CUT: v1.6.17 (2027-01-02) carries #1355 (addenda 731 item 2 and 763 item 2): from that tag on sync_odds_nfl
+  writes NFL's snapshot with close_1x2's own fair, and writes none where no book is complete or the fetch is at or
+  after kickoff. A machine stores under it from its own move to that tag. The sessions stored before it stay as they
+  are, under the same source and with no marker, so this read of the season holds both kinds.
 - THE MATCH: pl_closing_book_age_receipt.find_match (the page's id where the copy agrees on teams by name and
   kickoff, else the one stored match with both names and the kickoff, else not found with the cause).
 - THE BOOKS' SESSION: one captured_at; complete when every leg of the family is present, numeric and single-valued.
   SOCCER, BY VALUE (540 item 2(c)): the latest complete session at or before exported_at whose legs rounded to 4
   places equal the page's fair, else the latest earlier one that does (labelled), else "no stored session matches the
   page" (law 4: never forced); its snapshot is written from close_1x2's own fair (service.py:1559-1566), so the page's
-  fair equals it. NFL, BY CAPTURE TIME (540 item 2(a)): the latest complete session at or before exported_at. NFL's
-  snapshot de-vig is POOLED over every 1X2 offer (MarketSnapshot.average_implied over the summed implied,
-  service.py:3019-3036, value.py:71-79), the page's is close_1x2's, de-vigged per complete book and then averaged
-  (close.py:105-121, nfl_predict.py:268-275), so the two can part at the fourth place on one fetch; a match by value
-  could give a row an earlier session's stamp and bucket. On both, the latest session's four-place agreement with the
-  page is COUNTED, agree and differ, and decides nothing. The page's own line_move.venues.book.to_at (inside T-3h only)
-  is a cross-check, counted, never the decider. Its STAMP is source_updated_at, the oldest over its rows, unknown when
-  the column is absent or any row is NULL (oldest_source_time's rule, #1077's read; F4 is not read, 534 item 3). On
-  NFL that is the oldest over every 1X2 row of the fetch, one-sided books among them (service.py:3029-3030): a lower
-  bound on the stamp of the rows the page priced (540 item 2(d)), and the NFL lines say so.
+  fair equals it. NFL, BY CAPTURE TIME (540 item 2(a)): the latest complete session at or before exported_at. Before
+  v1.6.17 (2027-01-02) NFL's snapshot de-vig was POOLED over every 1X2 offer (MarketSnapshot.average_implied over the
+  summed implied), the page's is close_1x2's, de-vigged per complete book and then averaged (close.py:105-121,
+  nfl_predict.py:268-275), so on a session stored before that tag the two can part at the fourth place on one fetch; a
+  match by value could give a row an earlier session's stamp and bucket. From the tag on the snapshot is close_1x2's
+  own fair and the two agree on one fetch; the session is still taken by capture time. On both families, the latest
+  session's four-place agreement with the page is COUNTED, agree and differ, and decides nothing. The page's own
+  line_move.venues.book.to_at (inside T-3h only) is a cross-check, counted, never the decider. Its STAMP is
+  source_updated_at, the oldest over its rows, unknown when the column is absent or any row is NULL
+  (oldest_source_time's rule, #1077's read; F4 is not read, 534 item 3). On an NFL session stored before v1.6.17
+  (2027-01-02) that is the oldest over every 1X2 row of the fetch, one-sided books among them: a lower bound on the
+  stamp of the rows the page priced (540 item 2(d)). From that tag on it is the oldest over the rows the close priced,
+  the page's own rows on one fetch. The NFL lines say both.
 
 THE MEASURES:
 - THE STAMP AGE: exported_at minus the session's stamp, in hours: "from the provider's stamp to our closing capture,
@@ -153,18 +160,20 @@ SOCCER_COMPETITION, SOCCER_SEASON = "PL", "2026/27"
 FAMILIES = {
     # match: how the books' session is taken (540 item 2, amending 539 item 2's last sentence). SOCCER "validated", by
     # value: its snapshot is written from close_1x2's own fair (service.py:1559-1566), the page's fair (export.py:739-
-    # 745). NFL "capture", BY CAPTURE TIME: its snapshot's de-vig is POOLED over every 1X2 offer
-    # (MarketSnapshot.average_implied over the summed implied, service.py:3019-3036, value.py:71-79), the page's is
-    # close_1x2's, de-vigged per complete book and averaged (close.py:105-121, nfl_predict.py:268-275); the two can part
-    # at the fourth place on one fetch, and a match by value could give a row an earlier session's stamp and bucket
+    # 745). NFL "capture", BY CAPTURE TIME: on a session stored before v1.6.17 (2027-01-02) its snapshot's de-vig is
+    # POOLED over every 1X2 offer (MarketSnapshot.average_implied over the summed implied), the page's is close_1x2's,
+    # de-vigged per complete book and averaged (close.py:105-121, nfl_predict.py:268-275); the two can part at the
+    # fourth place on one fetch, and a match by value could give a row an earlier session's stamp and bucket. From that
+    # tag on the snapshot is close_1x2's own fair (#1355); no column tells the two kinds apart
     "SOCCER": {"source": "api_football", "legs": ("HOME", "DRAW", "AWAY"), "match": "validated"},
     "NFL": {"source": "api_american_football", "legs": ("HOME", "AWAY"), "match": "capture"},
 }
 VALIDATED = "agrees with the page at 4 places"
 UNVALIDATED = "differs from the page at 4 places"
-NFL_STAMP = ("THE NFL STAMP (540 item 2(d)): the oldest source_updated_at over every 1X2 row of the fetch, one-sided "
-             "books among them (service.py:3029-3030, oldest_source_time over the rows used): a LOWER BOUND on the stamp "
-             "of the rows the page priced (close.book_stamp reads the complete books only)")
+NFL_STAMP = ("THE NFL STAMP (540 item 2(d)): on a session stored before v1.6.17 (2027-01-02), the oldest "
+             "source_updated_at over every 1X2 row of the fetch, one-sided books among them: a LOWER BOUND on the "
+             "stamp of the rows the page priced (close.book_stamp reads the complete books only); from that tag on, "
+             "the oldest over the rows the close priced (#1355). No column tells the two apart")
 STAKED = (("PLAY", "PLAY (the staked line)"), ("LADDER", "LADDER (a line of its own)"))
 DESK_READS = ("call", "pick", "reference", "market_ref")
 NEVER_READ = ("desk.units", "desk.shadow_units", "desk.order", "desk.exec", "desk.ladder_exec", "desk.value_shadow",
@@ -208,11 +217,13 @@ DEFINITIONS = (
     "api_american_football for NFL). SOCCER, by value: the latest complete one at or before the page's exported_at "
     "whose legs rounded to 4 places equal the page's fair; else the latest earlier one that does (labelled); else 'no "
     "stored session matches the page' (counted, never forced). NFL, by capture time (540 item 2(a)): the latest "
-    "complete one at or before exported_at (its snapshot de-vig is pooled over every offer, the page's averaged per "
-    "complete book). On both, the latest session's four-place agreement with the page is counted and decides nothing. "
-    "Its stamp: source_updated_at, the oldest over its rows, unknown if any row is (\"" + STAMP_TEXT + "\"); on NFL "
-    "over every 1X2 row of the fetch, one-sided books among them: a lower bound (540 item 2(d)). A row with no session "
-    "found is a line of its own, never 'no stamp' (539 item 2).",
+    "complete one at or before exported_at (stored before v1.6.17, 2027-01-02, its snapshot de-vig is pooled over "
+    "every offer, the page's averaged per complete book; from that tag on both are averaged per complete book). On "
+    "both families, the latest session's four-place agreement with the page is counted and decides nothing. "
+    "Its stamp: source_updated_at, the oldest over its rows, unknown if any row is (\"" + STAMP_TEXT + "\"); on an NFL "
+    "session stored before v1.6.17 over every 1X2 row of the fetch, one-sided books among them: a lower bound (540 "
+    "item 2(d)); from that tag on over the rows the close priced. A row with no session found is a line of its own, "
+    "never 'no stamp' (539 item 2).",
     "THE STAMP AGE: exported_at minus the session's stamp, in hours, from the provider's stamp to our closing capture: "
     "a LOWER bound (532 item 3). Buckets half-open: under 1 h · 1-2 · 2-3 · 3-6 · 6-12 · 12-24 · 24 h or more · no "
     "stamp (532 item 4 #5); a negative age is 'stamp after the export', counted apart, no bucket (534 Q4).",

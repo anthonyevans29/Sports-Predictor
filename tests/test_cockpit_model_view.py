@@ -187,7 +187,7 @@ HARNESS = r"""
 const els={}; function mkEl(){ return {innerHTML:"",hidden:false,className:"",on:{},addEventListener(e,f){this.on[e]=f;},querySelectorAll(){return [];}}; }
 const ticks=[]; function setInterval(f){ ticks.push(f); return ticks.length; }
 function $(id){ return els[id]||(els[id]=mkEl()); }
-let coverageDoc=null, ghLoadSeq=0, ghServerName=null; console.log=(...a)=>{};
+let coverageDoc=null, coverageName="", ghLoadSeq=0, ghServerName=null; console.log=(...a)=>{};
 const say=x=>process.stdout.write(JSON.stringify(x));
 """
 
@@ -720,7 +720,7 @@ def ways_in(tmp_path, way, *loads, cover=COVER):
     got = page(tmp_path, f"""const loads={json.dumps(text)}, way={json.dumps(way)}, out=[]; let served={{}}; coverageDoc={json.dumps(cover)}; Date.now=()=>Date.parse("2027-01-16T14:30:00Z");
       for(const x of ["mirrorToken","mirrorRepo"]) $(x).value=""; globalThis.fetch=async url=>{{ const n=decodeURIComponent(url.split("/").pop()), list=Object.keys(served).map(name=>({{type:"file",name}}));
         return n==="latest"?{{ok:true,json:async()=>list}}:{{ok:served[n]!=="gone",text:async()=>served[n]}}; }};
-      (async()=>{{ {press} say(out); }})();""", stubs="""let rows=[], shadowRows=[], fileParlays=null, refusedFiles=[], fileMetas=[], sampleNS=null, sportLabel="", tab=null, coverageName="", coverageNote="";
+      (async()=>{{ {press} say(out); }})();""", stubs="""let rows=[], shadowRows=[], fileParlays=null, refusedFiles=[], fileMetas=[], sampleNS=null, sportLabel="", tab=null, coverageNote="";
       function lsGet(k){ return k==="bd_mirror_token"?"t":null; } function lsSet(){} const MIRROR_TOKEN_KEY="bd_mirror_token", MIRROR_REPO_KEY="r", MIRROR_REPO_DEFAULT="o/r";
       function normalize(d){ return (d.predictions||d.fixtures||[]).map(p=>({fileDesk:p.desk,sport:d.sport})); } function normalizeShadow(){ return []; } function autoClaim(){ return null; }
       function renderLedgerExportsLine(){} function policy(){} function renderCard(){} function renderShadow(){} function renderToday(){} function todayFailed(){} function setTab(m){ tab=m; }

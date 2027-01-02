@@ -1,4 +1,4 @@
-**2027-01-02 — leagues-elc-v1's confirmation, read ONCE on 60 more games: NOT CONFIRMED. The laptop's record branch merged byte-identical, and the test pins of the recorded state (ARCHITECT 2027-01-02, addenda 877 item 3, 878 items 1 to 4, 879 item 3). The candidate's mean log-loss is 1.162814 against the close's 1.115752 on the same 60 games, above by 0.047063. The entry is closed; ELC stays market-only on the Desk. The bar did not move. DEV 1 (Lane A), #000.**
+**2027-01-02 — leagues-elc-v1's confirmation, read ONCE on 60 more games: NOT CONFIRMED. The laptop's record branch merged byte-identical, and the test pins of the recorded state (ARCHITECT 2027-01-02, addenda 877 item 3, 878 items 1 to 4, 879 item 3). The candidate's mean log-loss is 1.162814 against the close's 1.115752 on the same 60 games, above by 0.047063. The entry is closed; ELC stays market-only on the Desk. The bar did not move. DEV 1 (Lane A), #1461.**
 - **The order, addendum 879 item 3, verbatim:**
 
   > 3. THE CHAMPIONSHIP's RECORD IS ON ITS BRANCH (878 item 4).

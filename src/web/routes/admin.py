@@ -472,7 +472,7 @@ ACTIONS: dict[str, dict] = {
     },
     "improve": {
         "fn": _job_improve,
-        "description": "Full loop: evaluate → train candidate → promote if better",
+        "description": "Refused for both sports (soccer #209, MLB addendum 736 item 2): the job says why, runs nothing",
         "form_keys": ["sport"],
         "destructive": False,
         "sports": {"soccer", "baseball"},

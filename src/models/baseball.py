@@ -510,7 +510,7 @@ def _recalibrate_favorite_prob(p: float, cfg: BaseballConfig) -> float:
     lo, hi, target = cfg.recal_lo, cfg.recal_hi, cfg.recal_target
     if p < lo or p >= hi:
         return p
-    # Compress [lo, hi) into [target, hi_out), hi_out just below hi.
+    # Compress [lo, hi) into [target, hi_out); hi_out is 10pp below hi.
     hi_out = hi - 0.10  # top of band compresses to ~0.60 when hi=0.70
     frac = (p - lo) / (hi - lo)
     return target + frac * (hi_out - target)
@@ -607,7 +607,7 @@ def predict_game(
 
     # Phase 12.6: mid-band recalibration (no-op unless cfg.recal_enabled).
     # Recalibrate the FAVORITE side, set the other to the complement so they
-    # still sum to 1. Identity outside [recal_lo, recal_hi].
+    # still sum to 1. Identity outside [recal_lo, recal_hi).
     if cfg.recal_enabled:
         if p_home >= p_away:
             p_home = _recalibrate_favorite_prob(p_home, cfg)

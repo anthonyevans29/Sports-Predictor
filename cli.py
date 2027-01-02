@@ -1991,7 +1991,7 @@ def train_cmd(sport: str, notes: str | None):
         f"[green]✓ Trained candidate model {result.version} "
         f"on {result.train_size} matches.[/green]"
     )
-    console.print("[dim]Run `python cli.py improve` to evaluate against production.[/dim]")
+    console.print("[dim]It stays a candidate: `improve` is refused for soccer (#209) and MLB (addendum 736).[/dim]")
 
 
 def _refuse_shadow_league(competition_code: str | None, cmd: str) -> None:
@@ -3117,17 +3117,22 @@ def evaluate_cmd(sport: str):
               help="Run the input-candidate evaluation now regardless of cadence.")
 @click.option("--hold-on-pass", is_flag=True, default=False,
               envvar="SP_IMPROVE_HOLD_ON_PASS",
-              help="H0-5 unattended guard: a PASS is HELD (never promoted) and "
-                   "emits an SP-PAGE line; promote later with ratify-candidate. "
+              help="No effect today: improve refuses first, whatever the flag. It was the "
+                   "H0-5 unattended guard: a PASS HELD, never promoted, with an SP-PAGE line. "
                    "Also set by env SP_IMPROVE_HOLD_ON_PASS=1 (host units).")
 def improve_cmd(sport: str, holdout_days: int, min_delta: float,
                 input_cadence_days: int, force_input_eval: bool, hold_on_pass: bool):
     """
-    Full improvement loop: evaluate → train candidate → compare → promote if
-    better. The same-structure retrain runs daily (fast). The INPUT-CANDIDATE
+    REFUSED for both sports, exit 2, nothing written: soccer (#209), MLB
+    (addendum 736 item 2, #1310). A model change goes through a declared
+    candidate and its gate.
+
+    What follows describes the retired loop, whose code stays (addendum 844
+    item 1(c) Q3) and which no run reaches. Full improvement loop: evaluate →
+    train candidate → compare → promote if better. The INPUT-CANDIDATE
     evaluation — testing production+input variants through the same promotion
-    gate — is folded in but self-throttles to a weekly cadence (inputs move
-    slowly; daily testing manufactures false positives).
+    gate — was folded in on a weekly cadence (inputs move slowly; daily
+    testing manufactures false positives).
 
     Then its outcome line, last (addendum 497 item 2 step (2), _improve_outcome): exit 1 when a model could not be
     scored on the holdout; a holdout under 30 games is a routine state, one named line, exit 0.
@@ -3226,10 +3231,15 @@ def _improve_outcome(result):
 @click.option("--yes", is_flag=True, default=False,
               help="Required: explicit operator ratification.")
 def ratify_candidate_cmd(sport: str, version: str, yes: bool):
-    """Promote a candidate that improve HELD on PASS (H0-5 guard).
+    """REFUSED for MLB. Promote a candidate that improve HELD on PASS (H0-5 guard).
 
-    Refuses unless the version is status "held" and the production version it
-    was gated against is still production. Nothing is written on refusal.
+    `--sport mlb` refuses (exit 2, one line) before any read or write and
+    before the --yes check: addendum 736 item 2(b), #1310.
+
+    Soccer refuses unless the version is status "held" and the production
+    version it was gated against is still production. No command makes a new
+    held row for either sport: improve refuses both. Nothing is written on
+    refusal.
     """
     from src.walters.training import MLB_RATIFY_REFUSAL, LegacyMlbImproveRefused, ratify_candidate
     from src.db.schema import Sport

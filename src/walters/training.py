@@ -14,7 +14,7 @@ This is the orchestrator. It glues the pure-function model components in
   3. `evaluate_finished()` — for every Prediction whose match has just
      finished, score it and write a PredictionOutcome.
 
-  4. `improve()` — the full nightly loop:
+  4. `improve()` — REFUSES both sports (soccer #209; MLB, addendum 736 item 2). The nightly loop it was:
         a) evaluate_finished() to score yesterday's predictions
         b) train_fresh() to make a candidate
         c) compare candidate vs production on a holdout window
@@ -1550,9 +1550,9 @@ def improve(
     hold_on_pass: bool = False,
 ) -> ImproveResult:
     """
-    The model improvement loop.
+    REFUSES both sports before its first write: soccer (#209), MLB (addendum 736 item 2(b), #1310).
 
-    Steps:
+    The retired loop's steps, which no call reaches:
       1. Score any unscored predictions (so we have fresh evaluation data).
       2. Train a fresh candidate from current state.
       3. Generate candidate predictions for the holdout window's finished

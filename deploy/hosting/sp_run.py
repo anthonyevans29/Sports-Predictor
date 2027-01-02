@@ -12,8 +12,10 @@
   steps failed.
 - One `step` receipt per step (exit, duration, last <=5 console lines,
   redacted) and one `chain` receipt per run (backup, counts, exports).
-- A console line starting "SP-PAGE:" (improve's H0-5 hold) pages the
-  operator via sp_notify and is receipted; the chain continues.
+- A console line starting "SP-PAGE:" pages the operator via sp_notify and
+  is receipted; the chain continues. It was built for improve's H0-5 hold;
+  improve refuses MLB (ARCHITECT, addendum 736 item 2(b)) and soccer (#209),
+  so no step of a chain prints such a line today.
 - `operator_only` chains (soccer-refresh, H0-6) refuse without --operator.
 - `active_from` chains outside their window log a skipped receipt, exit 0.
   The date is overridable per chain via its `active_from_env` variable

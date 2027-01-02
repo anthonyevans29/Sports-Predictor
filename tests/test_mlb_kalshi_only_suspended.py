@@ -260,27 +260,44 @@ def test_cockpit_hold_render_and_the_30_call_count_run_in_node(tmp_path):
 
 # ------------------------------------------------------------------------------------------------ K6 --
 
+def _k6_versions(F):
+    """The fixture's two versions added if absent: build() returns early once its competition exists and does not
+    re-add them, and another test may have removed every MLB model_versions row since the first build."""
+    from src.db.database import session_scope
+    from src.db.schema import ModelVersion, Sport
+
+    F.build()
+    with session_scope() as s:
+        for v, on in ((F.V_ON, True), (F.V_OFF, False)):
+            if s.query(ModelVersion).filter_by(version=v).one_or_none() is None:
+                s.add(ModelVersion(sport=Sport.MLB, model_family="mlb_pythag_negbin", version=v, status="candidate",
+                                   parameters={"baseball_config": {"market_blend_enabled": on,
+                                                                   "market_blend_w": 0.5}}))
+
+
 def _k6():
     import mlb_blend_fixture as F
+    _k6_versions(F)
     return F, F.run(F.V_ON), F.run(F.V_OFF)
 
 
+# ARCHITECT 2026-12-21, addendum 744 item 4(d): the record on every MLB row the live path prices, whatever the stored
+# configuration says (4(b)): applied false, enabled false, w null, market_home null, market_away null, retired
+# "addendum 744", in that key order.
+REC_744 = {"applied": False, "enabled": False, "w": None, "market_home": None, "market_away": None,
+           "retired": "addendum 744"}
+
+
 def test_k6_the_blend_record_on_each_mlb_prediction():
+    """main (#1325) wrote five keys: under V_ON the BLEND game read applied True, enabled True, w 0.5 and the de-vigged
+    close (the two complete books averaged); NOBOOK and UNPRICD read enabled True with nulls; V_OFF read enabled False
+    with nulls. Since 744 item 4(b) and (d) every game under either version reads the 744 record exactly."""
     F, on, off = _k6()
-    rec = on["BLEND"][2]["market_blend"]
-    assert set(rec) == {"applied", "enabled", "w", "market_home", "market_away"}
-    assert rec["applied"] is True and rec["enabled"] is True and rec["w"] == 0.5
-    # the market number used: the de-vigged book close, averaged over the two complete books
-    imp = [(1 / 1.62, 1 / 2.40), (1 / 1.65, 1 / 2.30)]
-    mh = sum(h / (h + a) for h, a in imp) / 2
-    assert rec["market_home"] == pytest.approx(mh, abs=1e-15)
-    assert rec["market_away"] == pytest.approx(1 - mh, abs=1e-15)
-    for g in ("NOBOOK", "UNPRICD"):                             # the model alone: enabled, not applied
-        assert on[g][2]["market_blend"] == {"applied": False, "enabled": True, "w": None, "market_home": None,
-                                            "market_away": None}
-    for g in F.GAMES:                                           # blend disabled: recorded as not applied
-        assert off[g][2]["market_blend"] == {"applied": False, "enabled": False, "w": None, "market_home": None,
-                                             "market_away": None}
+    for g in F.GAMES:
+        for v, run in (("on", on), ("off", off)):
+            rec = run[g][2]["market_blend"]
+            assert rec == REC_744, (v, g)
+            assert list(rec) == ["applied", "enabled", "w", "market_home", "market_away", "retired"], (v, g)
 
 
 # The probabilities origin/main (50c4840) wrote on this fixture, before the K6 record existed (repr floats), with the
@@ -294,7 +311,9 @@ MAIN_2026 = {("on", "BLEND"): (0.5075558245824514, 0.4924441754175486),
 # THE PITCHER LAYER's RETIREMENT (ARCHITECT 2026-11-30, addendum 601 item 4(b)): the shrink left the price, so every
 # value moves, by (b) and not by the record (601 item 4(h): "change only where (f) moves an expected value"; this one
 # moves by (b), said in the PR body). The pitcher-less path's probabilities on the same fixture (repr floats):
-MAIN = {("on", "BLEND"): (0.4957871318411893, 0.5042128681588107),
+# THE BLEND's RETIREMENT (ARCHITECT 2026-12-21, addendum 744 item 4(b)): ("on", "BLEND") moves by 744 item 4(b) to the
+# OFF figure, ("off", "BLEND"); main's (#1325's) value was (0.4957871318411893, 0.5042128681588107). Nothing else moves.
+MAIN = {("on", "BLEND"): (0.4019275604894823, 0.5980724395105177),
         ("on", "NOBOOK"): (0.29480029463621393, 0.7051997053637861),
         ("on", "UNPRICD"): (0.4315371949468436, 0.5684628050531564),
         ("off", "BLEND"): (0.4019275604894823, 0.5980724395105177),
@@ -307,19 +326,25 @@ def test_k6_identical_probabilities_before_and_after_the_record():
     for (v, g), (ph, pa) in MAIN.items():
         got = (on if v == "on" else off)[g]
         assert (got[0], got[1]) == (ph, pa), (v, g)              # bit-identical, the pitcher-less path
-    # and the blend math itself: (1 - w) * model + w * market, renormalized, from the record's own numbers
-    rec, pm = on["BLEND"][2]["market_blend"], off["BLEND"]
-    h = (1 - rec["w"]) * pm[0] + rec["w"] * rec["market_home"]
-    a = (1 - rec["w"]) * pm[1] + rec["w"] * rec["market_away"]
-    assert (on["BLEND"][0], on["BLEND"][1]) == (h / (h + a), a / (h + a))
+    # 744 item 4(b): no blend under either stored configuration; the blend-on run stores the OFF figure, every game
+    for g in F.GAMES:
+        assert on[g][:2] == off[g][:2], g
 
 
 def test_746_the_values_moved_by_the_shrinks_removal_and_nothing_else():
     """601 item 4(b): the only difference from origin/main's numbers is the 2026 missing-starter shrink (0.76, both
     sides unlisted, renormalised), applied BEFORE the blend: the 2026 arithmetic on today's pre-blend numbers gives
     origin/main's, bit for bit, the blended row included (blended from the shrunk number with the record's own
-    weight and market)."""
+    weight and market). Since 744 item 4(d) the record carries no weight and no market, so the 2026 arithmetic reads
+    them where the 2026 path read them: the BLEND game's stored 1X2 rows through close_1x2, and V_ON's stored w."""
+    from sqlalchemy import select
+
+    from src.db.database import session_scope
+    from src.db.schema import Match, ModelVersion, Odds, Sport
+    from src.walters.close import close_1x2, outcomes_for
+
     F, on, off = _k6()
+    ids = F.build()
     shrunk = {}
     for g in F.GAMES:
         ph, pa = off[g][0], off[g][1]
@@ -328,42 +353,48 @@ def test_746_the_values_moved_by_the_shrinks_removal_and_nothing_else():
         assert shrunk[g] == MAIN_2026[("off", g)], g
         if g != "BLEND":
             assert shrunk[g] == MAIN_2026[("on", g)], g             # the model alone under the blend's config too
-    rec = on["BLEND"][2]["market_blend"]
-    h = (1 - rec["w"]) * shrunk["BLEND"][0] + rec["w"] * rec["market_home"]
-    a = (1 - rec["w"]) * shrunk["BLEND"][1] + rec["w"] * rec["market_away"]
+    with session_scope() as s:
+        m = s.get(Match, ids["BLEND"])
+        rows = list(s.execute(select(Odds).where(Odds.match_id == m.id, Odds.market == "1X2")).scalars())
+        fair = close_1x2(rows, m.utc_date, outcomes_for(Sport.MLB))["fair"]
+        w = s.query(ModelVersion).filter_by(version=F.V_ON).one().parameters["baseball_config"]["market_blend_w"]
+    h = (1 - w) * shrunk["BLEND"][0] + w * fair["HOME"]
+    a = (1 - w) * shrunk["BLEND"][1] + w * fair["AWAY"]
     assert (h / (h + a), a / (h + a)) == MAIN_2026[("on", "BLEND")]
     for g in F.GAMES:
         assert on[g][2]["pitcher_layer"] == off[g][2]["pitcher_layer"] == "retired"
         assert "missing_starter_shrink" not in on[g][2] and "missing_starter_shrink" not in off[g][2]
 
 
-def test_k6_at_weight_0_the_record_reads_applied_false_and_keeps_the_numbers():
-    """ADDENDUM 18 item 2 (ARCHITECT): "Applied means the market number moved the prediction. With market_blend_w
-    at 0 the record reads applied false, enabled true, and keeps the weight and the market numbers. The
-    probabilities are not touched by this fix." """
+def test_744_at_weight_0_the_record_is_the_744_record_and_the_figure_is_off():
+    """ADDENDUM 18 item 2 (ARCHITECT), the 2026 rule: "Applied means the market number moved the prediction. With
+    market_blend_w at 0 the record reads applied false, enabled true, and keeps the weight and the market numbers. The
+    probabilities are not touched by this fix." Since ARCHITECT 2026-12-21, addendum 744 item 4(b) ("No MLB row the
+    live path prices from the 2027 season on is blended, whatever the stored configuration says") and 4(d), a w-0
+    configuration stores the OFF figure exactly and the 744 record (main: enabled True, w 0.0, the market numbers
+    kept, the figure equal to off within 1e-12)."""
     import mlb_blend_fixture as F
     from src.db.database import session_scope
     from src.db.schema import ModelVersion, Sport
     from src.walters import mlb_actionable as MA
 
-    F.build()
+    _k6_versions(F)
     with session_scope() as s:
         if s.query(ModelVersion).filter_by(version="k6-blend-w0").one_or_none() is None:
             s.add(ModelVersion(sport=Sport.MLB, model_family="mlb_pythag_negbin", version="k6-blend-w0",
                                status="candidate",
                                parameters={"baseball_config": {"market_blend_enabled": True, "market_blend_w": 0.0}}))
-    zero, off, on = F.run("k6-blend-w0"), F.run(F.V_OFF), F.run(F.V_ON)
+    zero, off = F.run("k6-blend-w0"), F.run(F.V_OFF)
     rec = zero["BLEND"][2]["market_blend"]
-    assert rec["applied"] is False and rec["enabled"] is True and rec["w"] == 0.0
-    assert rec["market_home"] == on["BLEND"][2]["market_blend"]["market_home"]       # the market numbers kept
-    assert rec["market_away"] == on["BLEND"][2]["market_blend"]["market_away"]
+    assert rec["applied"] is False and rec["enabled"] is False and rec["w"] is None
+    assert rec["market_home"] is None and rec["market_away"] is None                 # no market number kept
+    assert rec == REC_744
     assert MA.blend_of(zero["BLEND"][2]) == "model alone"
-    # the probabilities: the w-0 blend is the model number (the same branch as before the fix, untouched)
-    assert zero["BLEND"][0] == pytest.approx(off["BLEND"][0], abs=1e-12)
-    assert zero["BLEND"][1] == pytest.approx(off["BLEND"][1], abs=1e-12)
-    for g in ("NOBOOK", "UNPRICD"):                                                  # never priced: unchanged
-        assert zero[g][2]["market_blend"] == {"applied": False, "enabled": True, "w": None, "market_home": None,
-                                              "market_away": None}
+    # the probabilities: the OFF figure, exactly
+    assert (zero["BLEND"][0], zero["BLEND"][1]) == (off["BLEND"][0], off["BLEND"][1])
+    for g in ("NOBOOK", "UNPRICD"):
+        assert zero[g][2]["market_blend"] == REC_744, g
+        assert zero[g][:2] == off[g][:2], g
 
 
 def test_k6_the_actionable_receipt_splits_by_the_record_and_infers_nothing():
@@ -439,7 +470,10 @@ def test_380_5_applied_is_compared_on_the_inputs_at_an_identical_market(monkeypa
     differs from the probability entering the blend, home or away. At an identical market the record reads applied
     false, enabled true, and keeps the weight and the market numbers, as at weight 0. The comparison is on the two
     inputs, never on the blended output. The probabilities are not touched." The BLEND game's close is replaced by a
-    market equal to the model number entering the blend (the blend-off run's stored number: same config, blend off)."""
+    market equal to the model number entering the blend (the blend-off run's stored number: same config, blend off).
+    blend_applied still defines `applied` on every 2026 record. Since ARCHITECT 2026-12-21, addendum 744 item 4(b) the
+    live path reads no close at all: the patched close is never called, the record is the 744 record (4(d)) and the
+    figure is the OFF one (main: applied False, enabled True, w 0.5 and the patched market kept)."""
     from src.walters import close as CL
     from src.walters.training import blend_applied
     F, on, off = _k6()
@@ -447,21 +481,26 @@ def test_380_5_applied_is_compared_on_the_inputs_at_an_identical_market(monkeypa
     ph, pa = off["BLEND"][0], off["BLEND"][1]
     real = CL.close_1x2
 
+    called = []
+
     def same_market(rows, before, outcomes):
+        called.append(1)
         if rows and getattr(rows[0], "match_id", None) == ids["BLEND"]:
             return {"fair": {"HOME": ph, "AWAY": pa}, "books": 2, "captured_at": None}
         return real(rows, before, outcomes)
     monkeypatch.setattr(CL, "close_1x2", same_market)
-    rec = F.run(F.V_ON)["BLEND"][2]["market_blend"]
-    assert rec == {"applied": False, "enabled": True, "w": 0.5, "market_home": ph, "market_away": pa}
+    got = F.run(F.V_ON)["BLEND"]
+    assert called == []                                                     # 744 item 4(b): no close is read
+    assert got[2]["market_blend"] == REC_744
+    assert (got[0], got[1]) == (ph, pa)                                     # the OFF figure
     # the rule itself, on the inputs: weight 0, an identical market, either side differing
     assert blend_applied(0.5, (0.4, 0.6), (0.45, 0.55)) is True
     assert blend_applied(0.0, (0.4, 0.6), (0.45, 0.55)) is False
     assert blend_applied(0.5, (0.4, 0.6), (0.4, 0.6)) is False
     assert blend_applied(0.5, (0.4, 0.6), (0.4, 0.61)) is True
-    # and the probabilities on the real close are untouched: the K6 test's numbers, bit-identical (the pitcher-less
-    # path's since 601 item 4(b); origin/main's, MAIN_2026, before it)
+    # and the probabilities on the real close: the K6 test's numbers, bit-identical (the OFF figure since 744 item
+    # 4(b); the pitcher-less blend's since 601 item 4(b); origin/main's, MAIN_2026, before it)
     monkeypatch.setattr(CL, "close_1x2", real)
     again = F.run(F.V_ON)
     assert (again["BLEND"][0], again["BLEND"][1]) == MAIN[("on", "BLEND")]
-    assert again["BLEND"][2]["market_blend"]["applied"] is True
+    assert again["BLEND"][2]["market_blend"] == REC_744

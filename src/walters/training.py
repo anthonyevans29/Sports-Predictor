@@ -1042,6 +1042,27 @@ def _generate_predictions_soccer(
     return written
 
 
+# ARCHITECT 2026-12-21, addendum 744 item 4(d): "THE RECORD KEY. factor_breakdown's market_blend stays on every MLB
+# row the path prices: applied false, enabled false, w null, market_home null, market_away null, and one new key,
+# retired, value "addendum 744". A reader that must tell a 2027 row from a 2026 row reads that key, never an absence
+# (601 item 4(e)'s rule). The stored parameters are left as they are."
+MARKET_BLEND_RETIRED_KEY = "retired"
+MARKET_BLEND_RETIRED = "addendum 744"
+
+
+def market_blend_record_744() -> dict:
+    """The record every MLB row the live path prices carries since 744 item 4(b): a new dict per row."""
+    return {"applied": False, "enabled": False, "w": None, "market_home": None, "market_away": None,
+            MARKET_BLEND_RETIRED_KEY: MARKET_BLEND_RETIRED}
+
+
+def market_blend_retired(factor_breakdown) -> bool:
+    """True only on a row whose market_blend record carries retired "addendum 744" (744 item 4(d)); never inferred
+    from an absent key."""
+    rec = factor_breakdown.get("market_blend") if isinstance(factor_breakdown, dict) else None
+    return isinstance(rec, dict) and rec.get(MARKET_BLEND_RETIRED_KEY) == MARKET_BLEND_RETIRED
+
+
 def _generate_predictions_mlb(
     competition_code: str,
     season: str,
@@ -1061,8 +1082,11 @@ def _generate_predictions_mlb(
          The snapshot-fed pitcher layer, the park factor and the
          missing-starter shrink priced the 2026 season and are retired here:
          every row this path prices carries factor_breakdown pitcher_layer
-         "retired" (601 item 4(e)). The market blend after it is untouched
-         (601 item 4(d), (l)).
+         "retired" (601 item 4(e)). The market blend left the path too
+         (ARCHITECT 2026-12-21, addendum 744 item 4(b)): the stored home and
+         away probabilities are that one call's, to the float, whatever the
+         stored configuration says, and factor_breakdown market_blend carries
+         retired "addendum 744" (744 item 4(d)).
       3. Persist as a Prediction. We re-use the same Prediction table: home/away
          probabilities are direct (no draws), expected_*_score holds expected
          runs, factor_breakdown holds baseball-specific context.
@@ -1188,9 +1212,10 @@ def _generate_predictions_mlb(
 
             # THE OFF ARM's ONE CALL (601 item 4(b)): the two profiles and the config; no pitcher, no factor
             # adjustment, no shrink after it. The total line moves only the over/under (601 item 4(c)-(d)):
-            # tests/test_mlb_pitchers_v1.py (test_746_parity_*) pins the home probability equal, to the float, to the
-            # OFF arm's call (backtest.run_backtest) and to improve's replay form on the same profiles and config,
-            # with and without the line; tests/test_746_pitcher_layer_retired.py pins the call's arguments.
+            # tests/test_mlb_pitchers_v1.py (test_744_parity_*) pins the STORED home probability equal, to the float,
+            # to the OFF arm's call (backtest.run_backtest) and to improve's replay form on the same profiles and
+            # config, with and without the line, with stored book rows and without (744 item 4(e));
+            # tests/test_746_pitcher_layer_retired.py pins the call's arguments.
             pred = predict_game(
                 home_profile=home_profile,
                 away_profile=away_profile,
@@ -1201,48 +1226,12 @@ def _generate_predictions_mlb(
             # The missing-starter shrink (Phase 12.3, P2) LEFT THE PRICE with the layer (601 item 4(b)): the price
             # reads no starter, so no starter's absence pulls it toward 50/50.
 
-            # Phase 12.7: market blend (no-op unless cfg.market_blend_enabled).
-            # Pull the model probability partway toward the de-vigged market
-            # probability. Self-targets disagreement: does nothing when model
-            # agrees with the book, bites when they diverge. Preserves model as
-            # an independent voice (w<1) — does NOT collapse to market.
-            # Q3 K6 (ARCHITECT 2026-10-08): the RECORD of the blend, written on every MLB prediction. It only
-            # observes the branch below: applied, the weight and the market number used (None when the blend
-            # branch never priced a market; at w 0 they are kept and applied is false, addendum 18 item 2).
-            _blend_rec = {"applied": False, "enabled": bool(getattr(cfg, "market_blend_enabled", False)),
-                          "w": None, "market_home": None, "market_away": None}
-            if getattr(cfg, "market_blend_enabled", False):
-                from src.db.schema import Odds as _Odds
-                from src.walters.value import MarketSnapshot as _Snap
-                _odds = list(s.execute(
-                    select(_Odds).where(_Odds.match_id == m.id,
-                                        _Odds.market == "1X2")
-                ).scalars())
-                from src.walters.close import close_1x2 as _close, outcomes_for as _oc, priced as _priced
-                _cl = _close(_odds, m.utc_date, _oc(m.sport)) if _odds else None   # #167 + #207
-                if _priced(_cl):
-                    _implied, _over = _cl["fair"], 1.0
-                    if "HOME" in _implied and "AWAY" in _implied:
-                        _mkt_home = _implied["HOME"] / _over
-                        _mkt_away = _implied["AWAY"] / _over
-                        w = cfg.market_blend_w
-                        _p_in = (pred.p_home, pred.p_away)     # the probabilities entering the blend (380.5)
-                        ph = (1 - w) * pred.p_home + w * _mkt_home
-                        pa = (1 - w) * pred.p_away + w * _mkt_away
-                        _t = ph + pa
-                        if _t > 0:
-                            pred.p_home = ph / _t
-                            pred.p_away = pa / _t
-                            # ADDENDUM 18 item 2 (ARCHITECT): "Applied means the market number moved the
-                            # prediction." At w 0 the record reads applied false, enabled true, and keeps the
-                            # weight and the market numbers. The probabilities are not touched by this fix.
-                            # ADDENDUM 22, 380.5 (ARCHITECT): "Applied is true only when the weight is not 0 and the
-                            # market's probability differs from the probability entering the blend, home or away. At
-                            # an identical market the record reads applied false, enabled true, and keeps the weight
-                            # and the market numbers, as at weight 0. The comparison is on the two inputs, never on
-                            # the blended output. The probabilities are not touched."
-                            _blend_rec.update(applied=blend_applied(w, _p_in, (_mkt_home, _mkt_away)), w=w,
-                                              market_home=_mkt_home, market_away=_mkt_away)
+            # THE MARKET BLEND HAS LEFT THE LIVE MLB PATH (ARCHITECT 2026-12-21, addendum 744 item 4(b): "No MLB row
+            # the live path prices from the 2027 season on is blended, whatever the stored configuration says. By
+            # code, as 601 item 4(g) did for the layer"). The stored figure is the OFF arm's one call above, to the
+            # float (744 item 4(e)); the blend's two parameters stay in the stored row and in the dataclass (4(d),
+            # (f)) and nothing here reads them. 4(d): the record stays on every row, with one new key, retired.
+            _blend_rec = market_blend_record_744()
             existing = s.execute(
                 select(Prediction).where(
                     Prediction.match_id == m.id,
@@ -1298,7 +1287,8 @@ def _generate_predictions_mlb(
                     "p_blowup": round(pred.p_blowup, 4),
                     "p_home_blowup": round(pred.p_home_blowup, 4),
                     "p_away_blowup": round(pred.p_away_blowup, 4),
-                    # Q3 K6: whether the market blend was applied, with the weight and the market number used
+                    # Q3 K6's record, kept on every row (744 item 4(d)): applied and enabled false, w and the market
+                    # null, retired "addendum 744"
                     "market_blend": _blend_rec,
                 },
             ))
@@ -1996,9 +1986,10 @@ def _score_model_on_holdout_mlb(
          pitcher, no factor adjustment, no shrink, no blend. This is the OFF
          arm's one call (backtest.run_backtest), and since the pitcher layer's
          retirement (ARCHITECT 2026-11-30, addendum 601 item 4(b)) it is the
-         live path's pre-blend call too, the book's total line aside (it moves
-         only the over/under); tests/test_746_pitcher_layer_retired.py and
-         tests/test_mlb_pitchers_v1.py (test_746_parity_*) pin it.
+         live path's stored figure itself since the blend left the path (744
+         item 4(b), (e)), the book's total line aside (it moves only the
+         over/under); tests/test_746_pitcher_layer_retired.py and
+         tests/test_mlb_pitchers_v1.py (test_744_parity_*) pin it.
       4. Score via score_winner (H/A only — no draws).
 
     Returns average log-loss across all scoreable holdout games, or None

@@ -3,7 +3,8 @@ tests/test_mlb_kalshi_only_suspended.py and the identical-probabilities receipt.
 (tests/conftest.py, or a DATABASE_URL the caller sets before importing): never data/.
 
 Three scheduled games, run under two model versions (market blend ON at w 0.5, and OFF):
-  BLEND   a priced book close (two complete books)        -> blended when the blend is on
+  BLEND   a priced book close (two complete books)        -> blended through 2026; since 744 item 4(b) the model
+                                                             alone under every config
   NOBOOK  no 1X2 odds at all                              -> the model alone
   UNPRICD a 1X2 capture with no complete book (HOME only) -> the model alone (close unpriced)
 """

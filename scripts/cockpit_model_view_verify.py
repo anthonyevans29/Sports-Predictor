@@ -5,6 +5,8 @@ Loads made-up mirror files through a stubbed connector, as "Load latest from hos
 width and at desktop width. The games, the Desk's own blocks and the results are those of tests/test_cockpit_model_view.py,
 which holds each sentence; this script holds what only a browser shows. Checks:
 - a game that the mirror's hourly card holds, and no comparison yet, shows no forecast;
+- what the host said of a game, its mark or that it is off, stands when the laptop's files are loaded after the host's, though
+  the laptop has the game at another start: on this tab and on the Live board (876 item 2(a));
 - the tab opens its view, hides the others, and the page still opens and lands after a load as it did before;
 - one card for each game of the list's own day with a live model, none without the coverage file;
 - once the start passes with the tab open, only the game of the run before kick-off reads "Kicked off at";
@@ -131,6 +133,46 @@ def run(pw, width, dark, zone, shots, cover=True):
     browser.close()
 
 
+def two_machines(pw, apart):
+    """The host's files, the laptop's, the host's again, each by the button a reader presses."""
+    print(f"the laptop's files after the host's, its starts {apart} minutes later")
+    def card(ids, start, mark=None):       # the hourly card, by the card's own fields
+        doc = made.hourly(start=start.isoformat())
+        doc["fixtures"] = [{**doc["fixtures"][0], "match_id": i, "home_team": h, "away_team": a, **({"prediction_withheld": mark} if mark and h == "Garston" else {})}
+                           for i, (h, a) in zip(ids, (("Aldmere", "Brackwell"), ("Garston", "Hexby")))]
+        return doc
+    rows = lambda ids, start: [made.game(i, h, a, **made.GOOD, ko=start) for i, (h, a) in zip(ids, (("Aldmere", "Brackwell"), ("Garston", "Hexby")))]      # noqa: E731
+    later = made.KO + timedelta(minutes=apart)
+    off = made.desk([], made.AS_OF.replace(hour=14, minute=25), True)
+    off["closing"]["called_off"] = [{"match_id": 1, "status": "POSTPONED"}]
+    sides = {"host": {"soccer_PL.json": made.desk(rows((1, 92), made.KO)), "closing_SOCCER.json": off, "window_24h.json": card((1, 92), made.KO, "reversed")},
+             "laptop": {"soccer_PL.json": made.desk(rows((71, 72), later), made.AS_OF.replace(hour=14, minute=27)), "window_24h.json": card((71, 72), later)}}
+    tree = {}
+    for role, files in sides.items():
+        files["coverage.json"] = {**made.COVER, "kind": "coverage_v1"}
+        tree[f"{role}/latest"] = [{"name": n, "path": f"{role}/latest/{n}", "type": "file"} for n in files]
+        tree.update({f"{role}/latest/{n}": d for n, d in files.items()})
+    browser = pw.chromium.launch()
+    page, errors = browser.new_page(), []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.clock.install(time=NOW)
+    page.add_init_script(f"({CONNECTOR})({json.dumps(tree)})")
+    page.goto((ROOT / "tools" / "cockpit.html").as_uri())
+    for role in ("host", "laptop", "host"):
+        page.evaluate("v=>{ document.getElementById('ghLaptop').checked=v; document.getElementById('ghNote').textContent=''; }", role == "laptop")
+        page.evaluate("document.getElementById('ghLatestBtn').click()")
+        page.wait_for_function("document.getElementById('ghNote').textContent.includes('Loaded')")
+        page.click("#tabModel")
+        seen = {n: page.locator("#modelCards article", has_text=n).inner_text() for n in ("Aldmere v Brackwell", "Garston v Hexby")}
+        check(f"the {role}'s files: the Model tab shows no forecast of either game, and says why", made.OFF in seen["Aldmere v Brackwell"]
+              and made.HELD in seen["Garston v Hexby"] and "%" not in "".join(seen.values()), seen)
+        page.click("#tabBoard")
+        text = [" ".join(x.split()) for x in page.locator("#boardBody tr[data-match]").all_inner_texts()]
+        check("and so does the Live board", len(text) == 2 and "Postponed" in text[0] and made.HELD in text[1] and "most likely outcome" not in " ".join(text), text)
+    check("no page error", not errors, errors[:3])
+    browser.close()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     ap.add_argument("--shots", help="a folder for the screenshots; none are taken without it")
@@ -139,6 +181,8 @@ def main():
         run(pw, 390, False, "Asia/Tokyo", a.shots)
         run(pw, 1100, True, "America/New_York", a.shots)
         run(pw, 390, False, "UTC", None, cover=False)
+        two_machines(pw, 0)
+        two_machines(pw, 30)
     print(f"{sum(CHECKS)}/{len(CHECKS)} checks passed")
     return 0 if all(CHECKS) else 1
 

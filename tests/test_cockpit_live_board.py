@@ -18,7 +18,7 @@ import pytest
 from src.walters import close, window
 from tests import cockpit_words as words
 from tests.nfl_v2_world import fresh
-from tests.test_cockpit_model_view import COVER, GOOD, desk, game, page
+from tests.test_cockpit_model_view import AS_OF, COVER, GOOD, KO, desk, game, page
 from tests.test_cockpit_withheld_row_647 import _cockpit, _fn
 from tests.test_window_card import NOW as CARD_NOW
 from tests.test_window_card import _exports, seed
@@ -400,11 +400,447 @@ def test_the_hosts_word_stands_on_a_laptops_card(tmp_path):
         assert "No game is on the list loaded." in b                  # nor that it is listed no longer
     b = both(tmp_path, [(pl(TEN, status="postponed", model=None), HOST), (pl(AT), HOST), (other(AT), lap)], [compared(9, 5)])[1]
     assert "Postponed" not in b and "61.2%" in b
-    assert "Postponed" not in both(tmp_path, [(other(TEN), lap)], [compared(9, 5), found_off("2027-01-16T14:20:00Z")])[1]      # an id of the host's alone
+    b = both(tmp_path, [(other(TEN), lap)], [compared(9, 5), found_off("2027-01-16T14:20:00Z")])[1]
+    assert "Postponed" in b and "61.2%" not in b                      # an id of the host's, whose teams the host's own list gives (876 item 2)
+    assert "Postponed" not in both(tmp_path, [(other(TEN), lap)], [found_off("2027-01-16T14:20:00Z")])[1]                      # and where no file of the host's does
     # the laptop's own comparison holds the game on the laptop's own card, made before it
     mine = desk([game(41, "Aldmere", "Brackwell", **GOOD, mark="reversed")], datetime(2027, 1, 16, 14, 0, tzinfo=timezone.utc))
     m, b = both(tmp_path, [(other(TEN), lap)], [mine], folder="laptop")
     assert HELD in b and "61.2%" not in b and HELD in m
+
+
+# ------------------------------------------------- the host's word on the laptop's rows, at any start (876 item 2(a) and (b))
+
+def loads(tmp_path, *sittings, now="2027-01-16T14:40:00Z"):
+    """Sittings of loads in their order, each load {a file's name in its folder: the file}, as the page takes them: the day's list,
+    the hour's card, then the comparisons, which replace those of the load before. [[(the Model view's words, the board's)]]."""
+    html, js = _cockpit(), ""
+    for steps in sittings:
+        js += "modelDocs=[]; modelOff=[]; modelSaid={}; modelDrawn={}; coverageDoc=null; coverageName=''; boardDoc=null; seen=[];\n"
+        for files in steps:
+            kinds = {n: "cover" if "coverage" in n else "card" if "window" in n else "doc" for n in files}
+            docs = [[n, d] for n, d in files.items() if kinds[n] == "doc"]
+            js += "keepModelCalledOff();" + "".join(f"coverageDoc={json.dumps(d)}; coverageName={json.dumps(n)};" for n, d in files.items() if kinds[n] == "cover")
+            js += "".join(f"ingestWindowText({json.dumps(json.dumps(d))},{json.dumps(n)});" for n, d in files.items() if kinds[n] == "card")
+            js += f"modelDocs={json.dumps(docs)}.map(([name,doc])=>({{name,doc}}));" if docs else ""
+            js += 'drawModelCards(); seen.push([$("modelCards").innerHTML,bdHTML(boardState(),Date.now())]);\n'
+        js += "out.push(seen);\n"
+    got = page(tmp_path, f"""let seen=[]; const out=[]; Date.now=()=>Date.parse("{now}"); $("boardView").hidden=true; $("modelView").hidden=true; {js} say(out);""",
+               stubs="function renderWindow(){}\n" + "\n".join(_fn(html, f) for f in ("kalNormalize", "kalFromFixture", "ingestWindowText")))
+    return [[tuple(words.shown(x) for x in y) for y in one] for one in got]
+
+
+def listed(machine, hour, minute=0, apart=0, mark=None, status="scheduled", mid=None, name="soccer_PL", comp="PL", sides=("Aldmere", "Brackwell")):
+    """One machine's comparison of the game, whose start there is `apart` minutes after the host's first."""
+    ko = datetime(2027, 1, 16, 15, 0) + timedelta(minutes=apart)
+    doc = desk([game(mid or {"laptop": 71}.get(machine, 1), *sides, **GOOD, mark=mark, ko=ko, comp=comp)], datetime(2027, 1, 16, hour, minute, tzinfo=timezone.utc))
+    doc["predictions"][0]["status"] = status
+    return {f"{machine}/latest/{name}.json" if machine else f"{name}.json": {**doc, "competition_code": comp}}
+
+
+def hour(machine, at, apart=0, mid=None, mark=None, **kw):
+    start = (datetime(2027, 1, 16, 15, 0) + timedelta(minutes=apart)).isoformat()
+    f = row(mid or {"laptop": 71}[machine] if machine == "laptop" else mid or 1, "Aldmere", "Brackwell", start, **{**PRICED, "model": None if mark else model(), **kw}, **({"prediction_withheld": mark} if mark else {}))
+    return {f"{machine}/latest/window_24h.json": card(f, at=f"2027-01-16T{at}:00.000000Z")}
+
+
+RUN_OFF = {"host/latest/closing_SOCCER.json": found_off("2027-01-16T14:25:00Z")}
+DAY_OFF = {"host/latest/coverage.json": {**COVER, "now": "2027-01-16T14:20:00Z", "competitions": [{"code": "PL", "status": "LIVE", "void": [[1, "POSTPONED"]]}]}}
+WORDS = {                                                               # what the host's files of one load say, and what each view then reads
+    "the run before kick-off: postponed": ({**listed("host", 9, 5), **hour("host", "14:05"), **RUN_OFF}, OFF, "Postponed"),
+    "the day's list: postponed": ({**listed("host", 9, 5), **hour("host", "14:05"), **DAY_OFF}, OFF, "Postponed"),
+    "the hour's card: postponed": ({**listed("host", 9, 5), **hour("host", "14:05", status="postponed")}, OFF, "Postponed"),
+    "the comparison: postponed": ({**listed("host", 14, 6, status="postponed"), **hour("host", "14:05")}, OFF, "Postponed"),
+    "the comparison: held": ({**listed("host", 14, 6, mark="mismatch"), **hour("host", "14:05")}, HELD, HELD),
+    "the hour's card: held": ({**listed("host", 9, 5), **hour("host", "14:05", mark="reversed")}, HELD, HELD),
+    "both: held": ({**listed("host", 14, 6, mark="mismatch"), **hour("host", "14:05", mark="mismatch")}, HELD, HELD),
+}
+LISTS = {"coverage.json": COVER}                                        # the day's list, which every one of these loads carries
+
+
+def dated(files, day):
+    """The comparison and the card from a day's own folder."""
+    return {n.replace("latest", day) if "coverage" not in n else n: d for n, d in files.items()}
+
+
+def test_the_hosts_word_holds_on_the_laptops_rows_at_any_start(tmp_path):
+    """Every order and case that 876 item 2(b) names, in both views: the same start and 30 and 90 minutes apart, postponed and
+    held, the laptop's list made before the host's word and after it, with an hourly card of its own and without one."""
+    cases = []
+    for name, (host, view, board_) in WORDS.items():
+        host = {**LISTS, **host}
+        again = {**LISTS, **listed("host", 14, 32), **hour("host", "14:33")}                  # the host's later files list the game, unmarked
+        moved = {**LISTS, **listed("host", 14, 32, 210), **hour("host", "14:33", 210)}        # and at another start, by the list and the card
+        for apart in (0, 30, 90):
+            for made in ((9, 20), (14, 30)):
+                plain = {**LISTS, **listed("laptop", *made, apart)}
+                lap = {**plain, **hour("laptop", "%02d:%02d" % (made[0], made[1] + 5), apart)}
+                cases += [((name, apart, made), view, board_, steps, says) for steps, says in (
+                    ([host, lap], (1, 1)), ([host, plain], (1, 1)),                          # the host's files, then the laptop's
+                    ([host, lap, host], (1, 1, 1)), ([lap, host], (0, 1)), ([lap, host, lap], (0, 1, 1)),      # and the other way round
+                    ([host, lap, again], (1, 1, 0)), ([host, again, lap], (1, 0, 0)),       # a later list of the host's lifts it, before or after
+                    *([([host, moved, lap], (1, 0, 0))] if apart else []),                   # (at the word's own start, only one that names it)
+                    ([host, {**LISTS, **listed("host", 9, 5)}, lap], (1, 1, 1)),             # an earlier one of its own does not,
+                    ([host, dated({**LISTS, **listed("host", 9, 5)}, "2027-01-15"), lap], (1, 1, 1)), ([host, {**LISTS, **by_hand(listed("host", 9, 5))}, lap], (1, 1, 1)),
+                    ([host, dated(lap, "2027-01-16")], (1, 1)),                               # from a day's folder, each of the two
+                )]
+    got = loads(tmp_path, *[c[3] for c in cases])
+    for (what, view, board_, steps, says), seen in zip(cases, got):
+        for n, (said, (m, b)) in enumerate(zip(says, seen)):
+            at = (what, [sorted(f for f in s if f != "coverage.json") for s in steps], n)
+            if said:
+                assert view in m and "%" not in m and board_ in b and "61.2%" not in b, at
+            else:
+                assert "61.2%" in m and "61.2%" in b and HELD not in m + b and "ostponed" not in m + b, at
+    assert len(cases) == 7 * 2 * (3 * 11 + 2)
+
+
+def test_a_laptops_list_chosen_by_hand_keeps_the_hosts_word_too(tmp_path):
+    """Its name says no folder, so only the same teams and start say whose game it is (any start is for the laptop's rows alone)."""
+    hosts = {**LISTS, **WORDS["the run before kick-off: postponed"][0]}
+    same, moved, later = loads(tmp_path, *[[hosts, listed("", h, m, apart, mid=71)] for h, m, apart in ((11, 20, 0), (11, 20, 30), (14, 30, 0))])
+    assert OFF in same[1][0] and "%" not in same[1][0]
+    assert OFF not in moved[1][0] and "61.2%" in moved[1][0]
+    assert "61.2%" in later[1][0]                                       # made after the word, it lifts it as before: it could be the host's
+
+
+def test_the_other_sports_keep_the_teams_and_the_start(tmp_path):
+    """876 item 2(a): "For soccer alone". In another sport two games of one pair can stand a few hours apart."""
+    def files(machine, mid, at, apart=0, **kw):
+        start = (KO + timedelta(minutes=apart)).isoformat()
+        return {f"{machine}/latest/window_24h.json": card(row(mid, "Aldmere", "Brackwell", start, comp="MLB", model=model(), **kw), at=at)}
+    def lists(machine, mid, at, apart=0, **kw):       # and the Model tab, were the sport's model live
+        doc = desk([game(mid, "Aldmere", "Brackwell", **GOOD, ko=KO + timedelta(minutes=apart), comp="MLB", mark=kw.get("prediction_withheld"))], at, sport="mlb")
+        doc["predictions"][0]["status"] = kw.get("status", "scheduled")
+        return {"host/latest/coverage.json": {**COVER, "competitions": [{"code": "MLB", "status": "LIVE"}]}, f"{machine}/latest/mlb.json": {**doc, "competition_code": "MLB"}}
+    for word, text, view in ((dict(status="postponed"), "Postponed", "This game was postponed"), (dict(prediction_withheld="mismatch"), HELD, HELD)):
+        got = loads(tmp_path, *[[{**files("host", 1, AT, **word), **lists("host", 1, AS_OF, **word)}, {**files("laptop", 71, TEN, apart), **lists("laptop", 71, AS_OF, apart)}]
+                                for apart in (0, 30, 180)])
+        assert [text in x[1][1] for x in got] == [True, False, False], word
+        assert [view in x[1][0] for x in got] == [True, False, False] and ["%" in x[1][0] for x in got] == [False, True, True], word
+        after = datetime(2027, 1, 16, 14, 30, tzinfo=timezone.utc)          # a later file of the laptop's lifts nothing that the host said
+        (_, (m, b)), = loads(tmp_path, [{**files("host", 1, AT, **word), **lists("host", 1, AS_OF, **word)}, {**files("laptop", 71, "2027-01-16T14:31:00Z"), **lists("laptop", 71, after)}])
+        assert text in b and view in m and "%" not in m, word
+
+
+def test_any_start_is_for_these_two_teams_in_this_competition(tmp_path):
+    """A cup tie of the same two clubs at the same ground is another game, and so is the return match."""
+    lap = {**LISTS, **listed("laptop", 9, 20), **hour("laptop", "09:25")}
+    tie = lambda comp, sides=("Aldmere", "Brackwell"), **kw: {**LISTS, **listed("host", 14, 6, 5 * 1440, comp=comp, sides=sides, name="soccer_X", mid=5, **kw)}       # noqa: E731
+    cases = [(tie(c, s, **w), hit) for w in (dict(mark="mismatch"), dict(status="postponed"))
+             for c, s, hit in (("PL", ("Aldmere", "Brackwell"), True), ("FAC", ("Aldmere", "Brackwell"), False), ("PL", ("Brackwell", "Aldmere"), False),
+                               ("PL", ("Aldmere", "Corley"), False), ("PL", ("Corley", "Brackwell"), False))]
+    run = {**listed("host", 9, 5, 5 * 1440, comp="FAC", mid=5), "host/latest/closing_SOCCER.json": {**found_off("2027-01-16T14:25:00Z")}}
+    run["host/latest/closing_SOCCER.json"]["closing"] = {"family": "SOCCER", "called_off": [{"match_id": 5, "status": "POSTPONED"}]}
+    cases.append(({**LISTS, **run}, False))                             # a run names the sport alone: the id says which competition
+    for (host, hit), (_, (m, b)) in zip(cases, loads(tmp_path, *[[host, lap] for host, _ in cases])):
+        assert (("61.2%" not in m) == hit) and (("61.2%" not in b) == hit), (host.keys(), hit)
+
+
+def test_what_lifts_the_hosts_word_on_a_laptops_row(tmp_path):
+    """A later list of the host's at any start; a later card where it lists the game at the start the word was said of, or at the
+    row's, an hour either way; and at the row's own start only what names that start, as before: a game put off to another day is
+    off today."""
+    lap = lambda apart: {**LISTS, **listed("laptop", 9, 20, apart), **hour("laptop", "09:25", apart)}         # noqa: E731
+    week = 7 * 1440
+    for name, off in (("postponed", {**listed("host", 9, 5), **RUN_OFF}), ("held", listed("host", 14, 6, mark="mismatch"))):
+        off = {**LISTS, **off, **hour("host", "14:05", mark="mismatch" if name == "held" else None)}
+        cases = [(0, listed("host", 14, 30, week), True), (30, listed("host", 14, 30, week), False), (90, listed("host", 14, 30, week), False),
+                 (30, listed("host", 9, 0, week), True),                # made before the word
+                 (30, hour("host", "14:30", 180), True), (90, hour("host", "14:30", 180), True), (90, hour("host", "14:30", 30), False),
+                 (90, hour("host", "14:30", 150), False), (90, hour("host", "14:30", 151), True), (90, hour("host", "14:30", 60), False),
+                 (300, hour("host", "14:30", 61), True), (300, hour("host", "14:30", 60), False), (30, {**LISTS, **listed("laptop", 14, 30, 30)}, True)]
+        for (apart, later, stays), seen in zip(cases, loads(tmp_path, *[[off, later, lap(apart)] for apart, later, _ in cases])):
+            m, b = seen[2]
+            assert ("61.2%" not in m) == stays and ("61.2%" not in b) == stays, (name, apart, list(later), stays)
+
+
+def test_a_listing_withdrawn_beside_one_still_to_be_played_calls_nothing_off(tmp_path):
+    """The provider's fixture came again under a new id: of the host's two rows one is withdrawn, and the game is on."""
+    both_ = {**LISTS, **listed("host", 14, 6, status="stale_orphan")}
+    other = listed("host", 14, 6, 90, mid=7)["host/latest/soccer_PL.json"]["predictions"]
+    two = {**both_, "host/latest/soccer_PL.json": {**both_["host/latest/soccer_PL.json"], "predictions": both_["host/latest/soccer_PL.json"]["predictions"] + other}}
+    lap = {**LISTS, **listed("laptop", 9, 20, 300), **hour("laptop", "09:25", 300)}
+    (_, on), (_, off) = loads(tmp_path, [two, lap], [both_, lap])
+    assert "61.2%" in on[0] and "61.2%" in on[1]
+    assert "no forecast is shown" in off[0] and "No game is on the list loaded." in off[1]
+
+
+def rows_of(one, *others):
+    """The first file, with the other files' rows in it too."""
+    (name, doc), = one.items()
+    return {name: {**doc, "predictions": doc["predictions"] + [p for o in others for d in o.values() for p in d["predictions"]]}}
+
+
+def test_of_the_hosts_games_the_word_is_of_the_one_it_names(tmp_path):
+    """The run before kick-off names an id: the two teams and the start are those the host's own files gave it before the word."""
+    dun = lambda m, h, k, **kw: listed(m, h, k, sides=("Dunmore", "Eastry"), **kw)                            # noqa: E731
+    lap = {**LISTS, **rows_of(listed("laptop", 9, 20, 30), dun("laptop", 9, 20, apart=30, mid=72))}
+    drawn = lambda seen: seen[-1][0].split(" ET ")[1:]         # a card each, by kick-off and then by name      # noqa: E731
+    two = {**LISTS, **rows_of(dun("host", 9, 5, mid=2), listed("host", 9, 5)), **RUN_OFF}
+    a, d = drawn(loads(tmp_path, [two, lap])[0])
+    assert OFF in a and OFF not in d and "61.2%" in d
+    # a start moved after the word, and a file of the laptop's chosen by hand, where that id is another game, say nothing of it
+    hand = {**LISTS, **dun("", 14, 10, mid=1)}
+    moved = hour("host", "14:30", 180)
+    got = loads(tmp_path, [{**LISTS, **listed("host", 9, 5), **RUN_OFF}, moved, lap], [{**LISTS, **listed("host", 9, 5)}, hand, {**LISTS, **RUN_OFF}, lap])
+    for seen in got:
+        a, d = drawn(seen)
+        assert OFF in a and OFF not in d and "61.2%" in d
+
+
+def test_two_rows_of_one_file_and_two_words_at_other_starts(tmp_path):
+    """The stricter of two rows in one file, and of two words that say the game is off the newer, without a withdrawn listing's."""
+    at = lambda status=None, mark=None, apart=0, mid=1: listed("host", 14, 6, apart, status=status or "scheduled", mark=mark, mid=mid)            # noqa: E731
+    lap = {**LISTS, **listed("laptop", 9, 20, 300), **hour("laptop", "09:25", 300)}
+    off = lambda h, m, status, apart: {**LISTS, **listed("host", h, m, apart, status=status)}                 # noqa: E731
+    cases = [([{**LISTS, **rows_of(at(mark="mismatch"), at(apart=90, mid=7))}], HELD, HELD),
+             ([{**LISTS, **rows_of(at("stale_orphan"), at("postponed", apart=90, mid=7))}], "This game was postponed", "Postponed"),
+             ([{**LISTS, **rows_of(at("postponed"), at("stale_orphan", apart=90, mid=7))}], "This game was postponed", "Postponed"),
+             ([off(9, 5, "postponed", 0), off(14, 6, "cancelled", 90)], "This game was called off", "Called off"),
+             ([off(14, 6, "cancelled", 90), off(9, 5, "postponed", 0)], "This game was called off", "Called off"),
+             ([{**LISTS, **listed("host", 14, 6, mark="mismatch"), **RUN_OFF}], OFF, "Postponed")]            # marked, then found off
+    for (steps, view, board_), seen in zip(cases, loads(tmp_path, *[[*s, lap] for s, _, _ in cases])):
+        m, b = seen[-1]
+        assert view in m and "%" not in m and board_ in b and "61.2%" not in b, (view, board_, m, b)
+
+
+def by_hand(files):
+    """The same files chosen by hand: their names say no folder."""
+    return {n.split("/")[-1]: d for n, d in files.items()}
+
+
+def test_a_file_chosen_by_hand_is_the_hosts_where_it_says_what_a_file_of_the_hosts_said(tmp_path):
+    """Its name does not say whose it is. One with the host's number, teams and start is; any other may be the laptop's, and lifts
+    nothing on a laptop's row at another start."""
+    lap = {**LISTS, **listed("laptop", 9, 20, 30), **hour("laptop", "09:25", 30)}
+    for off in ({**listed("host", 9, 5), **RUN_OFF}, listed("host", 14, 6, mark="mismatch")):
+        for by, stays in ((by_hand(listed("laptop", 14, 30, 30)), True), (by_hand(hour("laptop", "14:30")), True), (by_hand(listed("host", 14, 30, 30)), True),
+                          (by_hand(hour("host", "14:30")), False), (by_hand(listed("host", 14, 30)), False), (listed("host", 14, 30, 30), False), (hour("host", "14:30"), False)):
+            m, b = loads(tmp_path, [{**LISTS, **off}, {**LISTS, **by}, lap])[0][-1]
+            assert ("61.2%" not in m) == stays and ("61.2%" not in b) == stays, (stays, by)
+
+
+def test_a_list_of_the_day_chosen_by_hand_gives_an_id_no_teams(tmp_path):
+    """The laptop's own list of the day by hand: its number is another game at the host, and that game is on."""
+    dun = lambda m, h, k, **kw: listed(m, h, k, sides=("Dunmore", "Eastry"), **kw)                            # noqa: E731
+    hosts = {**LISTS, **rows_of(listed("host", 9, 5), dun("host", 9, 5, mid=71))}
+    lap = {**LISTS, **rows_of(listed("laptop", 9, 20), dun("laptop", 9, 20, mid=72))}
+    void = {"coverage.json": {**DAY_OFF["host/latest/coverage.json"], "competitions": [{"code": "PL", "status": "LIVE", "void": [[71, "POSTPONED"]]}]}}
+    cards = loads(tmp_path, [hosts, void, lap])[0][-1][0].split(" ET ")[1:]
+    assert len(cards) == 2 and all("61.2%" in c and "ostponed" not in c for c in cards)
+
+
+def test_the_hosts_own_rows_take_a_file_chosen_by_hand_as_they_did(tmp_path):
+    """A later file of the host's, by the button, takes the place of what one chosen by hand said of the same listing."""
+    hand = by_hand(hour("host", "10:05", 90, mark="mismatch"))
+    hosts = {**LISTS, **listed("host", 9, 5), **hour("host", "14:05", 90)}
+    (held, _), (m, b) = loads(tmp_path, [{**LISTS, **listed("host", 9, 5, 90), **hand}, hosts])[0]
+    assert HELD in held and HELD not in m and "61.2%" in m and "61.2%" in b
+
+
+def test_a_row_of_the_hosts_beside_the_laptops_keeps_its_own_rule(tmp_path):
+    """Where the files loaded hold both machines' rows of one game, the one shown says which rule it is."""
+    word = {**LISTS, **listed("host", 14, 20, 90, mark="mismatch", mid=7)}                                    # of the host's other listing of the game
+    both_ = {**LISTS, **listed("host", 14, 6), **listed("laptop", 15, 10)}                                    # the laptop's was made after the start
+    alone = {**LISTS, **listed("laptop", 14, 6)}
+    (_, (shown, _)), (_, (lap, _)) = loads(tmp_path, [word, both_], [word, alone], now="2027-01-16T15:20:00Z")
+    assert "61.2%" in shown and HELD not in shown and HELD in lap and "%" not in lap
+
+
+def test_a_card_chosen_by_hand_goes_by_the_hosts_list_beside_it(tmp_path):
+    """The host's list loaded shows the game under the card's id, so the id is the host's, though a newer list had moved it."""
+    steps = [{**LISTS, **listed("host", 9, 5)}, {**LISTS, **listed("host", 14, 6, 90), **RUN_OFF}]
+    hand = lambda mid: {"window_24h.json": card(row(mid, "Aldmere", "Brackwell", "2027-01-16T15:00:00", model=model(), **PRICED), at=AT)}         # noqa: E731
+    its, other = loads(tmp_path, *[[*steps, {**LISTS, **listed("host", 9, 5), **hand(mid)}] for mid in (1, 71)])
+    assert "Postponed" in its[-1][1] and "Postponed" not in other[-1][1]
+
+
+def voids(*off, comp="PL", at="14:20"):
+    """The host's list of the day, which counts these listings as no game."""
+    return {"host/latest/coverage.json": {**COVER, "now": f"2027-01-16T{at}:00Z", "competitions": [{"code": comp, "status": "LIVE", "void": [list(x) for x in off]}]}}
+
+
+def run_of(mid, status="POSTPONED", machine="host", at="14:25"):
+    return {f"{machine}/latest/closing_SOCCER.json": {**found_off(f"2027-01-16T{at}:00Z"), "closing": {"family": "SOCCER", "called_off": [{"match_id": mid, "status": status}]}}}
+
+
+def test_a_withdrawn_listing_whose_game_came_again_takes_no_row_away(tmp_path):
+    """The provider's fixture came again under a new id. The day's list is made after the comparison, and counts the old listing as
+    no game. The game is on, unless the host says so of the new one too."""
+    old, new = listed("host", 9, 5), lambda apart=0, h=9, **kw: listed("host", h, 5, apart, mid=7, **kw)         # noqa: E731
+    gone, on, off, stale = "no longer listed", "61.2%", "ostponed", voids((1, "STALE_ORPHAN"))
+    cases = [(rows_of(old, new()), stale, on, on), (rows_of(old, new(90)), stale, gone, on),        # at its own start, only what names that start lifts it
+             (rows_of(old, new()), voids((1, "POSTPONED")), off, off),                             # a word that the game itself is off holds
+             (rows_of(old, new()), voids((1, "STALE_ORPHAN"), (7, "STALE_ORPHAN")), gone, gone), (rows_of(old, new()), voids((1, "STALE_ORPHAN"), (7, "POSTPONED")), off, off),
+             (rows_of(old, new()), {**stale, **run_of(7)}, off, off), (rows_of(old, new(status="postponed")), stale, gone, gone), (old, stale, gone, gone),
+             (rows_of(old, new(sides=("Aldmere", "Corley"))), stale, gone, gone), (rows_of(old, new(sides=("Corley", "Brackwell"))), stale, gone, gone),
+             (rows_of(old, new(comp="FAC")), stale, gone, gone), (rows_of(old, new()), {**stale, **run_of(7, at="08:00")}, on, on),
+             (rows_of(old, new()), {**stale, "closing_SOCCER.json": run_of(5)["host/latest/closing_SOCCER.json"]}, on, on)]
+    for apart in (0, 30, 300):
+        lap = {**LISTS, **listed("laptop", 9, 20, apart), **hour("laptop", "09:25", apart)}
+        for (doc, word, same, moved), seen in zip(cases, loads(tmp_path, *[[{**doc, **word}, lap] for doc, word, _, _ in cases])):
+            (m, b), says = seen[-1], moved if apart else same
+            assert says in m and (says in b if says != gone else "No game is on the list loaded." in b), (apart, says, list(word), m, b)
+    lap = {**LISTS, **listed("laptop", 9, 20), **hour("laptop", "09:25")}
+    earlier = [{**LISTS, **new(h=8)}, {**old, **stale}]                      # the other listing was there before, and is gone from the newer list
+    by_card = [{**old, **hour("host", "14:05", mid=7), **stale}]             # and here the card alone has it
+    hand = [{**old, **stale}, {**LISTS, **by_hand(listed("laptop", 14, 30))}]                                  # that other number is the laptop's own
+    own = {**lap, **{"laptop/latest/coverage.json": voids((7, "POSTPONED"))["host/latest/coverage.json"]}}    # and so is the number this list names
+    own.pop("coverage.json")
+    far = [{**old, **hour("host", "14:05", 90, mid=7), **stale}]             # a card lifts within an hour of the two starts alone
+    back = [{**old, **stale}, {**LISTS, **listed("host", 14, 32, 10)}]        # the same number again, ten minutes on: as for any other word
+    at = lambda apart: {**LISTS, **listed("laptop", 9, 20, apart), **hour("laptop", "09:25", apart)}          # noqa: E731
+    got = [x[-1] for x in loads(tmp_path, [*earlier, lap], [*hand, at(30)], [*far, at(300)], [*back, lap], [*by_card, lap], [{**rows_of(old, new()), **stale}, own], [*far, at(30)], [*back, at(10)])]
+    assert all(gone in m and "No game is on the list loaded." in b for m, b in got[:4]), got[:4]
+    assert all(on in m and on in b for m, b in got[4:]), got[4:]
+
+
+def test_a_listing_withdrawn_says_nothing_of_a_mark(tmp_path):
+    """The marked listing is withdrawn and another one is on: no later file says that the mark is gone."""
+    for new in (0, 30):
+        host = {**LISTS, **rows_of(listed("host", 9, 5, mark="mismatch"), listed("host", 9, 5, new, mid=7)), **voids((1, "STALE_ORPHAN"))}
+        for apart in (30, 90):
+            lap = {**LISTS, **listed("laptop", 9, 20, apart), **hour("laptop", "09:25", apart)}
+            later = {**LISTS, **listed("host", 14, 32, new, mid=7)}
+            (_, held), (_, _, on) = loads(tmp_path, [host, lap], [host, later, lap])
+            assert HELD in held[0] and "%" not in held[0] and HELD in held[1], (new, apart)
+            assert "61.2%" in on[0] and "61.2%" in on[1], (new, apart)
+
+
+def test_a_word_keeps_the_start_it_was_said_of(tmp_path):
+    """The host's card, made after the run and at the start that the run spoke of, stands in front of the list that said it first."""
+    steps = [{**LISTS, **listed("host", 8, 0)}, {**LISTS, **listed("host", 9, 5, 90), **RUN_OFF}, {**LISTS, **listed("host", 9, 5, 90), **hour("host", "14:30", 90)}]
+    (_, _, _, (m, b)), = loads(tmp_path, [*steps, {**LISTS, **listed("laptop", 9, 20), **hour("laptop", "09:25")}])
+    assert "61.2%" in m and "61.2%" in b                                     # said of 4:30 PM's, and lifted there
+    # the same where the newer card was loaded before the list that names the game
+    steps = [{**LISTS, **listed("host", 8, 0, 90)}, {**LISTS, **hour("host", "14:30")}, {**LISTS, **listed("host", 9, 5), **RUN_OFF}]
+    for apart in (0, 90):
+        m, b = loads(tmp_path, [*steps, {**LISTS, **listed("laptop", 9, 20, apart), **hour("laptop", "09:25", apart)}])[0][-1]
+        assert "61.2%" in m and "61.2%" in b, apart
+    # the same where a later list takes the place of the one that named the game
+    for word in (RUN_OFF, DAY_OFF):
+        steps = [{**LISTS, **listed("host", 8, 0)}, {**LISTS, **listed("host", 9, 5, 150), **word}, {**LISTS, **listed("host", 14, 32, 150)}]
+        for n, shown in ((2, False), (3, True)):
+            for apart in (0, 150):
+                lap = {**LISTS, **listed("laptop", 9, 20, apart), **hour("laptop", "09:25", apart)}
+                m, b = loads(tmp_path, [*steps[:n], lap])[0][-1]
+                if shown or apart:                                                   # (at the old start the word is another start's, which nothing lifted)
+                    assert ("61.2%" in m, "61.2%" in b) == (shown, shown), (list(word), n, apart)
+
+
+def test_a_list_by_hand_with_the_hosts_card_beside_it_lifts_as_it_did_alone(tmp_path):
+    """The card by the button says the same listing: number, teams and start. So the list is the host's."""
+    off = {**LISTS, **listed("host", 14, 6, mark="mismatch")}
+    lap = {**LISTS, **listed("laptop", 9, 20, 30), **hour("laptop", "09:25", 30)}
+    before, by, after = hour("host", "14:07", 210), {**LISTS, **by_hand(listed("host", 14, 32, 210))}, hour("host", "14:33", 210)
+    got = loads(tmp_path, [off, before, by, lap], [off, before, by, after, lap], [off, by, after, lap], [off, by, lap])
+    assert ["61.2%" in x[-1][0] and "61.2%" in x[-1][1] for x in got] == [True, True, True, False]
+
+
+def test_a_card_by_hand_with_two_rows_of_one_game_goes_by_its_own_words(tmp_path):
+    """One listing was called off and the other is on. Such a card names no machine, so a number does not say which of its rows is meant."""
+    one, new = listed("host", 9, 0), listed("host", 9, 5, mid=7)
+    run = {"host/latest/closing_SOCCER.json": {**RUN_OFF["host/latest/closing_SOCCER.json"], "predictions": new["host/latest/soccer_PL.json"]["predictions"],
+                                               "closing": {"family": "SOCCER", "called_off": [{"match_id": 1, "status": "CANCELLED"}]}}}
+    (name, off), (_, on) = (*by_hand(hour("host", "14:05", status="cancelled")).items(), *hour("host", "14:05", mid=7).items())
+    rows = lambda x: [s.split(" Competition ")[0] + " " + s for s in x.split("Start 10:00 AM ET")[1:]]                          # noqa: E731
+    both_ = {**LISTS, **rows_of(one, new)}
+    first, (_, second) = loads(tmp_path, [{**LISTS, **one}, {**LISTS, **new, **run}, {name: {**off, "fixtures": off["fixtures"] + on["fixtures"]}}],
+                               [{**both_, **voids((1, "POSTPONED"))}, {name: {**on, "fixtures": hour("host", "14:05")["host/latest/window_24h.json"]["fixtures"] + on["fixtures"]}}])
+    assert ["Called off" in r for r in rows(first[-1][1])] == [True, False] and ["61.2%" in r for r in rows(first[-1][1])] == [False, True]
+    assert "61.2%" in rows(second[1])[1]
+
+
+def test_an_older_list_of_the_hosts_changes_nothing_that_a_newer_one_said(tmp_path):
+    lap = {**LISTS, **listed("laptop", 9, 20, 300), **hour("laptop", "09:25", 300)}
+    held = {**LISTS, **listed("host", 9, 5, mark="mismatch")}
+    on = {**LISTS, **listed("host", 14, 32, 90), **hour("host", "14:33", 90)}                                 # a later list lifts it at any start
+    first = {**LISTS, **listed("host", 8, 0, 90)}
+    got = loads(tmp_path, [held, on, lap], [first, held, on, lap], [held, on, first, lap],
+                [{**LISTS, **listed("host", 14, 20, 90)}, {**LISTS, **listed("host", 14, 30, mark="mismatch")}, first, hour("host", "14:33", 90), lap])
+    assert ["61.2%" in x[-1][0] and "61.2%" in x[-1][1] for x in got] == [True, True, True, False]
+    # where the card has lifted what the list beside it said, the list does not say it again
+    card_on = [{**LISTS, **listed("host", 14, 6, mark="mismatch")}, hour("host", "14:33")], [{**LISTS, **listed("host", 14, 6, status="postponed")}, hour("host", "14:33")]
+    by = [[{**LISTS, **by_hand(listed("host", 14, 6, **kw))}, by_hand(hour("host", "14:33"))] for kw in (dict(mark="mismatch"), dict(status="postponed"))]
+    for x in loads(tmp_path, *[[*s, lap] for s in (*card_on, *by)]):
+        assert "61.2%" in x[-1][0] and "61.2%" in x[-1][1]
+
+
+def test_what_the_hosts_files_chosen_by_hand_said_holds_too(tmp_path):
+    """A mark or a status that such a file gives with the teams, and a run before kick-off, which is the host's alone."""
+    lap = {**LISTS, **listed("laptop", 9, 20, 30), **hour("laptop", "09:25", 30)}
+    cases = [(by_hand(listed("host", 14, 6, mark="mismatch")), HELD), (by_hand(listed("host", 14, 6, status="postponed")), "ostponed"),
+             (by_hand(hour("host", "14:05", mark="mismatch")), HELD), (by_hand(RUN_OFF), "ostponed")]
+    for (hand, says), x in zip(cases, loads(tmp_path, *[[{**LISTS, **listed("host", 9, 5)}, {**LISTS, **hand}, lap] for hand, _ in cases])):
+        assert says in x[-1][0] and "%" not in x[-1][0] and says in x[-1][1], (hand.keys(), says)
+    for (hand, says), x in zip(cases[:3], loads(tmp_path, *[[{**LISTS, **hand}, lap] for hand, _ in cases[:3]])):         # with no file by the button
+        assert says in x[-1][0] and "%" not in x[-1][0] and says in x[-1][1], (hand.keys(), says)
+    # the day's list, by hand and then by the button; and all of the host's by hand, its own card with them
+    day = by_hand(DAY_OFF)
+    (m, b), (_, own) = (x[-1] for x in loads(tmp_path, [{**LISTS, **listed("host", 9, 5)}, day, DAY_OFF, lap], [{**by_hand(listed("host", 9, 5)), **day, **by_hand(hour("host", "14:05"))}]))
+    assert "ostponed" in m and "ostponed" in b and "Postponed" in own
+
+
+def test_the_laptops_own_run_names_no_game_of_the_hosts(tmp_path):
+    hosts = {**LISTS, **listed("host", 9, 5), **hour("host", "14:05")}
+    (_, (m, b)), = loads(tmp_path, [{**LISTS, **listed("laptop", 9, 20), **run_of(1, machine="laptop")}, hosts])
+    assert "61.2%" in m and "61.2%" in b and "ostponed" not in m + b
+
+
+def test_the_hosts_word_stands_on_a_laptops_list_made_after_the_start(tmp_path):
+    for word, says in ((RUN_OFF, OFF), ({}, HELD)):
+        host = {**LISTS, **listed("host", 14, 6, mark=None if word else "mismatch"), **word}
+        (_, (m, _)), = loads(tmp_path, [host, {**LISTS, **listed("laptop", 15, 40, 30)}], now="2027-01-16T15:45:00Z")
+        assert says in m and "%" not in m
+
+
+def test_the_next_day_and_the_other_competitions_of_soccer(tmp_path):
+    """The Model tab has no card for another day or for a competition with no live model; the board's card of the laptop's has both."""
+    for apart, comp in ((1440, "PL"), (30, "ELC"), (0, "ELC")):
+        for word, says in ((dict(status="postponed"), "Postponed"), (dict(mark="mismatch"), HELD)):
+            one = {**LISTS, **listed("host", 14, 6, comp=comp, **word)}
+            (_, (m, b)), = loads(tmp_path, [one, {**LISTS, **listed("laptop", 9, 20, apart, comp=comp), **hour("laptop", "09:25", apart, comp=comp, family="SOCCER")}])
+            assert says in b and "61.2%" not in b and "%" not in m, (apart, comp, says)
+
+
+def test_in_the_other_sports_a_run_reaches_the_laptops_row_at_the_same_start_alone(tmp_path):
+    """And a pair's second game of the day is another game, whichever of the two is off."""
+    def doc(machine, *games):
+        d = desk([game(mid, "Aldmere", "Brackwell", **GOOD, ko=KO + timedelta(minutes=apart), comp="MLB") for mid, apart in games], sport="mlb")
+        return {f"{machine}/latest/mlb.json": {**d, "competition_code": "MLB"}}
+    cover = {**DAY_OFF["host/latest/coverage.json"], "competitions": [{"code": "MLB", "status": "LIVE"}]}
+    run = {"host/latest/closing_MLB.json": {**found_off("2027-01-16T14:25:00Z"), "closing": {"family": "MLB", "called_off": [{"match_id": 1, "status": "POSTPONED"}]}}}
+    day = {"host/latest/coverage.json": {**cover, "competitions": [{"code": "MLB", "status": "LIVE", "void": [[1, "STALE_ORPHAN"]]}]}}
+    for off, word in ((run, "This game was postponed"), (day, "no longer listed")):
+        for apart, hit in ((0, True), (30, False)):
+            m = loads(tmp_path, [{"host/latest/coverage.json": cover, **doc("host", (1, 0), (2, 240)), **off}, {"laptop/latest/coverage.json": cover, **doc("laptop", (71, apart), (72, 240))}])[0][-1][0]
+            first, second = m.split(" ET ")[1:3]
+            assert (word in first) == hit and ("61.2%" in first) != hit and "61.2%" in second, (word, apart)
+    # the laptop's card may give the game two rows: the word is on both
+    slate = card(*[row(mid, "Aldmere", "Brackwell", "2027-01-16T15:00:00", comp="MLB") for mid in (71, 73)], at="2027-01-16T09:25:00.000000Z")
+    (_, (_, b)), = loads(tmp_path, [{"host/latest/coverage.json": cover, **doc("host", (1, 0)), **run}, {"laptop/latest/window_24h.json": slate}])
+    assert b.count("Postponed") == 2
+    # the laptop runs baseball's own run before kick-off, so one chosen by hand may be the laptop's, and its number another game
+    (_, _, (m, _)), = loads(tmp_path, [{"host/latest/coverage.json": cover, **doc("host", (1, 0), (2, 240))}, {"coverage.json": cover, **by_hand(run)}, {"laptop/latest/coverage.json": cover, **doc("laptop", (71, 0), (72, 240))}])
+    assert "ostponed" not in m and m.count("61.2%") >= 2
+
+
+def test_the_laptops_own_list_of_games_names_no_game_of_the_hosts(tmp_path):
+    """The day's list names a game by an id alone, and each machine has its own ids."""
+    day = DAY_OFF["host/latest/coverage.json"]
+    hosts, laps = {**LISTS, **listed("host", 9, 5), **hour("host", "14:05")}, {**listed("laptop", 9, 20), **hour("laptop", "14:10")}
+    own, the_hosts = loads(tmp_path, [hosts, {**laps, "laptop/latest/coverage.json": day}], [hosts, {**laps, "host/latest/coverage.json": day}])
+    assert all("61.2%" in x and "ostponed" not in x for x in own[1])
+    assert all("61.2%" not in x and "ostponed" in x for x in the_hosts[1])
+
+
+def test_the_hosts_own_rows_go_by_what_they_did(tmp_path):
+    """The run before kick-off calls off one listing of a game, by its id; a row of the host's under another id is not touched."""
+    other = {**LISTS, **listed("host", 9, 5, mid=7), **hour("host", "14:05", mid=7)}
+    hosts = {**LISTS, **listed("host", 9, 4), **RUN_OFF}
+    (_, (m, b)), = loads(tmp_path, [hosts, other])
+    assert "61.2%" in m and "61.2%" in b and "ostponed" not in m + b
 
 
 def test_a_cards_word_counts_for_its_own_two_teams_alone(tmp_path):

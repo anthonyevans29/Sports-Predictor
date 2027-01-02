@@ -1,9 +1,0 @@
-**2026-12-31 — THE COCKPIT'S EIGHT STALE BROWSER SCRIPTS RUN AGAIN: scripts alone, no line of the page (ARCHITECT 2026-12-31 11:52 ET, addendum 857 item 4(b); DEV 2, Lane B; #1441).**
-- **The order, verbatim:** "THE REPAIRS GO FIRST, AS A SMALL PR OF THEIR OWN: the scripts alone and no line of the page, before the board's PR and the logo's, so that the scripts main holds pass on main's page and every later page PR is checked against main's own. Its body names each of the eight with what made it stale. From now on a page PR's body says how many of the scripts were run and how many passed."
-- **What was wrong:** 8 of the 30 scripts that open the Cockpit in a browser failed on main. CI runs none of them (#1440), so nothing said so until DEV 2 ran them all on 2026-12-31.
-- **What made them stale, shown and not guessed:** each unrepaired script was run on the commit just before a change and on the change itself. Seven pass before #1409 and fail on it. The eighth, `cockpit_mirror_verify.py`, passes before #909 and fails on it.
-- **#1409 (addendum 834 item 1):** an open page keeps its own copy of the ledger. A text written into the browser under it is merged into that copy, as another tab's save is, and never taken in its place. The seven scripts wrote their made-up ledger under an open page and expected the old behaviour.
-- **#909 (addendum 307 item 2):** the token box became a folded fallback. The script typed into a box nobody could see.
-- **The repair:** open the page on the ledger that was written, or write it by the page's own save; unfold the box. The checks themselves are as they were, each word and each count.
-- **Receipt:** 30 of 30 scripts pass on main's page; 22 of 30 did before.
-- **What did not change:** the page, a price, a gate, the Desk, an export, a stored row or a timer. Whether CI should run these scripts stays open on #1440. Refs #1399, #1266, #1092.

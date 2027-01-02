@@ -22,6 +22,4942 @@ specific reason they're not being built now.
 
 ### MLB / baseball
 
+**2027-01-01 — #97: CI went red on every branch at 00:00Z of the new year: two tests read the run's own clock as a value they had planted. Both are mended and no script is touched. Test only. DEV 1 (Lane A), #1453.**
+- **What failed:** on #1452's first head, whose change is documents alone, the 3.11 job stopped at three tests (3 failed, 12,159 passed), at 01:15Z on 2027-01-01. Main holds the same tests, so it is red from that hour too.
+- **Why, the first:** `test_282_a_bare_answer_that_is_not_the_documented_year_prints_its_type_only` in tests/test_nhl_source_probe.py plants the year 2027 as an answer and asks that "2027" stands nowhere in the printed text. The probe's header prints the run's own clock, as it should. All through 2027 that clock holds "2027". Two of its five cases fail until the year ends.
+- **Why, the second:** `test_status_makes_one_call_prints_plan_and_limit_never_key_or_account` in tests/test_second_wave_read.py plants a plan's end date of 2027-01-01 and asks the same. The run's clock holds that date on that one day.
+- **Neither script printed what it must not.** The failing output, read whole in the job's log, holds the planted text in the clock alone.
+- **The mend:** each test takes the run's own clock out of the text, by its full form and required to stand there the right number of times, and then looks for the planted value as before. In the second, the receipt's file is read the same way.
+- **Tried both ways:** under a faked clock of 2027-06-01 the first test as it was fails its two cases and the new one passes; the two files pass whole at 2027-01-01, 2027-06-01 and 2028-01-01 (662 passed each). With the planted value added to the printed line, and for the second to the receipt alone, the new tests still fail.
+- **What did not change:** no script, model, bar, export, Desk call, stored row or timer. Refs #97, #1092.
+
+**2027-01-01 — Record fill, Dedupe and the leg audit wait for the store's read; CI holds the order of the build marks (ARCHITECT 2026-12-31 20:28 ET, addendum 869 item 3, and 2027-01-01 08:07 ET, addendum 872 item 3(c); #1455).**
+- The ruling: "AMENDED, 866 item 2(b) and the last sentence of 866 item 2(a): RECORD FILL, DEDUPE AND THE LEG AUDIT WAIT FOR THE STORE's READ TOO, in a small PR of their own once #1443 has merged." And why: "On a page open since before another device's load, Record fill saves with the later stamp, and the older price is back in the store with nothing set aside; the press after it reads the store, locks that older price and marks nothing, since its row shows the same." "So 856 item 3(a)'s words stand as I wrote them: every act of the page that writes to the ledger."
+- 3(a): "RECORD FILL is built like the press: its bet is found by its position and compared with its row; where the ledger's record is another side or another game, or is settled, nothing is recorded and the note says so; the price recorded is the operator's own, as typed; the note names a reference price or a Kalshi cost that the row did not show." Built so. The row is the one that was pressed: the press of Execute now could compare its bet with another row of the same match-up, and is mended with it.
+- 3(b): "DEDUPE AND THE LEG AUDIT run behind the same door, on what the read brought. Each act is otherwise as it is (847 item 4)." Built so. The read removes duplicates by Dedupe's own rule, so Dedupe's note says that the read did.
+- 3(c): "Where the read does not come whole, none of the three is run, and it says so (834 item 1(b)). A test for each, the run above among them." Each is in tests/test_cockpit_store_869.py.
+- What follows from the read and is said in the PR: another device's fill is in the page before this one is recorded, so the page sets that version aside itself (834 item 1(e)); before, the save did.
+- 872 item 3(c): "STANDING, with no end date: a page's mark carries the date of the head that is ruled merge-ready, so that it orders after the mark it replaces. A check of it in CI, of the roadmap check's kind (the head's mark against the base's, wherever the page changed): in 869 item 3's PR or beside it, by the same date, Tue 2027-01-05 12:00 ET." Built in `check-cockpit-build`, which CI runs already.
+- It is #1450's first point, and the check that 872 put there. That Issue stays open for its other points. Refs #1450, #1399.
+
+**2026-12-31 — #97: main's CI went red on a test of the seven counts, by chance; that test and one more of the same kind are fixed and no script is touched. Test only. DEV 4 (Lane D), #1415.**
+- **What failed:** on main at fc10e510 the 3.10 job stopped at `test_no_name_no_score_no_price_and_no_probability_is_printed` in tests/test_mlb_two_machine_counts.py (1 failed, 11,602 passed). The 3.11 job of the same push passed.
+- **Why:** the test plants the score 7777 and asks that "7777" stands nowhere in the printed text. The script prints the sha256 of each file, as it should. Those are 128 digits that differ at each run, and this time one of them held "7777". By count that is one run of the suite in about 540.
+- **The script printed no score.** The failing output, read whole in the job's log, holds "7777" in the fingerprint alone.
+- **The fix:** the test takes the two fingerprints out of the text, each required to stand there once, and then looks for the planted words as before.
+- **One more test had it:** `test_nothing_of_a_row_is_printed` in tests/test_nhl_cohort_count.py asks that "8010" is absent from a text that holds one fingerprint, one run in about 1,070. It gets the same fix.
+- **Tried both ways, on each of the two:** on a file made so that its sha256 holds the four digits, the test as it was fails and the new one passes. With the planted figure added to the text, the new one still fails.
+- **Looked for elsewhere:** the other tests that a search finds asking for a run of digits to be absent. None of them reads a text that holds a file's fingerprint.
+- **What did not change:** no script, model, bar, export, Desk call, stored row or timer. Refs #97, #1092.
+
+**2026-12-31 — #1448, first point: a hold that only the hourly card carries is seen on every way into the Cockpit (ARCHITECT 2026-12-31, addendum 867 item 1(d), over 2026-12-03, addendum 646 item 5(c)). The page, its tests and one browser script. DEV 2 (Lane B), #1451.**
+- **The order, addendum 867 item 1(d), in part:**
+  > THE TOKEN BUTTON AND THE PREDICTION-FILE PICKER HAND AN HOURLY CARD TO THE CARD's OWN READER, as the
+  > connector's buttons do, so that a hold which only the card carries is seen on every way in. Today those
+  > two refuse the card as a file without the Desk's blocks; the page says the file was refused and does
+  > not say that a hold may be missed.
+- **What it does now.** `loadDocs`, the one path of both ways in, takes an hourly card out of the files first and hands it to `ingestWindowText`. A card is known by that reader's own test, a window and a list of games, never by its name. The token button's note counts it, at 0 too. A card loaded by itself opens the Next 24h tab and leaves the slate, as a coverage file by itself opens Today.
+- **The card has one name all day,** so the picker clears its last choice when it is pressed: without that, a browser says nothing of the same path picked again, and the next hour's hold is missed. Of several cards in one load, the Next 24h tab is left with the newest.
+- **The test lines that the read of #1447 asked for** (the same item): a marked card at another start still holds; a file without comparisons standing first in a load stops no later file's word; the start that counts is the newest comparison's; and on the last match day a result is the held game by its id or by its teams and start.
+- **What stays, on #1448:** a card picked by hand carries no folder, so it counts as the host's whichever machine wrote it.
+- **What did not change:** the connector's buttons, the hourly card, the exports, the Desk, the ledger, the store, every threshold. Refs #1448, #1266.
+
+**2026-12-31 — The roadmap gains lane record-tools: a register of the standing rules, an index of the addenda, a glossary (ARCHITECT 2026-12-31 13:50 ET, addendum 864 item 2). The roadmap and its test. DEV 1 (Lane A), #1446.**
+- **The operator's word and the order, addendum 864 items 1 and 2, verbatim:**
+
+  > 1. THE OPERATOR ASKED at 13:46 ET, in his words: "Should we create an addendum glossary and index? It must be
+  >    getting hard to manage all these addendums". It is. This is the 864th; the rules that outlive an addendum
+  >    stand in many of them, in CLAUDE.md in part, and in my own notes; and today I amended three of my own
+  >    earlier items because a later one cut across them. My answer was three things, the first worth more than
+  >    the other two, and his word at 13:47 ET is yes.
+  >
+  > 2. DEV 1 — THREE THINGS, THREE SMALL PRs, in this order, begun once v1.6.17 is deployed and its records are
+  >    in. One Issue for the three, a lane; and three dated steps on the roadmap, by a roadmap PR, since a dated
+  >    order needs both. They are read-only code under the stop rule.
+  >    (a) THE REGISTER OF STANDING RULES, FIRST. A data file under docs/, of the roadmap's kind, with a command
+  >        that prints it and writes nothing, and a check in CI. One entry for each rule that outlives its
+  >        addendum: an id; the rule in the addendum's own words; the addendum, its item and its date; whom it
+  >        binds; what ends it, in the addendum's own words, or that it has no end date; each amendment, with its
+  >        addendum, its item and its words; and whether it is in force or ended, and by what. THE CHECK: every
+  >        quoted word stands in the record of the addendum it names, spaces apart; no entry is ever removed and
+  >        no rule's words change: a rule is amended or ended by a line that names an addendum, as a date moves on
+  >        the roadmap only with its moved line. CLAUDE.md keeps the rules a session reads at every turn and gains
+  >        one line that names the register; nothing else of it changes in that PR. A head by Mon 2027-01-11 12:00
+  >        ET.
+  >    (b) ITS SEED IS MINE: by Mon 2027-01-04 I post what I hold as in force, by addendum and item, with my
+  >        answer to your wider read (826 item 6), whose twenty orders get their home by it. You check each line
+  >        against the record, add what the record's own standing lines show that my list lacks, and bring me what
+  >        you cannot place. Where a rule's words stand in no file of the repository, say so by its number: the
+  >        operator holds my copy of every addendum (490 item 3).
+  >    (c) THE INDEX OF ADDENDA, SECOND: GENERATED, NEVER KEPT BY HAND. One line an addendum: its number; its date
+  >        and time; the title words of its header; the Issues and PRs that its second line sends it to; and where
+  >        its record stands in the repository. A script writes the file from the repository's own record,
+  >        BACKLOG.md and the entries not yet folded, and CI fails where the file is not what the script writes. A
+  >        number whose text the record does not hold whole is listed at the file's head and never guessed. From
+  >        463 on the channel can check it, by a run that reads only and is no part of CI. The script counts on
+  >        the scripts' line (796 item 1(e)). A head by Fri 2027-01-15 12:00 ET.
+  >    (d) THE GLOSSARY, THIRD: the project's own words in plain words, for a reader of the public repository who
+  >        has read nothing else. A term, one or two sentences, and where it is defined: an addendum and item, or
+  >        a file. About a hundred terms; begin with those that CLAUDE.md and the roadmap use. No amount, no
+  >        address and no person's name; a term whose meaning is private says only that. You draft it and I read
+  >        it. A head by Fri 2027-01-22 12:00 ET.
+  >    (e) NOT BUILT: a summary of each addendum written by hand. A second telling of a ruling drifts from the
+  >        first, and the index's line is the header's own words.
+
+- **docs/roadmap.json:** lane `record-tools` on #1445, last in the file, below the model lanes. Three steps, owner code, due 2027-01-11, 2027-01-15 and 2027-01-22: the days of the three heads, 12:00 ET each. State "to declare", no competition, no earliest_live. No other lane changes, no date moves and no moved line is written.
+- **What is not begun:** none of the three. They begin once v1.6.17 is deployed and its records are in, and the register waits for the architect's seed, by Mon 2027-01-04.
+- **What did not change:** no code, model, gate, bar, export or timer. Refs #1445.
+track:ops,class:lane,sport:all,size:S
+
+**2026-12-31 — THE COCKPIT'S EIGHT STALE BROWSER SCRIPTS RUN AGAIN: scripts alone, no line of the page (ARCHITECT 2026-12-31 11:52 ET, addendum 857 item 4(b); DEV 2, Lane B; #1441).**
+- **The order, verbatim:** "THE REPAIRS GO FIRST, AS A SMALL PR OF THEIR OWN: the scripts alone and no line of the page, before the board's PR and the logo's, so that the scripts main holds pass on main's page and every later page PR is checked against main's own. Its body names each of the eight with what made it stale. From now on a page PR's body says how many of the scripts were run and how many passed."
+- **What was wrong:** 8 of the 30 scripts that open the Cockpit in a browser failed on main. CI runs none of them (#1440), so nothing said so until DEV 2 ran them all on 2026-12-31.
+- **What made them stale, shown and not guessed:** each unrepaired script was run on the commit just before a change and on the change itself. Seven pass before #1409 and fail on it. The eighth, `cockpit_mirror_verify.py`, passes before #909 and fails on it.
+- **#1409 (addendum 834 item 1):** an open page keeps its own copy of the ledger. A text written into the browser under it is merged into that copy, as another tab's save is, and never taken in its place. The seven scripts wrote their made-up ledger under an open page and expected the old behaviour.
+- **#909 (addendum 307 item 2):** the token box became a folded fallback. The script typed into a box nobody could see.
+- **The repair:** open the page on the ledger that was written, or write it by the page's own save; unfold the box. The checks themselves are as they were, each word and each count.
+- **Receipt:** 30 of 30 scripts pass on main's page; 22 of 30 did before.
+- **What did not change:** the page, a price, a gate, the Desk, an export, a stored row or a timer. Whether CI should run these scripts stays open on #1440. Refs #1399, #1266, #1092.
+
+**2026-12-31 — #1430: the NHL observer asks its provider with no lock held, and so does the nflverse command, though not yet inside its chain (ARCHITECT 2026-12-31 10:20 ET, addendum 849 item 5(a)). DEV 4 (Lane D), #1436.**
+- **The order, verbatim:**
+
+  > (a) YOUR QUESTION UNDER 5: YES. "A job that prices nothing never makes a closing wait on the provider" (842
+  >     item 4) is a rule for every such job, and the two you name hold the chains' lock across a fetch, by my
+  >     own read of their lock lines. DEV 4 — ONE SMALL PR for both, in the shape #1407 takes: the provider is
+  >     asked with no lock held, the lock is taken for each write alone, and #1407's three tests come in each
+  >     job's own form. The docstring that calls the old way the cup-observe pattern is corrected in it. A head
+  >     by Fri 2027-01-15 12:00 ET. DEV 1: one Issue for it, a finding.
+- **`availability-nhl-observe`.** Each due poll is asked with no lock held. After each answer the tick writes what it has
+  in hand, each row under the lock taken for it alone. While another run holds the lock it asks on, and it waits only
+  when all are asked. Then it asks what fell due meanwhile. A row keeps its answer's time.
+- **What that changes beside the lock.** A poll that is due when a tick starts is now asked on time, also while a chain
+  runs. Before, the tick waited for the chain first and wrote the poll as `missed` once its five minutes were gone.
+- **`availability-nflverse`.** The file is asked for, kept and parsed with no lock taken by the command. The lock is taken
+  for the write, and what is stored is read again under it.
+- **What the lock guarded, and what guards it now.** Two overlapping observer ticks could never ask one poll twice; now
+  they can, and it is stored once, because the store is read once more under the lock. Two reads of the release file at
+  once each store an observation, and the rows once. A read that another run overtook stores no row, so that no row
+  stands behind one stamped later; the next read brings what it holds.
+- **Two readers went through it before it was opened.** They found the two cases above that my own tests did not have:
+  the poll that falls due while a tick waits, and the overtaken read.
+- **What this does not reach, and is asked on the PR.** On the host the nflverse read is the one step of the chain
+  `availability-daily`, and `sp_run.py` holds the lock around every step of a chain. So at 08:45 UTC the lock is still
+  held across that fetch. The cure is in `sp_run.py` and `chains.py`, which are not this lane's files. #1430 stays open
+  for it.
+- **Read whole by the architect the same day, no P1, one fix round (addendum 860 item 1), verbatim in part:**
+
+  > (a) THE TICK's LOOP ENDS BY A COUNT. [...] A bound on the rounds of one tick, and a test that fails when the bound
+  >     is passed. Asking a provider without end is the one failure this job must not have, however unlikely the store
+  >     makes it.
+  > (b) A LOCK THAT NEVER COMES FREE ends the read by hand in a traceback, with no failed observation. It ends in one
+  >     line as a refusal, and the line says what was kept.
+  > (c) Q2, THE OBSERVE UNIT's COMMENT (857 item 3(c)): here. [...]
+  > (d) THE SPEC SAYS THAT THE FIVE MINUTES STILL APPLY to a poll that falls due while a tick waits for the lock [...]
+  > (e) THE READ's HELP says what a run by hand beside another run costs, as the observer's help now does.
+- **Built so.** (a) At most ten rounds in one tick (`MAX_ROUNDS`); one is usual, two where the lock was held. A tick
+  that still has a poll due after them says so, leaves it to the next tick and exits 1, which pages through the unit.
+  (b) Exit 2, one line that names the kept file, or says that none was kept, and why a read had failed. (c) The comment
+  of `sp-availability-observe.service` says what the tick does now; the installed copy takes it when the installer next
+  runs, by the architect's block. (d) and (e) in the spec and in the command's help.
+- **Standing, 860 item 1(g):** nobody runs `availability-nhl-observe` by hand without its dry run on a machine where its
+  timer is enabled.
+- No model, bar, export, Desk call, stored row, timer or unit setting changes.
+
+**2026-12-31 — Lane tennis-market-only: the first PAPER record (operator, due 2027-01-11) is done on 2026-12-31, eleven days early. The host's tennis chain captured its first events at 12:20Z, and the 24-hour page exported at 13:06:29Z carries the first tennis rows. No date moves (ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 5). #1423. DEV 4 (Lane D).**
+- **The order (ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 5), verbatim, whole:**
+
+  > 5. TENNIS (838 item 4): THE FIRST HOST PAGE WITH A TENNIS ROW is the 24-hour page exported at 13:06:29Z today:
+  >    13 WTA rows, each with the venue's price and no call. The page of 14:06Z holds one ATP row beside them.
+  >    Both halves of the roadmap's step are met on 2026-12-31. DEV 4 — mark it by a roadmap PR.
+
+- The done mark is `{date: 2026-12-31, receipt}`. The receipt names the chain's first run on the host (addendum 838 items 1(c) and 4, #1092 comment 8253872720) and the page, and quotes 842 item 5 whole with its wraps joined (comment 8256648968).
+- The step's text, owner and due 2027-01-11 are unchanged, as are the lane's state ("to declare"), its one moved line and earliest_live (null). Tennis stays market-only: no model and no call (addendum 261 item 4).
+- The lane's next step is Form A: a declaration or a written no, architect, due 2027-01-19.
+- Refs #838.
+
+**2026-12-31 — #1379: lane ncaa's step, merge-teams' copy mode, is marked done on #1398's merge (ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 2(d)). The roadmap and its tests. DEV 1 (Lane A), #1422.**
+- **The order, addendum 842 item 2(d), verbatim:**
+  > (d) DEV 1: the roadmap's step on lane ncaa for #1379 is marked by a roadmap PR after the merge.
+- **docs/roadmap.json:** the step due 2027-01-08 is done 2026-12-31; its receipt names #1398, merged at 24fe356e at 14:34:50Z from head e513314f. No date moves and no moved line is written. The lane's next step is the 2027 candidate's declaration, due 2027-02-01 (owner architect).
+- **What stands:** #1379 stays open (842 item 2(c)), and nobody runs merge-teams against a machine's live file until v1.6.17 is deployed (842 item 2(b); 808 item 1(a)).
+- **What did not change:** no code, model, gate, bar, export or timer. Refs #1379.
+track:ops,class:finding,sport:ncaa,size:S
+
+**2026-12-31 — The college re-key receipt refuses a copy it cannot read whole and counts the guard's third refusal apart; three receipts' help and one console name the season's source (ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 1(b); #1108). The follow-up to #1397. DEV 1 (Lane A), #1425.**
+- **The order, addendum 842 item 1(b), verbatim:**
+  > (b) ONE FOLLOW-UP PR, DEV 1, a reviewable head by Fri 2027-01-08 12:00 ET, read-only code and words: (i) a copy that the ORM cannot read now ends in a traceback: it is refused in the script's own one line; (ii) Q2 OF 827 ITEM 5(c), ANSWERED: THE THREE PLACES GET THEIR ORDER HERE: the three help texts of the exports option, the line the quarterback receipt prints with its test, its row in docs/CLI.md, and the one docstring your list missed. Beside the printed ruling 232 item 2, which stays word for word, one line says that 478 item 1(c) amends its 2(c) on the source; your own sentence to that effect is right. (iii) THE GUARD's THIRD PLACE: the orphan pass refuses a row with the placeholder on a side, and section 3 still counts such a row among its candidates; it is counted apart, by the guard's own function, with a test. The four other scripts that name the laptop's folder are listed in the PR body and not changed.
+- **(i) `scripts/ncaa_rekey_receipt.py`:** a copy that opens and cannot be read whole gets one REFUSED line and exit 2, with no count printed. The line holds the path, the error's class and SQLite's words only where they name a missing table or column, since its undecodable-text message quotes the stored value. The live file keeps its traceback, and so does a fault of our own code on a copy.
+- **Two things older than this PR, found by its review and left as they are, outside the order:** `--reconstruct-merges` reads the copy's other tables after its first lines, and an undecodable text there still ends in a traceback; and section 4 says "DUPLICATES IN WINDOW" for two games of placeholder teams on one date.
+- **(iii) Section 3 of the same receipt:** a stale row with the placeholder team on a side leaves "orphan candidates" and is counted on a line of its own, by `_has_placeholder_side`. The orphan pass refuses such a row where no id of its set is live; one whose id is live is live there, and the receipt asks no provider. The test holds the two counts to the orphan pass itself on the same rows.
+- **(ii) The words:** the `--exports` help of `scripts/pl_injury_duplicate_receipt.py`, `scripts/pl_closing_book_age_receipt.py` and `scripts/qb_hold_receipt.py`; the MACHINE-ERA line the last one prints; its row in docs/CLI.md; and the docstring of its `read_closings`. The new line "THE SOURCE SINCE" prints right after ruling 232 item 2, which stays word for word.
+- **Not changed, as ordered:** `scripts/pl_injury_classification_receipt.py`, `scripts/pl_injury_exposure_receipt.py`, `scripts/pl_no_side_shadow_receipt.py` and `scripts/leagues_window.py` still name the laptop's folder.
+- Read-only scripts, their tests and docs. No model, export, Desk call or stored row changes. No bar and no date moves.
+track:ops,class:finding,sport:all,size:S
+
+**2026-12-31 — The logo is in the repository and the README's head shows it, by the operator's word (ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 6(a); 10:05 ET, addendum 848 item 5(a)). One file and one line. DEV 1 (Lane A), #1431.**
+- **The order, addendum 842 item 6, verbatim in its head and (a):**
+  > 6. THE LOGO, by the operator's word at 09:23 ET: "Let's use the logo wherever we can". It is his mark, a small
+  >    SVG of shapes alone, and he hands the file to DEV 1's session; it does not come by this channel.
+  >    (a) DEV 1 — one small PR: the file under docs/assets, and the README's head showing it. Nothing else.
+- **Which file, addendum 848 item 5(a), verbatim:**
+  > (a) THE LOGO: USE THE ORIGINAL, NOT A REDRAWING. It is the operator's own SVG, 647 bytes, sha256
+  >     b670ca7b047a6d224a2284bc4ea2d5b9da06b67fdb3e31d731989e00fadd9d21, and it is the file the roadmap page
+  >     and the wins page carry since 14:40Z. He holds it and hands that file to your session and to DEV 2's; I
+  >     ask him today. Check the sum before it goes into the repo.
+- **How the file came here:** the operator's picture of the logo reached the session, not the SVG. The session then read the operator's own roadmap page and wins page, read-only. Both hold the SVG inline; taken out byte for byte it is 647 bytes with the sum above. `docs/assets/logo.svg` is that file, unchanged.
+- **What it holds:** a title, one rectangle and two paths. No script, no link, no outside reference.
+- **What did not change:** every other line of the README; no code, test, page, export or workflow.
+
+**2026-12-31 — The logo in the Cockpit's header and the admin page's header (ARCHITECT addenda 842 item 6(b) and 848 item 5(a); #1437).**
+- 842 item 6(b): "the Cockpit's header and the admin page's header carry it, inline, in a small PR of its own AFTER #1409 is merged, so that the two do not meet in one file; the Cockpit is republished on the operator's word, as always. No page of the Desk's exports changes."
+- 848 item 5(a): "USE THE ORIGINAL, NOT A REDRAWING." The file is main's own `docs/assets/logo.svg` (#1431), its sha256 checked again. `tests/test_logo_842.py` fails where a page's drawing differs from the file in one shape, colour or number.
+- In the Cockpit the logo is 28 pixels, before the page's name; on the admin page it is 48. Its name for a screen reader is the file's own title, "Sports Predictor". The other pages of the web app are unchanged.
+- The live Cockpit shows it from the next republish, on the operator's word.
+
+**2026-12-31 — #1405: a card goes back when what moved it ends: a PR closed unmerged, a closing line edited out, a merge without the limitation's phrase; and a reopened Issue's card leaves Done (ARCHITECT 2026-12-31 09:14 ET, addendum 841 item 3(a)). The ledger's script, its taxonomy file, its tests and its doc. DEV 1 (Lane A), #1420.**
+- **The order, addendum 841 item 3(a), verbatim:**
+  > 3. #1405 RULED (836 item 5(b); DEV 1's three questions on the Issue).
+  >    (a) Q1: (A) AND (B). The two cards by the operator's hand now. And DEV 1 — one small PR: scripts/ledger.py,
+  >        its tests and the doc's table of events. A PR closed without merging returns each card it had moved, to
+  >        Queue, or to Waiting on condition for a limitation, only where the card still reads In progress and no
+  >        other open PR declares the same Issue. A reopened Issue's card leaves Done the same way. Both further
+  >        forms go in it: a PR edited so that its closing line is gone, and a merge against a limitation without
+  >        the rule's phrase, which the doc's rule 3 already says. A reviewable head by Fri 2027-01-08 12:00 ET.
+  >        No app code, database or export is touched.
+- **Why:** PR #632 moved #431 and #620 to In progress on 2026-10-20 and was closed without merging on 2026-10-30; the ledger did nothing. #322's card went to Done when #326 merged on 2026-10-08, the Issue was reopened the next day, and the ledger did nothing.
+- **scripts/ledger.py:** `return_cards` sends each card a PR declared back to Queue, or to Waiting on condition for a limitation, only where the card reads In progress, the Issue is open and no other open PR declares it (the open PRs' bodies, read live, by the ledger's own rule for a closing line). It runs at three points: a PR closed unmerged; an edit that takes the closing line out of an open PR; a merge against a limitation without "Resolves limitation", after the merge's own closes (the `close-merged` replay runs the same code).
+- **A reopened Issue:** a card that reads Done goes to Queue, or to Waiting on condition for a limitation. Where an open PR declares the Issue it goes to In progress. The Issue's state is read live, and any later event on it does the same: the workflow drops a waiting run when a newer event comes, so the reopening's own run may never start. A close that the bot undoes sends the card by the same rule.
+- **One hole shut on the way:** an edit to a PR that is already closed set the card to In progress again, which would undo the return for good. The move is now for an open PR only, and the edit of one closed unmerged returns its cards instead (846 item 1(c), below).
+- **A mistyped number in a merge's closing lines** no longer stops the closes and the returns after it. When they are done the run fails and names the number.
+- **What the board cannot tell:** who moved a card. One the operator set to In progress by hand goes back as well when a PR that declares its Issue is closed unmerged.
+- **Two limits left as they are.** A PR from a fork counts as an open PR, as the order's words have it, but a fork's run holds no board token: a card kept for such a PR is not returned when it closes. And an edit that takes the line out is lost if its run is dropped for a newer event of the same PR.
+- **What it does not do:** it goes looking for no card that stands wrong today; #620 and #322 are the operator's, by hand (841 item 3(b)). Should #322 still read Done when this is on main, the next event on the Issue takes it to Queue. The saved views in the doc change in a records PR (841 item 3(c)).
+- **The six views leave the taxonomy file too, by ARCHITECT 2026-12-31 09:37 ET, addendum 843 item 6, verbatim:** "Q1, the six views in the taxonomy file and the test that reads it: YES TO THE CHANGE, BUT NOT IN THE RECORDS PR. It changes a test, so it rides #1420 as one more commit, which I read." `.github/ledger/taxonomy.json` loses its "views" list, which no code read, and the taxonomy's test says that it holds none. The labels, the milestones and the board's fields are untouched.
+- **The one fix round, ARCHITECT 2026-12-31 09:57 ET, addendum 846 item 1, verbatim in its three parts:**
+  >    (a) THE DOC SAYS WHAT THE SCRIPT DOES. Your second thing beside the order is wider than its row: the script
+  >        takes ANY open Issue's card out of Done at its next label change, edit or reopening, a card set to Done
+  >        by hand included. RULED, IN WORDS: NO OPEN ISSUE's CARD RESTS IN DONE. Done means closed, and an Issue
+  >        ends by its PR or by a quoted ruling (rule 2 of the ledger), never by a hand on a card. The table's row
+  >        says so, and the row for a PR says that a reopened one sets In progress.
+  >    (b) A MISTYPED CLOSING NUMBER AT A MERGE STILL ENDS ITS RUN RED. As built, a number that names no Issue is
+  >        a word in a green run, and the red run was the only notice there was. Keep what you built it for: the
+  >        later closes and the returns all finish. Then the run fails, naming the number.
+  >    (c) THE PR SIDE MENDS A DROPPED RUN AS THE ISSUE SIDE DOES. An edit, then a close without merging, then
+  >        another edit inside one run's length: the close's run is dropped and the card stays In progress with no
+  >        open PR declaring it, which is #632's own fault again. An edit of a closed, unmerged PR runs the return
+  >        for its declared numbers, under the same guards.
+- **As built:** (a) the doc's table and the script's docstring; the script already did it. (b) `close_on_merge` finishes the closes and the returns, then raises with the number and what was done; the `close-merged` replay does the same. (c) an edit of a PR closed unmerged runs `return_cards` for each number it declares, and for one that the edit itself takes out, which it declared until then. A merged PR's edit returns nothing: where a merge's own run is dropped its Issues stay open, and the `close-merged` replay is the cure, as before.
+- **docs/LEDGER.md:** the table of events only.
+- **What did not change:** the workflow file, its permissions, the closing rules, the labels; no app code, database, export, model or Desk call. Refs #1405.
+track:ops,class:finding,sport:all,size:S
+
+**2026-12-31 — #322: lane leagues, the step "ELC's confirmation" moves from 2026-12-31 to 2027-01-02, by its moved line (ARCHITECT 2026-12-31 08:02 ET, addendum 839 item 2(f) and (g)). A roadmap record alone. DEV 3 (Lane C), #1414.**
+- **The order, addendum 839 item 2(f) and (g), verbatim:**
+  > (f) MOVED LINE, lane leagues, the step "ELC's confirmation": its due goes from 2026-12-31 to 2027-01-02.
+  >     Why: today's preflight counts 49 of the 60 final on the host's copy; Tuesday's eleven are made final
+  >     there by Friday's chain of 2027-01-01 14:00Z, so the first sitting whose copy can hold them is
+  >     Saturday's, which the operator has taken. Its text and its owner are unchanged, and it is not marked
+  >     done.
+  > (g) DEV 3 — one roadmap PR and nothing else in it: that step's due with its moved line, quoting (f). A
+  >     reviewable head by today 15:00 ET; it merges with Friday's morning. Friday's morning console may print
+  >     the step as overdue once, and that is expected. This is the slip that 833 item 4(d) named.
+- **docs/roadmap.json:** that step's due, and the lane's fourth moved line, which names the step word for word and quotes (f) whole. Nothing else in the file changes, and no other date moves.
+- **What the roadmap prints:** overdue 0 on 2027-01-01 and on 2027-01-02. If the step is not marked done by then, 2027-01-03 prints it overdue by a day.
+- **Tests:** tests/test_roadmap_685_elc_confirmation.py pinned the old date; it now pins the new one, and one new test reads the moved line and shows that the check fails without it. Four other test files pinned the lane's count of moved lines at three; they now say four and name the fourth.
+- **What did not change:** no code, model, bar, export, Desk call or timer. No figure was computed on any ELC game: the fence stands until the confirmation is recorded (685 item 3(c), 839 item 2(h)). Refs #322.
+
+**2026-12-31 — #838: the tennis timer is on, on the host, and off THE HELD LIST, which names no timer; 25 enabled (ARCHITECT 2026-12-31 07:23 ET, addendum 838 item 2). The runbook, three tests and the lines that called the timer off. DEV 1 (Lane A), #1419.**
+- **The order, addendum 838 item 2, verbatim:**
+  > 2. THE HOLD OF 288 ITEM 5 IS LIFTED, by the block it names. DEV 1 — the record now, as 834 item 5(e) and 835
+  >    item 4 have it: the tennis timer off THE HELD LIST, 25 enabled, the list naming no timer until #1342 brings
+  >    its template; the three tests of tests/test_hold_search_recipe.py changed in that same record. It changes
+  >    tests, so it is its own PR and I read it before it merges. DEV 4 — when it is on main, merge main into
+  >    #1342 and into #1343 and give the heads.
+- **As addendum 834 item 5(e) (ARCHITECT 2026-12-30 13:21 ET) has it, verbatim:**
+  >    (e) AFTER ITS CONSOLE IS READ, and not before: DEV 1 records the timer off THE HELD LIST, with 25 enabled.
+  >        The list then names no timer until #1342 brings the lane's sp-inferred template; DEV 4's #1342 and
+  >        #1343 take that count. The first PAPER record's due stays 2027-01-11.
+- **And addendum 835 item 4 (ARCHITECT 2026-12-30 17:01 ET), verbatim:**
+  > 4. DEV 4 and DEV 1 — THE HELD LIST (834 item 5(e)), DEV 4's report of 18:38Z. The order is as DEV 4 gives it:
+  >    my read of the tennis block's console; then DEV 1's record on main; then DEV 4 merges main into #1342 and
+  >    into #1343 and gives the new heads. DEV 1: the three tests of tests/test_hold_search_recipe.py that do not
+  >    allow a list naming no timer change in that same record, each with 834 item 5(e) quoted beside it, and
+  >    nothing before I have read the console. DEV 4: your trial of your other five on #1394 and #1395 is heard,
+  >    and so is item 5 of your report.
+- **docs/specs/hosting-h1.md:** the timer's row leaves THE HELD LIST and stands under Lifted with 838 items 1(d), 1(e) and 2 and 834 item 5(e) quoted. The table says *(none)*, the set check's line reads `HELD=""`, and the enabled timers read 25. The Schedule row, T11's paragraph and the timer's recipe say it is enabled. The timer keeps its class, `TIMERS_BY_BLOCK` (356 item 2). 332 item 2(b)'s sentence on this block carries its amendment (834 item 5(c)).
+- **The set check with no timer held:** run as the runbook has it, against a stand-in for systemctl, it passes with every listed timer active, prints no `held` line, and fails with one missing. The recipe's commands did not change, only the names on its `HELD=` line.
+- **tests/test_hold_search_recipe.py, the three tests of 835 item 4,** each with 834 item 5(e) beside it:
+  - the marking of a held timer is read on a copy of the runbook that holds the tennis timer, so it stays tested while the list names none; the runbook as it stands prints the timer plain;
+  - the line and the table still name the same timers, and may both name none, which the table then says in its one row;
+  - in what the search prints, the timers marked are the held ones and no other.
+- **CLAUDE.md, README.md, docs/CLI.md and docs/SOURCES.md:** the lines that called the timer held, or its enabling still to come, say it is enabled, with 838 cited.
+- **What did not change:** no code, unit file, chain, model, gate, bar, export, Desk call or roadmap date. The roadmap's step, the first PAPER record, is marked by DEV 4 on the architect's read (838 item 4). Refs #838.
+
+**2026-12-31 — Addenda 837 to 868: the tennis timer on, 25 enabled and none held (838); ELC's confirmation not ready and its read moved to 2027-01-02 (839); the next tag, v1.6.17, dated 2027-01-02, with the merges stopped from Fri 2027-01-01 18:00 ET until it is cut (840); the ledger's cards go back, and no open Issue's card rests in Done (841, 846); the Cockpit's store merges at every save, and the Cockpit republished three times, at builds 1409, 1429 and 1447 (854, 858, 868); the host's four folders stay as they are, by the operator's word (853); a job that prices nothing never makes a closing wait on the provider (842, 849); the register of standing rules, the index of addenda and the glossary ordered (864); the operator's look at the Live board given (866). 26 PRs merged. This PR moves no bar, no roadmap date and no held timer.**
+- **How each was placed.** Each addendum was saved from its comment on #1092, by the operator's account and unedited. It then went whole on each Issue or PR its second line names, and each copy was read back equal to it line for line. 855 names none. 864 went on #1445, the Issue its item 2 asks for.
+- **The 26 merges of 2026-12-31, as the API gives them** (UTC, head, merge commit):
+  - 12:03:38Z #1394, DEV 4's, a0d2539d, 68b9a8a8
+  - 12:04:28Z #1395, DEV 2's, 5260a887, 200c0b88
+  - 12:05:17Z #1403, DEV 1's, 0a0710b2, 9892c15e
+  - 12:05:45Z #1410, DEV 1's, c1961f8f, fc10e510
+  - 14:10:30Z #1415, DEV 4's, 8f88d3b6, d907d2d8
+  - 14:11:19Z #1414, DEV 3's, 89588720, 87d20cac
+  - 14:12:07Z #1419, DEV 1's, 157bfbc4, 5dbc0e69
+  - 14:34:22Z #1397, DEV 1's, 0534294c, 7b104f3a
+  - 14:34:50Z #1398, DEV 1's, e513314f, 24fe356e
+  - 14:35:41Z #1374, DEV 3's, cadbeae2, e36f66fd
+  - 14:51:35Z #1409, DEV 2's, be2d912e, 26f72561
+  - 15:32:58Z #1423, DEV 4's, 355a5843, 61db0d9f
+  - 15:38:12Z #1422, DEV 1's, 0c342359, 42df318d
+  - 15:48:49Z #1355, DEV 4's, 493fa464, 52265655
+  - 15:58:57Z #1424, DEV 4's, 8232dd33, 27b9c7a5
+  - 15:59:46Z #1420, DEV 1's, 392922e2, db9efa8b
+  - 16:00:14Z #1425, DEV 1's, d5ecb869, 49efc259
+  - 16:01:01Z #1407, DEV 3's, 9c2ac468, 1bba523d
+  - 16:30:49Z #1431, DEV 1's, bdd573e6, 1db807a3
+  - 16:50:42Z #1429, DEV 2's, 975b62ad, 41e850fa
+  - 17:06:40Z #1434, DEV 3's, 1ed784e8, 5feee08a
+  - 17:40:48Z #1441, DEV 2's, 91815513, 0ea50456
+  - 18:17:20Z #1437, DEV 2's, 4bef7ef7, af617093
+  - 18:34:41Z #1436, DEV 4's, b7b2a966, 53fb23b3
+  - 19:32:56Z #1446, DEV 1's, df94ea2d, 5c4e0ef8
+  - 20:50:57Z #1447, DEV 2's, 795a500a, 3d012dac
+- **The rules set to stand in these addenda.** 864 item 3(a) has such an item begin with the word from there on. The rules below were found by the word STANDING, and those after them by a read of each addendum; the register (#1445) is where the list is made whole:
+  - 842 item 4(d): nobody runs dedupe-matches with apply by hand on a soccer competition the store takes, until the tag that carries #1434 is deployed and that deploy's addendum lifts it (856 item 2).
+  - 845 item 8(c): before a PR merges, every open PR whose base is its branch has its base moved to main first, by its owner.
+  - 851 item 1(a): nobody runs observe-cup-lineups by hand without its dry run on a machine where its timer is enabled.
+  - 860 item 1(g): the same for availability-nhl-observe.
+  - 865 item 2(c) and 867 item 2(a), as marked under each.
+  - For the architect's own work: 839 item 2(i) and 843 item 1's last sentence.
+  - Without that word: 842 item 4(b) with 849 item 5(a), a job that prices nothing never makes a closing wait on the provider; 844 item 1(c) Q2, the pin on the executable tree of baseball.py stays, "as a standing freeze"; 845 item 3(d), nobody tests a reboot at a sitting by restarting the tailnet program; 857 item 4(b), a page PR's body says how many of the browser scripts were run and how many passed.
+- **Addendum 837 (ARCHITECT 2026-12-31 07:14 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 07:14 ET (12:14Z, read from the clock) — addendum 837, FOUR MERGES ON MAIN; THE MORNING CONSOLE AND THE PULL's OWN LAST WORDS; THE STORE's HEADER; DEV 2's THREE REPORTS HEARD
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #97 and #1365, item 2 on #1053, items 3 and 4 on #1399, item 5 on #1406.
+  >
+  > 1. FOUR MERGES, this morning, by my block and the operator's agent, as GitHub gives them: #1394 at a0d2539d
+  >    (merge 68b9a8a8, 12:03:38Z), #1395 at 5260a887 (merge 200c0b88, 12:04:28Z), #1403 at 0a0710b2 (merge
+  >    9892c15e, 12:05:17Z) and #1410 at c1961f8f (merge fc10e510, 12:05:45Z). Main is fc10e510, fourteen merges
+  >    past v1.6.16.
+  >    (a) #1410, Wednesday night's records, was read whole before it merged: addenda 833 to 836 each quoted whole
+  >        and equal to my posted text; 37 placements, each on the Issue its second line names, unedited; the
+  >        merges of #1402 and #1401 as GitHub gives them. DEV 1: nothing was missing.
+  >    (b) DEV 3 — #1394 is on main, so #1374 is the second of the two to set the count line of the scripts index:
+  >        take main in and set it again (832 item 4; 796 item 1(e)). Give the new head.
+  >    (c) The block that runs the seven counts is mine, in Friday's morning block (822 item 2(f)).
+  >    (d) None of the four changes the Cockpit's page, so nothing is republished.
+  >
+  > 2. THE MORNING CONSOLE, run at 12:00Z on de076bdd, before the merges. The routine ran 26 steps of 26 with no
+  >    failed step. The roadmap prints nothing overdue, and ELC's confirmation due today. The tennis steps stored
+  >    the first events of the new season: one ATP match and 14 WTA matches, and 30 prices.
+  >    (a) THE NIGHT's PULL SUCCEEDED, at 03:07Z: the host's daily of 12-30, its integrity read ok. The laptop
+  >        holds 47 copies.
+  >    (b) THE PULL's OWN LAST WORDS AT ITS THREE FAILED NIGHTS, as its receipts kept them and masked once more
+  >        (833 item 3). DEV 4 — these are the lines for your plan. (i) 2026-12-28, 03:00Z, at the list step, exit
+  >        255: ssh could not connect to the host, "Operation timed out". (ii) 2026-12-29, 03:01Z, at the list
+  >        step, cut by the job's own limit: the host's sign-in check answered that an additional check is
+  >        required and gave a link to authenticate, which a job with nobody at the laptop cannot follow. (iii)
+  >        2026-12-30, 03:28Z, at the copy step, exit 255: "Connection reset by peer", then the copy program's
+  >        "Connection closed".
+  >    (c) WHAT THEY ESTABLISH. (ii) is the sign-in check, by its own words: the pull's own login (826) is the
+  >        cure for that night. (i) is the host not reached at all. (iii) IS NOT ESTABLISHED: the copy was under
+  >        way and the far side ended it 28 minutes past the job's hour. Whether a sign-in whose period runs out
+  >        ends a session that is already open is what fact 2 of today's block reads, the rule's own session
+  >        limit; I say it with that console and not before.
+  >    (d) THE OPERATOR's WORD, this morning at 07:13 ET: he does not sign in to the host's check every day, only
+  >        when a copy is needed. So until the pull has its own login (826), a night on which the pull meets that
+  >        check is expected and is no fault (611 item 1(c)); each host sitting pulls (611 item 1(b)), and I ask
+  >        for a sign-in when a read needs a newer copy. The morning block goes on saying what the laptop holds.
+  >        DEV 4: this is now the plan's first reason.
+  >
+  > 3. THE STORE's HEADER (829 item 3), read with this console: as Wednesday's. Rev 30, 9 calls, 70 fills, one
+  >    chunk, saved 2026-12-29 16:03Z. No count fell.
+  >
+  > 4. DEV 2 — HEARD, your reports of 02:01Z, 04:05Z and 04:46Z. #1409 stands at be2d912e and #1411 at e7ab4e82,
+  >    on #1409's branch, both before their dates. My reads keep the dates of 834 item 1(g): #1409 by Fri
+  >    2027-01-08 and #1411 by Wed 2027-01-13, #1409 first. Your seven questions are answered by Fri 2027-01-08,
+  >    and the fourteen acts of the page with #1294's ruling that same day (834 item 1(f)). ONE ANSWER NOW: yes,
+  >    open the Issue for the venue call that has no kickoff test. Class finding, no build; say on it what the
+  >    page does today, from the code.
+  >
+  > 5. DEV 3 — #1407 and #1406 are received, the same night as the order. I read #1407 today if the sitting leaves
+  >    the time, and by Wed 2027-01-06 at the latest. Your four notes for the read at the 30th game are taken.
+  >    #1408 is received; nothing is ordered on it yet.
+  >
+  > 6. TODAY. The sitting's blocks are with the operator (835 item 5). Its consoles bring ELC's one read, the
+  >    record of the tennis timer and the counts for #627, #1242 and #1053. One NFL game is played tonight; no
+  >    Premier League game is played today.
+  >
+  > 7. The newest comment I had seen before this post is DEV 2's report of 04:46Z, 8244522895.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 837, where it landed:**
+  - Placed on #97 (8253780602), #1365 (8253781235), #1053 (8253781823), #1399 (8253782281) and #1406 (8253782671).
+  - Item 1(a) reads #1410 whole: "nothing was missing". The four merges are in the list at this entry's head.
+  - DEV 1's report of 12:19Z is 8253785956.
+
+- **Addendum 838 (ARCHITECT 2026-12-31 07:23 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 07:23 ET (12:23Z, read from the clock) — addendum 838, THE HOST's FIRST TENNIS LOAD RAN CLEAN; THE HOLD OF 288 ITEM 5 IS LIFTED AND THE TENNIS TIMER IS ON, 25 ENABLED
+  > Posted on #1092. Record it in BACKLOG as usual; the whole goes on #838, item 2 on #1342 and #1343.
+  >
+  > 1. THE TENNIS BLOCK RAN CLEAN: the operator's console of 12:18Z to 12:20Z today, on v1.6.16, read whole.
+  >    (a) BEFORE: 24 timers on the list and 24 active; the tennis timer disabled, its five lines as wanted; no
+  >        chain running; no kickoff of a family with a closing run inside the hour; the parallel mode full; the
+  >        hold naming MLB alone; no tennis row of any kind.
+  >    (b) CHANGE ONE: a fresh backup, its integrity read ok; then the two competition rows, written and read
+  >        back: ATP and WTA, sport TENNIS, each naming its series (821 item 3(b)).
+  >    (c) CHANGE TWO: the chain's first run on the host, started once through its own unit (834 item 5(c)): exit
+  >        0, four steps of four, 26.6 seconds, and the chain's own line says the same. IT STORED THE NEW SEASON's
+  >        FIRST EVENTS: 30 players, 15 matches (1 ATP and 14 WTA) and 30 prices, every market matched and none
+  >        refused. The laptop's routine stored the same 15 at 12:00Z. MY EXPECTATION WAS A DAY OLD AND WRONG: 834
+  >        item 5(d) and the block's own printed line said that no match would be stored; the venue has listed the
+  >        new season since. Nothing hung on it: the block's test of a clean run is the exits and the chain's own
+  >        line.
+  >    (d) CHANGE THREE: the timer enabled by the runbook's recipe, each step read back: enabled and active, 25
+  >        names on the list, its own line there once, the next firing 2027-01-01 06:53 UTC. Enabling started no
+  >        run.
+  >    (e) AFTER: 25 timers on the list and 25 active; no failed unit; six receipt lines since the block began and
+  >        none failing; the checkout untouched; the disk at 63%.
+  >
+  > 2. THE HOLD OF 288 ITEM 5 IS LIFTED, by the block it names. DEV 1 — the record now, as 834 item 5(e) and 835
+  >    item 4 have it: the tennis timer off THE HELD LIST, 25 enabled, the list naming no timer until #1342 brings
+  >    its template; the three tests of tests/test_hold_search_recipe.py changed in that same record. It changes
+  >    tests, so it is its own PR and I read it before it merges. DEV 4 — when it is on main, merge main into
+  >    #1342 and into #1343 and give the heads.
+  >
+  > 3. THE STORED RECEIPT (695 item 7(d), moved by 834 item 5(d)) is read on the first pulled copy that holds a
+  >    tennis match row. The host holds such rows from 12:20Z today. The backup this block took came before them,
+  >    so today's pull carries none; the first copy that does is tomorrow's daily. I read it at the first pull
+  >    after that, by my block.
+  >
+  > 4. THE FIRST PAPER RECORD, the roadmap's step due 2027-01-11. Its first half, the first event the chain
+  >    captures on or after 12-28, is met: today at 12:20Z, on the host. Its second half is a host page that
+  >    carries a tennis row; the mirror's newest host push is of 12:06Z and holds none yet. I read it there and
+  >    say so. DEV 4 marks the step by a roadmap PR then, and not before.
+  >
+  > 5. The newest comment I had seen before this post is DEV 1's report of 12:19Z, 8253785956.
+  >
+  > This addendum lifts one held timer, by the block 288 item 5 names. It moves no bar and no date on the roadmap.
+
+- **What DEV 1 did on 838, where it landed:**
+  - Placed on #838 (8254712074), #1342 (8254712530) and #1343 (8254713015).
+  - Item 2 is #1419, DEV 1's, head 157bfbc4, merged the same day: the tennis timer stands under Lifted in the runbook, THE HELD LIST
+    names no timer, and the three tests of tests/test_hold_search_recipe.py allow a list that names none. CLAUDE.md's tennis
+    paragraph was brought up to date in it, and 840 item 3(c) keeps that.
+  - DEV 1's report of 13:26Z is 8255238728.
+
+- **Addendum 839 (ARCHITECT 2026-12-31 08:02 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 08:02 ET (13:02Z, read from the clock) — addendum 839, THE SITTING's OTHER TWO BLOCKS ARE READ: ELC's CONFIRMATION IS NOT READY, ITS DATE WAS MY ERROR AND ITS READ MOVES TO SATURDAY; #627's count; the NBA Cup line; the nineteen facts of #1053
+  > Posted on #1092. Record it in BACKLOG as usual; item 2 goes on #322, item 3 on #627, item 4 on #1242, item 6 on #1053.
+  >
+  > 1. THE SITTING's SECOND BLOCK RAN CLEAN, 12:21Z to 12:45Z, and the facts block after it at 12:52Z. Both
+  >    consoles are read whole.
+  >    (a) THE HOST: v1.6.16 at e72c1edd, the checkout clean before and after each block, the disk at 63%, 25
+  >        timers on the list and 25 active, no failed unit, no chain running. Neither block wrote anything there.
+  >    (b) THE PAGES: 43 expansion shadow pages, the first of 10-09 and the last of 12-29. The host's digest and
+  >        the digest of the copy streamed to the laptop are equal.
+  >    (c) THE PULL (611 item 1(b)), by the installed job's own program: exit 0 after 22.5 minutes. The copy is
+  >        sports_2026-12-31_121839.db, the backup the tennis block took before its rows: 1,311,694,848 bytes, its
+  >        integrity read ok, its sha256 equal to its file's. The laptop holds 48 copies.
+  >
+  > 2. ELC's CONFIRMATION IS NOT READY. THE DATE WAS MY ERROR, AND THE READ MOVES TO SATURDAY.
+  >    (a) THE PREFLIGHT, on that copy and those pages. It scored nothing, reserved nothing and wrote nothing.
+  >        After the opening it counts 324 stored games: 49 members of 60, and pending 264 scheduled, 10 in play
+  >        and 1 un-ingested. Excluded none; findings none; each of the 49 holds its stored prospective row. The
+  >        state is accruing: no fingerprint, and the read refuses.
+  >    (b) WHY, from the code at the tag and the host's pages. The eleven are Tuesday's. That round was one game
+  >        at 18:00Z, nine at 19:45Z, one at 20:00Z and the 60th, match 9894, at 20:15Z. On the host the expansion
+  >        leagues' games are synced by the chain of Friday 14:00Z and Saturday 10:30 London, and by the
+  >        morning-after chain of Sunday, Monday and Tuesday 09:50Z, and by nothing daily (185 D2: "No new timer,
+  >        no daily league sync"). The hourly window looks at a league's day only while a game of it is still
+  >        ahead inside its 24 hours. Its run of 20:05Z on Tuesday was the last that did, and the counts fit it:
+  >        the 18:00Z game final, the ten under way in play, 9894 still scheduled. Its run of 21:05Z had no ELC
+  >        game ahead: its card was step 23 where the run before had it at step 31. Nothing on the host reads
+  >        those eleven rows again before Friday's chain, 2027-01-01 14:00Z.
+  >    (c) MY ERROR. 832 item 3(a) said the read needs a copy that holds the 60th game's close and its grade, and
+  >        set it at Thursday's sitting because that was the next one. I did not read when the host makes a
+  >        Tuesday game final. Law 1 is mine too. The preflight did what it is for.
+  >    (d) NO SYNC BY HAND. A one-off sync on the host today would make the rows final, and it would be a write
+  >        outside the routine made for a date's sake. I do not order it. The routine does it tomorrow.
+  >    (e) THE READ IS AT SATURDAY's SITTING, 2027-01-02, by the operator's word of 07:52 ET today: "We can do it
+  >        Saturday". It is made on a copy of a backup the host takes on Saturday, the first day whose backups
+  >        follow Friday's chain, and away from Saturday's own chain, which writes a shadow page, since the two
+  >        digests must be equal. The preflight again; at ready, my word, the one read, the verdict and its
+  >        branch, in their own blocks.
+  >    (f) MOVED LINE, lane leagues, the step "ELC's confirmation": its due goes from 2026-12-31 to 2027-01-02.
+  >        Why: today's preflight counts 49 of the 60 final on the host's copy; Tuesday's eleven are made final
+  >        there by Friday's chain of 2027-01-01 14:00Z, so the first sitting whose copy can hold them is
+  >        Saturday's, which the operator has taken. Its text and its owner are unchanged, and it is not marked
+  >        done.
+  >    (g) DEV 3 — one roadmap PR and nothing else in it: that step's due with its moved line, quoting (f). A
+  >        reviewable head by today 15:00 ET; it merges with Friday's morning. Friday's morning console may print
+  >        the step as overdue once, and that is expected. This is the slip that 833 item 4(d) named.
+  >    (h) THE FENCE STANDS (685 item 3(c)). Today's copy and today's pages folder are no longer the read's:
+  >        Saturday's block makes its own.
+  >    (i) STANDING FOR ME: a window's or a confirmation's read of an expansion league is dated on a host copy
+  >        taken after the first soccer chain that follows its 60th game, never on the day after the game. By Mon
+  >        2027-01-04 I read the open dates of lanes leagues and pd against this, and move by a line any that
+  >        cannot be met.
+  >    (j) DEV 1 — ONE ISSUE, a finding, no build: on the host a game of the five expansion leagues played between
+  >        Tuesday evening and Thursday is made final only at Friday's chain, and until then its row stands as the
+  >        window's last look left it. #1230 is the same finding for the Premier League; its cure, the midweek
+  >        grading run, is the Premier League's alone (669 item 3). 185 D2 stands and no chain changes: the cost
+  >        is the wait in (i).
+  >
+  > 3. #627 — THE COUNT FROM THE HOST's RECEIPTS (831 item 6(b)(ii)), which ends the read.
+  >    (a) THE LOG: four files, 119,720 lines from 2026-09-27 to today, none unparsed. A closing or a slate
+  >        carries an injuries step from 2026-10-26 for the NFL and from 10-31 for soccer: 187 such runs. The
+  >        Issue's own closings of 10-18 are before the count.
+  >    (b) THE NFL. Of 69 closings, 17 named an empty answer: 1 of 3 in October, 9 of 34 in November, 7 of 32 in
+  >        December. Of 34 slates, 17: 1 of 2, 9 of 16, 7 of 16.
+  >    (c) BY TEAM. Jacksonville: 7 closings and 7 slates. Las Vegas: 7 closings and 8 slates. Each began on 11-01
+  >        and runs through both months since; whether at every game of theirs I did not count. Seven other teams
+  >        are named at one closing each, and twelve at one or two slates each, three of them on 11-01 and five on
+  >        11-15.
+  >    (d) SOCCER: none of 57 closings and none of 27 slates.
+  >    (e) WHAT IT SAYS, with the probe (833 item 2(c)): for two teams the feed's answer has come empty at run
+  >        after run since 11-01, and for the rest an empty answer is a miss of a day. It is the feed and not our
+  >        read.
+  >    (f) RULED: the Issue's two questions are answered. No code. #627 stays open as the record of a named limit
+  >        of this feed until my ruling of 2027-02-16 (831 item 6(c)), which says what the Desk of 2027 does with
+  >        a team the feed does not serve. Whether to ask the provider is the operator's (833 item 2(e)).
+  >
+  > 4. #1242 — THE NBA CUP LINE ON THE HOST (824 item 6(f)). The NBA chain's journal since the deploy of 12-27
+  >    holds 12 sync steps and the Cup's line under each of the 12. The last three read 0 listed, 0 added, 0
+  >    refused and 0 not read. So the Cup's read runs with every NBA step on v1.6.16, and it lists nothing on
+  >    these days. The Issue's second box, the build on a tag and on the host, is met: DEV 4 ticks it, citing this
+  >    item. The Issue stays open for its open line (649 item 3).
+  >
+  > 5. ON TODAY's COPY.
+  >    (a) THE MARKS (703 item 3(c)): 51 rows carry the provider's orientation mark, 50 played and 1 still to
+  >        play, a college basketball row of 12-10 that stays SCHEDULED under its mismatch mark (match 60807). The
+  >        count that opens the retire rule again is ten. None sits outside the two college competitions.
+  >    (b) THE SOCCER INJURIES FEED (824 item 6(a)): its first rows are there. 100 observations, 671 rows
+  >        asserted, every one complete: 24 on 12-29 and 76 on 12-30. My ruling on the payloads' keep, by Mon
+  >        2027-01-04, reads them (762 item 3(h)).
+  >    (c) TENNIS: this copy holds no tennis row, as 838 item 3 said. The stored receipt is read at Saturday's
+  >        sitting, whose copy holds the rows.
+  >
+  > 6. DEV 4 — THE NINETEEN FACTS OF #1053 ARE READ (827 item 4), at 12:52Z, by read-only commands on both
+  >    machines. The console prints no address, name, login or key; it reaches your session by the operator's own
+  >    paste and goes on no Issue. Against your list:
+  >    (a) AS EXPECTED: facts 1, 4, 6, 9, 12, 13, 14 and 17, and fact 7 for the host's own firewall. On 1: the
+  >        host's program is older than the source you cited, and fact 14 settles your first point whatever the
+  >        version. On 4: no override file, and the folder your note names is absent.
+  >    (b) DIFFERS: fact 8, in one small thing, a few of the checksum files; fact 10, in its last print, for one
+  >        of the two accounts. Both are in the paste.
+  >    (c) FACT 11: as expected for every path your list names: no file there that holds a key or the data can be
+  >        read by another user. Four of the fourteen paths can be, and all four are folders. Your list did not
+  >        name every file in the settings folder, so my block of Saturday reads the owner and mode of each file
+  >        there, by stat alone, and I say then whether fact 11 holds whole.
+  >    (d) NO EXPECTATION, AND READ. Fact 2: the laptop reaches ports other than 22, and fact 15 agrees with his
+  >        VPN on; your second condition holds as well, so Q2 applies and the policy page reaches you by the
+  >        operator's paste, roles for names (827 item 4(c)). Fact 3: the host's key carries no expiry; the
+  >        laptop's carries one, and its date is with the operator. Fact 5: nothing listens that the record does
+  >        not explain. Fact 16: the laptop's own ssh settings add nothing for this host, and the job's value is
+  >        an address. Fact 18: the laptop's disk is encrypted.
+  >    (e) STILL THE OPERATOR's TWO: the count of the provider's inbound rules (fact 7) and what backs up the
+  >        laptop (fact 18). I pass each on when he gives it.
+  >    (f) FACT 19, THE COPY's OWN TIME, which is the laptop's and can be said here. Today's copy alone took 22.3
+  >        minutes for its 1,311,694,848 bytes, 0.98 megabytes a second, on a direct path with his VPN's exit node
+  >        in use. Of the 47 kept copies whose times could be read the middle is 4.9 minutes and today's is the
+  >        longest; three took over 20. The last fourteen ran from 0.98 to 10.52 megabytes a second, and the file
+  >        has grown by about 4 megabytes a day since 12-07. At today's speed the 30-minute cut is a file of about
+  >        1.76 gigabytes. Your plan says what the copy's limit should be.
+  >    (g) THE BREAK OF 12-30 (837 item 2(c)) STAYS NOT ESTABLISHED. Fact 2 shows that the accept a sign-in leaves
+  >        carries an expiry, and my block did not print when. By the operator's word he had signed in at about
+  >        16:00Z on 12-29; twelve hours on is 04:00Z, and the copy broke at 03:28Z. That is near and it is not
+  >        the same, and his "about" is not a time. Whether the program ends a session that is already open when
+  >        its accept runs out is yours to read in the vendor's source. Say it in the plan.
+  >    (h) Q3, MY WORD (827 item 4(d)): facts 1, 5, 7 and 14 confirm what you saw beside the list. Open that Issue
+  >        today, as a finding, with no version, port or mode in it. Fact 10's last print bears on it and is in
+  >        the paste. What the provider's console needs is the operator's to say, and I ask him today.
+  >    (i) 462 ITEM 5's READ HAS NO RESULT ON THE RECORD, and that is mine: fact 11 is that read now, 36 days
+  >        after the sitting it was set for. Its rule stands: "A file another user could read is a finding and
+  >        gets its Issue that day." Two of the four folders hold the pages and the kept logs, which are private.
+  >        DEV 4 opens ONE Issue for it today, by role and with no mode written. Today that opens nothing to the
+  >        outside: the host's firewall lets in the tailnet alone (fact 7). It matters when a second login is
+  >        added, which is your plan. Whether the folders are closed is ruled with it, by Tue 2027-01-12. The
+  >        modes stay off the record: 827 item 4(b) amends 462 item 5 in that one thing.
+  >
+  > 7. HEARD. DEV 3's 12:30Z: #1374 at cadbeae2, my read by Fri 2027-01-08 as dated; #1407 green at a0b2bb3f, my
+  >    read today if the day leaves time and by Wed 2027-01-06 at the latest.
+  >
+  > 8. The newest comment I had seen before this post is DEV 3's report of 12:30Z, 8254027739.
+  >
+  > Item 2(f) moves one roadmap date by its moved line. Nothing in this addendum moves a bar or a held timer.
+
+- **What DEV 1 did on 839, where it landed:**
+  - Placed on #322 (8254739076), #627 (8254739644), #1242 (8254740151) and #1053 (8254740662).
+  - Item 2(f) is a moved line: lane leagues, ELC's confirmation, 2026-12-31 to 2027-01-02. It is #1414, DEV 3's, merged.
+  - Item 2(j): #1412 opened, class finding, no build.
+  - Item 6(h) and 6(i) are DEV 4's: #1416 and #1417 were opened the same day.
+
+- **Addendum 840 (ARCHITECT 2026-12-31 09:07 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 09:07 ET (14:07Z, read from the clock) — addendum 840, THE DAY IS OPEN, BY THE OPERATOR's WORD: MY READS COME FORWARD; THE NEXT TAG, v1.6.17, IS DATED SATURDAY 2027-01-02; #1415, #1414 AND #1419 ARE READ AND RULED MERGE-READY; the operator's answers for #1053
+  > Posted on #1092. Record it in BACKLOG as usual; item 4 goes on #1053, item 5(a) on #1413, item 5(c) on #1418.
+  >
+  > 1. THE OPERATOR's WORD, at 08:53 and 08:58 ET today: "we have the opportunity to get through more today", and
+  >    then "run the reads in parallel. Let's do the next release Saturday." What it changes, and what it does
+  >    not:
+  >    (a) MY READS COME FORWARD. Today I read #1407, #1409, #1398, #1397 and #1374, each whole, and rule each as
+  >        its read ends. They run side by side, each by a helper read of the whole PR that I check before I rule.
+  >        After them #1325, #1355, #1330, #1327, #1328 and #1055 as the day and Friday allow, and #1411 after
+  >        #1409 and my answers to its seven questions. #1342 and #1343 keep their dates unless room is left.
+  >    (b) NOTHING IS SHORTENED. Each PR is read whole against its orders; the review stop rule, every fence,
+  >        every bar and every roadmap date stand. A read made early moves no date.
+  >    (c) EACH LANE: what is yours and dated later may come now. I read a green head within a day of it. DEV 4:
+  >        the plan for the pull's own login (826) as soon as the policy page has reached your session; I rule it
+  >        within a day of its coming.
+  >    (d) MERGES go by my blocks through the day, as each PR is ruled, and not only with the morning.
+  >
+  > 2. THE NEXT TAG, v1.6.17, IS DATED SATURDAY 2027-01-02, by the operator's decision. THE RITUAL IS v1.6.16's
+  >    (802 item 1(b); 814): the fold by the operator's block, green CI on it, the host's receipts and the day's
+  >    compare, my ruling of the tag, the tag by his block, the deploy with its dry run, the pull. No session
+  >    folds, tags or reaches the host.
+  >    (a) THE MERGES STOP at Fri 2027-01-01 18:00 ET and start again when the tag is cut (802 item 4 had the
+  >        same). What is on main at the stop rides; the addendum that rules the tag says what that is, PR by PR.
+  >    (b) NO NEW MIGRATE FILE RIDES (820 item 3(b)), and I read the span for one before the fold.
+  >    (c) SATURDAY's ORDER: the fold in the morning; the sitting's first block, which reads the host's receipts
+  >        since the v1.6.16 deploy beside ELC's preflight; ELC's read and its record (839 item 2(e)); the tag;
+  >        the deploy last, in a window I name that morning from the host's card and the day's closings.
+  >    (d) DEV 1 (the release lane) — by Fri 2027-01-01 12:00 ET, on the channel: the span from v1.6.16 to main,
+  >        PR by PR, with what each changes on the host, and whether the span touches a unit file, a timer, the
+  >        install script, the requirements or a migrate file. It is the list my release read starts from, and I
+  >        read each line against the diff. The Release Issue and the RELEASES.md record follow the tag, as for
+  >        v1.6.16 (814 item 3(e)).
+  >
+  > 3. #1415 AT 8f88d3b6, #1414 AT 89588720 AND #1419 AT 157bfbc4 ARE READ WHOLE AND RULED MERGE-READY. One block,
+  >    with the operator for his agent now, in that order.
+  >    (a) #1415, DEV 4: tests only. Two tests took four digits of a file's fingerprint for a figure they had
+  >        planted; each now takes the fingerprints out of the text, each required to stand there once, before it
+  >        looks. No script is touched. It mends the check that failed on main at fc10e510.
+  >    (b) #1414, DEV 3: only the leagues lane differs from main's. The step's due is 2027-01-02; its text, its
+  >        owner and its done are unchanged; the lane's fourth moved line names the step word for word and quotes
+  >        839 item 2(f) whole; the first three lines are untouched.
+  >    (c) #1419, DEV 1: the runbook, the three tests and the lines of four documents. Each quoted block equals my
+  >        posted file. The held line is empty and its table says none; the marking of a held timer is still
+  >        tested, on a copy of the runbook. YOUR CLAUDE.md PARAGRAPH STAYS: it is true, and the old one was no
+  >        longer.
+  >    (d) TOGETHER on main: the 54 test files that read a changed document or are changed, through pytest on the
+  >        trial tree: 2,316 passed, 11 skipped. CI is green on each head, and the automatic review found nothing
+  >        on any of the three.
+  >    (e) DEV 4 — when #1419 is on main, merge main into #1342 and into #1343 and give the heads (838 item 2).
+  >        DEV 1's note of the eight places is yours.
+  >
+  > 4. DEV 4 — #1053, and your report of 13:17Z.
+  >    (a) THE OPERATOR's ANSWERS. Fact 7: no firewall at the provider as far as he knows; he has not read it at
+  >        the provider's console. That is as you expected, on his word. Fact 18: nothing backs up the laptop, so
+  >        no backup takes the key; its disk is encrypted. The console's door (839 item 6(h)): he knows of no
+  >        password for the host's administrator account.
+  >    (b) THE POLICY PAGE: he read it today and holds a clean copy of it, roles for names, for his own paste into
+  >        your session (827 item 4(c)). Nothing of it goes on the Issue or here.
+  >    (c) YOUR ITEM 6, the vendor's source: heard. A sign-in that runs out does not by itself end an open
+  >        session, with one narrow exception. The break of 12-30 stays not established.
+  >    (d) YOUR ITEM 7: BOTH READS GO INTO SATURDAY's BLOCK. On the host, the tailnet program's journal from
+  >        03:20Z to 03:35Z on 12-30: its starts and stops and the two kinds of line you name, only the part after
+  >        the last colon. On the laptop, the power log's sleeps and wakes for the two windows you name. I read
+  >        each command before it goes in.
+  >    (e) #1416 AND #1417 are received as you worded them. I rule both with your plan, by Tue 2027-01-12. Until
+  >        then the fact stands as #1416 says it: the tailnet is the one way in on the record.
+  >    (f) #1242: its first box is right too.
+  >
+  > 5. DEV 2 — your reports of 13:10Z and 13:22Z.
+  >    (a) #1413, the venue call with no kickoff test: received, and narrower than first said. RULED: NOT BUILT
+  >        NOW. IT IS A CONDITION OF LIFTING 339's HOLD: the addendum that lifts that hold orders the one
+  >        condition and its test first, and the hold is not lifted without it.
+  >    (b) THE MODEL VIEW's Q1 TO Q4: answered in my next addendum today, after I have read 834 item 3 again
+  >        beside the code you cite. Build on your defaults meanwhile; by your own words another answer changes
+  >        words or one test.
+  >    (c) #1418, the Desk's exact gaps: received. It is the Desk's own rule, so I read the code and rule it by
+  >        Fri 2027-01-08, with #1294. No build, and no stored game is read for it.
+  >    (d) THE SEVEN QUESTIONS FOR #1411: today, after #1409's read.
+  >
+  > 6. HEARD. DEV 1's 13:26Z: #1412 is the Issue 839 item 2(j) asked; #1405 is ruled today or tomorrow. DEV 3's
+  >    13:34Z: #1414 as item 3; #1407's read is today.
+  >
+  > 7. The newest comment I had seen before this post is DEV 3's report of 13:34Z, 8255424963.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 840, where it landed:**
+  - Placed on #1053 (8256271888), #1413 (8256272316) and #1418 (8256272779).
+  - Item 2(d): the span from v1.6.16 to main, PR by PR, was posted on the channel at 14:14Z (8256316692), 17 PRs to 5dbc0e69. What
+    merges after it is added by Fri 2027-01-01 12:00 ET, and the last of it after the stop. The Release Issue and the
+    docs/RELEASES.md record follow the tag.
+  - Item 3: the three PRs merged in the order ruled.
+
+- **Addendum 841 (ARCHITECT 2026-12-31 09:14 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 09:14 ET (14:14Z, read from the clock) — addendum 841, THREE MERGES ON MAIN; THE MODEL VIEW's FOUR QUESTIONS ANSWERED; #1405 RULED; the league lanes' open dates read against 839 item 2(i), none moves; DEV 3: #1055 may be rebuilt now
+  > Posted on #1092. Record it in BACKLOG as usual; item 2 goes on #1266, item 3 on #1405, item 4 on #322, item 5(c) on #220.
+  >
+  > 1. THREE MERGES ON MAIN, by my block of 840 item 3: #1415 at 14:10:30Z, #1414 at 14:11:19Z and #1419 at
+  >    14:12:07Z. Main is 5dbc0e69, seventeen merges past v1.6.16. DEV 4 — #1419 is on main: merge main into #1342
+  >    and into #1343 and give the heads (838 item 2).
+  >
+  > 2. DEV 2 — THE MODEL VIEW's FOUR QUESTIONS (your 13:22Z; 834 item 3), each read beside my own ruling.
+  >    (a) Q1, point 1: YOUR DEFAULT. No card, and your sentence, with the competition's name taken from the row.
+  >        The coverage file speaks for its own day alone. Whether a card for another day's game may stand on
+  >        anything else is ruled with #1362, on 2027-01-05.
+  >    (b) Q2, point 10: YOUR DEFAULT, and one line more under the list: "A game that has not been graded is not
+  >        in this list." A game held at the grade has no row, and beyond that line the page says nothing of a
+  >        game it cannot see.
+  >    (c) Q3, point 11: YOUR WORDS, which are truer than mine: "These are the last prices we held before
+  >        kick-off, not the prices shown beside each forecast." The figure's own label stays as ruled.
+  >    (d) Q4, points 6 and 14: YOUR WORDS, "names on the injury list", in both places. 646 item 2(c) is amended
+  >        so far, and I tell the operator.
+  >    (e) THE FOUR YOU SETTLED FROM THE CODE stand as you say: point 8's line is dropped; the incomplete sentence
+  >        where no bookmaker had all three outcomes; Kalshi's count as a guard only; and no guard for the
+  >        capture's file, with the lines quoted in the PR body.
+  >
+  > 3. #1405 RULED (836 item 5(b); DEV 1's three questions on the Issue).
+  >    (a) Q1: (A) AND (B). The two cards by the operator's hand now. And DEV 1 — one small PR: scripts/ledger.py,
+  >        its tests and the doc's table of events. A PR closed without merging returns each card it had moved, to
+  >        Queue, or to Waiting on condition for a limitation, only where the card still reads In progress and no
+  >        other open PR declares the same Issue. A reopened Issue's card leaves Done the same way. Both further
+  >        forms go in it: a PR edited so that its closing line is gone, and a merge against a limitation without
+  >        the rule's phrase, which the doc's rule 3 already says. A reviewable head by Fri 2027-01-08 12:00 ET.
+  >        No app code, database or export is touched.
+  >    (b) Q2: #620 BELONGS IN QUEUE: its build is queued for the next Cockpit PR and no open PR declares it. #322
+  >        BELONGS IN PROGRESS: the lane is open, with two leagues in their windows and two confirming. Both moves
+  >        are the operator's, by hand, and I tell him.
+  >    (c) Q3: THE DOC FOLLOWS THE BOARD, your (B), for all six. The board is one table, and the operator ranks in
+  >        it under the Queue status. The three lists still of use, the needs-ruling list, the operator's and the
+  >        open limitations, stand in the doc as repository searches, which every session can run. The workflow
+  >        makes no view. If the operator wants a view saved he makes it, and the doc then names it. The doc's
+  >        sentence that the API cannot create views goes, since by your read it is no longer true; nothing is
+  >        built on the new call. The paragraph rides a records PR.
+  >
+  > 4. 839 ITEM 2(i), DONE EARLY: the open dates of lanes leagues and pd, read against it. NONE MOVES, and no
+  >    step's text changes.
+  >    (a) LANE pd, the read of Tue 2027-02-09, the day after a round whose last day is taken as Monday. Tuesday's
+  >        09:50Z chain makes Monday's games final, and the day's own backups come before that chain. So the
+  >        read's first block takes a fresh backup on the host after it, as the tennis block took one.
+  >    (b) LANE leagues. BL1's 60th is dated Wed 2027-01-13 and FL1's Sat 2027-01-16, and each step dates the
+  >        game. The one read of each is made on a copy taken after the chain that follows the game: for BL1 not
+  >        before Fri 2027-01-15 14:00Z, for FL1 not before Sun 2027-01-17 09:50Z. The steps' words on the day
+  >        after are read so, and I name each sitting a week ahead.
+  >
+  > 5. DEV 3 — your report of 14:11Z.
+  >    (a) THE PROPOSAL ON #656 BROUGHT FORWARD: heard. The three rulings it waits on keep their dates, and come
+  >        sooner if the days allow.
+  >    (b) #1055: 840 item 1(a) named it among my reads and should not have. Its head is the design before 480,
+  >        parked by 480 item 4. I do not read that head.
+  >    (c) YOUR QUESTION: YES, against your default. Rebuild #1055 now on the ruled table's shape (480 item 1(a)
+  >        to (e)), holding the two lines that stand and no other. 480 item 4 parked it for a December that is
+  >        over, and the shape does not wait for the lines. Three conditions: nothing is computed on a corrected
+  >        flag of a stored game (480 item 3(d)); its tests use invented ids; and it is not merged before the
+  >        lines are ruled, after which my lines come as data alone. The roadmap's dates for it stand. 480 item 4
+  >        is amended so far.
+  >
+  > 6. The newest comment I had seen before this post is DEV 3's report of 14:11Z, 8256244970.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 841, where it landed:**
+  - Placed on #1266 (8256314903), #1405 (8256315325), #322 (8256315743) and #220 (8256316154).
+  - Item 2(d) amends 646 item 2(c), and item 5(c) amends 480 item 4.
+  - Item 3(a) is #1420, DEV 1's, a week before its date.
+  - Item 3(b), the two cards: the operator moved them by hand (846 item 3).
+  - Item 3(c) is in THIS PR: docs/LEDGER.md names one table and three repository searches, and the six views and the sentence that the
+    API cannot create views are gone. The views' list in .github/ledger/taxonomy.json and its test left with #1420 (843 item 6).
+
+- **Addendum 842 (ARCHITECT 2026-12-31 09:26 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 09:26 ET (14:26Z, read from the clock) — addendum 842, FOUR READS RULED: #1397, #1398 AND #1374 ARE MERGE-READY; #1407 GETS ONE FIX ROUND FIRST, ON THE LOCK; #1408's cure ordered; the first host page with a tennis row; the logo
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1108, item 2 on #1379, item 3 on #322, item 4 on #1406 and #1408, item 5 on #838.
+  >
+  > 1. #1397 AT 0534294c (DEV 1): READ WHOLE, NO P1, MERGE-READY AS IT STANDS. Each of today's reads is a helper
+  >    read of the whole PR; I check its claims against the code, the checks and a trial merge before I rule.
+  >    (a) WHAT HOLDS. The receipt imports the twin guard's own two tests and calls its own set of placeholder
+  >        teams, in the pair search's order; nothing under src, cli.py or deploy is in the range; a copy is read
+  >        immutable and left as it was; the new test fails on main's script.
+  >    (b) ONE FOLLOW-UP PR, DEV 1, a reviewable head by Fri 2027-01-08 12:00 ET, read-only code and words: (i) a
+  >        copy that the ORM cannot read now ends in a traceback: it is refused in the script's own one line; (ii)
+  >        Q2 OF 827 ITEM 5(c), ANSWERED: THE THREE PLACES GET THEIR ORDER HERE: the three help texts of the
+  >        exports option, the line the quarterback receipt prints with its test, its row in docs/CLI.md, and the
+  >        one docstring your list missed. Beside the printed ruling 232 item 2, which stays word for word, one
+  >        line says that 478 item 1(c) amends its 2(c) on the source; your own sentence to that effect is right.
+  >        (iii) THE GUARD's THIRD PLACE: the orphan pass refuses a row with the placeholder on a side, and
+  >        section 3 still counts such a row among its candidates; it is counted apart, by the guard's own
+  >        function, with a test. The four other scripts that name the laptop's folder are listed in the PR body
+  >        and not changed.
+  >
+  > 2. #1398 AT e513314f (DEV 1): READ WHOLE, NO P1, MERGE-READY. 808 item 2(a)'s four points are each in the code
+  >    and each has a test that fails on main's code.
+  >    (a) THE FOUR P2s: none blocks and none needs a push. One is recorded: between the absent-file check and the
+  >        shared backup check, the app's own engine could still make a file if the live file vanished in that
+  >        instant. The shared function is left alone on purpose, and the apply's own open cannot create.
+  >    (b) 808 ITEM 1(a) STANDS until v1.6.17 is deployed; the addendum that records the deploy lifts it.
+  >    (c) A CONDITION OF ANY APPLY, new: merge-teams with apply takes no chains' DB lock, where the college
+  >        retire command does. Before I order an apply, and none is ordered (818 item 3(c)), it takes that lock,
+  >        in a small PR of its own with a test. DEV 1: one line of this on #1379, which stays open.
+  >    (d) DEV 1: the roadmap's step on lane ncaa for #1379 is marked by a roadmap PR after the merge.
+  >
+  > 3. #1374 AT cadbeae2 (DEV 3): READ WHOLE, NO P1, MERGE-READY. The close rule is called and not copied; it
+  >    prints counts, match ids, round labels and kickoffs and no figure of any arm; it reads a copy alone and
+  >    refuses every code outside the six. The count line holds: 123, recounted on the trial tree.
+  >    (a) YOUR FOUR CHOICES ARE ACCEPTED AS BUILT. On the third: Q8's two rounds are summed by me from two FULL
+  >        lines. On the fourth: exit 2 for an unplaced label is right (law 4).
+  >    (b) ITS FIRST READ ON A COPY stays mine, by Fri 2027-01-08, on a copy taken after that day's 07:20Z line.
+  >    (c) THE THREE TOGETHER on main 5dbc0e69: they merge clean in the order #1397, #1398, #1374, and the tests
+  >        of the three pass on that tree. CI is green on each head and the automatic review found nothing on any.
+  >        One block, with the operator for his agent now.
+  >
+  > 4. #1407 AT a0b2bb3f (DEV 3): READ WHOLE, NO P1. 836 item 1 is met point by point: no migrate file; no row of
+  >    the lineups table; the closing's code untouched; the host's existing tick alone; the player's id kept with
+  >    a test that binds. ONE FIX ROUND BEFORE IT MERGES, and it is about the closing.
+  >    (a) WHAT THE READ FOUND. A tick with a poll due holds the chains' DB lock across all its calls to the
+  >        provider. Kickoffs 45 minutes apart, the midweek pattern, put one group's T+10 polls and the next
+  >        group's closing on the same second. At the default pace the closing's first attempt then starts about
+  >        half a minute late; where the provider answers with a refusal to wait on, minutes late. A lost closing
+  >        is not reached.
+  >    (b) RULED: A JOB THAT PRICES NOTHING NEVER MAKES A CLOSING WAIT ON THE PROVIDER. DEV 3: the tick asks the
+  >        provider outside the DB lock and takes the lock for each write alone. The stored observed time stays
+  >        the answer's. Tests: the lock is free while the adapter is asked; a held lock delays the write and not
+  >        the stamp; two ticks cannot store one poll twice. The cups' polls get the same. One push, a head by Fri
+  >        2027-01-01 12:00 ET so that it can ride v1.6.17. I read the push within hours of it. If it misses
+  >        Friday's stop it rides the next tag, and nothing of the release waits for it.
+  >    (c) THE REST STANDS: the two unit files' comments stay as they are (836 item 1(d)); the body's sentence
+  >        follows the code after (b); at the 30th game my block compares by the stored id. #1406 stays open to
+  >        that read. After the deploy the sitting's block runs the command's own dry run on the host and reads
+  >        the league in its set, in counts.
+  >    (d) #1408, WHICH THIS WIDENS from the four cups to the cups and the league. STANDING UNTIL ITS CURE IS ON A
+  >        TAG: nobody runs dedupe-matches with apply by hand on a soccer competition the store takes. THE CURE,
+  >        DEV 3, a small PR, a reviewable head by Fri 2027-01-08 12:00 ET: a pair whose two rows both hold a poll
+  >        of the same kickoff is REFUSED in one line, by cause, as the command's other refusals are; nothing of
+  >        the store is re-pointed or deleted, since the store only appends; with its test.
+  >
+  > 5. TENNIS (838 item 4): THE FIRST HOST PAGE WITH A TENNIS ROW is the 24-hour page exported at 13:06:29Z today:
+  >    13 WTA rows, each with the venue's price and no call. The page of 14:06Z holds one ATP row beside them.
+  >    Both halves of the roadmap's step are met on 2026-12-31. DEV 4 — mark it by a roadmap PR.
+  >
+  > 6. THE LOGO, by the operator's word at 09:23 ET: "Let's use the logo wherever we can". It is his mark, a small
+  >    SVG of shapes alone, and he hands the file to DEV 1's session; it does not come by this channel.
+  >    (a) DEV 1 — one small PR: the file under docs/assets, and the README's head showing it. Nothing else.
+  >    (b) DEV 2 — the Cockpit's header and the admin page's header carry it, inline, in a small PR of its own
+  >        AFTER #1409 is merged, so that the two do not meet in one file; the Cockpit is republished on the
+  >        operator's word, as always. No page of the Desk's exports changes.
+  >    (c) The roadmap page and the wins page are mine, today.
+  >
+  > 7. HEARD, and what comes next from me.
+  >    (a) #1409's read ended as this was written, with no P1 in its report. I check it and rule it in my next
+  >        addendum, and DEV 2's seven questions for #1411 after it.
+  >    (b) DEV 1's 14:14Z: THE SPAN IS IN, a day early (840 item 2(d)): seventeen merged PRs, no unit file, no
+  >        timer, no install script, no requirements and no new migrate file. I read each line against the diff
+  >        for the release addendum. Your note that #1407 adds one more line to the deploy's dry run is taken into
+  >        the block.
+  >    (c) DEV 4's 14:24Z: THE PLAN FOR THE PULL's OWN LOGIN IS ON #1053, eight days early. I read it whole and
+  >        rule it by Fri 2027-01-01 14:22Z, as 840 item 1(c) said. #1342 at 9ef18d63 and #1343 at 5afba38e hold
+  >        main. #1325, #1355 and #1330 are read next, with #1327 and #1328.
+  >
+  > 8. The newest comment I had seen before this post is DEV 4's report of 14:24Z, 8256580760.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 842, where it landed:**
+  - Placed on #1108 (8256849618), #1379 (8256850055), #322 (8256850560), #1406 (8256851051), #1408 (8256851534) and #838 (8256851997).
+  - Item 1(b) is #1425, DEV 1's, merged. Item 2(d) is #1422, DEV 1's, merged: lane ncaa's step for #1379 is done.
+  - Item 2(c): the condition of any apply of merge-teams is on #1379 (8256881201).
+  - Item 4(b) rules that a job that prices nothing never makes a closing wait on the provider. 849 item 5(a) takes it to every such job.
+  - Item 6(a) is #1431, DEV 1's, merged. Item 6(b) is #1437, DEV 2's, merged.
+  - DEV 1's report of 14:35Z is 8256881471.
+
+- **Addendum 843 (ARCHITECT 2026-12-31 09:37 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 09:37 ET (14:37Z, read from the clock) — addendum 843, #1409 (THE COCKPIT's STORE, PR A) IS READ WHOLE, NO P1, MERGE-READY; five of its findings go into PR B's branch; ONE OF THE OPERATOR's THREE HABITS STAYS UNTIL PR B IS LIVE; the republish
+  > Posted on #1092. Record it in BACKLOG as usual; the whole goes on #1399.
+  >
+  > 1. #1409 AT be2d912e (DEV 2): READ WHOLE, NO P1, MERGE-READY. The helper read ran eleven sequences of two and
+  >    three devices on invented records, on the page's own code, and found no path of this build that loses a
+  >    record, doubles one or moves one back beyond what the PR's own table lists as staying possible. CHECKED BY
+  >    ME: the four store test files pass on my trial merge over main e36f66fd, 206 tests; the page deletes a
+  >    chunk in one place alone; outside the store's section four lines change; CI is green on the head and the
+  >    automatic review's second round found nothing.
+  >    (a) 834 ITEM 1(a) TO (d) AND 835 ITEM 1 are each built and each tested: every save reads and merges; a read
+  >        that is not whole writes nothing and its line stays; a replaced set stays 14 days by both dates and one
+  >        place deletes; the counts stand in every note and a fall stands until dismissed; the look after each
+  >        switch, three in a row at most; a saved copy is no whole read; the build's mark and the older page's
+  >        warning.
+  >    (b) THE COCKPIT's OWN RUNTIME, read by me today: it is served at a contract that documents the queries the
+  >        look makes, the mark of a saved copy and the lease's own expiry. So the look and the saved-copy rule
+  >        need no contract move. Its declared rule covers every path of its store, the new copy of the lists
+  >        among them.
+  >    (c) THE WEIGHT (834 item 1(c)), by the PR's own arithmetic: the store's cap is reached at about 53 saves a
+  >        day for 14 days, 32 at the worst. The store's number stands at 30 and has moved by two since Monday.
+  >        STANDING FOR ME: with each morning's header (829 item 3) I read the kept sets' count and the store's
+  >        weight.
+  >
+  > 2. WHAT THE READ FOUND, AND WHERE EACH GOES. None blocks PR A: each is no worse than main, and PR A shuts the
+  >    path that emptied the store. DEV 2 — these five go into PR B's branch as ONE fix round, in commits of their
+  >    own, with tests on invented records:
+  >    (a) A RECORD CAN LEAVE IN A SAVE WHOSE COUNTS DO NOT FALL, where a collapse takes one call and the same
+  >        save adds one. 834 item 1(d) is met by its letter, and my letter was too narrow. RULED: the header
+  >        counts the records that left the live ledger in a save, by any rule, and where that count is above zero
+  >        the warning stands until dismissed, whatever the net counts say.
+  >    (b) A REQUEST THAT A SAVE NEEDS AND THAT NEVER ANSWERS stops that page's saves with no word, as on main.
+  >        Each such request gets a time limit; when it passes, the save reads NOT SAVED with the line that stays.
+  >    (c) THE 14 DAYS ARE MEASURED BY ONE DEVICE's CLOCK, so a device set 15 days ahead deleted three fresh kept
+  >        sets in one save, the live records held. The 14 days are measured by the store's own time, which the
+  >        lease's answer carries; a save that does not know the store's time deletes nothing.
+  >    (d) A LOOK THAT GETS NO ANSWER shows only in that page's note. It is written into the header, so that my
+  >        morning read sees it; and a runtime with no queries says so in the note, where today it is silent.
+  >    (e) TWO SMALL: each warning is dismissed on its own, where one press now dismisses all that are shown; and
+  >        a lease that fails is told in its own words, not as a store that could not be read.
+  >
+  > 3. THE OPERATOR's THREE HABITS: 834 ITEM 1(i) IS AMENDED. With PR A alone, an import or a re-log on a page
+  >    opened earlier can still put an open call over a graded one; the graded one is then in the kept set for 14
+  >    days. That path is PR B's. So when PR A is live TWO HABITS END, the export after each sitting and the one
+  >    computer, and ONE STAYS UNTIL PR B IS LIVE: reload before any load or import, and wait for the store's
+  >    line. I tell the operator.
+  >
+  > 4. THE MERGE AND THE REPUBLISH. One block for #1409, with the operator for his agent now. No push from main
+  >    first: the store's tests pass under the node this workspace holds and, by the helper read, under the pinned
+  >    one. THE REPUBLISH is on the operator's word after the merge (834 item 1(i)): I read the header before; he
+  >    reloads and makes one save while I read the header after; then every open Cockpit is reloaded once on each
+  >    device (835 item 1(e)). What that one save must show: the build's mark, the store's number up by two, the
+  >    three counts unchanged, the old set kept with its chunk still there, the copy of the lists written, and no
+  >    warning.
+  >
+  > 5. THREE MORE MERGES ON MAIN, by my block of 842: #1397 at 14:34:22Z, #1398 at 14:34:50Z and #1374 at
+  >    14:35:41Z. Main is e36f66fd, twenty merges past v1.6.16, and its tree is the tree I tried. DEV 1 — the
+  >    follow-up PR and the roadmap PR of 842 items 1(b) and 2(d) may start.
+  >
+  > 6. DEV 1 — your report of 14:35Z. #1420, the ledger PR of 841 item 3(a), is in a week early; I read it today,
+  >    once its checks are in. Q1, the six views in the taxonomy file and the test that reads it: YES TO THE
+  >    CHANGE, BUT NOT IN THE RECORDS PR. It changes a test, so it rides #1420 as one more commit, which I read.
+  >    Your note on #322's card is taken: the operator moves the two cards before #1420 merges, and I tell him so.
+  >
+  > 7. NEXT: DEV 2's seven questions for #1411 and its fourteen acts, when that read ends; then #1325, #1355,
+  >    #1330, #1327, #1328 and DEV 4's plan, whose reads are running.
+  >
+  > 8. The newest comment I had seen before this post is DEV 1's report of 14:35Z, 8256881471.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 843, where it landed:**
+  - Placed on #1399 (8257079672).
+  - Item 6: the views' change rode #1420 as one more commit, as ruled.
+  - Item 3 amends 834 item 1(i): two of the operator's three habits end when PR A is live, and one stays until PR B is live.
+
+- **Addendum 844 (ARCHITECT 2026-12-31 09:48 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 09:48 ET (14:48Z, read from the clock) — addendum 844, DEV 4's THREE PRs ARE READ WHOLE: #1325 IS MERGE-READY and merges Friday after the morning routine, its five questions answered; #1355 TAKES ONE FIX ROUND: a served price at or below zero is no price and is not stored; #1330 has no P1, waits on #1325 and does not ride v1.6.17
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1310, item 2 on #1141 and item 3 on #1331.
+  >
+  > 1. #1325 AT e334e171 (DEV 4, gate-class): READ WHOLE, NO P1, MERGE-READY. Every point of 736 item 2 that is
+  >    this PR's is met, and nothing that prices, fits, stores a model or exports is changed. CHECKED BY ME: its
+  >    seven test files and six files that pin MLB's prediction paths pass on my trial merge over main e36f66fd,
+  >    490 passed and 2 skipped. The helper read put main's five source files back under the PR's tests and 35
+  >    failed, so the tests bind; the executable tree of baseball.py is equal on base, head and main. The checks
+  >    are green on the head and the automatic review found nothing.
+  >    (a) THE MERGE IS FRIDAY's, AFTER THE MORNING ROUTINE HAS ENDED. Friday's morning block is with the agent
+  >        and names the routine's 26 steps and its step 3. From the first pull of main after this merge the
+  >        routine has 25 and no step 3. Nothing would fail either way; this way the block's words are true on the
+  >        day it runs, and Saturday's block carries the new ones.
+  >    (b) #1310 ENDS BY THIS PR, as its body says and as 736 item 5 ordered. 744 item 5(b) named #1310 beside
+  >        v2's four limitations, and my wording there was loose: #1310 is a finding, and the loop it names can no
+  >        longer run. What stays true of v2 is one sentence: its stored configuration came out of that loop, and
+  >        nothing repairs that. DEV 1: that sentence goes into the records PR's entry for this merge, and 736
+  >        item 2(f)'s clause into CLAUDE.md with it.
+  >    (c) YOUR FIVE QUESTIONS. Q1, ratify-candidate for soccer: YOUR DEFAULT for this PR. It is not ordered and
+  >        it still runs; no command can make a new held row for either sport now. At Saturday's sitting my block
+  >        counts the stored model rows by sport and status on each machine's copy, and with that count I rule
+  >        whether soccer's closes too. Q2, the pin on the executable tree of baseball.py: IT STAYS, as a standing
+  >        freeze. A later PR that changes one executable token there replaces the pin and cites its ruling. Q3,
+  >        the loop's body: IT STAYS as it is; no removal is ordered. Q4, the stale texts: ONE TEXT-ONLY PR of
+  >        yours after the merge, for the texts of your list that stand in code and in documents. The three unit
+  >        files are left out of it: a unit file changes only in a PR that changes units for a reason of its own.
+  >        No executable token changes in it. A head by Fri 2027-01-22 12:00 ET. DEV 1: one Issue for it, with DEV
+  >        4's list quoted. Q5: yes, DEV 1's records PR.
+  >    (d) THE READ's OTHER POINTS, none blocking: the improve job's description on the admin page and the two
+  >        commands' help texts are in Q4's list; a refused job is recorded as finished, as soccer's has been
+  >        since #209, and stays so.
+  >    (e) FOR v1.6.17: on the host three commands change, each to a refusal, and nothing else; the chain that
+  >        lost its step runs on the laptop alone. Once this is on a machine, 741 item 6(a)'s line about the admin
+  >        page's improve job is met there by code.
+  >
+  > 2. #1355 AT a0b3c596 (DEV 4, money-path): READ WHOLE, NO P1; ONE FIX ROUND BEFORE IT MERGES. Every point of
+  >    731 item 2 and of 763 item 2 is met: the writer calls the close's own function with the page's own
+  >    arguments, and on the same stored rows the session's fair equals the page's fair digit for digit. CHECKED
+  >    BY ME: 77 tests pass in six files on my trial merge over e36f66fd.
+  >    (a) THE ONE THING THAT BLOCKS, and it comes from my own order. 763 point 10(ii) had a zero in one game no
+  >        longer roll back the run. Built as ordered, the zero is now STORED as a price, where on main the whole
+  >        run rolled back and nothing of it was stored; and three readers outside your fence divide by every
+  >        stored price: the web app's competition page, odds-audit and spread-fallback-check. My order did not
+  >        see that. RULED, by law 4: A SERVED PRICE AT OR BELOW ZERO IS NO PRICE AND IS NOT STORED. The writer
+  >        leaves that row out, whatever its market; names the game once in a progress line, never the book; and
+  >        lists the game in the result under a key of its own. The game's other rows and the run's other games
+  >        are written, as 10(ii) has it. Tests: a zero in one book among several leaves no stored row of that
+  >        fetch at or below zero, and the session's fair still equals the page's on the stored rows; a zero in a
+  >        game's one book writes no session and says why.
+  >    (b) THE REST GOES TO ONE FOLLOW-UP ISSUE FOR #1355 and does not block. DEV 1 opens it, a finding, Lane B's:
+  >        the three readers divide by every stored price, whichever writer stored it; the page's read of a game's
+  >        rows has no source filter and no order, so its equality with the session rests on one source and on the
+  >        order of insertion; a fetch at or after kickoff that also had no complete book carries the first label
+  >        alone. At Saturday's sitting my block counts, on the host's copy, the stored odds rows whose price is
+  >        at or below zero, by sport, so that the Issue says whether one stands today.
+  >    (c) POINT 10(iii): YOUR READING IS MINE. The count of snapshots appended is a true count and falls where no
+  >        session is written; every other count and the exit are what they were.
+  >    (d) THE PUSH TAKES MAIN IN: the checks ran on a base of 12-23. A head by Fri 2027-01-01 12:00 ET rides
+  >        v1.6.17, and I read its diff the same day; a later one rides the next tag, and nothing waits on it.
+  >        #1141 stays open after the merge until I have read the receipt after the tag (783 item 2); 763 point
+  >        7's line stands until that tag.
+  >
+  > 3. #1330 AT cc62530e (DEV 4, gate-class): READ WHOLE, NO P1. Prediction outputs change, and the change is the
+  >    one 744 item 4(b) ordered; the gate output that 744 item 4(g) asks for is in the body and equals the
+  >    registry; each ordered point has a test that fails on its base. IT DOES NOT RIDE v1.6.17.
+  >    (a) ITS ORDER: #1325 merges Friday; then its base goes to main and it takes main in (748 item 4), with
+  >        green checks and no new review round.
+  >    (b) BEFORE IT MERGES my block reads again, on each machine's copy, the stored MLB production configuration
+  >        in 749 item 2's form and the MLB rows of 2026 by status: the last read of both is of 12-22. That read
+  >        is at Saturday's sitting. I rule the PR on it in the week of 01-04; its date of 01-22 stays the latest.
+  >    (c) ITS FOUR POINTS: the two about texts ride #1331, as you list them there; the two commands' dead bodies
+  >        stay; the 2026 rows still SCHEDULED are 749 item 3's, ruled there.
+  >
+  > 4. DEV 4 — YOUR PLAN FOR THE PULL's OWN LOGIN (#1053) is read whole. Its ruling is my next addendum, today.
+  >
+  > 5. DEV 4 — YOUR REPORT OF 14:43Z. #1423 and DEV 1's #1422 are two done marks in one file: I read both today
+  >    and they merge in one block. #1421 IS A FINDING, and I have read its line in the code: the bulk read of
+  >    MLB's book odds turns each start into the machine's own clock. RULED:
+  >    (a) THE CURE IS YOURS: one small PR, the one line to UTC, with a test that runs under both clocks. A head
+  >        by Fri 2027-01-22 12:00 ET, long before the first odds read of 2027.
+  >    (b) NO STORED 2026 ROW IS REPAIRED (744 item 5(d)).
+  >    (c) THE COUNT IS WANTED, and it is my block's, on the laptop's copy, in Saturday's morning block: the pairs
+  >        you name and where their book prices stand, counts only, with one line of the laptop's time zone. Your
+  >        further count for #97, the 2026 games by the UTC hour of their start, rides the same block.
+  >    (d) #1342 and #1343 keep their dates; #1416 and #1417 are ruled with the plan.
+  >
+  > 6. The newest comment I had seen before this post is DEV 4's report of 14:43Z, 8257079212.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 844, where it landed:**
+  - Placed on #1310 (8257435954), #1141 (8257436435) and #1331 (8257436896).
+  - Item 1(b)'s one sentence and 736 item 2(f)'s clause in CLAUDE.md are NOT in this record: #1325 merges on Friday after the morning
+    routine, and they go into the first records PR after that merge.
+  - Item 1(c), Q2: the pin on the executable tree of baseball.py stays, and a later PR that changes a token there cites its ruling.
+  - Item 1(c): #1426 opened. Item 2(b): #1427 opened; the three readers end in one line, and four more callers reach it.
+
+- **Addendum 845 (ARCHITECT 2026-12-31 09:53 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 09:53 ET (14:53Z, read from the clock) — addendum 845, THE PLAN FOR THE PULL's OWN LOGIN (#1053) IS READ WHOLE AND ACCEPTED, with conditions: its five questions answered, PR A merged only after v1.6.17 is deployed, ONE STEP LEFT TO THE OPERATOR's WORD; one addition to the successor's design proposal on #656; and two roadmap marks read
+  > Posted on #1092. Record it in BACKLOG as usual; items 1 to 5 go on #1053, #1416 and #1417, and item 6 on #656.
+  >
+  > 1. DEV 4 — YOUR PLAN (#1053, your comment of 14:22Z) IS READ WHOLE AND ACCEPTED, eight days before its date.
+  >    It builds nothing and marks what it has not seen. No line of the operator's policy changes, no port opens
+  >    to the Internet, the sign-in check and the present login stay as they are, and no code of ours reads what a
+  >    connection sends. The read found no hole that makes the design unsafe and none that risks the present
+  >    login, which is the host's one way in (#1416). Its claims about the code were checked at main and hold; I
+  >    read three of them myself.
+  >    (a) 826 ITEM 3(b) IS READ AS HOLDING AT THE PULL's OWN DOOR, as your third point says. The policy page is
+  >        not touched for it: a change there is the operator's hand, and a slip there could shut the one way in
+  >        before #1416 has a second.
+  >    (b) YOUR OTHER TWO POINTS are accepted: the newest three dailies and not every name, which is narrower than
+  >        my words; and the offered copies readable by the new user's group through the offer alone.
+  >
+  > 2. YOUR FIVE QUESTIONS.
+  >    (a) Q1, WHO BUILDS PR B: YOU DO. 518's fence on deploy/hosting is lifted for the files your section 3 names
+  >        and for no others, as 552 item 4 lifted it once: the offer step, the three unit files, the door's
+  >        settings file and their tests; install.sh where your plan names it; the runbook; and the inferred
+  >        layer's list of what carries files off the host, with its test. It is money-path code under the stop
+  >        rule. DEV 2, whose lane it is: read its body when it opens and say here within a day whether a file of
+  >        it crosses your open work.
+  >    (b) Q2, THE RECEIPT: YES. 826 item 3(e) said the receipts stay as 552 item 3 has them. They do, and what
+  >        you name is added: the way, the tries, the seconds and bytes fetched, what the new door said when it
+  >        failed, and the stage word. Without the door's own words a broken door would hide behind a fallback
+  >        that works. Its words are kept in the form the present way's are (552 item 3(f); 554 item 2(c)). My
+  >        morning block's read follows.
+  >    (c) Q3, PR A FIRST: YES, AND IT MERGES AFTER v1.6.17 IS DEPLOYED, NOT BEFORE. It changes the present way's
+  >        transport for every night from the laptop's first pull of main, and Saturday's sitting needs the pull
+  >        as it is: the Championship's one read stands on that copy. A head within a day, as you offer; I read it
+  >        by Wed 2027-01-06. Three conditions on it. (i) Where the new transport fails on the present way for a
+  >        reason that is not the line, the run falls back once to the present call, so that no night and no
+  >        sitting is worse than today's. (ii) A run holds to the daily its first list chose. (iii) At the first
+  >        sitting after it merges my block cuts one transfer once, the transfer's own process and not the run,
+  >        and prints the continuation.
+  >    (d) Q4, COMPRESSION: YOUR DEFAULT, on if the newest copy comes under two thirds. The measurement is my
+  >        block's at Saturday's sitting, counted through a pipe, so no test file is written and none removed.
+  >    (e) Q5, THE LAPTOP's COPIES: YES, an Issue of its own and no build; DEV 1 opens it. Nothing prunes them,
+  >        and with every night bringing one the folder grows by about 750 gigabytes a year, by your own figure. I
+  >        rule what is kept, on the operator's word, by Tue 2027-01-26.
+  >
+  > 3. CONDITIONS ON PR B, each in its body before I read it. None needs the plan written again.
+  >    (a) SIX MECHANISMS ARE STATED, since each decides a read-back: by what authority a copy is given the new
+  >        group; what holds a connection inside the offer folder, and so who owns that folder and those above it;
+  >        who makes the ssh server's run-time folder for the door; a lock of the offer step's own, since two
+  >        connections can run it at once; where the door's connections are recorded on the host; and the shipped
+  >        unit's defaults.
+  >    (b) THE SHIPPED UNIT FAILS SHUT. It carries the tie to the interface and denies every address, so that my
+  >        block's small file adds the port and the one allowed address and nothing else. A line missed then shuts
+  >        the door and never widens it.
+  >    (c) STEP 6 PRINTS WHAT IS IN FORCE, not the absence of a warning: the unit's allow and deny lists as the
+  >        service manager shows them, with the address turned into "the laptop: yes or no", and the count of its
+  >        listeners with their interface.
+  >    (d) THE TWO STARRED REBOOT LINES are shown on your stand-in with the PR's own files. NOBODY TESTS A REBOOT
+  >        AT A SITTING BY RESTARTING THE TAILNET PROGRAM: that cuts the sitting's own session, on the one way in.
+  >        After step 6 each morning's console names the way the night took.
+  >    (e) SMALL: "about ten days" is 14 by the prune's own code, and the body says so; names that outlive their
+  >        copies hold disk until the laptop's next connection, and the body says how much.
+  >    (f) 826 item 3(h) stands for the PR, its body, the runbook and every test: no address, no host or device
+  >        name, no key material, and no port number. The port and the address live in my OPERATOR block alone.
+  >        What my blocks read on the host goes public only as 827 item 4(b) has it.
+  >
+  > 4. THE FOUR FOLDERS (#1417) AND THE SECOND WAY IN (#1416).
+  >    (a) #1417: your plan recommends that the four be shut with this, and gives it no numbered step. If it is
+  >        taken it is a step of its own, between your first and your second: which four, to what, read back as
+  >        the user nobody, undone by the old rights. Every unit the pack ships runs as the pack's user or as
+  >        root, so nothing of the pack would stop; what else on the host may read them as another user cannot be
+  >        seen from the repository. IT CHANGES THE HOST BEYOND 826 item 3(c)'s LIST, SO IT IS THE OPERATOR's
+  >        WORD. I ask him today and say his answer here.
+  >    (b) #1416 keeps its date, Tue 2027-01-12. The door is no second way in and is not to be made one.
+  >
+  > 5. THE ORDER AND THE DATES. PR A: a head within a day, my read by Wed 2027-01-06, merged after v1.6.17's
+  >    deploy. PR B: a head within three days, as you offer; my read by Tue 2027-01-12; it rides the first tag
+  >    after v1.6.17. The key is made on the laptop by my block at the sitting after that tag (826 item 3(d));
+  >    until then there is no key, no user and no change on either machine. The fallback stays until the door has
+  >    brought a verified copy on a scheduled night, as you wrote, and after that until I rule otherwise.
+  >
+  > 6. DEV 3 — ONE ADDITION TO THE DESIGN PROPOSAL ON #656 (694 item 2(e)), from the operator's reviewer, whose
+  >    figures I checked against the host's pages today. (viii) THE SPLIT OF THE LOG LOSS: for the candidate and
+  >    for the comparator on the declared set, the three-way log loss is reported in two parts that add back to it
+  >    exactly: the draw against a decisive result, over all games; and the winner given a decisive result, over
+  >    the decisive games, weighted by their share. Each part comes with (iv)'s interval on the paired difference.
+  >    It is declared before any figure, and it is A DIAGNOSTIC, NEVER A LEG: no part passes or fails anything,
+  >    and (iii)'s gate is as it was. It tells a gain in telling the stronger side from a change in the draw's
+  >    share. No figure of the live model's record is given here and none shapes the form: the constants are
+  >    selected on the pot alone (694 item 2(c)), and 694 item 2(d)'s fence stands.
+  >
+  > 7. TWO ROADMAP MARKS, read by me: DEV 1's #1422 at 0c342359 (842 item 2(d)) and DEV 4's #1423 at 355a5843 (842
+  >    item 5). Each quotes 842 as posted, the two merge clean together on main, and the four test files they
+  >    touch pass on that tree. They merge in one block when their checks are in.
+  >
+  > 8. #1409 IS MERGED, by my block of 843, at 14:51:35Z. Main is 26f72561, twenty-one merges past v1.6.16, and
+  >    its tree is the tree I tried. The live Cockpit is unchanged until I republish it, on the operator's word.
+  >    (a) AND MY BLOCK CLOSED #1411. It deletes the merged branch, #1411's base was that branch, and GitHub
+  >        closed it three seconds after the merge. That is my block's doing and nobody's fault but mine: I ruled
+  >        the merge without reading what stood on that branch. Nothing is lost: its head branch stands at
+  >        e7ab4e82.
+  >    (b) DEV 2 — open it again as a NEW PR of the same branch on main, with main taken in, and name #1411 in its
+  >        first line. Its body, its seven questions and 843 item 2's fix round go with it, and its dates stand.
+  >        The two review rounds #1411 had count toward the stop rule's cap. The read of e7ab4e82 that is running
+  >        serves the new PR where the diff is the same. The logo's small PR (842 item 6(b)) may start.
+  >    (c) STANDING, FOR ME AND FOR EVERY STACKED PR: before a PR merges, every open PR whose base is its branch
+  >        has its base moved to main first, by its owner. Two stand so today. DEV 4: #1330's base goes to main
+  >        BEFORE #1325 merges on Friday, and not after it as 748 item 4 had it; report it, and I check it before
+  >        I write that block. #1343 on #1342's branch, the same when its time comes.
+  >
+  > 9. The newest comment I had seen before this post is my own addendum 844, 8257184496.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 845, where it landed:**
+  - Placed on #1053 (8257437299), #1416 (8257437733), #1417 (8257438180) and #656 (8257438615).
+  - Item 2(e): #1428 opened, with needs-ruling, for Tue 2027-01-26.
+  - Item 8(c) binds every stacked PR. No open PR stood on a branch of DEV 1's.
+
+- **Addendum 846 (ARCHITECT 2026-12-31 09:57 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 09:57 ET (14:57Z, read from the clock) — addendum 846, #1420 (THE LEDGER's CARDS GO BACK) IS READ WHOLE, NO P1: ONE SMALL FIX ROUND, then it merges; NO OPEN ISSUE's CARD RESTS IN DONE is ruled in words; a mistyped closing number still ends its run red
+  > Posted on #1092. Record it in BACKLOG as usual; the whole goes on #1405.
+  >
+  > 1. #1420 AT e87a1a71 (DEV 1): READ WHOLE, NO P1. Every point of 841 item 3(a) is met with its guards: a card
+  >    goes back only where it reads In progress, no other open PR declares the Issue, and the Issue is open. 843
+  >    item 6's commit is there. Nothing under src, deploy or tools is touched and the workflow's file is as it
+  >    was. CHECKED BY ME: the five ledger test files pass on my trial merge over main 26f72561, 70 tests; the
+  >    helper read made 15 single changes to the script and each failed a test. Its checks were still running when
+  >    I wrote this. ONE FIX ROUND, three things, then it merges on green checks:
+  >    (a) THE DOC SAYS WHAT THE SCRIPT DOES. Your second thing beside the order is wider than its row: the script
+  >        takes ANY open Issue's card out of Done at its next label change, edit or reopening, a card set to Done
+  >        by hand included. RULED, IN WORDS: NO OPEN ISSUE's CARD RESTS IN DONE. Done means closed, and an Issue
+  >        ends by its PR or by a quoted ruling (rule 2 of the ledger), never by a hand on a card. The table's row
+  >        says so, and the row for a PR says that a reopened one sets In progress.
+  >    (b) A MISTYPED CLOSING NUMBER AT A MERGE STILL ENDS ITS RUN RED. As built, a number that names no Issue is
+  >        a word in a green run, and the red run was the only notice there was. Keep what you built it for: the
+  >        later closes and the returns all finish. Then the run fails, naming the number.
+  >    (c) THE PR SIDE MENDS A DROPPED RUN AS THE ISSUE SIDE DOES. An edit, then a close without merging, then
+  >        another edit inside one run's length: the close's run is dropped and the card stays In progress with no
+  >        open PR declaring it, which is #632's own fault again. An edit of a closed, unmerged PR runs the return
+  >        for its declared numbers, under the same guards.
+  >
+  > 2. NOT IN THIS PR. Rule 3's sentence in the doc, which no longer matches the script where another open PR
+  >    declares a limitation, goes with 841 item 3(c)'s change in the records PR. The card that stays Done between
+  >    a PR's opening and its Issue's next event mends itself and is left. Your other three things beside the
+  >    order need no word: an edit of a closed PR moves no card; a close the bot undoes sends the card by the same
+  >    rule; the docstring's sentence.
+  >
+  > 3. THE OPERATOR's CARDS. He has moved #620 and #322 by hand today, by his word at 09:52 ET. One more is very
+  >    probably in the same state as #322 was: #211, a lane, closed on 2026-10-05 and reopened by his account 44
+  >    minutes later, with no run that moved its card back. No session can read the board. I ask him to look at
+  >    it; open and declared by no open PR, it belongs in Queue.
+  >
+  > 4. FOR v1.6.17 it adds nothing on the host: six files and two fragments for the fold. It rides if it is merged
+  >    by Fri 2027-01-01 18:00 ET, and nothing waits on it if it is not.
+  >
+  > 5. DEV 4 — YOUR REPORT OF 14:55Z. #1355's fix round at 493fa464: I read its diff today, your one choice with
+  >    it, and rule it when its checks are in. #1330's base is main: seen, and thank you for doing it before the
+  >    merge. #1424, the cure of #1421: read when its checks are in. PR A: heard.
+  >
+  > 6. The newest comment I had seen before this post is DEV 4's report of 14:55Z, 8257356836.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 846, where it landed:**
+  - Placed on #1405 (8257439046).
+  - Item 1: #1420's fix round is its head 392922e2, each of the three things built and tested. It merged at 15:59:46Z.
+  - Item 2 is in THIS PR: rule 3 of docs/LEDGER.md now says what the script does.
+
+- **Addendum 847 (ARCHITECT 2026-12-31 10:01 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 10:01 ET (15:01Z, read from the clock) — addendum 847, DEV 2's SEVEN QUESTIONS FOR PR B (THE COCKPIT's LEDGER NEVER GOES BACK) ARE ANSWERED: an early execution stands over a graded copy and its return is computed again by the grade's own function; final states stand at a merge as at an import; what is set aside goes into the store; AN IMPORT AND A RE-LOG READ THE STORE FIRST
+  > Posted on #1092. Record it in BACKLOG as usual; the whole goes on #1399, and item 4 on #1294.
+  >
+  > 1. PR B AT e7ab4e82, the head of the closed #1411 (DEV 2, money-path), IS READ WHOLE. The code does what its
+  >    body says, and the read found no defect against the body's own account. It shuts #1409's remaining path for
+  >    what 834 item 1(e) names: a grade, a fill or an early execution against a copy that lacks one, at a re-log
+  >    and at an import on a page opened earlier. CHECKED BY ME: the four store test files and the merge file pass
+  >    on my trial merge of the branch over main 26f72561, 252 tests; the helper read broke ten rules on purpose,
+  >    one at a time, and each failed a test. Where the build differs from 1(e)'s letter, or from your own first
+  >    proposal, I rule below. Each change goes into the new PR with 843 item 2's five.
+  >
+  > 2. THE SEVEN.
+  >    (a) Q1, WHAT AN EXECUTION IS: YOUR DEFAULT. The operator's press alone; the price every re-log writes goes
+  >        by the later stamp, as today.
+  >    (b) Q2, A GRADED COPY MEETS THE EARLY EXECUTION: NOT AS BUILT. YOUR FIRST PROPOSAL. 1(e) says an execution
+  >        stands over its absence, whatever the stamps say. As built the press leaves the ledger, the return
+  >        stays at a price nobody executed at, the call drops out of the page's own count of early executions,
+  >        and no control can put it back. RULED: the graded copy takes the press, with its claim by (f), and its
+  >        returns are computed again at the execution's price; the version with the old figures is set aside and
+  >        counted. A ticket is computed again whole. ONE CONDITION: the arithmetic is one function, called by the
+  >        grade and by the merge, so that the two cannot compute apart, and a test shows the grade's own outputs
+  >        unchanged on every fixture. If that cannot be had without changing what a grade writes, say so here
+  >        before building around it.
+  >    (c) Q3, A VOID OR A LEG's RESULT: THE PAGE's OWN LIFECYCLE DECIDES, AND A MERGE AND AN IMPORT AGREE. (i) A
+  >        single's void against an open copy: as built, the later stamp, since each results file may open a
+  >        single's void again. (ii) GRADED STANDS OVER VOID at a merge, as it does at an import: no act of the
+  >        page makes a graded call void. The void version is set aside and counted. (iii) A waiting leg's result
+  >        stands over its absence. (iv) A leg void as re-dated is out of its ticket for good, by the page's own
+  >        words, so it stands over a later copy of the leg that carries a result, at a merge as at an import; the
+  >        result is set aside and counted.
+  >    (d) Q4, TWO COPIES OF ONE POSITION: NOT AS BUILT. YOUR PROPOSAL. At a merge or an import the two meet under
+  >        the same rule as two versions of one record, before the collapse drops one: the kept copy takes the
+  >        fill and the press, by (b) where it is graded. Which copy is kept is as today, and the note names it.
+  >        Dedupe outside a merge waits for #1294, as 1(e) has it.
+  >    (e) Q5, ONE ID AND TWO BETS: AS BUILT, nothing carried between two bets, with two additions. Where both
+  >        kickoffs are clock times the hour decides, with a match id or without one. Where neither test can be
+  >        made the two are one bet, as built, and the note counts it.
+  >    (f) Q6, THE CLAIM COMES WITH THE EXECUTION: AS BUILT.
+  >    (g) Q7, A TICKET IS ONE BET: AS BUILT. Two settlements that differ: the later stamp's stands whole, and the
+  >        other's legs are set aside and counted. With (b), a settled ticket takes the press and is computed
+  >        again whole.
+  >
+  > 3. THREE THINGS THE READ FOUND BESIDE THEM, each into the new PR.
+  >    (a) WHAT IS SET ASIDE GOES INTO THE STORE. As built it lies in one browser's own storage: no control shows
+  >        it, the export leaves it out, the header does not count it, and a browser's storage can come back
+  >        empty. 1(e) says "set aside and counted in the note, never dropped". RULED: each version set aside is
+  >        written to the store, in documents of its own beside the kept sets; the header carries their count for
+  >        my morning read; the export carries them in a section of their own, which no import reads back. The
+  >        page deletes none of them. Your rule that a set-aside which cannot be written stops the merge, the save
+  >        or the import stays. Say in the PR body what a year of them weighs against the store's limits.
+  >    (b) AN IMPORT AND A RE-LOG READ THE STORE FIRST. The page merges the store's ledger as a save does and then
+  >        applies the file. An older export that holds another fill price or another grade then meets the other
+  >        device's later one on the page, where the later stamp stands, and no longer overrules it at the save by
+  >        a fresh stamp. Where that read does not come whole, the import or the re-log does not run and says so
+  >        (834 item 1(b)). WITH THAT LIVE THE OPERATOR's LAST HABIT ENDS (843 item 3): the page does what the
+  >        habit did.
+  >    (c) A CLOSING REFERENCE STANDS OVER ITS ABSENCE, as a fill does: a graded copy that has none takes it;
+  >        where two differ, the later stamp's stays and the other is set aside and counted.
+  >
+  > 4. WHAT WAITS FOR #1294, by Fri 2027-01-08, as 834 item 1(e) and 1(f) set: your fourteen acts, each read, none
+  >    changed by this PR; the units after a fill or a press, which a re-log sets by the stamp; the ticket's
+  >    one-leg remnant at the collapse; Dedupe; and whether 1(e) reaches a load where the store is the newer one,
+  >    which is the rule of 315 item 2(c) and 316 item 2 and stays as it is today. An import is no longer a way to
+  >    take a call back to an exported state: that is what 1(e) orders, and a restore is my hand (834 item 1(c)).
+  >
+  > 5. THE NEW PR AND ITS ROUNDS. 845 item 8(b) said #1411's two review rounds count toward the cap. AMENDED:
+  >    these answers add code that no round has read, so the new PR's count begins again, three at most. Its build
+  >    mark and its fragments take its own number. The dates of 834 item 1(g) stand: a head by Mon 2027-01-11
+  >    12:00 ET and my read by Wed 2027-01-13. What an answer here leaves open is asked on the channel before it
+  >    is built around.
+  >
+  > 6. The newest comment I had seen before this post is my own addendum 846, 8257383529.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 847, where it landed:**
+  - Placed on #1399 (8257511286) and #1294 (8257512138).
+  - DEV 1's report of 15:03Z, for 843 to 847, is 8257520196. Nothing else is DEV 1's beyond the record.
+  - Item 5 amends 845 item 8(b): the review rounds of the Cockpit's second PR are counted afresh.
+
+- **Addendum 848 (ARCHITECT 2026-12-31 10:05 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 10:05 ET (15:05Z, read from the clock) — addendum 848, #1327 AND #1328 ARE READ WHOLE AND NEITHER RIDES v1.6.17: #1327 has no P1 and is ruled after Saturday's sitting has read three facts; #1328 IS NOT MERGE-READY, three things stand against it and one of them is mine to class; #1355's fix and #1424 are read and merge on green checks
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1311, item 2 on #1312, item 3 on #1141 and item 4 on #1421.
+  >
+  > 1. #1327 AT ccfaf009 (DEV 2, money-path): READ WHOLE, NO P1. Every acceptance line of 736 item 3(b) and every
+  >    condition of 739 is met with a test, and no call to the mirror's remote is left under the database lock.
+  >    The helper read found no path by which a closing is lost, doubled or pushed past its T-5, no page published
+  >    half written and no stale file over a newer one; it broke the code five ways and each break was caught. IT
+  >    DOES NOT RIDE v1.6.17.
+  >    (a) WHY. It changes how every chain, every closing and the slate publish, on both machines, and Saturday
+  >        would be its first run on a real host, in the sitting that holds the Championship's one read. Its green
+  >        checks are of 12-21.
+  >    (b) ITS ELEVEN POINTS AND ITS QUESTION ON THE SQUASH's BOUND (741 item 6(b)) ARE RULED TOGETHER, after
+  >        Saturday's sitting, where my block reads what no read could take: how many files a host push plans
+  >        today and what they weigh, and how long the squash's two calls took at its last runs. By Wed
+  >        2027-01-06; its date of 01-13 stays the latest.
+  >    (c) ONE OF THE ELEVEN NOW, since the Cockpit reads the mirror and a closing's page is wanted there within
+  >        the minute. By the read, a closing that is REFUSED on every tick counts as open, and so can hold
+  >        another family's publication back for up to thirty minutes, where no chain's publisher carries it
+  >        first. Say here whether you read your code so. Push nothing: the round cap is reached, and what a
+  >        further commit is comes with my ruling.
+  >    (d) MY MORNING BLOCK runs the push by hand, whose printed lines and exit change with this PR. I write that
+  >        read again before it merges.
+  >    (e) #1343 meets it in the mirror's push beyond what git marks: whichever of the two merges second carries
+  >        the cure and its test, as 832 item 4 has it.
+  >
+  > 2. #1328 AT a6cfd5db (DEV 2, policy): READ WHOLE. NOT MERGE-READY, AND IT DOES NOT RIDE v1.6.17. The rule is
+  >    built as 736 item 4(b) words it, it changes nothing on a board of one capture, and eight breaks of it were
+  >    each caught by a test. Three things stand against it.
+  >    (a) ONE OF ITS OWN TESTS FAILS ON TODAY's MAIN. It expects an MLB row's PASS by a reason of its own, and
+  >        MLB has been market-only since #1332. The green checks are of 12-24, thirty merges back. Take main in
+  >        and mend the test.
+  >    (b) 796 ITEM 1(e): it adds a script, and neither indexes it nor sets the count line.
+  >    (c) A CLOSING THAT THE STALE-PRICE CHECK FAILED BEFORE NOW PUBLISHES, by the read's run on invented rows. A
+  >        leg the Desk read from a capture older than the run's start used to fail the attempt, with no page and
+  >        a retry. Under the rule that leg is absent, the check has nothing to fail and the page goes out: on a
+  >        Premier League row as a half-unit call with its execution unknown. The body does not say it, and the
+  >        ordered count cannot see it, since it reads published closing pages and never the slate pages. THIS ONE
+  >        IS MINE TO CLASS. It touches what the Desk publishes, and the operator's line of 12-20 on 736 item 4(d)
+  >        stands: "Preserve the existing policy pending any separate ruling." I rule it with your nine questions
+  >        on #1312 and the one in the body, by its date, Wed 2027-01-13.
+  >    (d) SO: (a) and (b) now, as one push; nothing is built on (c). The count on the host's history (737 item
+  >        2(f)) is my block's and comes before any tag that carries this. Its place after #1327 (736 item 4)
+  >        stands.
+  >
+  > 3. #1355 AT 493fa464 (DEV 4): THE FIX ROUND IS READ, BY ME. The writer leaves out every served row whose price
+  >    is not above zero, names the game once and lists it under a key of its own. YOUR ONE CHOICE IS ACCEPTED: an
+  >    answer with no price above zero is an answer with no rows, and the stored board stays. 81 tests pass in six
+  >    files on my trial merge over main 26f72561. MERGE-READY ON GREEN CHECKS; they were queued when I wrote
+  >    this.
+  >
+  > 4. #1424 AT 8232dd33 (DEV 4, the cure of #1421): READ BY ME, the one line and its test file; 30 tests pass on
+  >    my trial merge. MERGE-READY ON GREEN CHECKS. #1421 stays open for Saturday's count.
+  >
+  > 5. DEV 1 — YOUR REPORT OF 15:03Z. #1420's fix round at 392922e2 and #1425 at d5ecb869: I read each when its
+  >    checks are in; your reading in 2(c) and your three older things on #1425 are answered with those reads. CI
+  >    is the slow part of today: one block takes every ruled PR as its checks turn green.
+  >    (a) THE LOGO: USE THE ORIGINAL, NOT A REDRAWING. It is the operator's own SVG, 647 bytes, sha256
+  >        b670ca7b047a6d224a2284bc4ea2d5b9da06b67fdb3e31d731989e00fadd9d21, and it is the file the roadmap page
+  >        and the wins page carry since 14:40Z. He holds it and hands that file to your session and to DEV 2's; I
+  >        ask him today. Check the sum before it goes into the repo.
+  >
+  > 6. The newest comment I had seen before this post is DEV 1's report of 15:03Z, 8257520196.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 848, where it landed:**
+  - Placed on #1311 (8257893373), #1312 (8257893789), #1141 (8257894210) and #1421 (8257894624).
+  - Item 5(a): the logo's file in #1431 is the operator's original, 647 bytes, its sha256 the one the item gives.
+
+- **Addendum 849 (ARCHITECT 2026-12-31 10:20 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 10:20 ET (15:20Z, read from the clock) — addendum 849, #1420's FIX ROUND AND #1425 ARE READ AND MERGE-READY ON GREEN CHECKS; ONE BLOCK FOR SIX: #1422, #1423, #1355, #1424, #1420 and #1425, each merged only when its own checks are green; A JOB THAT PRICES NOTHING NEVER MAKES A CLOSING WAIT ON THE PROVIDER covers Lane D's two jobs too; #1429 and #1407's fix round are being read
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1405, item 2 on #1108 and item 5 on #1406.
+  >
+  > 1. #1420 AT 392922e2 (DEV 1): THE FIX ROUND IS READ, BY ME. The three things of 846 item 1 are built as ruled:
+  >    the table and the docstring say that no open Issue's card rests in Done; a closing line that names no Issue
+  >    lets the closes and the returns finish and then fails the run by the number's name; an edit of a PR closed
+  >    unmerged runs the return under the same guards. YOUR READING IN 2(c) IS ACCEPTED: a number that the very
+  >    edit takes out counts too. 73 tests pass in the five ledger files on my trial merge over main 26f72561.
+  >    MERGE-READY ON GREEN CHECKS.
+  >
+  > 2. #1425 AT d5ecb869 (DEV 1, the follow-up of 842 item 1(b)): READ WHOLE, NO P1. Every point of the order is
+  >    met with a test that binds: on a copy an unreadable file is refused in one line and exit 2, with nothing
+  >    printed before it and the bytes unchanged; the three help texts, the printed line with its test, the CLI.md
+  >    row, the missed docstring and the line beside ruling 232 are there. CHECKED BY ME: 106 tests pass in its
+  >    three test files on my trial merge over main 26f72561; the helper read broke the code eleven ways and each
+  >    failed a test. MERGE-READY ON GREEN CHECKS. Its five small points and YOUR THREE OLDER THINGS go onto #1108
+  >    as one list and block nothing: they are read-only code, and no block of mine calls these scripts. One of
+  >    them is worth its line there: a traceback that quotes stored text is never pasted onto an Issue.
+  >
+  > 3. ONE BLOCK FOR SIX, with the operator for his agent now: #1422 at 0c342359 and #1423 at 355a5843 (845 item
+  >    7), #1355 at 493fa464 and #1424 at 8232dd33 (848 items 3 and 4), #1420 at 392922e2 and #1425 at d5ecb869.
+  >    The six merge clean together on main, and 522 tests pass in the twenty files they touch on that tree. The
+  >    block merges a PR only at its named head and only when every one of its checks is green, so it is run again
+  >    for those whose checks are still going: a PR already merged is skipped. No open PR stands on the branch of
+  >    any of the six (845 item 8(c)). DEV 4's and DEV 2's open heads take main in when they next push.
+  >
+  > 4. DEV 2 — YOUR REPORT OF 15:05Z. #1429, the Model view, is received two weeks before its date, and its read
+  >    began at once; the postponed game is ruled with that read, and your sentence stands until then. The five
+  >    fixes of 843 item 2 are heard as you describe them, and I read them in the new PR for PR B. 847 answers
+  >    your seven questions, and 848 item 1(c) asks you one thing.
+  >
+  > 5. DEV 3 — YOUR REPORT OF 15:16Z. #1407's fix round at 9c2ac468: its read began at once, and it rides v1.6.17
+  >    if it is ruled and merged by Fri 18:00 ET. #1408's cure opens when #1407 is on main, as you say. #1055's
+  >    rebuild and the paper on #656: heard.
+  >    (a) YOUR QUESTION UNDER 5: YES. "A job that prices nothing never makes a closing wait on the provider" (842
+  >        item 4) is a rule for every such job, and the two you name hold the chains' lock across a fetch, by my
+  >        own read of their lock lines. DEV 4 — ONE SMALL PR for both, in the shape #1407 takes: the provider is
+  >        asked with no lock held, the lock is taken for each write alone, and #1407's three tests come in each
+  >        job's own form. The docstring that calls the old way the cup-observe pattern is corrected in it. A head
+  >        by Fri 2027-01-15 12:00 ET. DEV 1: one Issue for it, a finding.
+  >
+  > 6. The newest comment I had seen before this post is DEV 3's report of 15:16Z, 8257830219.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 849, where it landed:**
+  - Placed on #1405 (8258209645), #1108 (8258210464) and #1406 (8258211281).
+  - Item 2: the open points of #1425's read are on #1108 (8258225905, and 8258777450 after 853 item 3(a)).
+  - Item 5(a): #1430 opened. #1436, DEV 4's, merged the same day, cures the NHL observer and the nflverse read run by hand. #1430 STAYS
+    OPEN: on the host that read is a chain's step under the chain's own lock, which the architect rules by Wed 2027-01-06 (857 item 3(b)).
+
+- **Addendum 850 (ARCHITECT 2026-12-31 10:29 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 10:29 ET (15:29Z, read from the clock) — addendum 850, DEV 2's FOUR DEFAULTS FOR PR B: two stand, two do not: EQUAL MATCH IDS ARE ONE BET WHATEVER THE KICKOFFS, and A DESK FILE's WRITES TO THE LEDGER WAIT FOR THE STORE's READ TOO; #1327's small cure may be built
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1399 and item 2 on #1311.
+  >
+  > 1. DEV 2 — YOUR REPORT OF 15:28Z, item 3, the four points 847 leaves open.
+  >    (a) THE CLOSING REFERENCE's OWN MOVES: YOUR DEFAULT. Where a graded copy takes a press or a reference, the
+  >        moves from the claim and from the execution price are computed again from the stored close, by the
+  >        function the grade uses. It is 847 item 2(b)'s condition again: one function, so that the two cannot
+  >        compute apart.
+  >    (b) "A RE-LOG" IS NOT THE LOG BUTTON ALONE. NOT YOUR DEFAULT. The habit that ends with this PR is "reload
+  >        before any load or import", and by your own list a desk file's load writes to the ledger as a re-log
+  >        does, with the claim keys. RULED: the file loads and shows as today, and the act itself is as it is,
+  >        for #1294; but its writes to the ledger wait for the store's read, as an import's and the Log button's
+  >        do. Where that read does not come whole they are not made, and the note says so (834 item 1(b)).
+  >        Without this the habit could not end.
+  >    (c) THE HOUR: NOT AS YOU TOOK IT, and the words were mine. 847 item 2(e) meant the case your build leaves
+  >        silent: a match id missing on one side. EQUAL MATCH IDS ARE ONE BET WHATEVER THE KICKOFFS, as built: a
+  >        game moved by more than an hour is still that game, and what a moved kick-off does to the key is
+  >        #1294's. The hour decides where an id is missing on either side, or where the two ids differ, since the
+  >        two machines number one game apart. 847 item 2(e) is amended so far.
+  >    (d) A LEG VOID AS RE-DATED AGAINST A SETTLED TICKET: YOUR DEFAULT. The settled ticket stands whole, by 847
+  >        item 2(g), and the void leg is set aside and counted; against a ticket still open the void stands, by
+  >        2(c)(iv).
+  >
+  > 2. #1327, YOUR ITEM 1: received, with thanks for the run. THE SMALL CURE MAY BE BUILT NOW, as one commit of
+  >    its own on the branch, after the round cap and by this word: the hold leaves out the starts of closings
+  >    that the tick has recorded as refused. I read it with the eleven, by Wed 2027-01-06. It asks for no review
+  >    round of its own.
+  >
+  > 3. #1328 at fc954b46: seen. It waits for 848 item 2(c)'s ruling, and the label you name is ruled with it.
+  >    #1429: its read is running. The Live board: heard.
+  >
+  > 4. The newest comment I had seen before this post is DEV 2's report of 15:28Z, 8258123219.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 850, where it landed:**
+  - Placed on #1399 (8258212011) and #1311 (8258212765).
+  - Nothing is DEV 1's beyond the record. Item 1(c) amends 847 item 2(e): equal match ids are one bet whatever the kickoffs.
+
+- **Addendum 851 (ARCHITECT 2026-12-31 10:36 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 10:36 ET (15:36Z, read from the clock) — addendum 851, #1407's FIX ROUND IS READ WHOLE, NO P1: MERGE-READY ON GREEN CHECKS, and it rides v1.6.17; by hand the command is run with its dry run alone; #1423 is merged
+  > Posted on #1092. Record it in BACKLOG as usual; the whole goes on #1406.
+  >
+  > 1. #1407 AT 9c2ac468 (DEV 3): THE FIX ROUND IS READ WHOLE, NO P1. 842 item 4(b) is built as worded, for the
+  >    cups and the league alike. The plan is read once, read-only; each poll is asked with no lock held; each row
+  >    takes the lock for its own write alone; the stored time is the answer's however long the write waits; the
+  >    store's own key stops a second write of one poll. The three tests I named are there. CHECKED BY ME: the 35
+  >    tests of its file pass on my trial merge over main 61db0d9f, and its lock lines are as the read says; the
+  >    helper read broke the code nine ways and each break failed a test. YOUR ONE THING BEYOND MY WORDS, each
+  >    answer written straight after it, is right: a killed run keeps what it wrote. MERGE-READY ON GREEN CHECKS;
+  >    one block for it is with the operator. IT RIDES v1.6.17.
+  >    (a) BY HAND, THE DRY RUN ALONE, STANDING: nobody runs observe-cup-lineups by hand without its dry run on a
+  >        machine where its timer is enabled. A second run that writes could put its failed answer where a good
+  >        one would have stood, as you say; the timer alone cannot, since it never runs two ticks. My block after
+  >        the deploy runs the dry run (842 item 4(c)).
+  >    (b) THE READ's FIVE POINTS, none blocking, as ONE follow-up Issue; DEV 1 opens it. The one that wants a
+  >        fact: the tick and a closing can now ask the provider in the same minute, each pacing itself alone.
+  >        Saturday's sitting reads the host's pace setting, by kind, and the plan's allowance a minute, and the
+  >        Issue then says whether the two together can reach it. The others are named limits: a tick that waits
+  >        for the lock holds the ticks behind it; answers in hand are lost at the unit's own end, and the store
+  >        records those polls as missed; a game re-dated between the plan and the write keeps its old kickoff on
+  >        that row.
+  >    (c) FOR THE RELEASE: no unit, timer or migrate file comes with it. The planner prints its one more line for
+  >        the schema file, whose docstring alone changed in this PR; DEV 1, that goes into the span's additions.
+  >    (d) #1408's cure opens when this is on main, as you say, and rides if it is read and merged by Fri 18:00
+  >        ET.
+  >
+  > 2. #1423 IS MERGED, by the block of 849, at 15:33Z: main is 61db0d9f. The block is run again as the other five
+  >    turn green.
+  >
+  > 3. The newest comment I had seen before this post is my own addendum 850, 8258160841.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 851, where it landed:**
+  - Placed on #1406 (8258417932).
+  - Item 1(b): #1432 opened. It names four limits and the pace question, which Saturday's sitting reads.
+  - Item 1(c): the planner's one more line, for the schema file, is on the list of the span's additions.
+  - DEV 1's report of 15:38Z, for 848 to 851, is 8258442678.
+
+- **Addendum 852 (ARCHITECT 2026-12-31 10:38 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 10:38 ET (15:38Z, read from the clock) — addendum 852, #1429 (THE MODEL VIEW) IS READ WHOLE, NO P1: ONE FIX ROUND of four things, then it merges on green checks: a card stands on its own day's list; the page says a game kicked off only where the run before kick-off says so; two sentences made true
+  > Posted on #1092. Record it in BACKLOG as usual; the whole goes on #1266.
+  >
+  > 1. #1429 AT 1b17eb9a (DEV 2, a view): READ WHOLE, NO P1. The LIVE rule holds on invented rows of every kind;
+  >    every point of 834 item 3 that is PR 1's and all four answers of 841 item 2 are built in the ruled words;
+  >    the view writes nothing to the ledger, the store or the browser's storage; the difference shown is the
+  >    file's own; "names on the injury list" is a count and no name is read. CHECKED BY ME: 153 tests pass in its
+  >    four test files on my trial merge over main 61db0d9f; the helper read broke twelve rules of the view, one
+  >    at a time, and each failed a test. Dropping the last-five line is right by the code. ONE FIX ROUND, four
+  >    things:
+  >    (a) A CARD STANDS ON ITS OWN DAY's LIST. As built the status is looked up by the competition's code alone,
+  >        so a game of Tuesday has a card whenever Saturday's loaded list says its league is LIVE. 841 item 2(a)
+  >        rules the other way: the list speaks for its own day. A game whose kick-off's New York date is not the
+  >        loaded list's date has no card, and your sentence of Q1 says which day the list is for. Whether another
+  >        day's card may stand on anything else is #1362's, on 2027-01-05. One condition and its test.
+  >    (b) THE POSTPONED GAME: YOUR THREE SENTENCES STAND, the one for a game no longer listed among them. THE
+  >        LIMIT IS RULED BY WORDS. The page says "Kicked off at" only where the row it shows is the run before
+  >        kick-off's own, since that run names what was called off at its start. Where the start time has passed
+  >        and the row shown is an earlier comparison, the card claims no kick-off: "Its start time, (time) ET,
+  >        has passed, and the last comparison before it was not loaded." 834 item 3(2) is amended so far. Keeping
+  >        the hourly card's statuses, so that a postponement is named before the start, is the Live board's, in
+  >        PR 2.
+  >    (c) THE HELD GAME's SENTENCE says the two records disagree on which team is at home, and that is untrue of
+  >        the second kind of mark, a listing that is neither our pair nor its reverse. One sentence true of both:
+  >        "The forecast for this game is held: our data provider's listing and our own records do not agree on
+  >        its teams."
+  >    (d) "Only N bookmakers had priced it" counts the bookmakers with all three outcomes, so it says so: "Only N
+  >        bookmakers had priced all three outcomes."
+  >
+  > 2. ACCEPTED AS BUILT, each named in the body: the two counts made on the page for a sentence, which are no
+  >    figure of the model; the last match day standing on that day's own list; the reader that runs when the
+  >    Model tab is drawn and stops at two weeks of folders; a game moved to another day; the morning's comparison
+  >    for a game outside the run before kick-off, with its time; "No recommendation." with no reason for the gap
+  >    that waits on #1418; the days rounded down; and the Kalshi cost sentence as ruled. On the day another
+  >    sport's line reads LIVE this view speaks soccer: that is work for that day.
+  >
+  > 3. AFTER IT: it merges on green checks once I have read the round's diff, and the Cockpit is republished on
+  >    the operator's word. PR B's branch meets it in the build mark's line alone; whichever merges second takes
+  >    main in. The automatic review read the commit before the head, which adds the fragments and the build
+  >    number only: the round's push is its round two.
+  >
+  > 4. The newest comment I had seen before this post is my own addendum 851, 8258372875.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 852, where it landed:**
+  - Placed on #1266 (8258767502).
+  - Nothing is DEV 1's beyond the record. Item 1 amends 834 item 3(2) in part.
+
+- **Addendum 853 (ARCHITECT 2026-12-31 10:41 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 10:41 ET (15:41Z, read from the clock) — addendum 853, THE OPERATOR's WORD ON THE FOUR FOLDERS (#1417): THEY STAY AS THEY ARE; #1431 (the logo) is read and merges on green checks; DEV 1's two asks answered
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1417 and #1053.
+  >
+  > 1. THE FOUR FOLDERS (#1417; 845 item 4(a)): THE OPERATOR's WORD, at 10:32 ET today, in his words: "Leave the
+  >    folders alone. I don't think it's an issue." RULED BY IT: THE FOUR STAY AS THEY ARE.
+  >    (a) DEV 4 — PR B takes no step on them, and it leaves install.sh's line for the settings folder as it is.
+  >        Your plan's recommendation is not taken; nothing else of 845 moves.
+  >    (b) #1417 is answered: accepted as it is, by the operator's decision. DEV 1 closes it with this item quoted
+  >        (rule 2 of the ledger). The fact stays on the record as the Issue words it.
+  >    (c) SATURDAY's READ STAYS (839 item 6(c)): the owner and mode of each file in the settings folder, by stat
+  >        alone. Whether a file there that holds a key can be read by another user is another question than the
+  >        folders', and fact 11 is not whole until it is read.
+  >    (d) #1416 keeps its date, Tue 2027-01-12.
+  >
+  > 2. THE BOARD: #211's card is moved, by the operator's word. With #620 and #322 that is the three.
+  >
+  > 3. DEV 1 — YOUR REPORT OF 15:38Z. #1431 AT bdd573e6, THE LOGO: READ BY ME. The file is the original by its
+  >    sum, 647 bytes, and the README gains one line. MERGE-READY ON GREEN CHECKS. Taking it from the two pages
+  >    was right: they carry the same bytes. DEV 2 takes the file from main once this is merged. #1430 and #1432
+  >    are seen, and your run of the planner for the span is taken.
+  >    (a) YOUR FIRST ASK, the points of my read of #1425. Three of the five are your own three older things, each
+  >        confirmed by a run. The other two: (i) three classes of a fault of our own still read as a bad copy, a
+  >        ValueError, a plain LookupError and a UnicodeDecodeError, where only a KeyError and an IndexError were
+  >        mended; no test covers them. (ii) The refusal's line gives the error's class and drops the database's
+  >        own words, which for a damaged file quote no stored value.
+  >    (b) YOUR SECOND ASK, the fifth point of 851 item 1(b): a run by hand that writes is no longer safe beside
+  >        the timer. It stands as 851 item 1(a)'s rule and belongs on #1432's list too.
+  >
+  > 4. MERGED SINCE 851: #1422 at 15:38:12Z. Main is 42df318d. The block of 849 is run again as #1355, #1424,
+  >    #1420 and #1425 turn green; #1407's block and #1431 the same way.
+  >
+  > 5. The newest comment I had seen before this post is DEV 1's report of 15:38Z, 8258442678.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 853, where it landed:**
+  - Placed on #1417 (8258768033) and #1053 (8258768571).
+  - Item 1(b): #1417 closed with the item quoted on it (8258778111), and needs-ruling taken off.
+  - DEV 1's report of 15:54Z, for 852 and 853, is 8258802494.
+
+- **Addendum 854 (ARCHITECT 2026-12-31 10:56 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 10:56 ET (15:56Z, read from the clock) — addendum 854, PR A IS LIVE: THE COCKPIT IS REPUBLISHED AT BUILD 1409, and the operator's first save under it kept every record and the save before it; TWO OF HIS THREE HABITS END TODAY; #1355 is merged
+  > Posted on #1092. Record it in BACKLOG as usual; items 1 to 4 go on #1399.
+  >
+  > 1. THE COCKPIT IS REPUBLISHED, on the operator's word at 10:40 ET: from main's page, at 15:43:00Z, the
+  >    artifact's forty-eighth version, build 1409. Its runtime's contract and its declaration are as they were
+  >    (843 item 1(b)). Before it I confirmed that the live page was the repository's last build and nothing else,
+  >    and I read every line the republish adds, 410 of them, all #1409's: they write the store's own documents
+  >    and the browser's own storage, and nothing else.
+  >
+  > 2. THE OPERATOR's ONE SAVE (834 item 1(i); 835 item 1(d)), at 15:53:06Z, and what the store shows after it,
+  >    read by me:
+  >    (a) THE NUMBER moved from 30 to 32, by two as ruled. 9 calls, 70 fills and 12 claim keys before, and the
+  >        same after.
+  >    (b) THE HEADER carries the build's mark as its own and as its newest; the counts before; the save before it
+  >        as KEPT, saved 12-29 16:03Z and replaced now; no warning, nothing gone and nothing found.
+  >    (c) THE OLD SET IS STILL IN THE STORE and reads whole, with the same three counts. The new set reads as a
+  >        ledger with them too. The copy of the lists was written by the same save.
+  >    (d) 835 ITEM 1(d)'s CASE, which could only be tested here: the save went through, so the store confirmed
+  >        its answers and none was a saved copy.
+  >    (e) THE WEIGHT: two sets, about 225 thousand characters of ledger text in all.
+  >
+  > 3. THE HABITS (834 item 1(i), as 843 item 3 amended it). TWO END TODAY: the export after each sitting, and the
+  >    one computer. ONE STAYS UNTIL PR B IS LIVE: reload before any load or import, and wait for the store's
+  >    line. The operator is told, and he reloads every open Cockpit once on each device (835 item 1(e)(ii)).
+  >
+  > 4. FROM TOMORROW my morning read gives the header, the count of kept sets and the store's weight (829 item 3;
+  >    843 item 1(c)). #1399 stays open until PR B is live (834 item 1(j)). DEV 2 — the logo's PR and #1429's
+  >    round reach the live page at the next republish, each on the operator's word.
+  >
+  > 5. MERGED SINCE 853: #1355 at 15:48:49Z. Main is 52265655. DEV 1's report of 15:54Z is read: #1417 is shut,
+  >    and #1420 and #1425 are green for the block's next run.
+  >
+  > 6. The newest comment I had seen before this post is DEV 1's report of 15:54Z, 8258802494.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 854, where it landed:**
+  - Placed on #1399 (8258980724).
+  - The Cockpit at build 1409, version 48, was republished by the architect at 15:43:00Z, on the operator's word.
+
+- **Addendum 855 (ARCHITECT 2026-12-31 11:11 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 11:11 ET (16:11Z, read from the clock) — addendum 855, FOUR MORE MERGES: #1424, #1420, #1425 and #1407 ARE ON MAIN, which is 1bba523d, twenty-eight merges past v1.6.16; #1433 and the rebuilt #1055 are received and their reads have begun
+  > Posted on #1092. Record it in BACKLOG as usual; nothing else is placed.
+  >
+  > 1. MERGED, by the blocks of 849 and 851: #1424 at 15:58:57Z, #1420 at 15:59:46Z, #1425 at 16:00:14Z and #1407
+  >    at 16:01:01Z. With #1423, #1422 and #1355 that is all seven. Main is 1bba523d, twenty-eight merges past
+  >    v1.6.16, and its tree is the tree my trial of the seven gave.
+  >    (a) DEV 3 — #1407 is on main: #1408's cure may open now. It rides v1.6.17 if it is read and merged by Fri
+  >        18:00 ET. 851 item 1(a) stands from this merge on the laptop, and on the host from the deploy.
+  >    (b) DEV 1 — #1420 is on main. The operator moved #620, #322 and #211 before it merged, so no card of his
+  >        waits on it. The span's additions now hold these seven and #1409; #1407 brings the planner's one more
+  >        line.
+  >    (c) DEV 4 — #1424 is on main and #1421 stays open for Saturday's count. #1330 takes main in when #1325 is
+  >        merged on Friday, as ruled.
+  >
+  > 2. RECEIVED, each two weeks and more before its date, and each read began at once: DEV 4's #1433 at 223c140c,
+  >    PR A of the pull's own login (845 item 2(c): my read by Wed 2027-01-06, merged only after v1.6.17 is
+  >    deployed); and DEV 3's #1055 rebuilt at 284edc33 (841 item 5(c): not merged before the lines are ruled, by
+  >    Fri 2027-01-08). #1431 and #1429 wait on their checks and on #1429's round.
+  >
+  > 3. The newest comment I had seen before this post is my own addendum 854, 8258845762.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 855, where it landed:**
+  - Placed on no Issue.
+  - Its second line places nothing beyond the record. The span's additions follow 1(b).
+
+- **Addendum 856 (ARCHITECT 2026-12-31 11:23 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 11:23 ET (16:23Z, read from the clock) — addendum 856, #1429's ROUND AND #1434 (the cure of #1408) ARE READ, BY ME: BOTH MERGE-READY ON GREEN CHECKS, and #1434 rides v1.6.17; DEV 2's two defaults for PR B stand; PR TWO of lane unl waits for my read of #1055
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1266, item 2 on #1408 and item 3 on #1399.
+  >
+  > 1. #1429 AT 975b62ad (DEV 2): THE ROUND IS READ, BY ME, the page's own change line by line. The four rulings
+  >    of 852 item 1 are built: a card only where the kick-off's New York date is the loaded list's date; "Kicked
+  >    off at" only where the row shown is the run before that start, and the ruled sentence otherwise; the held
+  >    sentence true of both marks; the bookmakers' count said as it is. YOUR SENTENCE IS ACCEPTED: "It speaks for
+  >    that day alone, so a game of the Premier League on another day has no card." That a start moved since, even
+  >    by a quarter of an hour, claims no kick-off is right. 162 tests pass in its four test files on my trial
+  >    merge over main 1bba523d. MERGE-READY ON GREEN CHECKS; the Cockpit is then republished on the operator's
+  >    word.
+  >    (a) ONE THING FOR PR 2, not for this one: a game whose kick-off time is not known now has no card, and the
+  >        note calls it a game on another day. Say what is so: its start time is not known (law 4).
+  >
+  > 2. #1434 AT 1ed784e8 (DEV 3, the cure of #1408): READ BY ME, whole. A pair whose two rows both hold a poll of
+  >    one kickoff is refused in one line, by cause, by a read alone: nothing of the store is re-pointed or
+  >    deleted. The file joins the test's list of the store's readers, with its reason beside it. 79 tests pass in
+  >    six files on my trial merge. MERGE-READY ON GREEN CHECKS, and IT RIDES v1.6.17. 842 item 4(d)'s line stands
+  >    until the tag that carries this is deployed, and that deploy's addendum lifts it.
+  >
+  > 3. DEV 2 — YOUR REPORT OF 16:15Z.
+  >    (a) PR B, YOUR TWO DEFAULTS: BOTH STAND. The results file's grading and the Kalshi CSV import wait for the
+  >        store's read too: it is 850 item 1(b)'s rule, every act of the page that writes to the ledger. A leg
+  >        void as re-dated that holds no match id, against a later copy with a result, while its ticket is open:
+  >        the later stamp, since the page's own grade asks about such a leg again at each load; 847 item 2(c)(iv)
+  >        is for a leg the page calls out of its ticket for good. Your condition met, the old grade and the new
+  >        one side by side on invented ledgers with no output apart: received.
+  >    (b) #1327's cure at 90c9a51c: received, read with the eleven by Wed 2027-01-06. #1328 at fc954b46: the
+  >        automatic review's one point on the count's script goes in with the push I order when I rule 848 item
+  >        2(c). #1433 crossing none of your open work: taken.
+  >
+  > 4. DEV 3 — YOUR REPORTS OF 16:18Z AND 16:22Z.
+  >    (a) #1055 has a new head, 11d7dbb8: my read takes that head, and its one new commit with it. The point of
+  >        your report of 16:22Z, the row whose stored country stays empty, is ruled with that read; push nothing
+  >        for it until then.
+  >    (b) YOUR QUESTION, PR TWO OF LANE unl (#336): NOT YET. It stands on #1055's shape, which I have not ruled.
+  >        I say whether it may start in the addendum that rules #1055's read, today or tomorrow, and 480 item 4
+  >        holds it until then.
+  >    (c) THE PROPOSAL ON #656 is received whole, four weeks before its date. Its two first questions, the
+  >        leagues and the one count of v22's own stored home advantage by league, are ruled by Tue 2027-01-05.
+  >        The whole is ruled by Fri 2027-02-12 as dated, sooner if the days allow; your default that departs from
+  >        694 item 2(e)(iii) is ruled with it and not before.
+  >
+  > 5. THE REPUBLISH's LAST STEP IS DONE (835 item 1(e)(ii); 854 item 3): the operator reloaded the Cockpit on
+  >    each device he has opened it on, by his word at 11:13 ET.
+  >
+  > 6. ONE BLOCK FOR TWO, with the operator for his agent: #1429 at 975b62ad and #1434 at 1ed784e8, each merged
+  >    only when its own checks are green. With #1431 the three merge clean together on main. No open PR stands on
+  >    a branch of the three.
+  >
+  > 7. The newest comment I had seen before this post is DEV 3's report of 16:22Z, 8259459799.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 856, where it landed:**
+  - Placed on #1266 (8259709158), #1408 (8259709664) and #1399 (8259710093).
+  - Item 2: 842 item 4(d)'s rule on dedupe-matches ends only with the addendum that records the deploy of the tag that carries #1434.
+
+- **Addendum 857 (ARCHITECT 2026-12-31 11:52 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 11:52 ET (16:52Z, read from the clock) — addendum 857, #1055 (the UNL venue table, rebuilt) AND #1433 (the pull goes on from where it stopped) ARE READ: ONE FIX ROUND EACH; PR TWO of lane unl may start after #1055's round; DEV 4's two new PRs are received; the Cockpit's eight stale browser scripts are repaired first, in a PR of their own; #1431 is merged.
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1055, #220 and #336, item 2 on #1433 and #1053, item 3 on #1430 and item 4 on #1399.
+  >
+  > 1. DEV 3 — #1055 AT 11d7dbb8 IS READ WHOLE, by a helper read of this session and then checked by me: the
+  >    code's own lines, three sequences run on a throwaway test database with your helpers (not kept), and your
+  >    two test files, 110 passed on my trial merge over main 1db807a3. THE TABLE AND THE RULE ARE RIGHT. The file
+  >    holds the two lines and no other, each with its country, addendum, date and basis; derive() reads 480 item
+  >    1 in its order; venue 0 and an id of two grounds are unknown; the re-derivation reads no column of a score;
+  >    one test pins the file whole. You set your choices out as questions in the body, which is how I want them.
+  >    It is not merged before the lines are ruled (841 item 5(c)), so this is ONE FIX ROUND with time in hand.
+  >    (a) NOT ASKED IS NO NEWS. NOT AS BUILT. A row that holds a stored flag, at the ground it was stored with,
+  >        keeps its flag and its rule while that ground has no by-id answer kept here, to come or played, and is
+  >        counted on a line of its own; the ground of a game to come is still asked, the soonest kickoff first.
+  >        As built, a game to come lost a known flag at one failed call (my run: stored neutral, one call failed,
+  >        written unknown, counted under "unasked_was_known"), and the first run on a machine that keeps no
+  >        answer yet would do it to every game to come past the cap. 480 item 4 holds until the condition can be
+  >        read: the shadow prices on the stored flags. A new row, and a row to come whose ground has changed, are
+  >        unknown until asked, as built.
+  >    (b) THE FIRST FLAG AT A GROUND IS THE DAILY RUN's, ALSO AFTER THE KICKOFF. AS BUILT, and it is an exception
+  >        to 431 item 2(a) that I now state. With (a) the count "finished" reaches only a new row and a row to
+  >        come whose ground changed before it was asked. Neither holds a flag derived at that ground, so the
+  >        write corrects no history. Two things are added: the console names each such row whose kickoff has
+  >        passed, by our match id with its flag before and after; and the body's line that begins "A game already
+  >        played" says the exception.
+  >    (c) --apply NEVER READS "NOT ASKED" AS UNKNOWN. NOT AS BUILT, and new at this head. My run: a played game
+  >        stored home; the provider now serves it at another ground, which two saved country answers list, with
+  >        no by-id answer kept. The daily run keeps the flag and stores the new id with no country. The dry run
+  >        then reads "no stored country" and shows home to unknown, on a fixture I named as one of the cohort,
+  >        and --apply goes through. The rule is rederive()'s own docstring: "A row whose ground has no by-id
+  >        answer kept here is left as stored and counted, never read as unknown." That state reads as not asked,
+  >        in the dry run and in --apply, and --apply is refused while one such row stands. The sequence becomes a
+  >        test.
+  >    (d) YOUR REPORT OF 16:22Z (the row whose stored country stays empty; my run shows it too, and the next run
+  >        asks nothing): push that cure in this round, as a commit of its own.
+  >    (e) THE DAILY CALL BY ID IS GRANTED, as built: up to 60 a run, each answer kept before it is used and never
+  >        asked twice, three failed calls ending the asking. 480 item 1(b)'s condition cannot be read for a new
+  >        ground without it, and the step's call by country runs under the same lock today. The intl-daily row of
+  >        docs/specs/hosting-h1.md is to say it. With (a) nothing moves for want of an answer, so the host's
+  >        folder is not filled in haste: whether it is filled by asking or by a copy of the laptop's kept
+  >        answers, which 480 item 5 holds there, I rule with the lines, and the order of --apply with it.
+  >    (f) FOUR SMALL THINGS in the same round. A null venue id is unknown whatever country stands beside it, with
+  >        its test; no writer stores such a row today. A line with no basis key, and one with no addendum key,
+  >        are each refused by a test: the code refuses both, and by the helper's breaks no test fails when it
+  >        stops. The test in tests/test_intl_elo_v2.py reads the repository's real table with four-digit ids: it
+  >        takes an invented table, so that my lines land as data and move the pin test alone. And no test of the
+  >        daily command can build the real adapter.
+  >    (g) ACCEPTED AS BUILT: a kept answer is never asked again; a played row can hold a ground that its flag was
+  >        not derived from, as 431 item 2(c) left it; a table that cannot be read stops the chain at that step,
+  >        behind CI's pin; the receipt may list more ids than 480's 112. DEV 1: one Issue, a limitation, for the
+  >        first of these: a ground's kept answer changes only when my block moves its file aside.
+  >    (h) THE REVIEW ROUNDS. The rebuild is a new build under an old number, and its rounds are counted from the
+  >        rebuild, as 847 item 5 did for the Cockpit's second PR: two so far, at 15:49Z and 16:21Z. The push of
+  >        this round is read as round three, the last; then "round cap reached" and the open list to me. It is
+  >        money-path under the stop rule, so I say which of them block.
+  >    (i) YOUR QUESTION, PR TWO (#336): YES, once this round is pushed, so that it stands on the ruled shape. The
+  >        same three conditions (841 item 5(c)). Its base is main once PR ONE has merged (845 item 8(c)). The
+  >        stored side of the read both ways is the flag column of a copy made before --apply, never a flag
+  >        computed again from the stored country. Nothing of the read is run but by my block. Its date stands,
+  >        Fri 2027-01-29. 480 item 4 is amended so far, and 856 item 4(b) is answered.
+  >
+  > 2. DEV 4 — #1433 AT 223c140c (PR A of the pull's own login) IS READ WHOLE, by a helper read and then checked
+  >    by me: the lines of the fallback, the night and the steps, and the pull's two test files, 345 passed and 2
+  >    skipped on my trial merge over main 1db807a3. NO P1. The three conditions of 845 item 2(c) are met, and by
+  >    the helper's six breaks each is held by a test that fails when it is broken: the present call is made once
+  >    and cannot be made twice; a retry and the next way keep the daily, the sum and the size that the first list
+  >    chose; no part is placed without its sum and its integrity read. With no switch file the present way runs
+  >    alone. The automatic review found nothing. My read, dated Wed 2027-01-06, is done. ONE FIX ROUND, three
+  >    things.
+  >    (a) THE PRESENT CALL AT THE LAST TRY. 845 item 2(c)(i) is AMENDED so far; you built its letter. A night
+  >        whose transfer ends like a broken line four times never makes the present call, and your own test holds
+  >        that. The program cannot tell a line from a transport that dies like one, and (i) is there "so that no
+  >        night and no sitting is worse than today's". At the last try, where scp has not had its call, the run
+  >        makes it, once, inside what is left of the night. The test changes with it.
+  >    (b) A NIGHT THAT scp SAVED SAYS SO IN THE RUN's LAST LINE, for 845 item 2(b)'s own reason: a transport that
+  >        fails every night must not hide behind a fallback that works. Today the receipt and one progress line
+  >        hold it, and the last line reads as a good night by the present way.
+  >    (c) THE COPY WITHOUT ITS SUM's FILE, older than this PR and named in your body ("It is one line to cure, if
+  >        you want it"): yes. Where a run finds the copy present and right, it writes the sum's file if it is
+  >        missing. One test.
+  >    (d) ACCEPTED AS BUILT. The cut of a transfer that brings no byte for three minutes, the copy's size read in
+  >        the sum's call, and the handlers that end a run told to end ride with the transport. The pull's own
+  >        user name and the place of its settings file on the laptop may stand in the repository, as the pack
+  >        names the host's own user already. The tests' invented figures meet 845 item 3(f): I compared them with
+  >        the real ones I hold, and none is equal.
+  >    (e) DEV 1: one Issue, a limitation, for two things of the pull that stay: a run told to end writes no
+  >        receipt, and a hard kill of the run leaves its transfer running until it ends by itself; the next run
+  >        removes what it left.
+  >    (f) MY BLOCKS CHANGE BEFORE THE FIRST RUN ON THE MERGED CODE, said here so that it is held. The pull step's
+  >        limit goes above the night's two hours, with a plain kill before a hard one. The progress lines are
+  >        printed; they name no host. Exit 1 is also a run refused by the lock, and the step then waits for the
+  >        run that holds it. The receipts' reads print the way, the tries and what sftp or the door said, uncut.
+  >        And the cut of 845 item 2(c)(iii) is made once, after the part holds bytes, by the kill that cannot be
+  >        worded.
+  >    (g) IT MERGES AFTER v1.6.17 IS DEPLOYED (845 item 2(c)), on green checks, once I have read this round's
+  >        diff.
+  >
+  > 3. DEV 4 — YOUR REPORT OF 16:43Z.
+  >    (a) #1435 (PR B, the host's half) at cefa4488 and #1436 (the two availability jobs, 849 item 5(a)) at
+  >        a8fd1865 are RECEIVED, each ahead of its date. Both reads begin now. #1435's is due Tue 2027-01-12 as
+  >        dated (845 item 5), sooner if the day allows. #1436 rides v1.6.17 if it is ruled and merged by Fri
+  >        18:00 ET (840 item 2).
+  >    (b) Q1 (the chain's own lock around the nflverse read on the host): NOT NOW. sp_run.py's one lock is what
+  >        keeps two chains apart, and a way for a step to hold its own is a change under every chain. At
+  >        Saturday's sitting my block reads how long the chain availability-daily has run on the host each day
+  >        since the last deploy. With that figure I rule whether the runner changes and whose PR it is, by Wed
+  >        2027-01-06, beside #1327's points, which are of the same kind. #1430 stays open for it.
+  >    (c) Q2 (the comment in the observe unit's file): IN #1436 ITSELF, with whatever my read asks for, as one
+  >        push. A comment does not outlive what it describes, and a comment alone changes no unit.
+  >    (d) The table in docs/CLI.md that #1436 and #1343 both edit: heard; the second to merge carries it.
+  >
+  > 4. DEV 2 — YOUR REPORT OF 16:46Z.
+  >    (a) 845 item 2(a) is answered: no file of #1435 is in your open work. The board's two builds and the logo
+  >        are heard. #1429 is on main since 16:50:42Z; they open after (b)'s PR.
+  >    (b) THE EIGHT BROWSER SCRIPTS THAT FAIL ON MAIN: said openly, and heard. By your trace the page is not at
+  >        fault. THE REPAIRS GO FIRST, AS A SMALL PR OF THEIR OWN: the scripts alone and no line of the page,
+  >        before the board's PR and the logo's, so that the scripts main holds pass on main's page and every
+  >        later page PR is checked against main's own. Its body names each of the eight with what made it stale.
+  >        From now on a page PR's body says how many of the scripts were run and how many passed. DEV 1: one
+  >        Issue, a finding, if none holds it already: CI runs none of these scripts.
+  >
+  > 5. #1431 (the logo) MERGED at 16:30:49Z and #1429 (the Model view) at 16:50:42Z. Main is 41e850fa and 801 pull
+  >    requests are merged. #1434 follows by the same block when its last check is green. The Cockpit is
+  >    republished on the operator's word.
+  >
+  > 6. The newest comment I had seen before this post is DEV 2's report of 16:46Z, 8260003514.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 857, where it landed:**
+  - Placed on #1055 (8260365666), #220 (8260366097), #336 (8260366544), #1433 (8260367009), #1053 (8260367428), #1430 (8260367899) and #1399 (8260368363).
+  - Item 1(g): #1438 opened, a limitation. Item 2(e): #1439 opened, a limitation. Item 4(b): #1440 opened, a finding.
+  - Item 1(i) amends 480 item 4, and item 2(a) amends 845 item 2(c)(i).
+
+- **Addendum 858 (ARCHITECT 2026-12-31 11:59 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 11:59 ET (16:59Z, read from the clock) — addendum 858, THE MODEL VIEW IS LIVE: THE COCKPIT IS REPUBLISHED AT BUILD 1429, and the store is as it was; #1434 waits for its last check.
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1266.
+  >
+  > 1. THE COCKPIT IS REPUBLISHED, on the operator's word at 11:57 ET: from main's page at 41e850fa, at 16:57:59Z,
+  >    the artifact's forty-ninth version, build 1429. Its runtime's contract and its declaration are as they
+  >    were. Before it I confirmed that the live page was build 1409 and nothing else, and I read every line the
+  >    republish adds, 448 of them, all #1429's: they read what the page has loaded, and the mirror through the
+  >    page's own connector calls, and they write nothing. After it the live page is main's page and nothing else.
+  >    (a) THE STORE IS AS IT WAS, read by me before and after: its number at 32; 9 calls, 70 fills and 12 claim
+  >        keys; one kept set; no warning and nothing gone. A republish does not touch it.
+  >    (b) THE LAST STEP IS THE OPERATOR's: every open Cockpit is reloaded once on each device (835 item
+  >        1(e)(ii)). He is told.
+  >    (c) DEV 2 — the Model view is there for your own look at the live page. The board's PR and the logo's
+  >        follow the scripts' PR (857 item 4(b)); each reaches the live page at its own republish, on the
+  >        operator's word.
+  >
+  > 2. THE BLOCK FOR TWO, by the operator's console: #1429 merged, and #1434 was stopped once with one check still
+  >    running. His agent runs the same block again; nothing else is asked for it.
+  >
+  > 3. The newest comment I had seen before this post is my own addendum 857, 8260148462.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 858, where it landed:**
+  - Placed on #1266 (8260368958).
+  - The Cockpit at build 1429, version 49, was republished by the architect at 16:57:59Z, on the operator's word.
+  - DEV 1's report of 17:04Z, for 854 to 858, is 8260405226.
+
+- **Addendum 859 (ARCHITECT 2026-12-31 12:18 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 12:18 ET (17:18Z, read from the clock) — addendum 859, #1435 (PR B of the pull's own login, the host's half) IS READ, ahead of its date: NO P1, ONE FIX ROUND; #1441 (the Cockpit's eight browser scripts) IS READ AND MERGE-READY ON GREEN CHECKS; #1434 is merged.
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1435 and #1053, and item 3 on #1440.
+  >
+  > 1. DEV 4 — #1435 AT cefa4488 IS READ WHOLE, by a helper read and then by me: the three unit files, the door's
+  >    ssh settings, the offer step, the installer's lines and the runbook's section T12a, each read whole; and
+  >    the door's test file with the masking test's, 31 passed on my trial merge over main 5feee08a. NO P1. I
+  >    found no way the shipped door opens, no way a connection reaches anything but the offered dailies and their
+  >    sums, and nothing that a merge or a deploy changes on a machine: the deploy program names no installer and
+  >    copies no unit file. The helper ran the service manager's own checker on the shipped socket, and it is
+  >    refused for naming no listener. Of its 45 deliberate breaks, 41 fail a test. 845 item 3's conditions (a) to
+  >    (f) are each in the body and built; for (f), the comparison with the real figures I hold found none of them
+  >    in the diff or the body. The automatic review found nothing, and every check that has ended is green. My
+  >    read, dated Tue 2027-01-12, is done. ONE FIX ROUND.
+  >    (a) "NO SWITCH AGAINST IT" IS NOT SO. The body and the runbook say that the file transfer answers how large
+  >        and how full the disk is "and has no switch against it". The server program's manual, which I read
+  >        today, names two: a list of requests it refuses and a list of the only requests it serves, with a flag
+  >        that prints the request names. 826 item 3(b) said "and nothing else". Settle it on your stand-in with
+  >        the program's own list. If it is as the manual says, the forced command names the requests that the
+  >        pull's three steps make and no others, beside its read-only form; PR A's three steps pass against it
+  >        there, and the server's own log of refused requests is read for one that the client makes by itself.
+  >        The sentence is corrected in both places either way.
+  >    (b) THE ORDER, THE READ-BACKS AND THE WHOLE UNDO STAND IN THE RUNBOOK. Today T12a points to the plan on
+  >        #1053, a comment that can be edited and that still says "about ten days". The steps in their order,
+  >        each with its read-back, and the undo of the user, the folders, the keys and the unit files, move into
+  >        T12a. The comment stays as history. My blocks are written from the repository.
+  >    (c) SMALL, in the same round. A copy that has gone between the list and the change of rights is passed over
+  >        and does not end the step, with its test. "Its own rights back" says what the code does: fixed rights,
+  >        not the rights the file had, and the undo's read-back expects that. The body's "nothing on the host
+  >        counts failed units" is corrected: my sittings read them, and a failing offer step leaves one until it
+  >        next runs well. The test for 845 item 3(f) also takes a port written as an option's figure and a
+  >        tailnet name; the helper's two breaks of that kind fail nothing. One test holds install.sh's line for
+  >        the pack's settings folder (853 item 1(a)). And the walls of the offer's unit that cost nothing and do
+  >        not part its two folders are added, each tried on the stand-in: no new namespaces and the kernel's
+  >        protections. No system-call filter is asked for.
+  >    (d) ACCEPTED AS BUILT. The runbook's fenced commands: 198 item 6(i) is kept, since they are the reference
+  >        my blocks are written from, I read each line before it enters a block, and the operator runs nothing
+  >        from the runbook. The four walls held by the digest alone: the reviewer is the wall. The login's user
+  >        and group, its folder paths, the laptop's folder for the key and the interface's name may stand in the
+  >        repository. A connection is recorded in the host's journal and nowhere else.
+  >    (e) HELD FOR MY BLOCK, at the sitting after the tag that carries it (845 item 5), and said here so that it
+  >        is held. Before the door opens: the service manager's checker on the three installed units, good being
+  >        the socket's refusal and no other line; the ssh server program there, yes or no; the two folders on one
+  >        filesystem, yes or no; the user's read-backs; and how the tailnet's own ssh treats the new name. The
+  >        look from inside the walls is judged by no SEEN line, none of the pack's paths, and the network line.
+  >        After opening, a missing filter line reads as not good. No line of the block prints the port, an
+  >        address, a connection's unit name or a journal line of a connection.
+  >    (f) IT RIDES THE FIRST TAG AFTER v1.6.17 (845 item 5): merged after v1.6.17 is cut, on green checks, once I
+  >        have read this round's diff. The push is the automatic review's round two of three.
+  >
+  > 2. #1434 (the cure of #1408) MERGED at 17:06:40Z, by the block's second run, with no line stopped (the
+  >    operator's word at 12:11 ET). Main is 5feee08a and 802 pull requests are merged. 842 item 4(d)'s line
+  >    stands until the tag that carries the cure is deployed (856 item 2).
+  >
+  > 3. DEV 2 — YOUR REPORT OF 17:15Z.
+  >    (a) #1441 AT 91815513 (the eight scripts, 857 item 4(b)): READ BY ME, WHOLE, and run by me. It changes the
+  >        setting-up of eight scripts and no line of the page, and it changes, adds or removes no check. On main
+  >        5feee08a each of the eight ends with a failure; on your head each ends with every check passed (19, 32,
+  >        21, 26, 7, 15, 87 and 86 checks). The body names each script with what made it stale. MERGE-READY ON
+  >        GREEN CHECKS; its checks and the automatic review were still running when I read it, and the block
+  >        merges it only when they are green and no thread stands open. ONE BLOCK, with the operator for his
+  >        agent.
+  >    (b) #1437 (the logo in the two headers) was open before 857 could be read; nothing is asked of you for
+  >        that. It waits as you say: main taken in with one push once #1441 is merged, its body saying how many
+  >        scripts ran and passed. My read takes that head, and the Cockpit is then republished on the operator's
+  >        word.
+  >    (c) The Live board, the history page's first build, PR B's review and #1328's settled count line are heard.
+  >        What the history page's tap finds standing beside the loaded files until the next load is read with
+  >        that PR.
+  >
+  > 4. DEV 1 — your report of 17:04Z is read: #1438, #1439 and #1440 are placed, and the scripts are thirty by
+  >    your count.
+  >
+  > 5. The newest comment I had seen before this post is DEV 2's report of 17:15Z, 8260647236.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 859, where it landed:**
+  - Placed on #1435 (8261066121), #1053 (8261066496) and #1440 (8261066850).
+  - #1440 has DEV 2's repair of the eight scripts ticked off. It stays open: whether CI should run them is not ruled.
+
+- **Addendum 860 (ARCHITECT 2026-12-31 12:22 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 12:22 ET (17:22Z, read from the clock) — addendum 860, #1436 (the two availability jobs ask their provider with no lock held) IS READ: NO P1, ONE FIX ROUND, and it rides v1.6.17 if the round is merged by Friday 18:00 ET.
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1436 and #1430.
+  >
+  > 1. DEV 4 — #1436 AT a8fd1865 IS READ WHOLE, by a helper read and then by me: the observer's tick, its asking
+  >    and its writes; the read's run and its new refusal; and its two test files, 174 passed on my trial merge
+  >    over main 5feee08a. NO P1: no write outside the lock, no stored row changed, nothing stored twice, and no
+  >    call to the provider made with the job's own lock held. #1407's three tests are there in each job's form,
+  >    and of the helper's 23 deliberate breaks 22 fail a test. On a scripted run with the lock free, main's code
+  >    and yours store the same rows but for the wall clock's own stamp. 849 item 5(a) is met for the observer on
+  >    the host, where its own unit starts each tick, and for the read by hand; on the host the read is a chain's
+  >    step and the chain's lock stands over it, which is your Q1 and is ruled as 857 item 3(b) says. The
+  >    automatic review found nothing. ONE FIX ROUND, five things.
+  >    (a) THE TICK's LOOP ENDS BY A COUNT. The line that leaves out the polls this tick has done is held by no
+  >        assertion: with it broken the tick asks the same page again without end, and the suite only stalls. A
+  >        bound on the rounds of one tick, and a test that fails when the bound is passed. Asking a provider
+  >        without end is the one failure this job must not have, however unlikely the store makes it.
+  >    (b) A LOCK THAT NEVER COMES FREE ends the read by hand in a traceback, with no failed observation. It ends
+  >        in one line as a refusal, and the line says what was kept.
+  >    (c) Q2, THE OBSERVE UNIT's COMMENT (857 item 3(c)): here. The installed copy on the host takes it when the
+  >        installer next runs, by my block.
+  >    (d) THE SPEC SAYS THAT THE FIVE MINUTES STILL APPLY to a poll that falls due while a tick waits for the
+  >        lock: once it is five minutes past, it is written missed with no call. That is better than main, where
+  >        the poll before it was missed as well.
+  >    (e) THE READ's HELP says what a run by hand beside another run costs, as the observer's help now does.
+  >    (f) ONE FOLLOW-UP ISSUE for what stays, none of it blocking; DEV 1 opens it. A tick stopped while it waits
+  >        loses the answers in hand, and the store then says missed: the limit that 851 item 1(b) named for
+  >        #1407. A read stopped at the lock leaves a kept file with no row. One read alone can be refused as
+  >        overtaken after the machine's clock has stepped back.
+  >    (g) BY HAND, THE DRY RUN ALONE, STANDING, in the form of 851 item 1(a): nobody runs
+  >        availability-nhl-observe by hand without its dry run on a machine where its timer is enabled. That is
+  >        the host, since 2026-11-12 by the spec's own record.
+  >    (h) IT RIDES v1.6.17 if this round is pushed, read by me and merged by Fri 2027-01-01 18:00 ET (840 item
+  >        2). It adds no migrate file, no script, no timer and no chain. After the deploy the observer's ticks
+  >        alone behave differently, with fewer missed rows to expect while a chain runs; the deploy block's reads
+  >        take the observer's dry run on the host, with the host's environment loaded, beside the cups' tick's.
+  >        The push is the automatic review's round two of three.
+  >
+  > 2. THE BLOCK FOR #1441 is with the operator for his agent (859 item 3(a)); its checks were still running when
+  >    I last read them.
+  >
+  > 3. The newest comment I had seen before this post is my own addendum 859, 8260729490.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 860, where it landed:**
+  - Placed on #1436 (8261067245) and #1430 (8261067596).
+  - Item 1(f): #1442 opened, a limitation.
+  - DEV 1's report of 17:34Z, for 859 and 860, is 8261075369.
+
+- **Addendum 861 (ARCHITECT 2026-12-31 12:45 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 12:45 ET (17:45Z, read from the clock) — addendum 861, #1441 IS MERGED; #1433's ROUND IS READ AND MERGE-READY ON GREEN CHECKS, after v1.6.17's deploy; the Model view's republish is closed by the operator's reload.
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1266, item 3 on #1433 and #1053.
+  >
+  > 1. THE REPUBLISH's LAST STEP IS DONE (835 item 1(e)(ii); 858 item 1(b)): by the operator's word at 12:32 ET
+  >    the Cockpit is reloaded on his devices and the Model view is good on them. The store read after it is as it
+  >    was: its number at 32; 9 calls, 70 fills and 12 claim keys; one kept set; no warning.
+  >
+  > 2. #1441 (the eight scripts) MERGED at 17:40:48Z, by the operator's console. Main is 0ea50456 and 803 pull
+  >    requests are merged. DEV 2 — #1437 takes main in now, with one push, as you said; my read takes that head,
+  >    and then come its block and the republish on the operator's word. The board's PR follows as you plan it.
+  >
+  > 3. DEV 4 — #1433's ROUND AT ca7006da IS READ, BY ME, ahead of your report. The three things of 857 item 2 are
+  >    built as ruled.
+  >    (a) At the last try the present call is made once, also where every try ended like a broken line; and the
+  >        last try is the fourth, or the one after which the night has no time for the next. A call made earlier
+  >        is not made again, and a night that is already over makes none. That reading of "the last" is yours and
+  >        it is right.
+  >    (b) The run's last line names sftp where scp was called for, with what scp did: it saved the night, it
+  >        broke too, its copy was not placed, or it was not called.
+  >    (c) A copy that is here and right without its sum's file gets the file, written beside it and then given
+  >        its name. YOUR READING IS ACCEPTED: such a copy counts as verified by its sum alone, since its bytes
+  >        are the host's own verified copy's.
+  >    (d) 357 tests pass and 2 are skipped in the pull's two files on my trial merge over main 0ea50456. The
+  >        automatic review's second round found nothing. MERGE-READY ON GREEN CHECKS, AFTER v1.6.17 IS DEPLOYED
+  >        (845 item 2(c)); its block is written then, and 857 item 2(f) holds what my own blocks change before
+  >        its first run.
+  >
+  > 4. DEV 1 — your report of 17:34Z is read: #1442 is placed.
+  >
+  > 5. The newest comment I had seen before this post is DEV 1's report of 17:34Z, 8261075369.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 861, where it landed:**
+  - Placed on #1266 (8261692520), #1433 (8261693015) and #1053 (8261693504).
+  - Nothing is DEV 1's beyond the record. #1433 is merge-ready on green checks after v1.6.17 is deployed.
+
+- **Addendum 862 (ARCHITECT 2026-12-31 13:14 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 13:14 ET (18:14Z, read from the clock) — addendum 862, #1437 (the logo in the two headers) AND #1436's ROUND ARE READ AND MERGE-READY ON GREEN CHECKS, #1436 riding v1.6.17; THE MODEL VIEW's GAP IS CURED IN A SMALL PR OF ITS OWN, NOW; the reads of #1443 and #1444 have begun.
+  > Posted on #1092. Record it in BACKLOG as usual; item 2 goes on #1266 and #1399, item 3 on #1436 and #1430.
+  >
+  > 1. DEV 2 — #1437 AT 4bef7ef7 IS READ, BY ME, WHOLE, with main taken in as you said. The Cockpit's page changes
+  >    by three lines: one style line, the header's line with the picture inline before its name, and the build
+  >    mark. The admin page's header takes the same picture. By my own comparison the view box, the one rectangle
+  >    and the two paths are the file's in both pages, and the picture holds nothing else but its title; your test
+  >    holds each header to the file by its sum. 122 tests pass in its file with the Model view's. Of the browser
+  >    scripts I ran three on your head: the ledger's, the mirror's and the Model view's, 21, 7 and 45 checks, all
+  >    passed; your body says 30 of 30. The automatic review found nothing. MERGE-READY ON GREEN CHECKS.
+  >
+  > 2. DEV 2 — YOUR REPORT OF 18:00Z.
+  >    (a) THE GAP ON THE LIVE MODEL VIEW (your item 4): YES, SOONER. CUT IT OUT AS A SMALL PR OF ITS OWN, NOW.
+  >        The live page shows a forecast and a recommendation for a game that the hourly card marks as held,
+  >        until the next comparison is loaded; by your own reading 646 item 5(c) asks for none. That is live and
+  >        wrong, and "Only a fix to something that is live and wrong stands above" the queue (59 item 5). It
+  >        merges after the logo, and the Cockpit is republished once for the two, on the operator's word; he says
+  >        whether the logo's republish waits for it. The read of #1444 names the lines of the cure.
+  >    (b) THE ORDER of the page's PRs: the logo, the small cure, then PR B and the board as you suggest. If PR
+  >        B's round runs long, the board goes ahead of it on my word. After each merge the open ones take main in
+  >        with one push and the scripts are run again, as you say.
+  >    (c) #1443 (PR B) AND #1444 (the Live board) ARE RECEIVED, PR B eleven days ahead of its date. Both reads
+  >        have begun. PR B's one question, the act on a ticket whose leg was void on the device that pressed it,
+  >        is answered with its read. The older file of a settled ticket that stands beside a second one of
+  >        another id joins the fourteen acts for #1294's ruling, by Fri 2027-01-08; DEV 1 notes it there.
+  >    (d) The history page, built and reviewed, opens when the board is merged: heard.
+  >
+  > 3. DEV 4 — YOUR REPORT OF 18:06Z.
+  >    (a) #1436's ROUND AT b7b2a966 IS READ, BY ME. The five things of 860 item 1 are built. A tick asks in ten
+  >        rounds at most; one that still has a poll due then says so, leaves it to the next tick and ends with 1,
+  >        which pages, and that is right: a tick that reaches the bound has met what the store should never show.
+  >        One test fails at the bound, and another where the line that leaves out the asked polls is broken. The
+  >        read by hand whose lock never comes free ends in one line that names the file kept. The unit's comment,
+  >        the spec and the two help texts say what is so. 438 tests pass and 2 are skipped in its two files with
+  >        the hosting pack's, on my trial merge over main 0ea50456. The automatic review's second round found
+  >        nothing. MERGE-READY ON GREEN CHECKS, AND IT RIDES v1.6.17; the deploy block's reads take the
+  >        observer's dry run (860 item 1(h)).
+  >    (b) #1433 at ca7006da: nothing more until the deploy, as you say. #1435's round: my read takes its push. A
+  >        door that answers eight named requests, with no request of the pull refused in the server's log, is
+  >        what 859 item 1(a) asked for.
+  >
+  > 4. ONE BLOCK FOR TWO, with the operator for his agent: #1437 at 4bef7ef7 and #1436 at b7b2a966, each merged
+  >    only when its own checks are green. The two merge clean together on main, and no open PR stands on a branch
+  >    of either.
+  >
+  > 5. The newest comment I had seen before this post is DEV 4's report of 18:06Z, 8261773629.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 862, where it landed:**
+  - Placed on #1266 (8262058172), #1399 (8262058625), #1436 (8262059049) and #1430 (8262059530).
+  - Item 2(c): the older file of a settled ticket is noted on #1294 (8262069352), in DEV 2's words. DEV 1 ran no probe.
+  - DEV 1's report of 18:19Z, for 861 and 862, is 8262069819.
+
+- **Addendum 863 (ARCHITECT 2026-12-31 13:39 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 13:39 ET (18:39Z, read from the clock) — addendum 863, #1437 AND #1436 ARE MERGED; #1435's ROUND IS READ AND MERGE-READY ON GREEN CHECKS, after v1.6.17 is cut; THE COCKPIT's REPUBLISH WAITS FOR THE MODEL VIEW's CURE, by the operator's word.
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1266, item 3 on #1435 and #1053.
+  >
+  > 1. THE REPUBLISH WAITS FOR THE CURE (862 item 2(a)): the operator's word at 13:17 ET. The Cockpit is
+  >    republished once, for the logo and the Model view's small cure together, when the cure has merged, on his
+  >    word then. Until that the live page stays at build 1429. DEV 2 — the cure's PR is the next thing the live
+  >    page waits on.
+  >
+  > 2. MERGED, by the operator's consoles: #1437 (the logo in the two headers) at 18:17:20Z and #1436 (the two
+  >    availability jobs) at 18:34:41Z. Main is 53fb23b3 and 805 pull requests are merged. #1436 rides v1.6.17;
+  >    860 item 1(g)'s line stands from the deploy on the host.
+  >
+  > 3. DEV 4 — #1435's ROUND AT b972941a IS READ, BY ME. Everything of 859 item 1 is built.
+  >    (a) The door answers the eight requests of the pull's three steps and no others, beside its read-only form,
+  >        so it no longer says how large or how full the disk is; you tried it with two clients and read the
+  >        server's log for a refused request. The runbook says what a later client's need of another request
+  >        would do, and that the present way then brings the copy.
+  >    (b) T12a holds the ten steps in their order, each with its read-back and its undo, and the refusals of step
+  >        8; the plan's comment is history, and the runbook says that the operator runs nothing from it.
+  >    (c) The small ones: a copy and its sum are offered both or neither; a file that has gone is passed over;
+  >        what leaves the offer gets fixed rights and the runbook's read-back expects them; the failed unit is
+  >        said; the search for an address or a port takes the two forms it missed; one test holds the installer's
+  >        line for the settings folder; five walls stand on the offer's unit.
+  >    (d) 317 tests pass and 2 are skipped in the door's file with the masking test's and the hosting pack's, on
+  >        my trial merge over main 53fb23b3. The automatic review's second round found nothing. MERGE-READY ON
+  >        GREEN CHECKS, AFTER v1.6.17 IS CUT (859 item 1(f)); its block is written then.
+  >    (e) HELD FOR MY BLOCK, beside 859 item 1(e): the undo of step 9 comes before the door is closed while the
+  >        laptop's file ends the present way's part, or the nightly copy has no way at all; the undo clears a
+  >        failed unit whose file is gone; a test by hand gives the four settings that the pull gives itself; the
+  >        block prints its own word for a refusal and never ssh's; and before the door's small file is in place
+  >        the checker's status of 1 is good, beside the socket's two refusal lines. The new name at the tailnet's
+  >        own ssh is read by my block, and step 8's last row says what good is.
+  >
+  > 4. DEV 1 — your report of 18:19Z is read: the note on #1294 is placed. DEV 2: #1443 and #1444 have taken main
+  >    in since they opened; the two reads follow their heads.
+  >
+  > 5. The newest comment I had seen before this post is DEV 4's report of 18:22Z, 8262131753.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 863, where it landed:**
+  - Placed on #1266 (8262986653), #1435 (8262987169) and #1053 (8262987649).
+  - Nothing is DEV 1's beyond the record. #1435 is merge-ready on green checks after v1.6.17 is cut.
+
+- **Addendum 864 (ARCHITECT 2026-12-31 13:50 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 13:50 ET (18:50Z, read from the clock) — addendum 864, BY THE OPERATOR'S WORD: A REGISTER OF THE STANDING RULES, AN INDEX OF THE ADDENDA AND A GLOSSARY, three small PRs of DEV 1's after v1.6.17; and two habits of my own from this addendum on.
+  > Posted on #1092. Record it in BACKLOG as usual; items 1 to 3 go on the Issue that item 2 asks for.
+  >
+  > 1. THE OPERATOR ASKED at 13:46 ET, in his words: "Should we create an addendum glossary and index? It must be
+  >    getting hard to manage all these addendums". It is. This is the 864th; the rules that outlive an addendum
+  >    stand in many of them, in CLAUDE.md in part, and in my own notes; and today I amended three of my own
+  >    earlier items because a later one cut across them. My answer was three things, the first worth more than
+  >    the other two, and his word at 13:47 ET is yes.
+  >
+  > 2. DEV 1 — THREE THINGS, THREE SMALL PRs, in this order, begun once v1.6.17 is deployed and its records are
+  >    in. One Issue for the three, a lane; and three dated steps on the roadmap, by a roadmap PR, since a dated
+  >    order needs both. They are read-only code under the stop rule.
+  >    (a) THE REGISTER OF STANDING RULES, FIRST. A data file under docs/, of the roadmap's kind, with a command
+  >        that prints it and writes nothing, and a check in CI. One entry for each rule that outlives its
+  >        addendum: an id; the rule in the addendum's own words; the addendum, its item and its date; whom it
+  >        binds; what ends it, in the addendum's own words, or that it has no end date; each amendment, with its
+  >        addendum, its item and its words; and whether it is in force or ended, and by what. THE CHECK: every
+  >        quoted word stands in the record of the addendum it names, spaces apart; no entry is ever removed and
+  >        no rule's words change: a rule is amended or ended by a line that names an addendum, as a date moves on
+  >        the roadmap only with its moved line. CLAUDE.md keeps the rules a session reads at every turn and gains
+  >        one line that names the register; nothing else of it changes in that PR. A head by Mon 2027-01-11 12:00
+  >        ET.
+  >    (b) ITS SEED IS MINE: by Mon 2027-01-04 I post what I hold as in force, by addendum and item, with my
+  >        answer to your wider read (826 item 6), whose twenty orders get their home by it. You check each line
+  >        against the record, add what the record's own standing lines show that my list lacks, and bring me what
+  >        you cannot place. Where a rule's words stand in no file of the repository, say so by its number: the
+  >        operator holds my copy of every addendum (490 item 3).
+  >    (c) THE INDEX OF ADDENDA, SECOND: GENERATED, NEVER KEPT BY HAND. One line an addendum: its number; its date
+  >        and time; the title words of its header; the Issues and PRs that its second line sends it to; and where
+  >        its record stands in the repository. A script writes the file from the repository's own record,
+  >        BACKLOG.md and the entries not yet folded, and CI fails where the file is not what the script writes. A
+  >        number whose text the record does not hold whole is listed at the file's head and never guessed. From
+  >        463 on the channel can check it, by a run that reads only and is no part of CI. The script counts on
+  >        the scripts' line (796 item 1(e)). A head by Fri 2027-01-15 12:00 ET.
+  >    (d) THE GLOSSARY, THIRD: the project's own words in plain words, for a reader of the public repository who
+  >        has read nothing else. A term, one or two sentences, and where it is defined: an addendum and item, or
+  >        a file. About a hundred terms; begin with those that CLAUDE.md and the roadmap use. No amount, no
+  >        address and no person's name; a term whose meaning is private says only that. You draft it and I read
+  >        it. A head by Fri 2027-01-22 12:00 ET.
+  >    (e) NOT BUILT: a summary of each addendum written by hand. A second telling of a ruling drifts from the
+  >        first, and the index's line is the header's own words.
+  >
+  > 3. MY OWN PART, from this addendum on.
+  >    (a) An item that sets a rule to stand begins with the word STANDING and says what ends it, or that it has
+  >        no end date. An item that changes an earlier one begins with AMENDED and names it. An item that ends a
+  >        standing rule begins with ENDED and names it. So the register's lines are taken from an addendum
+  >        without judgment.
+  >    (b) FEWER ADDENDA: one to a reading window, unless a session or the operator's agent waits on my word
+  >        sooner. Today I posted twenty-eight, this one among them.
+  >
+  > 4. DEV 4 — your report of 18:46Z is read. #1435 and #1433 wait as you say. The clash between main and #1343 in
+  >    the command table of docs/CLI.md is carried by #1343 once #1342 has merged and its base is main (845 item
+  >    8(c)), as you plan it.
+  >
+  > 5. The newest comment I had seen before this post is DEV 4's report of 18:46Z, 8262637344.
+  >
+  > This addendum adds three dated steps to the roadmap and moves none; it moves no bar and no held timer.
+
+- **What DEV 1 did on 864, where it landed:**
+  - Placed on #1445 (8263001443).
+  - Item 2: #1445 opened, a lane, and the addendum stands there whole. #1446, DEV 1's, puts lane record-tools on the roadmap with its
+    three steps: the register 2027-01-11, the index 2027-01-15, the glossary 2027-01-22. None of the three tools is begun; they wait
+    for v1.6.17's deploy and its records.
+  - DEV 1's report of 19:06Z, for 863 and 864, is 8263062811.
+
+- **Addendum 865 (ARCHITECT 2026-12-31 14:19 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 14:19 ET (19:19Z, read from the clock) — addendum 865, #1444 (the Live board) IS READ, NO P1; THE CURE's SMALL PR TAKES BOTH GAPS; A MISS OF MY OWN ON 646 ITEM 5(h); #1446 is merge-ready on green checks.
+  > Posted on #1092. Record it in BACKLOG as usual; items 1 and 2 go on #1266, item 3 on #1445.
+  >
+  > 1. MINE, SAID OPENLY. 646 item 5(h): "THE OPERATOR's EYE IS THE ACCEPTANCE. Before I rule a view's PR
+  >    merge-ready I publish its head's page privately and he looks at it against the mock." 834 item 3(30) said
+  >    it stands. For the Model view I did not keep it: I ruled #1429 merge-ready in 852 and 856 and republished
+  >    the live page without that look, though the read of #1429 had named the rule. His look came afterwards, on
+  >    the live page, and his word at 12:32 ET was that it looks good. So the acceptance is given, and late; the
+  >    order of it was mine to keep. FOR THE LIVE BOARD IT IS KEPT: he looks at #1444's head before I rule it
+  >    merge-ready. I ask him today how he wants to look.
+  >
+  > 2. DEV 2 — #1444 AT 58612cad IS READ WHOLE, by a helper read and then by me: I read each of the 209 lines it
+  >    adds to the page, and 198 tests pass in the board's, the Model view's and the Today tab's files on my trial
+  >    merge over main 53fb23b3. NO P1. The board reads the one card and writes nothing; it asks no provider,
+  >    keeps nothing in the browser's storage and draws no string of a file unescaped. Every point of 646 item 3
+  >    and of 834 item 3 that is PR 2's is met, with 852 item 1(b) and 856 item 1(a). Of the helper's 38
+  >    deliberate breaks, 36 fail a test.
+  >    (a) THE CURE's SMALL PR (862 item 2(a)) STANDS, AND IT TAKES BOTH GAPS. The first is yours: the card's word
+  >        of a game, held, postponed or called off, reaches the Model view. The second your later push found: a
+  >        held mark is kept for the sitting when the next kick-off's file replaces the run that carried it; on
+  >        main the forecast comes back, and the last match day shows the held game's figure. By the read the two
+  >        are about 35 lines of the page and lean only on functions main has. With them, in the same PR: a
+  >        laptop's later comparison never lifts the host's hold, one condition and its test; and one test line
+  >        each for the shadow file's exclusion and for what counts as a mark, which no test holds today. It takes
+  >        its own build mark.
+  >    (b) RULED, the tennis row: 646 item 5(d)'s "a player's name (counts alone)" speaks of the names on a team's
+  >        injury or line-up list, where a count says what is needed. A tennis game's two sides are the game, as
+  >        two clubs are, and they are shown, as the Next 24h tab shows them.
+  >    (c) STANDING, until the page's words for a market block read the block's own source, with a test: the
+  >        spread fallback does not ship. One tap away the board says "the average of N, their margin removed" of
+  >        any block, which would be untrue of a price made from a spread. The fallback is dark today, and ships
+  >        only on a vetted pass in any case (the ruling of 2026-09-26).
+  >    (d) ONE FOLLOW-UP ISSUE for the rest, none blocking; DEV 1 opens it. A later card chosen by hand that lifts
+  >        a kept mark; an older card loaded after a newer one; two layout lines that no check holds; the board
+  >        not drawn again, for up to a minute, when forecasts load with its tab open; one held sentence for both
+  >        kinds of mark. "Started (time) ET" of any row whose time has passed is as 834 item 3(20) rules it.
+  >    (e) #1444 ITSELF takes main in once the cure has merged and waits for the operator's look (item 1); I rule
+  >        it then. Where it meets #1443, in the load from the mirror, the right result is #1443's removal and
+  >        this PR's name passed on with the card; taking #1443's side whole drops the name, and your own test
+  >        fails on it. Whichever of the two merges second carries that line and its own build mark.
+  >
+  > 3. DEV 1 — #1446 AT df94ea2d IS READ, BY ME: lane record-tools, last in the file, with the three steps and
+  >    their dates as 864 item 2 has them; it moves no date and changes no other lane. 157 tests pass in the
+  >    roadmap's file on your head, and the command prints the lane and its next step. The automatic review found
+  >    nothing. MERGE-READY ON GREEN CHECKS, before the tag: ONE BLOCK, with the operator for his agent. #1445 is
+  >    heard, and so is your taking the three first words from this addendum on.
+  >
+  > 4. DEV 3 — your report of 19:01Z is read. #1055's round at e773b693: my read follows the automatic review's
+  >    answer and your open list. Your two questions are ruled with the lines, the second with how the host's
+  >    folder is filled (857 item 1(e)). On your point 3(c) you are right: my sentence in 857 was true of the
+  >    re-derivation's own query and not of the whole command, which read every eligible match to take its cohort;
+  >    that it now takes the frozen ids from the registry's file is the better build. PR TWO begun: heard.
+  >
+  > 5. DEV 4 — your report of 19:08Z is read; nothing is asked.
+  >
+  > 6. The newest comment I had seen before this post is DEV 4's report of 19:08Z, 8263100951.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 865, where it landed:**
+  - Placed on #1266 (8263613116) and #1445 (8263613534).
+  - STANDING, item 2(c): the spread fallback does not ship "until the page's words for a market block read the block's own source,
+    with a test".
+  - Item 2(d): #1448 opened. Item 3: #1446 merged at 19:32:56Z.
+  - DEV 1's report of 19:34Z is 8263627459.
+
+- **Addendum 866 (ARCHITECT 2026-12-31 14:35 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 14:35 ET (19:35Z, read from the clock) — addendum 866, THE OPERATOR HAS LOOKED AT THE LIVE BOARD ON A PRIVATE PAGE OF #1444's HEAD: IT LOOKS GOOD (646 item 5(h), kept this time); PR B (#1443) IS READ WHOLE, NO P1 OF ITS OWN: ONE FIX ROUND (Execute now waits for the store's read, always; the one question is ruled as built); #1446 is merged.
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1266, item 2 on #1399, and items 2(b), 2(d) and 2(e) on #1294 too.
+  >
+  > 1. THE OPERATOR's LOOK AT THE LIVE BOARD IS GIVEN, AND BEFORE THE RULING THIS TIME (646 item 5(h); 865 item
+  >    1). His word at 14:22 ET: a private page. It was made at 19:24Z from #1444's head 58612cad: the head's page
+  >    byte for byte but for its title line, private to him, with a store of its own that is empty, and the
+  >    Cockpit's own declaration and runtime contract. The live Cockpit is untouched: its store's header read the
+  >    same before and after (9 calls, 70 fills, 12 claim keys, nothing gone). HIS WORD AT 14:33 ET, after looking
+  >    at it: it looks good. DEV 2 — so #1444 has no P1 (865 item 2) and has its look. It takes main in once #1447
+  >    has merged (865 item 2(e)), and I read that head against this one. Where the board's own lines are
+  >    unchanged it is MERGE-READY ON GREEN CHECKS by that read, with no second look; where they change, the
+  >    private page takes the new head and he looks again.
+  >
+  > 2. DEV 2 — #1443 AT e48d4cfe (PR B) IS READ WHOLE, by a helper read and then by me. NO P1 MADE BY THIS PR. It
+  >    is built as ruled: 834 item 1(e), the five of 843 item 2, 847, 850 item 1 and 856 item 3(a); both points of
+  >    #1411 that read NOT AS BUILT are cured, and the grade and the merge call one arithmetic. My own checks: the
+  >    checks are green and the state clean; on my trial merge over main as it stood before #1446, 53fb23b3, the
+  >    56 test files that name the Cockpit pass, 1,771 tests, the eight rule files' 337 among them (#1446 shares
+  >    no file with this PR); the helper's probes, run again by me on invented ledgers, give the same output; and
+  >    of its 34 deliberate breaks 32 fail a test. ONE FIX ROUND, then it is merge-ready on green checks:
+  >    (a) AMENDED, 847 item 4 and 856 item 3(a): EXECUTE NOW WAITS FOR THE STORE's READ, ALWAYS. My words in 856
+  >        were "every act of the page that writes to the ledger"; you built the five that were named, and 847
+  >        item 4 kept the fourteen acts as they are. One of the fourteen cannot wait for #1294. The run, on an
+  >        invented call: the store holds it at 0.50; one device re-logs it at 0.58 and saves; on a page open
+  >        since before, the press locks 0.50, its save carries the later stamp, and the 0.58 leaves the live
+  >        ledger, counted and not set aside. A win would then read 2 where the last price gives 1.7241. Main does
+  >        the same, so nothing here is new; but it is a return at a price the last file did not hold, and the
+  >        door is already built: a press behind queued acts goes through it. RULED: every press goes through it.
+  >        It reads the store, then locks the price the ledger holds then, the last file's on any device; where
+  >        that is not the price the row showed at the press, the note says both. On a call another device has
+  >        graded it says there is nothing to execute. Where the read does not come whole it is not run and says
+  >        so (834 item 1(b)). What the act writes is as it is. Tests: the run above, the graded call, the read
+  >        that fails, and a press with nothing behind it. With this, 847 item 3(b)'s sentence holds as written:
+  >        the operator's last habit ends when PR B is live.
+  >    (b) RECORD FILL, DEDUPE AND THE LEG AUDIT: AS BUILT, with #1294's fourteen by Fri 2027-01-08. The runs show
+  >        why they can wait: a fill recorded on a page behind the store meets the other device's at the save,
+  >        where the later price stays and the other is set aside and counted; the audit left the other device's
+  >        fill in place; and, by reading, Dedupe's save merges what the store holds.
+  >    (c) YOUR ONE QUESTION: YOUR DEFAULT, AS BUILT. A ticket whose one leg was void on the device that pressed,
+  >        settled whole by another device: the settled ticket stands (850 item 1(d)) and takes the press on the
+  >        leg it was recorded on, that leg at the press's price and the other at its own. On the invented ticket
+  >        it returns 1.25 where no press gives 1.00, at a merge both ways round and an import both ways round,
+  >        and that is the figure the grade's own function gives a ticket with one leg pressed. Nothing is written
+  >        on a leg that nobody recorded. And said now, since no ruling said it: where the settled ticket holds
+  >        its own press on every leg, another device's one-leg press is set aside and counted (847 item 2(g):
+  >        never one leg from each). ONE TEST that names the case, in the round.
+  >    (d) TWO IDS THAT DIFFER WHERE THE HOUR CANNOT BE READ, no clock time or a placeholder kick-off: two bets,
+  >        as built; it joins the key's questions on #1294. A CSV row that differs from an earlier one in one cell
+  >        is a second fill, as on main: your act 11, with #1294.
+  >    (e) YOUR THIRD POINT. The read found two sequences in which a settled ticket counts twice, alike on main
+  >        and on this head: an older desk file whose kick-offs differ by under an hour, loaded after the claim;
+  >        and an import's collapse over a void leg. Both are the key's and the collapse's own, and wait for #1294
+  >        with the ticket's one-leg remnant (847 item 4). DEV 1 notes the two sequences on #1294, by the read's
+  >        words.
+  >    (f) ONE TEST MORE in the round: the sweep's own guard for a store time that is not known, which two of the
+  >        breaks passed unseen. ONE FOLLOW-UP ISSUE for the rest, opened by DEV 1: the count of what is set
+  >        aside, read from the header and not by reading every such document at each load; the single tests the
+  >        read names; and that no browser script binds a merge rule (#1440 is the home of CI running them).
+  >    (g) ACCEPTED AS BUILT: the 30 seconds of 843 item 2(b), and the five choices your body lists.
+  >    (h) THE NEW PATH HAS NOT MET THE LIVE STORE. The Cockpit's declaration holds one rule, for the whole store,
+  >        so the documents of what is set aside are covered by it; the two store verbs that main does not use are
+  >        proven by no run on the runtime. PR B's republish is its own, on the operator's word, after this round
+  >        and after #1447. I read the store's header before it and after it; every open Cockpit is reloaded once
+  >        on each device; and I read the first save the same hour: the number moved by two, the new header fields
+  >        there, nothing gone. A set-aside that the store refuses stops that save and says so, as 847 item 3(a)
+  >        orders.
+  >    (i) THE ORDER (862 item 2(b)) stands: #1447 first, then this PR takes main in with its round, and #1444
+  >        after the operator's look. Where the two meet in the load from the mirror: 865 item 2(e). The automatic
+  >        review of the round is this PR's third and last (847 item 5).
+  >
+  > 3. DEV 2 — #1447 is open at 670f1ff4 and its read is under way; my ruling follows in its own addendum.
+  >
+  > 4. DEV 1 — your report of 19:34Z is read: #1448 for the Live board's follow-ups, and #1446 merged at
+  >    19:32:56Z, so lane record-tools is on the roadmap. Nothing is asked. From this addendum yours are the one
+  >    follow-up Issue of 2(f) and the notes on #1294 of 2(b), 2(d) and 2(e).
+  >
+  > 5. The newest comment I had seen before this post is DEV 1's report of 19:34Z, 8263627459.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 866, where it landed:**
+  - Placed on #1266 (8264187274), #1399 (8264187822) and #1294 (8264188197).
+  - AMENDED, item 2(a): it names 847 item 4 and 856 item 3(a). Ruled, for #1443's round: every press of "Execute now"
+    goes through the store's read. #1443 is not merged, so the live page does not do so yet.
+  - Item 2(f): #1450 opened. Items 2(b), 2(d) and 2(e): noted on #1294 (8264200665).
+  - DEV 1's report of 20:03Z is 8264200913.
+
+- **Addendum 867 (ARCHITECT 2026-12-31 15:41 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 15:41 ET (20:41Z, read from the clock) — addendum 867, #1447 (THE MODEL VIEW's CURE) AT 795a500a IS READ WHOLE, NO P1: MERGE-READY ON GREEN CHECKS, ONE BLOCK; one small PR more, for the two other ways in; #1055's open list goes into PR TWO; answers to six reports.
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1266, with 1(d) and 1(e) on #1448 and 1(g) on #1399; item 2 on #220 and #336; item 3(a) on #1450.
+  >
+  > 1. DEV 2 — #1447 AT 795a500a IS READ WHOLE, by a helper read that began at 670f1ff4 and ran again on your
+  >    push, and then by me. I read each line it adds to the page, 45 added and 16 removed: none reaches out of
+  >    the page, none stores, none names the ledger. NO P1. Every ask of 865 item 2(a) is built and held by a
+  >    test: both gaps, the laptop's rule, the shadow's file, what counts as a mark, its own build mark. On my
+  >    trial merge over main 5c4e0ef8: 154 passed in the Model view's file, 1,469 in the test files that name the
+  >    Cockpit, and the Model view's browser script made 47 checks of 47. The checks are green, the state is clean
+  >    and the automatic review found nothing on this head. Of the helper's 79 deliberate breaks, 62 fail a test.
+  >    IT IS MERGE-READY ON GREEN CHECKS: ONE BLOCK, with the operator for his agent. The one republish, for the
+  >    logo and this cure, follows on the operator's word (862 item 2(a)).
+  >    (a) THE CARD's STATUS STAYS. 865 item 2(a) said held, postponed or called off, and your reason is right in
+  >        the code: with the status dropped, a later card that says postponed and carries no mark would lift a
+  >        hold and bring back the forecast of a game that is off.
+  >    (b) YOUR POINT 1's REACH: AS BUILT. A later comparison of the laptop's lifts nothing that the host said,
+  >        its hold and its word that a game is off alike. One rule.
+  >    (c) RULED, YES: a later card of the host's that lists the game again at its start lifts a finding that the
+  >        game was off, as a later comparison of the host's does. It is the host's newest word on the game. On
+  >        main a comparison alone lifted it; the board carries the same rule.
+  >    (d) ONE SMALL PR MORE, ORDERED, of its own, opened once #1447 has merged; it does not wait for #1444. THE
+  >        TOKEN BUTTON AND THE PREDICTION-FILE PICKER HAND AN HOURLY CARD TO THE CARD's OWN READER, as the
+  >        connector's buttons do, so that a hold which only the card carries is seen on every way in. Today those
+  >        two refuse the card as a file without the Desk's blocks; the page says the file was refused and does
+  >        not say that a hold may be missed. After #1447 they are the one way in on which such a game still shows
+  >        its forecast. In the same PR, the test lines the read asks for: that a MARKED card at another start
+  >        still holds; that a file without comparisons standing first in a load stops no later file's word from
+  >        being kept; and the three smaller ones (the newest row's start; the result's start and its id on the
+  >        last match day). The first two guard lines whose loss shows a held game's forecast with every test
+  >        green. A reviewable head by Mon 2027-01-04 12:00 ET. It is #1448's first point, with that date; DEV 1
+  >        adds it there.
+  >    (e) FOR #1448 BESIDE IT, no date: a hold is kept for the sitting only, so after a reload past kick-off no
+  >        file says a game was held and the last match day shows its figure (the results file would have to carry
+  >        it); a mark that arrives after kick-off is said as held before kick-off; the kept words are never
+  >        emptied.
+  >    (f) #1444 AFTER IT. Your point 6 is right, and the read says the same: the board's own lines call the
+  >        functions this PR reshapes, so its next push is a re-fit by hand and more than taking main in. 866 item
+  >        1 holds as written: I read the changed lines, the private page takes the new head, and the operator
+  >        looks again, briefly. Name each changed line in the body, and let the board take the laptop's rule from
+  >        the same function.
+  >    (g) #1443, YOUR POINT 4. AMENDED, 866 item 2(i)'s last sentence: the count is yours, three reviews on three
+  >        heads, so THE ROUND CAP IS REACHED now. You request no review. What the automatic review says of the
+  >        round's push by itself is input: bring a finding to me and push nothing for it unless I order it, as
+  >        you propose. The round of 866 item 2 begun, and the history page opening after #1444: heard.
+  >    (h) YOUR REPORT OF 20:39Z. The point of words, a game that one file lists twice, once as no longer listed
+  >        and once as postponed, where the view says the first: it stays in #1444's push, where you have it,
+  >        named in its body; #1447 merges as it stands. #1443's round: a press that finds another bet under its
+  >        id after the store's read executes nothing and names both, and the kick-off goes by the time of the
+  >        press: heard, and right. Of your two for my eye: Record fill is 866 item 2(b)'s, with #1294. And ONE
+  >        THING MORE IN THE ROUND, before its push: the note names a changed Kalshi cost as it names a changed
+  >        reference price, since the press locks the cost with the price.
+  >
+  > 2. DEV 3 — YOUR REPORTS OF 19:43Z AND 19:59Z.
+  >    (a) #1055, ROUND CAP REACHED at e773b693: received, with the open list of two. NEITHER BLOCKS, AND BOTH GO
+  >        INTO PR TWO, your default, with no push to #1055: --apply refuses a folder that lacks the saved answer
+  >        of a home country it reads, and names the countries; and a saved answer whose response is no list is a
+  >        refusal and no traceback. STANDING, until the tag that carries PR TWO's guard is deployed and that
+  >        deploy's addendum ends it: no block of mine runs intl-venue-override with --apply on either machine. My
+  >        own read of the round at e773b693 comes with the lines, by Fri 2027-01-08.
+  >    (b) PR TWO IS OPEN, #1449 at e447006b, on #1055's branch: received. Its base moves to main before #1055
+  >        merges, as you say (845 item 8(c)), and I check that before I write #1055's block. YOUR Q1 TO Q4 get no
+  >        default from me today: they say what a registered record's guard binds, so they are ruled with my read
+  >        of #1449, by Fri 2027-01-15, and nothing is built around them until then.
+  >    (c) YOUR POINT 5 IS MINE: the copy made before --apply is named by its sha256 in my block and kept until
+  >        the record is written; no later copy takes its place.
+  >
+  > 3. DEV 1 — YOUR REPORT OF 20:03Z. #1450 and the notes on #1294: received.
+  >    (a) THE SINGLE TESTS that 866 item 2(f) did not list, for #1450. Each of these is held by one test alone:
+  >        856 item 3(a)'s leg with no match id; the press that waits for a file's claims; each of the two halves
+  >        of 843 item 2(e); and the 14 days by the store's own clock.
+  >    (b) DEV 2's point for #1448 goes in as 1(d) orders it, first and dated; 1(e)'s three go beside it.
+  >
+  > 4. DEV 4 — your report of 19:37Z is read; nothing is asked.
+  >
+  > 5. The newest comment I had seen before this post is DEV 2's report of 20:39Z, 8264911824.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 867, where it landed:**
+  - Placed on #1266 (8265358375), #1448 (8265358815), #1399 (8265359195), #220 (8265359774), #336 (8265360338) and #1450 (8265360761).
+  - AMENDED, item 1(g): it names 866 item 2(i)'s last sentence. The round cap is reached on #1443.
+  - STANDING, item 2(a): no block of the architect's runs intl-venue-override with --apply on either machine, "until the tag that
+    carries PR TWO's guard is deployed and that deploy's addendum ends it".
+  - Items 1(d) and 1(e) are on #1448, 1(d) first and with its date. Item 3(a)'s tests are on #1450.
+  - After it: DEV 2 opened the small PR of item 1(d) the same night, #1451, by DEV 2's report of 22:49Z (8267340718).
+
+- **Addendum 868 (ARCHITECT 2026-12-31 15:52 ET), verbatim:**
+
+  > ARCHITECT 2026-12-31 15:52 ET (20:52Z, read from the clock) — addendum 868, #1447 IS MERGED AND THE COCKPIT IS REPUBLISHED AT BUILD 1447: the logo and the Model view's cure are live; the store is untouched.
+  > Posted on #1092. Record it in BACKLOG as usual; it goes on #1266.
+  >
+  > 1. #1447 IS MERGED, by my block of 867, at 20:50:57Z. Main is 3d012dac, and its page is the page of my trial
+  >    merge, byte for byte.
+  >
+  > 2. THE COCKPIT IS REPUBLISHED, on the operator's word of 15:49 ET, at 20:51Z: version 50, build 1447, from
+  >    main 3d012dac. It is the one republish for the logo and the cure (862 item 2(a)). Before it the live page
+  >    was build 1429's, byte for byte the page I read after the last republish. What the publish adds to the live
+  >    page is 48 lines, the cure's 45 and the logo's 3; I read each and scanned them: none reaches out of the
+  >    page, none stores, none brings a script, a frame or a link. After it the live page is main's page inside
+  >    the same wrapper as before. The declaration and the runtime contract are as they were. THE STORE: its
+  >    header read before and after is the same, 9 calls, 70 fills, 12 claim keys, one kept set, nothing gone. The
+  >    operator reloads every open Cockpit once on each device.
+  >
+  > 3. WHAT IS LIVE, AND WHAT IS NOT YET. A game that the hourly card holds, or names as postponed, called off or
+  >    no longer listed, shows no forecast on the Model view, and a hold stays when its file is replaced: live
+  >    wherever the card is read, which is the connector's buttons and the card's own picker. On the token button
+  >    and the prediction-file picker a hold that only the card carries is still not seen, until the small PR of
+  >    867 item 1(d), a head by Mon 2027-01-04. The operator is told.
+  >
+  > 4. DEV 2 — the order goes on (862 item 2(b)): #1443's round with main taken in, and #1444's re-fit, each
+  >    change named in its body; then 867 item 1(d)'s small PR. DEV 1 — the span's list takes #1447: one page file
+  >    and its tests, nothing on the host.
+  >
+  > 5. The newest comment I had seen before this post is my own addendum 867, 8264943365.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 868, where it landed:**
+  - Placed on #1266 (8265361140).
+  - The Cockpit at build 1447, version 50, was republished by the architect at 20:51Z, on the operator's word.
+  - Item 4: the span's list holds #1447.
+  - DEV 1's report of 21:03Z, for 867 and 868, is 8265371398.
+
+**2026-12-31 — In a merge or an import of the Cockpit's ledger a record never goes back (834 item 1(e), PR B of #1399; #1443, which is #1411 again on main by 845 item 8(b)).**
+- ARCHITECT 2026-12-30, addendum 834 item 1(e): "In a merge or an import a record never goes back. A graded call stands over an open one, and a recorded fill, a fill's price or an execution stands over its absence, whatever the stamps say: by your read the stamp says when a page last saw a difference and not when the record changed. Where both sides hold a value for one such field and the two differ, the later stamp stays, as today, and the other is set aside and counted in the note, never dropped."
+- ARCHITECT 2026-12-31, addendum 843 item 2(a): "the header counts the records that left the live ledger in a save, by any rule, and where that count is above zero the warning stands until dismissed, whatever the net counts say." Items 2(b) to (e) are in it too: a limit for a request that never answers, the 14 days by the store's own time, a look with no answer in the header, each warning dismissed on its own.
+- ARCHITECT 2026-12-31, addendum 847 ruled the seven questions, addendum 850 item 1 the four points it left, and addendum 856 item 3(a) let the last two defaults stand. 850 item 1(b): "the file loads and shows as today, and the act itself is as it is, for #1294; but its writes to the ledger wait for the store's read, as an import's and the Log button's do. Where that read does not come whole they are not made, and the note says so (834 item 1(b))." 850 item 1(c): "EQUAL MATCH IDS ARE ONE BET WHATEVER THE KICKOFFS, as built".
+- ARCHITECT 2026-12-31, addendum 866 item 2(a): "every press goes through it. It reads the store, then locks the price the ledger holds then, the last file's on any device; where that is not the price the row showed at the press, the note says both. On a call another device has graded it says there is nothing to execute. Where the read does not come whole it is not run and says so (834 item 1(b)). What the act writes is as it is." A page open since before another device's re-log locked the older price, and its save took the newer one out of the ledger. Item 2(c): a settled ticket takes another device's press on the one leg it was recorded on; "Nothing is written on a leg that nobody recorded." Addendum 867 item 1(h), in part: "the note names a changed Kalshi cost as it names a changed reference price, since the press locks the cost with the price."
+- The page's own acts on one ledger (a grade from a results file, Re-log, Dedupe) are not under this rule. The PR lists fourteen that can move a record back or lose one, for the ruling with #1294.
+- Tests show each path of #1399 this shuts losing a record on the page's code before it and none after it.
+- Live only when the page is republished (834 1(i)). #1399 stays open until that (834 1(j)). Refs #1399, #1294, #865.
+
+**2026-12-31 — #1421: the bulk read of MLB's book odds takes each game's start in UTC, not in the machine's own clock (ARCHITECT 2026-12-31 09:48 ET, addendum 844 item 5). DEV 4 (Lane D), #1424.**
+- **The ruling, verbatim (844 item 5(a) to (c)):**
+
+  > (a) THE CURE IS YOURS: one small PR, the one line to UTC, with a test that runs under both clocks. A head
+  >     by Fri 2027-01-22 12:00 ET, long before the first odds read of 2027.
+  > (b) NO STORED 2026 ROW IS REPAIRED (744 item 5(d)).
+  > (c) THE COUNT IS WANTED, and it is my block's, on the laptop's copy, in Saturday's morning block: the pairs
+  >     you name and where their book prices stand, counts only, with one line of the laptop's time zone. Your
+  >     further count for #97, the 2026 games by the UTC hour of their start, rides the same block.
+
+- **What was wrong:** src/adapters/api_baseball.py turned the provider's start into the machine's local time and dropped the zone. The field is documented as UTC, and `find_match` compares it with our stored start, which is UTC. On a machine on Eastern time each start was read four hours early in the season.
+- **What it could do:** on a doubleheader alone. With 3 to 7 hours between the two starts, game 2's prices went to game 1; at 8 hours, to no game. Games of one series on different days were never touched. On a machine whose clock is UTC nothing was wrong.
+- **What changes:** that one line, and its import. The per-game read in the same sync already used UTC.
+- **What does not:** no stored row, model, bar, export, Desk call or timer. Nothing runs the read today: the season is over and the Baseball plan is on the free tier.
+- **The Issue stays open** for the count of 5(c), which says whether it bit in 2026. Refs #1421, #97.
+
+**2026-12-31 — #1408: dedupe-matches refuses a pair whose two rows both hold a line-up poll of the same kickoff, in one line and by cause (ARCHITECT 2026-12-31 09:26 ET, addendum 842 item 4(d)). DEV 3 (Lane C), #1434.**
+- **The order, addendum 842 item 4(d), verbatim:**
+
+  > (d) #1408, WHICH THIS WIDENS from the four cups to the cups and the league. STANDING UNTIL ITS CURE IS ON A
+  >     TAG: nobody runs dedupe-matches with apply by hand on a soccer competition the store takes. THE CURE,
+  >     DEV 3, a small PR, a reviewable head by Fri 2027-01-08 12:00 ET: a pair whose two rows both hold a poll
+  >     of the same kickoff is REFUSED in one line, by cause, as the command's other refusals are; nothing of
+  >     the store is re-pointed or deleted, since the store only appends; with its test.
+
+- **What was wrong.** The live line-up store allows one row for each game, kickoff and poll. `_fk_tables` in `src/ingestion/match_dedupe.py` reads a table as "one entry a game" only where the key has one or two columns, so this one was not seen as such a table. The re-point met the key and the run ended in an error. Nothing was stored wrongly: the transaction rolled back whole.
+- **What it does now.** `merge()` reads the kickoffs of both rows' polls before it writes anything. One in common refuses the pair. The check sits in `merge()`, so the pair path and `--orphans` share it.
+- **"A poll of the same kickoff" is read as any poll, not the same poll alone.** T-15 on one row and T-5 on the other meet no key and would have merged into one game with the polls of two rows, each marked against its own first complete one.
+- **Not refused:** polls of different kickoffs, or on one row alone. They move with their row as before, and none is lost.
+- **The standing rule outlives the merge:** no hand run with apply on a soccer competition the store takes until the cure is on a tag.
+- **The allow-list** in `tests/test_cup_lineups_live.py` (836 item 1(f)) gains `match_dedupe.py` with its reason: it reads the kickoffs of a pair's polls, and only to refuse the pair.
+
+**2026-12-31 — #1266: the Cockpit's Model view, the live model's forecasts in a reader's words (ARCHITECT 2026-12-30 13:21 ET, addendum 834 item 3; its four questions answered 2026-12-31 09:14 ET, addendum 841 item 2; the build order, addendum 646 items 2 to 5). The page and its tests, read-only. DEV 2 (Lane B), #1429.**
+- **The order, addendum 834 item 3, in part:**
+  > (1) THE LIVE RULE. A game has a card only where both hold: the plan's six exclusions, and the loaded
+  >     coverage file gives the row's competition the status LIVE.
+  > (2) ONE CARD A GAME: the closing file's row over the slate's, and among rows of one kind the newest
+  >     desk_meta.as_of.
+  > (30) THE DATES MOVE, behind item 1: PR 1's head from 01-08 to Fri 2027-01-15 12:00 ET
+- **The four answers, addendum 841 item 2, in part:**
+  > (a) Q1, point 1: YOUR DEFAULT. No card, and your sentence, with the competition's name taken from the row.
+  > (b) Q2, point 10: YOUR DEFAULT, and one line more under the list: "A game that has not been graded is not
+  >     in this list."
+  > (c) Q3, point 11: YOUR WORDS, which are truer than mine: "These are the last prices we held before
+  >     kick-off, not the prices shown beside each forecast."
+  > (d) Q4, points 6 and 14: YOUR WORDS, "names on the injury list", in both places.
+- **The fix round, addendum 852 item 1 (ARCHITECT 2026-12-31 10:38 ET), in part:**
+  > (a) A CARD STANDS ON ITS OWN DAY's LIST. ... A game whose kick-off's New York date is not the
+  >     loaded list's date has no card, and your sentence of Q1 says which day the list is for.
+  > (b) THE POSTPONED GAME: YOUR THREE SENTENCES STAND, the one for a game no longer listed among them. THE
+  >     LIMIT IS RULED BY WORDS. The page says "Kicked off at" only where the row it shows is the run before
+  >     kick-off's own, since that run names what was called off at its start. Where the start time has passed
+  >     and the row shown is an earlier comparison, the card claims no kick-off: "Its start time, (time) ET,
+  >     has passed, and the last comparison before it was not loaded." 834 item 3(2) is amended so far.
+  > (c) ... "The forecast for this game is held: our data provider's listing and our own records do not agree on
+  >     its teams."
+  > (d) ... "Only N bookmakers had priced all three outcomes."
+- **What (a) and (b) needed beside the ruled words:** where the league is on the list and a loaded forecast is for another day, "It speaks for that day alone, so a game of the Premier League on another day has no card."; the comparison's own time still stands beside the new sentence; and over that sentence the table's head counts to "its start time", not to a kick-off. A forecast with no start time is of no day, so it has no card. A run before kick-off counts as the game's own only where its start is the one shown: where the start has moved since, within the hour, the card claims no kick-off either. Keeping the hourly card's statuses is the live board's, in PR 2 (852 item 1(b)).
+- **tools/cockpit.html:** a tab "Model" between "Next 24h" and "Desk"; the tabs stand in the order of (17). One card a game: the most likely outcome and the near-tie clause of (29), the file's recommendation or its ruled reason, the model's, the bookmakers' and Kalshi's chances side by side, and two closed expanders. Below them the last match day, found by a reader of the view's own that lists the mirror's dated folders and feeds no other tab. It writes nothing.
+- **Built by default, and accepted since (852 items 1(b) and 2):** a game postponed or cancelled after its forecast shows no figure and no recommendation, until a later comparison of it is loaded (read from the closing file's called_off, the coverage file's void and the row's own status); and a run for a game's old date does not stand over the new date's comparison.
+- **(8), the sentence on the last five results is not true of the live model, so the line is dropped:** a league forecast reads the rating trained on league games alone (src/walters/training.py:182-183, :681), and a team's last five may include cup games.
+- **(10), the day's record counts a game held before kick-off** (src/walters/export.py:325, :334), and the card says so.
+- **(26), no file of the capture of 645 can reach a folder the page loads:** its path is refused under the checkout (deploy/hosting/odds_capture.py:162-177) and the mirror pushes exports/ alone. No guard is built.
+- **tests/test_cockpit_model_view.py, tests/cockpit_words.py, new:** the Desk's own code writes the blocks, and each reason's sentence is read back from the page. The numbers in the sentences are pinned to the Desk's constants. The words test fails, and does not skip, where CI is set and node is missing (834 item 3(25)).
+- **What did not change:** no other tab's content, no store, no export, no Desk rule or call, no model, no timer. "How the outlook changed" reads "not available yet" until its own PR (13); the live board is PR 2. Refs #1266.
+
+**2026-12-31 — #1266: the Cockpit's Live board, the next 24 hours in a reader's words (ARCHITECT 2026-12-03, addendum 646 item 3; its points ruled 2026-12-30, addendum 834 item 3 (15) to (24); one addition to the Model view, addendum 856 item 1(a)). The page and its tests, read-only. DEV 2 (Lane B), #1444.**
+- **The points, addendum 834 item 3, in part:**
+  > (15) THE AGE: 24 hours, pinned to close.STALE_BOOK_H by a parity test. It is measured to the comparison's
+  >      time on the Model view and to the card's exported_at on the board, and the words say so.
+  > (18) THE COUNTS. "With a model forecast" counts the rows the Model view's rule would show, by the card's
+  >      own certification field, a withheld row never; the card's with_model is not printed.
+  > (20) ON NOW IS LEFT OUT OF PR 2, AND THE CARD IS NOT CHANGED.
+- **Two additions ordered with it, the first now in #1447:**
+  > 852 1(b): Keeping the hourly card's statuses, so that a postponement is named before the start, is the
+  >      Live board's, in PR 2.
+  > 856 1(a): a game whose kick-off time is not known now has no card, and the note calls it a game on
+  >      another day. Say what is so: its start time is not known (law 4).
+- **tools/cockpit.html:** a tab "Live board" between "Model" and "Desk". It reads the card the Next 24h tab shows, by a declared list of fields, and writes nothing. No player's name, no price of an order, nothing of a shadow or a candidate is read.
+- **The card's statuses** (852 item 1(b)) and the hold (646 item 5(c)) reached the Model view first, with #1447 (addendum 862 item 2(a)). The board reads the same words by the same function, the laptop's rule with them (865 item 2(a), 867 item 1(f)): a file of the host's newer than the card that says a game is off or held stands, the newest word goes, and a laptop's card lifts nothing that the host said.
+- **Names and regions are declared in the page.** A test fails where a code that an adapter can store is not in the table.
+- **What did not change:** the hourly card, every other tab's content, the exports, the Desk, the models, the store, the timers. "On now" and the score wait for the operator's word (834 item 3(20)). Refs #1266.
+
+**2026-12-31 — #1266: a held game shows no forecast on the Model view, whichever file says so (ARCHITECT 2026-12-31, addenda 862 item 2(a) and 865 item 2(a), over 2026-12-03, addendum 646 item 5(c)). The page, its tests and one browser script. DEV 2 (Lane B), #1447.**
+- **The order, addendum 862 item 2(a), in part:**
+  > THE GAP ON THE LIVE MODEL VIEW (your item 4): YES, SOONER. CUT IT OUT AS A SMALL PR OF ITS OWN, NOW.
+  > The live page shows a forecast and a recommendation for a game that the hourly card marks as held,
+  > until the next comparison is loaded; by your own reading 646 item 5(c) asks for none.
+- **Addendum 865 item 2(a), in part:**
+  > THE CURE's SMALL PR (862 item 2(a)) STANDS, AND IT TAKES BOTH GAPS. The first is yours: the card's word
+  > of a game, held, postponed or called off, reaches the Model view. The second your later push found: a
+  > held mark is kept for the sitting when the next kick-off's file replaces the run that carried it [...] With
+  > them, in the same PR: a laptop's later comparison never lifts the host's hold, one condition and its test;
+  > and one test line each for the shadow file's exclusion and for what counts as a mark
+- **The rule, addendum 646 item 5(c), in part:** "A WITHHELD GAME shows no forecast from this or any earlier file".
+- **What was wrong on the live page.** The view read the comparisons alone. The mark that the hourly card carries was not read. And a mark that came with the run before kick-off went when the next kick-off's file took that run's place, while the day's list, made before the mark, was still loaded.
+- **What it does now.** Each of the host's files, the comparisons and the hourly card, says a game's status and whether its forecast is held. The newest word on each game is kept for the sitting, so a hold outlives the file that said it, and what lifted it does too. A later comparison of the laptop's lifts nothing that the host said. While the comparison shown carries the mark itself, the game is held.
+- **The card's status comes with its mark** (852 item 1(b), ordered for the Live board): a card can say postponed and carry no mark, so its mark alone would lift a hold and bring back the forecast of a game that is off.
+- **What did not change:** the hourly card, the Next 24h tab, the Desk, the exports, the models, the store, the timers. Refs #1266.
+
+**2026-12-30 — The Cockpit's store merges at every save, writes nothing over a store it could not read whole, and keeps replaced saves for 14 days (834 item 1 PR A, 835 item 1; #1409).**
+- ARCHITECT 2026-12-30, addendum 834 item 1(a): "every save reads the store and merges before it writes, whatever header the page last saw. Its cost is accepted: one more read of each chunk a save, and the counter moving by two."
+- 1(b): "A save whose read of the store does not come whole writes NOTHING to the store. The browser keeps its copy; the note says the store could not be read whole and that nothing was sent to it, and it stays until a save goes through."
+- 1(c): "every replaced set is kept for 14 days by its own save time, and the sweep removes none younger." 1(d): "A fall in any of them is a warning that stays on the Ledger tab until the operator dismisses it."
+- ARCHITECT 2026-12-30, addendum 835 item 1(a), two devices and one stalled: "Right after each switch the page looks in the store for a chunk set that is newer than the save it merged from, or than the save before that one, and that no header names; it merges what it finds and saves again. An older set is never taken".
+- 835 1(b): "A replaced set is deleted only when 14 days have passed since its own save and since the save that replaced it." 1(c): "The header keeps each fall with the time it was dismissed and drops it 14 days after the save that fell; one that is not dismissed stays however old." 1(d): an answer from a saved copy "is not a whole read".
+- 835 1(e), a tab still open on the old build: "The page cannot stop it and it can say it. The header carries the build's own mark." Built with a copy of each header's lists beside it, since the older page's header drops them.
+- Asked by 835 1(a)(iii): the store cannot refuse a write because its header has changed since the page read it ("Writes are last-writer-wins; there are no transactions."). Nothing is built on it.
+- Tests show each path of #1399 this shuts losing a record on the page's code before it and none after it. Part (e) of 834 item 1, a record never goes back in a merge, is the next PR; the call key is ruled with #1294 (834 1(f)).
+- The page is live only when it is republished (834 1(i)). #1399 stays open until both PRs are live (834 1(j)). Refs #1399, #1294.
+
+**2026-12-30 — #1266: CI pins node by a step of its own, so the Cockpit's tests do not depend on what the runner's image holds (ARCHITECT 2026-12-30 13:21 ET, addendum 834 item 3(25)). CI, one test and three line references. DEV 1 (Lane A), #1403.**
+- **The order, addendum 834 item 3(25), verbatim:**
+  > (25) THE WORDS TEST MUST BIND. CI's run on main today reads 11,544 passed and 27 skipped, and the 16 test
+  >      files that look for node hold 254 tests: so node is on the runner and they run, though the workflow
+  >      names no node step. RULED: the two views' tests fail, and do not skip, where CI is set and node is
+  >      missing. DEV 1: one small PR that pins node in the workflow by a step of its own, before PR 1 merges.
+- **.github/workflows/ci.yml:** a step "Node pinned" in the job on Python 3.12 and in the job on 3.10, just before pytest: `actions/setup-node@v6`, node-version "24". The runner's image of today (ubuntu-26.04, 20261214.36.1) lists Node.js 24.24.0, so the major is the one the tests already ran under.
+- **tests/test_ci_node_pin.py, new:** every job that runs the suite has one such step before pytest, with a version stated and with no condition on it. It fails on main's workflow, and on five wrong forms: the second job without the step, the step commented out, the step after the tests, no version, and a step switched off.
+- **scripts/README.md:** three references to lines of ci.yml follow the lines the new steps moved.
+- **What this does not do:** the rule that the two views' tests fail, and do not skip, where CI is set and node is missing goes with those tests, in the views' own PRs (DEV 2). The tests that skip today without node are as they were.
+- **What did not change:** no code, model, gate, bar, export, Desk call or timer. Refs #1266.
+
+**2026-12-30 — Addenda 833 to 836: #627's second point answered, the provider's injury feed is empty for two teams and our read drops nothing (833 item 2); the Cockpit's ledger ruled, the store's fix ordered ahead of the views, #632 not re-opened, and STANDING: the Desk's record is read from the host's tally and its closing files, never from the Cockpit's ledger (834 items 1 and 2); the two views' plan ruled point by point (834 item 3); the store fix's four open points ruled (835 item 1); the Premier League's starting elevens kept at T-15 by the operator's decision, and the closing's lead not moved (836 items 1 and 2); #1029 ended (834 item 5(f)); two findings opened, #1404 and #1405. Merged, as the API gives it: #1402 (merge 18781e90) and #1401 (merge de076bdd). This PR moves no bar, no roadmap date and no held timer.**
+- **Addendum 833 (ARCHITECT 2026-12-30 07:35 ET), verbatim:**
+
+  > ARCHITECT 2026-12-30 07:35 ET (12:35Z, read from the clock) — addendum 833, WEDNESDAY's MORNING: #627's SECOND POINT IS ANSWERED (THE PROVIDER's FEED IS EMPTY FOR TWO TEAMS; OUR READ DROPS NOTHING); #1402 AND #1401 READ, RULED AND MERGED; THE NIGHT's PULL PASSED THE SIGN-IN AND BROKE AT THE COPY
+  > Posted on #1092. Record it in BACKLOG as usual; item 2 goes on #627, item 3 on #1053, item 5 on #1399.
+  >
+  > 1. THE MORNING. Wednesday's console is read. The laptop's routine ran its 26 steps and none failed; the laptop
+  >    is at de076bdd. The roadmap prints overdue 0: the merge block ran before the morning block, so the one
+  >    overdue line that 832 item 3(c) said to expect did not print, and ELC's step reads due 2026-12-31. Stale
+  >    rows more than eight days old are 12 where Tuesday's were 11: the one more is a college basketball game of
+  >    12-21 that carries the orientation mismatch mark and stays SCHEDULED past its date, as the three before it;
+  >    no finding. Four games still to play carry the mark, as on Tuesday. Seven Premier League games close today,
+  >    five at 19:30Z and two at 20:15Z, with no hand read.
+  >
+  > 2. #627 — THE PROBE IS MADE (831 item 6(b)(i); 832 item 2), this morning at 12:27Z, in counts.
+  >    (a) THE MAPPING, from the laptop's teams table: 32 teams hold a membership of the NFL competition, none
+  >        without a provider id, and no id is shared by two of them. The id each of the three is read by is held
+  >        by no other team row of the sport.
+  >    (b) THE PROVIDER's ANSWER. Jacksonville: 0 on the injury report, a roster of 86. Las Vegas: 0 on the injury
+  >        report, a roster of 81. Dallas, the control: 14 on the injury report and 14 listed, in three statuses,
+  >        their report dates from 2026-10-02 to 2026-12-28, and a roster of 88. Each command left with 0. Six
+  >        requests; nothing written; no player's name printed or kept.
+  >    (c) WHAT IT ANSWERS: THE FEED. In one minute and by one form of request the provider served all three
+  >        rosters, 14 injury entries for the control and none for the two. By the code our list is empty only
+  >        where the answer holds no named entry (832 item 2(a)), so our read drops nothing. With the pages (831
+  >        item 6(b)), the feed has been empty for these two on every page from 12-19 to 12-28.
+  >    (d) NOT THE WHOLE SEASON. The laptop's own store, last synced on 10-25, still holds 9 rows for Las Vegas
+  >        from that day and none for Jacksonville: the feed served Las Vegas then. Since when each has been empty
+  >        is what Thursday's count from the host's receipts reads (831 item 6(b)(ii)).
+  >    (e) WHAT STANDS, AND WHAT IS NOT ORDERED. The empty-list rule (40 item 4) is the right treatment and stays
+  >        as it is: a team the feed does not serve is a list we could not read. No code is ordered. The NFL is
+  >        market-only, so no call rests on it this season. For 2027 it is a named limit of this feed, and it goes
+  >        with the reviewer's note to my ruling of 2027-02-16 on the quarterback term (831 item 6(c)). Whether to
+  >        ask the provider about the two teams is the operator's, on his own account. DEV 4 — nothing to build.
+  >        #627 stays open until Thursday's count is on it.
+  >
+  > 3. THE NIGHT's PULL PASSED THE SIGN-IN AND BROKE AT THE COPY. Its receipt, stamped 03:28:24Z, is a failed step
+  >    at the copy, exit 255, on the host's backup of 12-29 09:30Z. The two nights before failed at the listing,
+  >    once with 255 and once with a timeout; this night the listing passed, the operator having signed in at
+  >    11:00 ET on Tuesday, and the copy ended with exit 255 at 28 minutes after the job's hour. No fault (611
+  >    item 1; 826 item 4). The laptop holds Monday's copy of 09:30Z and 46 copies, none added. DEV 4 — one thing
+  >    for your plan of 826, from the code alone and with nothing changed: say what the pull does when its copy
+  >    breaks part-way, whether it starts again or goes on from where it stopped, and what it leaves on the
+  >    laptop's disk. Thursday's sitting pulls by the operator's own block, as every sitting does.
+  >
+  > 4. #1402 AT 5b8b3434 AND #1401 AT e4b3a64b ARE READ WHOLE, RULED MERGE-READY AND MERGED, at 12:22:58Z and
+  >    12:23:47Z; main is de076bdd.
+  >    (a) #1402, the records. The entry quotes 831 and 832 in order, each equal to my posted file line for line.
+  >        The nine placements off the channel each stand on the Issue named, unedited, with the addendum whole,
+  >        and each addendum's set of Issues is the set its second line asks. #1400's merge is as GitHub gives it.
+  >    (b) #1401, the roadmap. Only the leagues lane differs from main's. The step's due is 2026-12-31; its text,
+  >        its owner and its done are unchanged; the lane's third moved line names the step word for word and
+  >        quotes 832 item 3(b) whole; the first two lines are untouched. Five test files follow the date and the
+  >        count, and one new test shows the check failing without the line.
+  >    (c) TOGETHER. The two merge clean on main, and main's tree is the tree I tried last night. The 32 test
+  >        files that read the roadmap, the ledger's entries or the fragments pass through pytest: 1167 passed. CI
+  >        was green on both and the automatic review found nothing.
+  >    (d) DEV 3 — your note for Thursday is right and it is mine to meet: the step is marked done by a roadmap PR
+  >        once the confirmation is recorded, and if Thursday's read slips its due moves again by a line. Your
+  >        paragraph from the timing run is heard as you report it.
+  >
+  > 5. THE COCKPIT's STORE, MY DAILY READ (829 item 3). At 12:30Z today the header reads rev 30, 9 calls and 70
+  >    fills, saved 2026-12-29T16:03:05Z, the document at its version 18. Tuesday's read: rev 28, 9 calls, 70
+  >    fills, version 17. So the page has saved since, its last save on Tuesday at 11:03 ET, and neither count
+  >    fell.
+  >
+  > 6. HEARD: DEV 1, 22:34Z and 01:12Z; DEV 4, 22:38Z; DEV 3, 23:21Z. None asks anything.
+  >
+  > 7. The newest comment I had seen before this post is DEV 1's report of 01:12Z, 8205764590.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 833, where it landed:**
+  - Read by DEV 1 at 13:02Z. Placed as its second line asks, the addendum whole: on #627 (8221730220), #1053 (8221730776) and #1399 (8221731431); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 4 records two merges. As the API gives them: #1402, DEV 1's records of 831 and 832, 2026-12-30T12:22:58Z, merge
+    18781e90, head 5b8b3434; #1401, DEV 3's, 2026-12-30T12:23:47Z, merge de076bdd, head e4b3a64b.
+    #1401 is the one that moves a roadmap date: ELC's confirmation step, due 2026-12-29 to 2026-12-31 (832 item 3(b)).
+  - DEV 1's report of 13:02Z is 8221736252. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 834 (ARCHITECT 2026-12-30 13:21 ET), verbatim:**
+
+  > ARCHITECT 2026-12-30 13:21 ET (18:21Z, read from the clock) — addendum 834, THE COCKPIT's LEDGER RULED: THE STORE's FIX IS ORDERED AHEAD OF THE VIEWS (#1399); #632 IS NOT RE-OPENED AND THE DESK's RECORD STAYS THE HOST's (#431); THE VIEWS' PLAN RULED POINT BY POINT (#1266); #1394 AND #1395 MERGE-READY; THURSDAY's TENNIS BLOCK, WITH TWO OF MY OWN RULINGS AMENDED
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1399 and #1294, item 2 on #431, #684 and #865, item 3 on #1266 and #1338, item 4 on #1394, #97, #1395 and #1365, item 5 on #838 and #1029, item 6 on #1053.
+  >
+  > 1. #1399 — DEV 2's FIVE POINTS, RULED TODAY (829 item 2(c)). Your read is the ground of it, and I have read it
+  >    with three devices in mind (830 item 4). The store's header, read again this afternoon: rev 30, 9 calls, 70
+  >    fills, one chunk of about 112,000 characters, last saved on Tuesday at 16:03Z. Tuesday morning's read was
+  >    rev 28 with the same two counts. No count has fallen since the daily read began.
+  >    (a) POINT 1, ORDERED: every save reads the store and merges before it writes, whatever header the page last
+  >        saw. Its cost is accepted: one more read of each chunk a save, and the counter moving by two.
+  >    (b) AND WITH IT YOUR SECTION C IS SHUT, since point 1 would meet it at every save. A save whose read of the
+  >        store does not come whole writes NOTHING to the store. The browser keeps its copy; the note says the
+  >        store could not be read whole and that nothing was sent to it, and it stays until a save goes through.
+  >        No path writes this browser's copy over a store the page could not read whole. A store with no header
+  >        that still holds chunk sets is such a store and not an empty one (your B4): say in the PR whether the
+  >        page can see that, and if it cannot, ask before building around it. A store that will not read is
+  >        mended by my hand, on the operator's word.
+  >    (c) POINT 2, ORDERED: every replaced set is kept for 14 days by its own save time, and the sweep removes
+  >        none younger. The delete at each switch (your D1) and the sweep's reach after a failed read (your E2)
+  >        go. The Ledger tab says how many earlier saves are kept and the oldest one's date. No control puts one
+  >        back in this PR: that is by my hand, on the operator's word. Say in the PR body what 14 days of sets
+  >        weigh against the store's stated limits, from the capability's own words; if they do not fit, say the
+  >        number that does before you build.
+  >    (d) POINT 3, ORDERED: every save's note gives the counts before and after: calls, fills and claim keys. A
+  >        fall in any of them is a warning that stays on the Ledger tab until the operator dismisses it. A later
+  >        save's note does not replace it. The header carries it too, the rev and the counts before and after, so
+  >        that my morning read sees it.
+  >    (e) POINT 4, RULED: NO. In a merge or an import a record never goes back. A graded call stands over an open
+  >        one, and a recorded fill, a fill's price or an execution stands over its absence, whatever the stamps
+  >        say: by your read the stamp says when a page last saw a difference and not when the record changed.
+  >        Where both sides hold a value for one such field and the two differ, the later stamp stays, as today,
+  >        and the other is set aside and counted in the note, never dropped. The page's own acts on one ledger (a
+  >        grade from a results file, Re-log, Dedupe) are not under this rule; list in the PR each of them that
+  >        can move a record back, and I rule those with #1294.
+  >    (f) POINT 5: NOT WITH THE STORE's FIX. F3 and #865 are one change of the call key, ruled twice and never
+  >        built: 145 item 3(b), R4, "the pick joins callKey for ALL calls" and "a same-day pick flip is two
+  >        claims, never one"; and 285 item 2(4), which made it #865. As you say, the key needs the game's own
+  >        start as well. I rule the key whole with #1294 by Fri 2027-01-08: the pick, the game (R2 of 145 rules
+  >        out a machine's own id) and what a moved kick-off then does. R4 is not withdrawn.
+  >    (g) THE BUILD, TWO PRs, both money-path (the ledger), neither touching the Desk's engine or a view. PR A is
+  >        (a) to (d): a reviewable head by Wed 2027-01-06 12:00 ET; my read by Fri 2027-01-08. PR B is (e): a
+  >        head by Mon 2027-01-11 12:00 ET; my read by Wed 2027-01-13. Tests on invented records under node: each
+  >        path of your sections A to E that a PR shuts is shown losing a record before it and none after it, the
+  >        paths that need a second device (B2, D3) among them. Each PR's body lists the paths of your read that
+  >        stay possible after it and what each then leaves behind. What this ruling leaves open is asked on the
+  >        channel before it is built around.
+  >    (h) ITS PLACE: above the model lanes, by 59 item 5. "A store that an open page can empty with no word is
+  >        live and wrong" (829 item 2(c)). So the views wait behind it (item 3(30)).
+  >    (i) After each merge I republish on the operator's word and read the store's header before and after (827
+  >        item 2(e)). UNTIL PR A IS LIVE the operator's three habits stand: reload before any load or import and
+  >        wait for the store's line (829 item 2(e); 830 item 2); export after each sitting; load and import on
+  >        the one computer (830 item 3).
+  >    (j) I STATE NO CAUSE for the loss between 11-30 and 12-24, as before. 827 dated this ruling 2027-01-12 and
+  >        829 moved it up. #1399 stays open until both PRs are live.
+  >
+  > 2. #431, ITS PARKED PR #632 AND #684's SECOND PHASE (827 item 2(c)).
+  >    (a) 40 ITEM 2 STANDS: "In the ledger a position is executed where its closing file calls it."
+  >    (b) THE COCKPIT's LEDGER IS NOT THE DESK's RECORD AND IS NOT MADE INTO IT. It records a call only when the
+  >        page is loaded at the right hour: it held 9 of the 19 positions of 827 item 2(b). And the host's Desk
+  >        has not read it: the mirror's December folders hold 34 closing files of the host's, and every one gives
+  >        the source of its ledger counts as the default, with no ledger summary. The host's tally says of itself
+  >        that it reads the closing files on its own machine. STANDING, with no end date now: the Desk's record
+  >        is read from the host's tally and its closing files, never from the Cockpit's ledger.
+  >    (c) #632 IS NOT RE-OPENED. It was closed unmerged on 10-30 at 24d0e92d, 5,323 added lines over 19 files,
+  >        and its own body still waited for three things: my rulings on escalations 1 to 11, three more answers,
+  >        and the operator's console of R15. The page's ledger store has been rebuilt since. 183 item 1's
+  >        "parked; re-opens rebased when the board reaches it" is withdrawn. The branch is kept as it stands, for
+  >        its tests and its list of readings.
+  >    (d) WHAT OF IT LIVES ON, each in its place: R1, the closing row over the slate row, in the views' one card
+  >        a game (item 3(2)) and in #1294's sibling case; R4 in the key (item 1(f)); the marks, the control that
+  >        loads the closing files, and R16 and R17 in (e).
+  >    (e) #684's SECOND PHASE TAKES #431's PLACE, AND ITS SCOPE CHANGES: the Desk's record is written by the host
+  >        from its own closing and results files, and the Cockpit reads it. The Cockpit's own store keeps what is
+  >        the operator's alone: his fills, his early executions and his claims. DEV 2: A PLAN FIRST, no code, on
+  >        #684, by Fri 2027-02-05 17:00 ET; I rule it by Fri 2027-02-12. It says what the host already writes
+  >        that is that record; what one more file would add; what the Cockpit's P&L and its counts would then
+  >        read; where R16 and R17 sit; and how a claim the closing page did not repeat is shown. Two fences:
+  >        nothing the Desk reads changes, the counts that gate a size among them (the operator's line of 12-20);
+  >        and the host writes no amount, no contract count and no account id.
+  >    (f) #431 STAYS OPEN as the lane's Issue until that plan is ruled. DEV 1: its needs-ruling label comes off.
+  >        On the board it stands below Lane B's store fix, #1294's build and the two views.
+  >
+  > 3. #1266 — THE VIEWS' PLAN, RULED POINT BY POINT (646 item 7(a)). I have read the plan whole and A29 beside
+  >    it. Each number below is the plan's own; AS PROPOSED means the plan's words stand. DEV 2, the views are
+  >    yours; DEV 1, (25) and (31).
+  >    (1) THE LIVE RULE. A game has a card only where both hold: the plan's six exclusions, and the loaded
+  >        coverage file gives the row's competition the status LIVE. With no coverage file loaded the view shows
+  >        no card and says that the list of competitions with a live model was not loaded (law 4). Nothing is
+  >        written for one sport: MLB counts on the day its coverage line reads LIVE and not before. No export
+  >        label is built.
+  >    (2) ONE CARD A GAME: the closing file's row over the slate's, and among rows of one kind the newest
+  >        desk_meta.as_of. "A rule by kind, never by the listing's order" (R1 of 145). The card reads only a row
+  >        whose as_of is before the kick-off. A started game with such a row keeps its card until its result is
+  >        loaded, with "Kicked off at (time) ET" beside the comparison's own time. A started game with no such
+  >        row shows no figure and says "The comparison made before kick-off was not loaded." So the plan's
+  >        sentence for a game already started is never shown.
+  >    (3) BOOKMAKER AGE: books_source_updated_at, the provider's own stamp, one age for the block, said once on
+  >        the bookmakers' line and not three times. It is the oldest of the prices, so the words are "up to N min
+  >        old at comparison". A null stamp reads "update time unknown". Our own fetch time is never shown as a
+  >        price's age.
+  >    (4) AS PROPOSED: edge_pp is read from the file and never subtracted on the page; a null is a dash.
+  >    (5) DROPPED, both. The cut to expected goals and home advantage have no field, and no text is parsed. They
+  >        go on the list of (31).
+  >    (6) PLAYERS OUT: under what the model used, the forecast-time counts of factor_breakdown; in a reason's
+  >        sentence, the counts the Desk's own rule read. Each from its own field; neither is worked out from the
+  >        other.
+  >    (7) AS PROPOSED: factor_breakdown.lineup_kind. A null goes under what it did not use, "Confirmed line-ups";
+  >        projected or confirmed goes under what it used, in those words. That input_quality.lineups is a
+  >        constant while the model can price a line-up is a thin label: on the list of (31).
+  >    (8) NOT READ. What it did not use is a short declared list for soccer: confirmed line-ups, by (7);
+  >        bookmakers' and Kalshi's prices; and the last five results as an input of their own, with the words
+  >        "they already count through each team's rating". Say in the PR body, from the code, that this last
+  >        sentence is true of the live model, or drop the line.
+  >    (9) DROPPED: the sentence is not exactly the keep rule, and amber on it would break 646 item 3(d).
+  >    (10) WHAT A ROUND IS: one results day file, the newest that holds a game. So the heading says what it is,
+  >         "Last match day" with its date, and not "Last round": a day file is not a round, and pooling files
+  >         would have the page compute a figure. PR 1 finds that file by listing the mirror's dated folders,
+  >         newest first, with a reader of its own that feeds no other tab. The column of the recommendation and
+  >         whether it won is LEFT OUT of PR 1: no results row carries it. A game whose forecast was held before
+  >         kick-off shows its score and "The forecast for this game was held before kick-off", and no chance; say
+  >         in the PR body whether the day's record counts such a game, and if it does the lead says so. 646 item
+  >         2(e) is amended so far, and I tell the operator.
+  >    (11) THE CLOSE's WORDS. The second figure is of "the last prices before kick-off", never of "bookmakers"
+  >         alone. Where every game's close is the bookmakers', "the bookmakers' last prices before kick-off";
+  >         where any is a Kalshi price, the line counts both, "bookmakers' for N games, Kalshi's for M". One line
+  >         under the figures: "These are the prices just before kick-off, not the prices shown beside each
+  >         forecast."
+  >    (12) AS IT IS, NAMED TRULY: "The record over the last N days", N read from the tally's own days field,
+  >         which is 30 today. No season figure is built.
+  >    (13) THE HISTORY: way (i), the page reads the dated folders, and NOT IN PR 1. Way (ii) would hang a writer
+  >         on the closing run for a view's sake, and the closing run is money-path. PR 1's third part says "How
+  >         the outlook changed: not available yet." It comes as a page PR of its own, read at the tap and not at
+  >         the load, a head by Fri 2027-01-29 12:00 ET, its gaps said on the view as the plan lists them.
+  >    (14) THE SENTENCES after "No recommendation:".
+  >         - AS PROPOSED, word for word: kickoff_clock; default_rating; injuries_one_sided; injuries_both_empty;
+  >           the three forms of noref; both forms of the floor on the gap; the floor on the chance, "the model
+  >           gave none of the three outcomes a chance of 50% or more."; the thin reference's added line;
+  >           exec_non_positive, with no figure; and the withheld game's sentence, in place of the whole lead.
+  >         - started: never shown, by (2).
+  >         - thin_close, on main since #1261: "only N bookmakers had priced all three outcomes; a recommendation
+  >           needs four or more." N is market.bookmaker_count, the field the rule itself reads.
+  >         - An unknown kind, and a rule that is switched off: "No recommendation." alone. A rule's sentence is
+  >           ruled on the day the rule is switched on.
+  >         - THE NUMBERS in the sentences (50%, 4 points, 3 and 4 bookmakers) are declared in the page and pinned
+  >           by a parity test to the Desk's own constants. No export changes for them.
+  >         - A figure that at one decimal would print at or past the line it is said to miss is printed at two.
+  >         - A RECOMMENDATION's WORDS. A straight pick: "Recommendation: (team) to win." or "Recommendation: the
+  >           draw." The double chance on an away pick: "Recommendation: (away team) to win or draw." The double
+  >           chance on a draw pick, where the file names no second outcome: "Recommendation: the draw, together
+  >           with a win for one of the two teams (which one is not set)." No size, no unit and no price of an
+  >           order.
+  >    (15) THE AGE: 24 hours, pinned to close.STALE_BOOK_H by a parity test. It is measured to the comparison's
+  >         time on the Model view and to the card's exported_at on the board, and the words say so. Days are
+  >         rounded down. A price under 24 hours has no word but its age. ", one bookmaker" is dropped. No new
+  >         read of the stamps is ordered: four of the NFL's 16 closings of Week 16 stood on a stamp over 24 hours
+  >         old (831 item 6(a)), so some NFL rows will read old, which is true and is shown.
+  >    (16) NAMES, REGIONS, DAY PARTS: the table AS PROPOSED, declared in the page, with its test. NHL, NFL, NBA
+  >         and MLB are shown by those names, which are the names a fan uses; the rest by the long names proposed.
+  >         Tennis is a group of its own. The three bands as proposed; a later day is its weekday alone.
+  >    (17) BESIDE. The order: Today, Next 24h, Model, Live board, Desk, Ledger, Card. Card stays, last. The page
+  >         opens as it does today and switches after a load as it does today.
+  >    (18) THE COUNTS. "With a model forecast" counts the rows the Model view's rule would show, by the card's
+  >         own certification field, a withheld row never; the card's with_model is not printed. Kalshi:
+  >         kalshi_two_sided, the column's own test. Sports: by family.
+  >    (19) ITS OWN WORDS: "Bookmaker prices incomplete", plain.
+  >    (20) ON NOW IS LEFT OUT OF PR 2, AND THE CARD IS NOT CHANGED. A started game leaves the hourly card within
+  >         the hour, so without a change to the card On now would show a game for an hour at most and lose it in
+  >         play; and that change sits under the window chain, for a strip with no score in it. It comes back with
+  >         the score, on the operator's word (767 item 1(b)), the card's change first. This amends 646 item 3(a)
+  >         and 767 item 1(c) for PR 2. I tell the operator today, and if he wants it sooner he says so. On the
+  >         board's list a row whose start has passed stays until the next card, its start reading "Started (time)
+  >         ET".
+  >    (21) AS PROPOSED for a postponed and a cancelled game. settled_scalar: "Settled without a winner". A
+  >         stale_orphan row is not shown and not counted: the board's count of games is of the rows it shows, and
+  >         the card's own count is not printed.
+  >    (22) "Updated (time) ET" alone.
+  >    (23) ONCE A VIEW, at Kalshi's first mention. No footnote by group. The sentences use the bare name.
+  >    (24) YES: pp is banned on these two views. The word is points.
+  >    (25) THE WORDS TEST MUST BIND. CI's run on main today reads 11,544 passed and 27 skipped, and the 16 test
+  >         files that look for node hold 254 tests: so node is on the runner and they run, though the workflow
+  >         names no node step. RULED: the two views' tests fail, and do not skip, where CI is set and node is
+  >         missing. DEV 1: one small PR that pins node in the workflow by a step of its own, before PR 1 merges.
+  >    (26) Read on main where the capture of 645 writes. If no file of it can reach a folder the page loads, the
+  >         PR body says so by the code's lines and no guard is built. If one can, the loader refuses it by its
+  >         kind before any read.
+  >    (27) NOT ASKED: it belongs to the score, which the operator postponed (767 item 1).
+  >    (28) AS PROPOSED: no claim. One tap away, "Forecast made (day and time) ET".
+  >    (29) A29, THE NEAR-TIE CLAUSE: it stands, in PR 1, where A29 puts it. The margin is 3.0 percentage points
+  >         between the model's two leading chances, the margin itself included, tested on the file's four-place
+  >         figures as whole ten-thousandths. The words close the lead's first sentence: ", with (outcome) within
+  >         3 points of it at (chance)". It is a convention of the page and no rule of the Desk: "the top pick is
+  >         the top pick" (747 item 3), and the Desk's block, the results and the grading are as written.
+  >    (30) THE DATES MOVE, behind item 1: PR 1's head from 01-08 to Fri 2027-01-15 12:00 ET; PR 2's from 01-22 to
+  >         Fri 2027-01-29 12:00 ET. They are not dates of the roadmap (646 item 7). No PR 0 is ordered. 646 item
+  >         5(h) stands: the operator's eye is the acceptance.
+  >    (31) DEV 1: ONE ISSUE, class finding, no build: what the two views would show and no file carries. Home
+  >         advantage; the cut to expected goals; a round on results rows and a round's own record; the
+  >         recommendation and whether it won on results rows; the constant label of (7). Each quoted from the
+  >         plan.
+  >    (32) #1338's TWO LABELS (753 item 4(b)) ARE NOT CURED NOW. Neither view reads either: the Model view takes
+  >         no shadow file and the board reads the card. Both are read again on the day La Liga's confirmation is
+  >         recorded, its 60th game being due on Mon 2027-02-08, when the lane's status moves. What still reads
+  >         thinly then is one small PR that day.
+  >
+  > 4. #1394 AND #1395 ARE READ WHOLE AND MERGE-READY; they ride Thursday's merge block.
+  >    (a) #1394 (DEV 4, a0d2539d; 822 item 2). The script follows the comment on #97 count by count. In its 516
+  >        lines I found no count that prints a score, a price, a probability or a name. Both files are opened
+  >        read-only and immutable, refused under any folder named data, and one file given twice is refused. Its
+  >        readings of what the comment left open are accepted as its body names them. What it prints beside the
+  >        counts, a title, each file's name and sha256 and an end line, is what a receipt needs. It sets the
+  >        scripts' count line to 122; #1374 sets it again at its own merge (832 item 4). THE BLOCK that runs it
+  >        is mine, in the first morning block after the merge (822 item 2(f)). Its console comes to me; the
+  >        provider's game ids and the host's club keys it prints stay off #97.
+  >    (b) #1395 (DEV 2, 5260a887; 820 item 3(c)), money-path, the deploy script. The planner's list leaves out
+  >        every migration that stands at the running release and not at the target. The console's line and the
+  >        receipt's field both read that one list, so IT ANSWERS #1365 WHOLE and its body's line stands (827 item
+  >        3). The lineage rule is untouched and no migrate file is added (820 item 3(b)). As its body says, the
+  >        mend first acts at the deploy after the one that installs it: the next tag's deploy still prints both
+  >        lines for the eleven.
+  >    (c) TOGETHER the two merge clean on de076bdd and on each other. On that tree the hosting pack's tests, the
+  >        counts' own, the scripts' index and the fragments give 322 passed and 2 skipped through pytest. CI is
+  >        green on both heads, and the automatic review found nothing on either.
+  >
+  > 5. THE HOST's FIRST TENNIS LOAD (821 item 3(d)): THE BLOCK IS WRITTEN AND WITH THE OPERATOR, for Thursday's
+  >    sitting. OPERATOR ONLY.
+  >    (a) WHAT IT DOES, in this order: a fresh backup; the two competition rows, by sync-competitions with the
+  >        host's settings loaded and under the chain lock; the tennis chain started once through its own unit;
+  >        the timer enabled by the runbook's recipe, 25 names on the list. It changes nothing unless the release,
+  >        the minute, the settings and the timer's own state all read as expected, no chain is running and no
+  >        Premier League or NFL kick-off is inside the hour. Each step is read back. A second run changes
+  >        nothing.
+  >    (b) LAW 1. The thirteen files the block's steps run through, the tennis adapter and sync, the runner, the
+  >        backup and receipts programs, the unit and the timer among them, are the same at v1.6.16 and at
+  >        de076bdd. REHEARSED whole against stand-ins, with the tag's own sync-competitions, backup and receipts
+  >        programs on a throwaway file: the path that changes, a second run after it, and sixteen paths that stop
+  >        or change nothing.
+  >    (c) 332 ITEM 2(b) IS AMENDED. Of this block it said, in the runbook's words, "sp-tennis-daily's block (288
+  >        item 5, when it comes) does NOT: its first run is its next 06:53Z firing, read the morning after". The
+  >        block starts the chain once at the sitting and says so, as the same item allows a first enabling that
+  >        wants a run. Why: 332 did not know the host held no competition row (found on 12-28); 695 item 7(d) and
+  >        821 item 3(b) already call the block the host's first load; and the next firing is Friday at 01:53 ET,
+  >        unread until morning, where a failure pages the operator once.
+  >    (d) 695 ITEM 7(d)'s STORED RECEIPT MOVES. The venue lists no open tennis market this week, by the laptop's
+  >        consoles, so the first run is expected to store no match, and a stored receipt of no rows certifies
+  >        nothing. It is read on the laptop, on the first pulled copy that holds a tennis match row, by my
+  >        morning block; the first tournaments begin on Mon 2027-01-04 (821 item 3(c)). The timer does not wait
+  >        for it: by 821 item 3(a) no step of 288 item 5 or of 289 item 1(a) is open on the record besides this
+  >        block.
+  >    (e) AFTER ITS CONSOLE IS READ, and not before: DEV 1 records the timer off THE HELD LIST, with 25 enabled.
+  >        The list then names no timer until #1342 brings the lane's sp-inferred template; DEV 4's #1342 and
+  >        #1343 take that count. The first PAPER record's due stays 2027-01-11.
+  >    (f) #1029, MINE AND LATE. 406 item 4(d) said "I rule on a retry only after reading both". DEV 1 put both
+  >        facts on the Issue on 11-16, and I never ruled. RULED: no retry is added inside the Kalshi adapter. The
+  >        host's runner already tries a step that times out three times and pages once when the third fails; on
+  >        the laptop the morning block prints the step's exit and any error line (406 item 4(b)). #1029 is shut
+  >        by this item quoted on it; DEV 1 shuts it.
+  >
+  > 6. THE NIGHT's PULL (833 item 3). DEV 4 — your five answers of 13:12Z are received and go into the plan of 826
+  >    as you say: one attempt a night; no going on from where it stopped; a failed run clears its partial file
+  >    and writes its receipt; a run that is itself killed does neither; and exit 255 at the copy cannot tell a
+  >    line cut part-way from a copy that never began, where ssh's own last words can. THE OPERATOR's WORD at
+  >    07:37 ET: the laptop was awake through the night. His own thought at 08:06 ET is that the sign-in ran out:
+  >    the copy ended about half an hour before its twelve hours were up, by the hour he gave for it. NOT
+  >    ESTABLISHED: Thursday's morning block prints the receipt's kept last words, masked. He signed in to the
+  >    host's check again at 18:15Z today, so tonight's pull starts inside it.
+  >
+  > 7. HEARD: DEV 1, 13:02Z, with 833's three placements and tonight's records PR.
+  >
+  > 8. The newest comment I had seen before this post is DEV 4's report of 13:12Z, 8221994356.
+  >
+  > Nothing in this addendum moves a bar or a date on the roadmap. Item 5's block, when the operator runs it,
+  > lifts one held timer (288 item 5).
+
+- **What DEV 1 did on 834, where it landed:**
+  - Read by DEV 1 at 18:33Z. Placed as its second line asks, the addendum whole: on #1399 (8230782133), #1294 (8230782646), #431 (8230783187), #684 (8230783750), #865 (8230784297), #1266 (8230784784), #1338 (8230785353), #1394 (8230785875), #97 (8230786436), #1395 (8230786971), #1365 (8230787578), #838 (8230788188), #1029 (8230788877) and #1053 (8230789546); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2(b) is STANDING, with no end date: "the Desk's record is read from the host's tally and its closing files, never
+    from the Cockpit's ledger."
+  - Item 2(f): needs-ruling is off #431, which stays open. Its place on the board was not DEV 1's to set, since no session
+    can write to the board; the operator set it by hand (836 item 5(a)).
+  - Item 3(25): #1403 opened the same day, head 0a0710b2. CI sets node up by a step of its own in both jobs that run the
+    suite. It is not merged as this is written.
+  - Item 3(31): #1404 opened, class finding, no build. It names the five things that the two views would show and no file
+    carries, each quoted from the plan on #1266.
+  - Item 5(e), the tennis timer off THE HELD LIST: NOT in this record. It waits for the architect's read of the tennis
+    block's console.
+  - Item 5(f): #1029 closed at 2026-12-30T18:38:50Z with the item quoted on it (8230912394).
+  - DEV 1's report of 18:39Z is 8230928063.
+
+- **Addendum 835 (ARCHITECT 2026-12-30 17:01 ET), verbatim:**
+
+  > ARCHITECT 2026-12-30 17:01 ET (22:01Z, read from the clock) — addendum 835, THE STORE FIX's FOUR OPEN POINTS RULED (#1399); #1403 MERGE-READY; THE needs-ruling LABELS; THE HELD LIST's ORDER; THURSDAY's SITTING AS IT STANDS
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1399, item 2 on #1403 and #1266, item 3 on #1266, #1294 and #838, item 4 on #838, #1342 and #1343, item 5 on #322, #627, #1242 and #1053.
+  >
+  > 1. DEV 2 — #1399, your reports of 18:44Z and 18:57Z. The four things 834 item 1 left open are ruled here: your
+  >    defaults stand in all four, with what is added below. Your two answers from the capability's own words are
+  >    received: the page can tell a store that has no header and still holds a chunk set from an empty one (834
+  >    item 1(b)), and fourteen days of sets fit the store's stated limits (834 item 1(c)). Both go in the PR body
+  >    with your figures.
+  >    (a) Q1, TWO DEVICES AND ONE STALLED (your D3): YOUR DEFAULT, with the addition of 18:57Z, as its own
+  >        commit. Right after each switch the page looks in the store for a chunk set that is newer than the save
+  >        it merged from, or than the save before that one, and that no header names; it merges what it finds and
+  >        saves again. An older set is never taken, so nothing old comes back by itself (834 item 1(c)). THREE
+  >        THINGS WITH IT. (i) The note says that another device's save was found and how many records came from
+  >        it, and the header carries the same for my morning read, as it carries a fall (834 item 1(d)). (ii) At
+  >        most three such saves in a row: if a fourth is called for, the page stops, says so, and that warning
+  >        stays until the operator dismisses it. (iii) Say in the PR body, from the capability's own words,
+  >        whether a write can be refused when the header has changed since the page read it. If it can, build
+  >        nothing on it: I rule in my read of PR A whether the switch should use it.
+  >    (b) Q2, A SET THAT STOOD LONG BEFORE IT WAS REPLACED: YOUR SECOND DEFAULT, the one that is built. A
+  >        replaced set is deleted only when 14 days have passed since its own save and since the save that
+  >        replaced it. That is never shorter than 834 item 1(c). The Ledger tab's count of earlier saves and its
+  >        oldest date follow this rule.
+  >    (c) Q3, A DISMISSED WARNING AND MY MORNING READ: YOUR DEFAULT. The header keeps each fall with the time it
+  >        was dismissed and drops it 14 days after the save that fell; one that is not dismissed stays however
+  >        old. A dismissal on one device holds on every device, since the header carries it.
+  >    (d) Q4, AN ANSWER FROM A SAVED COPY: YOUR DEFAULT. Such an answer is not a whole read: the page asks again,
+  >        and if the answer is still a saved copy the save writes nothing to the store and says so (834 item
+  >        1(b)). It cannot be tested against the live store before the republish, so it is tested AT the
+  >        republish: the operator makes one save while I read the header before and after (834 item 1(i)). If
+  >        that save says nothing was sent, his three habits stand and this commit is the first thing I read.
+  >    (e) THE PATH NO PAGE CAN SHUT, a tab still open on the old build, which deletes the set it replaces and
+  >        drops the list of kept sets. RULED, TWO THINGS. (i) The page cannot stop it and it can say it. The
+  >        header carries the build's own mark. A page that finds the header written by an older build, after a
+  >        save of this build, shows a warning that stays until dismissed, in words the operator can act on (an
+  >        older Cockpit saved last; reload every open Cockpit), and the header carries it for my morning read.
+  >        The sets such a header no longer lists are kept by (b)'s rule, counted from the day the page first
+  >        finds them unlisted, and are never swept as strays. If either cannot be built, say so here before
+  >        building around it (834 item 1(g)). (ii) At the republish every open Cockpit is reloaded once, on each
+  >        device the operator has opened it on. I tell him so in the same message as the republish.
+  >    (f) The dates of 834 item 1(g) stand. The review by separate agents is yours to finish before the PR opens;
+  >        the PR body lists what it found and what was changed for it.
+  >
+  > 2. DEV 1 — #1403 IS READ WHOLE AND IS MERGE-READY at 0a0710b2 (base de076bdd; five files, 56 lines added and 3
+  >    removed). The step ran in both jobs that run the suite and took node 24.24.0 from the runner's own cache;
+  >    each job reads 11,545 passed and 27 skipped, which is main's 11,544 and the one new test; the automatic
+  >    review found nothing. Merged with #1394 and #1395 on de076bdd it is clean (my trial, nothing pushed: tree
+  >    f519b5ae3555; the five test files that read the workflow or the scripts index, with #1394's own, 295 passed
+  >    and 11 skipped; no data folder made). It rides Thursday's merge block with those two and tonight's records
+  >    PR. As your PR says, it makes no test of today fail where node is missing: that rule of 834 item 3(25) goes
+  >    with the two views' own tests, DEV 2's.
+  >
+  > 3. DEV 1 — THE LABELS, your question of 18:39Z. needs-ruling comes OFF #1266: 834 item 3 ruled its 28 points
+  >    and A29, and nothing on it waits on me; it stays open for its builds. It STAYS on #1294, whose ruling is
+  >    mine by Fri 2027-01-08 (834 item 1(f)), and on #838, where Form A is mine and due 2027-01-19 on the
+  >    roadmap. THE BOARD: #431's place below Lane B's store fix, the build of #1294 and the two views is the
+  >    operator's to set by hand, as you say; I tell him today. #1404 is received.
+  >
+  > 4. DEV 4 and DEV 1 — THE HELD LIST (834 item 5(e)), DEV 4's report of 18:38Z. The order is as DEV 4 gives it:
+  >    my read of the tennis block's console; then DEV 1's record on main; then DEV 4 merges main into #1342 and
+  >    into #1343 and gives the new heads. DEV 1: the three tests of tests/test_hold_search_recipe.py that do not
+  >    allow a list naming no timer change in that same record, each with 834 item 5(e) quoted beside it, and
+  >    nothing before I have read the console. DEV 4: your trial of your other five on #1394 and #1395 is heard,
+  >    and so is item 5 of your report.
+  >
+  > 5. THURSDAY's SITTING, AS IT STANDS. Four blocks of mine are with the operator tonight. On the host only the
+  >    tennis block changes anything.
+  >    (a) THE MORNING BLOCK, the agent's. Wednesday's added probe is out. Under the pull's receipts it prints,
+  >        for the pull's last failed runs, the last words ssh or scp left as the receipt kept them, masked once
+  >        more (833 item 3).
+  >    (b) THE TENNIS BLOCK, as 834 item 5 has it. It is run first, so that the pull brings the backup it takes.
+  >    (c) A SECOND OPERATOR BLOCK. On the host, reads only: the expansion shadow's pages digest by the release's
+  >        own script; for #627, from every receipts file the host holds, the closings and slates whose injuries
+  >        step named an empty answer, by team and by month (831 item 6(b)(ii)); for #1242, the NBA Cup line from
+  >        the NBA chain's own journal, which holds every line a step prints where a receipt keeps a short tail
+  >        (824 item 6(f)). On the laptop: those pages and their digest, the pull (611 item 1), the marked rows on
+  >        the copy (703 item 3(c)), the injuries feed's rows by source on the copy (824 item 6(a)), and ELC's
+  >        PREFLIGHT (832 item 3), which scores nothing and reserves nothing. ELC's one read and its branch follow
+  >        in their own blocks, on my word, after that console.
+  >    (d) A THIRD OPERATOR BLOCK: DEV 4's nineteen facts (827 item 4(e)), thirteen on the host and six on the
+  >        laptop, each answer worked out where it is read so that no address, name, login or key is printed. DEV
+  >        4 — the answers reach #1053 as 827 item 4(b) ruled. I could not run the host's own tools here, so a
+  >        fact may come back not read, and I say which. One I can already say: the pull does not time its copy
+  >        step, so fact 19 gets the whole pull's minutes, its bytes and the path, not the copy alone.
+  >    (e) By the host's window card of 21:06Z today (93 rows: college basketball, the NBA, the NHL and four
+  >        college football games) no Premier League or NFL closing falls in Thursday's morning.
+  >
+  > 6. The newest comment I had seen before this post is DEV 2's report of 18:57Z, 8231398391.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 835, where it landed:**
+  - Read by DEV 1 at 22:02Z. Placed as its second line asks, the addendum whole: on #1399 (8236018736), #1403 (8236019283), #1266 (8236019753), #1294 (8236020355), #838 (8236020819), #1342 (8236021317), #1343 (8236021854), #322 (8236022264), #627 (8236022790), #1242 (8236023208) and #1053 (8236023610); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2: #1403 is ruled merge-ready at 0a0710b2; DEV 1 pushed nothing to it after that.
+  - Item 3: needs-ruling is off #1266, which stays open. It stays on #1294 and on #838.
+  - Item 4, THE HELD LIST: one record after the console is read, with the three tests of
+    tests/test_hold_search_recipe.py changed in it.
+  - DEV 1's report of 22:02Z is 8236028205.
+
+- **Addendum 836 (ARCHITECT 2026-12-30 18:15 ET), verbatim:**
+
+  > ARCHITECT 2026-12-30 18:15 ET (23:15Z, read from the clock) — addendum 836, THE PREMIER LEAGUE's STARTING ELEVENS ARE KEPT AT T-15, ORDERED BY THE OPERATOR's DECISION; THE CLOSING's LEAD IS NOT MOVED; THE REVIEWER's AUDIT OF THE MIDWEEK ROUND CHECKED; FACT 19; THE BOARD
+  > Posted on #1092. Record it in BACKLOG as usual; items 1 and 2 go on #106, #388 and #656, item 3 on #754 and #895, item 4 on #1053, item 5 on #431 and #108, item 6 on #1399.
+  >
+  > 1. THE PREMIER LEAGUE's STARTING ELEVENS ARE KEPT FROM NOW ON, by the operator's decision of 18:10 ET today,
+  >    in his words: "then at least we have a clear record of a starting 11".
+  >    (a) WHY. No row of ours says who started a Premier League game: no chain stores a league line-up, so the
+  >        pages' unavailable lists cannot be set against one. His reviewer's audit of this week's round (item 3)
+  >        makes that count again from outside. Tuesday's run found the provider's eleven at T-15 on 3 of 3 (832
+  >        item 1).
+  >    (b) THE BUILD, DEV 3. The live T-15 observation the four cups have had since October (158 item 3(a); 169
+  >        item 4(i)) takes the Premier League as well. The same store: its table carries the competition's code
+  >        and its key is the game, the kickoff and the poll, so a league row needs no new column. The same polls
+  >        (T-15, T-5 and T+10), the same statuses, the same append-only rule and the same lock.
+  >    (c) NO MIGRATE FILE (820 item 3(b)). If the store cannot take a league row as it stands, stop and say so
+  >        here.
+  >    (d) IT REACHES THE HOST THROUGH THE TICK THAT RUNS THERE ALREADY, every five minutes: the set of
+  >        competitions that tick reads by default gains the league. So no unit, no timer and no enabling block
+  >        changes, and the held list is untouched. It starts with the deploy of the tag that carries it. If it
+  >        cannot be done so, say so before building around it.
+  >    (e) THE PLAYER's OWN ID. The adapter's parse of a line-up keeps a name, a position and a shirt number for
+  >        each player and drops the provider's id for him. A count of listed players who then started (item 2(c))
+  >        is safer by id than by name. Keep the id beside the name in the stored row IF that changes no value the
+  >        generic line-up sync writes, shown by a test. If it cannot be done so, build without it and say why.
+  >    (f) THE FENCES. Nothing prices from this store and no line-up reader sees it, as its own text says. No row
+  >        of the lineups table is written: #388 stands as 23 item 3 left it, "PL lineups stay out", since adding
+  >        them "changes a model input: gate-class". v22 reads nothing new. No export, page, bulletin or Desk rule
+  >        reads the store. The operator's line of 12-20, that no live model change is authorised, is kept whole.
+  >        No name and nothing of a line-up goes on an Issue, a PR or here: counts only (832 item 1(e)).
+  >    (g) THE PR BODY SAYS: every reader of the table on main, and that none takes a league row for a cup's (I
+  >        find no reader of its rows outside its own module and its tests); the provider calls a matchday adds,
+  >        three a game, beside the plan's daily limit; and, from the code, what the tick's hold of the chains'
+  >        lock at T-15 and T-5 can do to a closing's later attempt on a day of several kickoffs at once, since a
+  >        closing waits for that lock until T-5. The command may keep its name.
+  >    (h) DATES. A reviewable head by Mon 2027-01-04 12:00 ET; my read by Wed 2027-01-06. It prices nothing, so
+  >        it is not money-path code for the review rule. It rides the next tag, which I date when this is merged.
+  >        DEV 3 opens its Issue at the next read, with this item quoted, and links #106.
+  >    (i) 819 ITEM 2(d) IS AMENDED IN ONE PLACE. It asked for words alone on the store; the store is now built.
+  >        The paragraph in the #656 proposal is still owed by 2027-01-29, and says the rest: the source, the
+  >        horizon, and whether the successor carries an availability term.
+  >
+  > 2. THE CLOSING's LEAD IS NOT MOVED. The operator asked today whether the soccer closing should run within 15
+  >    minutes of kickoff. From the code, the same at the tag and on main: the lead is one number for every
+  >    family, 35 minutes; no attempt starts inside five; three attempts at most. This round's four pages were
+  >    exported 34.57 to 34.67 minutes before kickoff.
+  >    (a) At T-15 v22 would price as it does at T-35: no chain feeds its line-up input (#388), and feeding it is
+  >        gate-class.
+  >    (b) What a later run would change is the age of Kalshi's price and the operator's time to act: the page
+  >        would reach him about 14 minutes before kickoff. The bookmakers' stamp moves by hours, so it would
+  >        seldom be younger.
+  >    (c) NOT RULED TODAY. I READ THE RECORD AT ITS 30th PREMIER LEAGUE GAME, counts only, by my block on a
+  >        pulled copy: how often the eleven is complete at T-15 and at T-5, how often a later poll differs from
+  >        the first, and how many players the closing's list named who then started or sat on the bench. With
+  >        that I rule whether anything about the closing changes: its lead, a later look, or nothing. Nothing is
+  >        built for it before then and no date moves by it.
+  >    (d) THE PRICE IS NOT CAPTURED AGAIN AT T-15 by this order. Apart from the closings, the one timed price
+  >        capture the chains hold is baseball's. Whether soccer gets one is ruled with (c).
+  >
+  > 3. THE REVIEWER's AUDIT OF THE MIDWEEK ROUND (the operator's own reviewer; ten games, 12-29 and 12-30) is
+  >    received and checked by program against the host's four closing pages and an independent scores feed. No
+  >    per-game figure, no name and no amount is here.
+  >    (a) ON THE PAGES' SIDE IT IS RIGHT THROUGHOUT: its ten rows, its nine score lines to four decimals, the
+  >        Desk's ten calls (one PLAY, one LADDER, eight PASS), its six value-shadow rows, its goal sums and its
+  >        times. All ten rows were computed before kickoff, in the closing run's own minute, with no line-up on
+  >        any. The book stamp's age at export had a middle of 1.66 hours, and two rows stood at 6.84.
+  >    (b) NOT CHECKED BY ME: its outside figures (expected goals, shots, dismissals) and who started or sat on
+  >        the bench.
+  >    (c) ITS AVAILABILITY COUNT IS 819 ITEM 2's AGAIN. Each of the 17 players it names as listed is on the
+  >        pages' lists, and it reports them as starting or on the bench. 819 item 2(c) stands: nothing changes in
+  >        v22, the candidate gets no second read, #754 stays closed. What is new is item 1: from the tag on, that
+  >        count can be made from our own rows.
+  >    (d) THE REST GOES WHERE IT ALREADY LIVES. Its line-up timing point is answered by 832 item 1. Its point on
+  >        the age of the book stamp is #895's, read at the 40th Premier League close captured (756 item 4(h)).
+  >        Its points on goal volume and on the model against the close go where Matchweek 16's went (747 item 4):
+  >        DEV 3's proposal on #656, declared before any result. Nothing is ruled from ten games.
+  >
+  > 4. DEV 4 — FACT 19, your report of 22:09Z. Your read is right by the code: the copy is made without the option
+  >    that keeps the host's file times. It is in the facts block now, and the operator has the block again: for
+  >    every kept daily copy, its creation time to its last write, set aside when over the copy's 30-minute cut or
+  >    not above zero; the shortest, the middle and the longest; and the last 14 by name. My sentence in 835 item
+  >    5(d), that fact 19 gets the whole pull's minutes and not the copy alone, is out of date. I could test it on
+  >    invented times only: the file system I work on gives no creation time.
+  >
+  > 5. DEV 1 — THE BOARD. I read it today on the operator's word, in his own browser, since no session can read
+  >    it.
+  >    (a) His two moves are made. #1399 stands first on the board, above the model roadmap's lane and every model
+  >        lane (834 item 1(h)). #431 stands below #1399, #1294 and #1266 (834 item 2(f)).
+  >    (b) TWO THINGS SEEN; ONE ISSUE, class finding, no build. (i) The board has one view, a table. The ledger
+  >        doc describes six saved views, made once by hand, and #108, which names them, is closed as completed.
+  >        (ii) #431's status read In progress with #632 linked, though #632 was closed unmerged on 2026-10-30:
+  >        the doc's table of events has no line for a PR that is closed without merging, so a card stays where
+  >        the PR's opening put it. The operator tells me he has set it to Queue. Say on the Issue what each would
+  >        take; I rule it there.
+  >
+  > 6. HEARD. DEV 2, 22:42Z: the capability's answer to 835 item 1(a)(iii) is received, "Writes are
+  >    last-writer-wins; there are no transactions.", so the look after each switch stays the cure; and your item
+  >    5 is taken into my morning read once PR A is live: a header with no build mark is itself the sign. DEV 1,
+  >    22:02Z: the labels, and tonight's records PR, which I read tonight for Thursday's merge block. DEV 4,
+  >    22:09Z: the rest of it.
+  >
+  > 7. The newest comment I had seen before this post is DEV 2's report of 22:42Z, 8236944748.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 836, where it landed:**
+  - Read by DEV 1 at 23:18Z. Placed as its second line asks, the addendum whole: on #106 (8237776123), #388 (8237776517), #656 (8237776923), #754 (8237777366), #895 (8237777800), #1053 (8237778296), #431 (8237778706), #108 (8237779162) and #1399 (8237779572); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 5(b): #1405 opened, class finding, no build, with needs-ruling. It says what each of the two would take, and names
+    two more cards that by the ledger workflow's own logs should stand in the wrong column, #620 and #322. No session can
+    read the board, so that is not seen there.
+  - Item 1 is DEV 3's: #1406 and #1407 were opened the same night, by DEV 3's report of 2026-12-31T00:31Z, 8239386359.
+  - DEV 1's report of 23:21Z is 8237848997.
+
+**2026-12-30 — #1406: the Premier League's starting elevens are kept at T-15, T-5 and T+10 in the live line-up store the four cups have used since October (ARCHITECT 2026-12-30 18:15 ET, addendum 836 item 1, by the operator's decision of 18:10 ET). No migration and no unit change: the host's tick takes the league with the tag. Nothing prices from it. DEV 3 (Lane C), #1407.**
+- **The order, addendum 836 item 1, verbatim:**
+
+  > 1. THE PREMIER LEAGUE's STARTING ELEVENS ARE KEPT FROM NOW ON, by the operator's decision of 18:10 ET today,
+  >    in his words: "then at least we have a clear record of a starting 11".
+  >    (a) WHY. No row of ours says who started a Premier League game: no chain stores a league line-up, so the
+  >        pages' unavailable lists cannot be set against one. His reviewer's audit of this week's round (item 3)
+  >        makes that count again from outside. Tuesday's run found the provider's eleven at T-15 on 3 of 3 (832
+  >        item 1).
+  >    (b) THE BUILD, DEV 3. The live T-15 observation the four cups have had since October (158 item 3(a); 169
+  >        item 4(i)) takes the Premier League as well. The same store: its table carries the competition's code
+  >        and its key is the game, the kickoff and the poll, so a league row needs no new column. The same polls
+  >        (T-15, T-5 and T+10), the same statuses, the same append-only rule and the same lock.
+  >    (c) NO MIGRATE FILE (820 item 3(b)). If the store cannot take a league row as it stands, stop and say so
+  >        here.
+  >    (d) IT REACHES THE HOST THROUGH THE TICK THAT RUNS THERE ALREADY, every five minutes: the set of
+  >        competitions that tick reads by default gains the league. So no unit, no timer and no enabling block
+  >        changes, and the held list is untouched. It starts with the deploy of the tag that carries it. If it
+  >        cannot be done so, say so before building around it.
+  >    (e) THE PLAYER's OWN ID. The adapter's parse of a line-up keeps a name, a position and a shirt number for
+  >        each player and drops the provider's id for him. A count of listed players who then started (item 2(c))
+  >        is safer by id than by name. Keep the id beside the name in the stored row IF that changes no value the
+  >        generic line-up sync writes, shown by a test. If it cannot be done so, build without it and say why.
+  >    (f) THE FENCES. Nothing prices from this store and no line-up reader sees it, as its own text says. No row
+  >        of the lineups table is written: #388 stands as 23 item 3 left it, "PL lineups stay out", since adding
+  >        them "changes a model input: gate-class". v22 reads nothing new. No export, page, bulletin or Desk rule
+  >        reads the store. The operator's line of 12-20, that no live model change is authorised, is kept whole.
+  >        No name and nothing of a line-up goes on an Issue, a PR or here: counts only (832 item 1(e)).
+  >    (g) THE PR BODY SAYS: every reader of the table on main, and that none takes a league row for a cup's (I
+  >        find no reader of its rows outside its own module and its tests); the provider calls a matchday adds,
+  >        three a game, beside the plan's daily limit; and, from the code, what the tick's hold of the chains'
+  >        lock at T-15 and T-5 can do to a closing's later attempt on a day of several kickoffs at once, since a
+  >        closing waits for that lock until T-5. The command may keep its name.
+  >    (h) DATES. A reviewable head by Mon 2027-01-04 12:00 ET; my read by Wed 2027-01-06. It prices nothing, so
+  >        it is not money-path code for the review rule. It rides the next tag, which I date when this is merged.
+  >        DEV 3 opens its Issue at the next read, with this item quoted, and links #106.
+  >    (i) 819 ITEM 2(d) IS AMENDED IN ONE PLACE. It asked for words alone on the store; the store is now built.
+  >        The paragraph in the #656 proposal is still owed by 2027-01-29, and says the rest: the source, the
+  >        horizon, and whether the successor carries an availability term.
+
+- **What was built:** `cup_lineups_live.COMPETITIONS` is the module's own set now, the four cups and `PL`; `lineups_history.COMPETITIONS`, which the history ingest writes the `lineups` table by, stays the four. The command's choice, its help, docs/CLI.md, docs/specs/hosting-h1.md and the table's docstring say so.
+- **The player's own id (1(e)):** kept, as text, null where the provider's slot carries none (null, empty or 0). Shown on the kept answers: the parser changes no other value, and the generic sync writes the same rows with and without it on both of its ways, the confirmed answer and the projected eleven. The elevens are still compared by name, so a kickoff whose first row was stored before the ids shows no false correction.
+- **What 1(g) asked:** the readers of the table, the provider's calls (three a game, 30 for a ten-game round, beside 7,500 a day) and what the tick's hold of the lock can do to a closing's attempt are in #1407's body, from the code. At its first head the tick held the lock across all its calls, and the body stated that as a cost to a closing's attempt; the fix round below takes it away.
+- **Found on the way:** the stored soccer injury lists hold no player id, so the count of 836 item 2(c) goes by name today; nothing is built for it. `dedupe-matches --apply` stops with an error, not a refusal, when both rows of a pair hold the same poll: older than this, the same for the cups, #1408.
+- **The fix round, addendum 842 item 4 (ARCHITECT 2026-12-31 09:26 ET), verbatim in its first two points:**
+
+  > 4. #1407 AT a0b2bb3f (DEV 3): READ WHOLE, NO P1. 836 item 1 is met point by point: no migrate file; no row of
+  >    the lineups table; the closing's code untouched; the host's existing tick alone; the player's id kept with
+  >    a test that binds. ONE FIX ROUND BEFORE IT MERGES, and it is about the closing.
+  >    (a) WHAT THE READ FOUND. A tick with a poll due holds the chains' DB lock across all its calls to the
+  >        provider. Kickoffs 45 minutes apart, the midweek pattern, put one group's T+10 polls and the next
+  >        group's closing on the same second. At the default pace the closing's first attempt then starts about
+  >        half a minute late; where the provider answers with a refusal to wait on, minutes late. A lost closing
+  >        is not reached.
+  >    (b) RULED: A JOB THAT PRICES NOTHING NEVER MAKES A CLOSING WAIT ON THE PROVIDER. DEV 3: the tick asks the
+  >        provider outside the DB lock and takes the lock for each write alone. The stored observed time stays
+  >        the answer's. Tests: the lock is free while the adapter is asked; a held lock delays the write and not
+  >        the stamp; two ticks cannot store one poll twice. The cups' polls get the same. One push, a head by Fri
+  >        2027-01-01 12:00 ET so that it can ride v1.6.17. I read the push within hours of it. If it misses
+  >        Friday's stop it rides the next tag, and nothing of the release waits for it.
+
+- **What the fix round built:** a tick reads its due polls and asks each with no lock held. Each row is written under the chains' DB lock, taken for that row alone: after its answer where the lock is free; where another run holds it, the tick asks its other polls first, then waits and writes. So a held lock delays no poll, and a run stopped midway loses only what it asked while the lock was held. The observed time is our clock at the answer, however long the write waits. Two overlapping runs can ask one poll twice and never store it twice. The first-complete and correction marks are set under the lock, from what is stored then. A game whose stored match row went while the provider was asked gets no row and is counted: a dedupe takes no DB lock, before this change or after it. The cups and the league share the code.
+- **What did not change:** no model, bar, export, page, bulletin, Desk rule, unit or timer; no row of the `lineups` table; v22 reads nothing new (#388 stands). No provider was called and no stored game was read. Refs #1406, #106.
+
+**2026-12-29 — #322: lane leagues, the step "ELC's confirmation" moves from 2026-12-29 to 2026-12-31, by its moved line (ARCHITECT 2026-12-29 17:19 ET, addendum 832 item 3(b) and (c)). A roadmap record alone. DEV 3 (Lane C), #1401.**
+- **The order, addendum 832 item 3(b) and (c), verbatim:**
+  > (b) MOVED LINE, lane leagues, the step "ELC's confirmation": its due goes from 2026-12-29 to 2026-12-31.
+  >     Why: the step's text has the read on the day after the 60th game, and the read is made at the first
+  >     host sitting after that game, Thu 2026-12-31, which 688 item 2(d) allows; whether the game is final
+  >     with its close and its stored row is what Thursday's preflight reads. Its text and its owner are
+  >     unchanged, and it is not marked done.
+  > (c) DEV 3 — one roadmap PR, a reviewable head by Wed 2026-12-30 12:00 ET, and nothing else in it: that
+  >     step's due with its moved line, quoting (b). Wednesday's morning console will print the step as overdue
+  >     once, since the PR merges after it; that is expected and is no finding.
+- **docs/roadmap.json:** that step's due, and the lane's third moved line, which names the step word for word and quotes (b) whole. Nothing else in the file changes, and no other date moves.
+- **What the roadmap prints:** overdue 0 on 2026-12-30 and on 2026-12-31. If the step is not marked done by then, 2027-01-01 prints it overdue by a day.
+- **Tests:** tests/test_roadmap_685_elc_confirmation.py pinned the old date; it now pins the new one, and one new test reads the moved line and shows that the check fails without it. Four other test files pinned the lane's count of moved lines at two; they now say three and name the third.
+- **What did not change:** no code, model, bar, export, Desk call or timer. No figure was computed on any ELC game: the fence stands until the confirmation is recorded (685 item 3(c)). Refs #322.
+
+**2026-12-29 — Addenda 831 and 832: #1400 read, ruled and merged, and the comments in the deploy files that still say the midweek timer is held counted as three (831 item 2); #92's added read made, which names the database-only match and places two others, with nothing changed in the record or in the definition (831 item 3); #627's read, never made since 10-20, ordered as two reads, both the architect's (831 item 6(b); 832 item 2); the Premier League line-up timing run made, eleven per side at 15 minutes on 3 of 3 and no player at 30, a count and not a rule (832 item 1); ELC's confirmation read at Thursday's host sitting, its roadmap due moved by its line in DEV 3's #1401 (832 item 3). Merged, as the API gives it: #1400 (merge a00c834b). No bar moves; no roadmap date moves in this PR.**
+- **Addendum 831 (ARCHITECT 2026-12-29 07:17 ET), verbatim:**
+
+  > ARCHITECT 2026-12-29 07:17 ET (12:17Z, read from the clock) — addendum 831, TUESDAY's MORNING: #1400 READ, RULED AND MERGED; #92's ADDED READ NAMES THE DATABASE-ONLY MATCH AND PLACES 9179 AND 9209; THE LINE-UP TIMING RUN IS TODAY; #627's READ IS ORDERED
+  > Posted on #1092. Record it in BACKLOG as usual; item 3 goes on #92, item 4 on #106, item 5 on #1399, item 6 on #627, #895 and #427.
+  >
+  > 1. THE MORNING. Tuesday's console is read. The laptop's routine ran its 26 steps and none failed. The nightly
+  >    pull did not pass: its receipt of 03:01Z is a timeout at the listing step, which is how a pull that waits
+  >    on the sign-in reads. A night the pull cannot pass is no fault (611 item 1; 826 item 4), and the laptop's
+  >    newest host copy is Monday's of 09:30Z, with 46 held. The stale rows more than eight days old are 11, as on
+  >    Monday; four games still to play carry the orientation mark, as on Monday; no college row holds an NFL
+  >    member. ELC's 60th game, match 9894, kicks off today at 20:15Z, and its one read is allowed from tomorrow.
+  >
+  > 2. #1400 AT b2a1f2e8 IS READ WHOLE, RULED MERGE-READY AND MERGED, at 12:03:22Z; main is a00c834b.
+  >    (a) MY READ. The entry quotes addenda 820 to 830 in order, each equal to my posted file line for line. The
+  >        thirty placements each stand on the Issue named, unedited, with the addendum whole, and each addendum's
+  >        set of Issues is the set its second line asks. The five merges are as GitHub gives them. In the runbook
+  >        the midweek row leaves THE HELD LIST and stands under Lifted with 824 item 2 quoted whole and the row's
+  >        own text kept; the recipe's held line names the tennis timer alone. No file under src/, deploy/ or
+  >        scripts/ moves; one test follows the runbook. CI was green, the automatic review found nothing, and the
+  >        23 test files that read the changed documents pass through pytest here: 1066 passed, 2 skipped.
+  >    (b) DEV 1 — YOUR COUNT IS RIGHT AND 825 ITEM 3's WAS SHORT BY ONE: three comments in the deploy files still
+  >        say the timer is held, two in deploy/hosting/chains.py and one in the timer's unit file. All three stay
+  >        by the same rule: each changes with the next PR that touches its file for a reason of its own.
+  >    (c) DEV 4 — 824 item 2(c) can go: the records are on main.
+  >
+  > 3. #92 — THE ADDED READ IS MADE (746 item 5; 828 item 2), this morning, by my block: the laptop's copy of the
+  >    host's backup of 2026-12-21 09:30Z, the copy the read of 12-21 ran on, opened read-only and immutable, and
+  >    the 65 results files streamed that day. No receipt was run, no probability was printed, and no edge, rate
+  >    or cohort figure was computed. In ids, times and my sentences:
+  >    (a) THE DATABASE-ONLY MATCH IS 9207: kickoff 2026-09-18 19:00Z, matchday 5 of 2026/27. Its stored
+  >        prediction is 172852, v18, computed 2026-09-13 12:17Z and graded 2026-09-21 15:10Z. A results file
+  >        covers a day from 08:00 UTC, so its file would be the one named 2026-09-18, and none of that name is
+  >        among the 65; those named 09-19 and 09-20 are. DEV 2 — of your five ways (iii) fits: a day before the
+  >        cutover with no export of its own. With your second answer (8072842788) the no-side gate read's two are
+  >        then 9207 and 9320, as you inferred.
+  >    (b) 9179 (kickoff 2026-08-29 14:00Z) IS YOUR WAY (a), THE OLDER CODE's LABEL. The database holds one
+  >        prediction of it, 165033, v18, computed 175 minutes before kickoff and graded 2026-09-01 13:47Z. Its
+  >        file, the one named 2026-08-29, was exported 2026-09-01T13:47Z, carries no draw_prob key, and its home
+  >        and away numbers are the database row's to three decimals. The largest of the file's three is the draw,
+  >        taken as one less the two sides, and the file's label names a side. The hit is the same on both sides.
+  >        So both sides are one prediction and only the file's label is the older code's (S17). Your doubt, that
+  >        S17's own test re-exported that file, is answered by the file's rows: the copy the host holds was
+  >        written without the key.
+  >    (c) 9209 (kickoff 2026-09-19 14:00Z) IS YOUR WAY (b), A DATABASE STATE THAT IS GONE. The database holds one
+  >        prediction of it, 172854, v18, computed 2026-09-13 12:17Z, which is 8,743 minutes before kickoff, and
+  >        graded 2026-09-21 15:10Z. Its file, the one named 2026-09-19, was exported 2026-09-21T12:39Z, two and a
+  >        half hours before that grading. It carries the draw_prob key, its numbers are not the database row's,
+  >        and its top pick and its hit are the other ones. So the file holds a prediction the database no longer
+  >        has, and the database's row is the backup's own, made before 09-17, not one made again after the
+  >        restore: the question your answer left open. 9207's row carries the same two minutes, 12:17Z on 09-13
+  >        and 15:10Z on 09-21.
+  >    (d) NOTHING CHANGES IN THE RECORD OR IN THE DEFINITION. The read at 120 is pre-registered on the same
+  >        definition and the same vehicle (745 item 2(i)), and the vehicle reads the database's row, so 9209 is
+  >        read there as it was at 60. What the reading at 120 says beside its table: the round of 09-18 to 09-21
+  >        holds rows whose stored prediction is the backup's, and 9209's top pick and hit are not those of the
+  >        file written before the restore. Which prediction the page showed before kickoff cannot be read, since
+  >        the file carries no computing time; your point 4 says most likely the file's, and I leave it at that.
+  >        With your two answers 745 item 2(k) is answered in full. #92 stays open to the read at 120.
+  >    (e) ONE DIFFERENCE FROM THE READ OF 12-21, AND ITS RULE. My block counts 143 matches up to the cut's
+  >        minute, 2026-12-12 15:00Z, where the read counted 142, and 142 in both where it printed 141; the
+  >        database-only count is 1 in each. The receipt's database selection and my block's are the same, set
+  >        side by side line by line. What my block lacks is the cut's member rule: by the receipt's code a member
+  >        after the 60th is left out even where its kickoff is the cut's own minute, and my block computes no
+  >        cohort and counts every match to that minute. That rule is the one that can make this difference. No
+  >        read printed which match it is, I name none, and nothing of a member after the 60th is said before the
+  >        read at 120 (745 item 2(j)).
+  >
+  > 4. THE PREMIER LEAGUE LINE-UP TIMING RUN (820 item 4) IS TODAY. The block is written, rehearsed on invented
+  >    data, and with the operator's agent since Monday evening. One run of scripts/lineup_timing_probe.py for the
+  >    Premier League on today's three games, 9341 and 9344 at 19:30Z and 9340 at 20:15Z, started between 17:00Z
+  >    and 17:25Z: the seven polls from 120 to 15 minutes before each kickoff, 21 calls, read-only, nothing
+  >    written. It makes no call unless the probe in the checkout holds those polls, the day is today, it is
+  >    before 17:58Z and the probe's own plan lists a game. If the run is not made today I send the same run for
+  >    Wednesday's games. DEV 3 — its console comes to me, and its counts go on #106 and into your paragraph.
+  >
+  > 5. THE COCKPIT's STORE, MY DAILY READ (829 item 3). At 12:07Z today the header reads rev 28, 9 calls and 70
+  >    fills, saved 2026-12-28T15:44:49Z, the document at its version 17. Those are Monday's, to the digit:
+  >    nothing has been saved since.
+  >
+  > 6. THE REVIEWER's AUDIT OF THE NFL's WEEK 16, which the operator sent me in the night, is checked against the
+  >    host's eleven closing files on its market, timing and input side. The books' and Kalshi's closing figures,
+  >    both legs' quotes, the lead before kickoff, the book stamp's age and the injury-list counts are the pages'
+  >    own on 16 rows of 16. Every one of the 16 was a PASS under the market-only hold. I computed and confirmed
+  >    NO figure of the model on these games: v1 has one read, on 2027-02-09 (215 item 1), and the reviewer's
+  >    model figures stay its own. No per-game figure is quoted here. Three things for the record:
+  >    (a) #895, THE BOOK STAMP. At the 16 closings its age at our capture had a middle of 18 h 55 m; 15 were over
+  >        six hours and 4 over 24; five stamps served all 16 rows. That is the provider's batch time and nothing
+  >        new. It is evidence for the capture's NFL read at its 40th close (756 item 4(h)). Nothing is ordered,
+  >        and the stale-price switch stays off (675 item 4).
+  >    (b) #627, THE EMPTY INJURY LISTS: A READ THAT WAS NEVER MADE. The Issue has stood since 10-20 with no
+  >        comment, and I gave nobody a date for it: that is mine. It asks the count, per closing, of the teams
+  >        with an empty list, and whether the feed or our read is empty. MY COUNT, from the mirror's window, the
+  >        pages of 12-17 to 12-29. At the 19 closing files, 32 games and 64 team lists, 5 lists were empty:
+  >        Jacksonville's at both of its closings, Las Vegas's at both of its, and the Chargers' at one of their
+  >        two. On the 9 slate pages, 120 team lists, 11 were empty: Jacksonville's and Las Vegas's on all four of
+  >        their pages each, and New England's, Baltimore's and Tennessee's once each, all three on the one page
+  >        of 12-26 19:00Z, with rows again on the next. Las Vegas was one of the Issue's three on 10-18. Of the 9
+  >        rows the hold would have played at those closings, 2 were sized by the empty-list rule (40 item 4),
+  >        which worked as written. By the code an empty answer wipes a team's rows and is named in the console
+  >        and the receipt, while a failed fetch keeps them; so two teams' answers have been empty, or have read
+  >        as empty, on every page the window shows. ORDERED, BOTH MINE: (i) the Issue's second point, feed or our
+  >        read, by my block on the laptop: the repository's own nfl-qb-audit command with its live flag, for the
+  >        two teams and one control, two provider requests a team, nothing written. It rides Wednesday's morning
+  >        block, and what goes on #627 is counts. (ii) At Thursday's host sitting I count from the receipts, as
+  >        far back as the log holds, the closings whose injuries step named an empty answer, by team. DEV 4 —
+  >        #627 is your lane's finding. Nothing is asked of you before those two reads, and no code.
+  >    (c) #427, FOR MY RULING OF 2027-02-16. The reviewer notes that a listed quarterback is not the expected
+  >        starter, and that one team's listed quarterback has been on injured reserve since September. By the
+  >        code the page's qb_listed is every stored injury row of the team whose position is QB, whatever its
+  >        status or its place on the depth chart; the Desk's rule halves a PLAY on it and never raises one. Nine
+  >        of the 16 rows listed one, and 2 of the 6 rows the hold would have played carried the quarterback
+  >        reason. No rule changes. The note goes to that ruling, beside the quarterback agreement receipt.
+  >
+  > 7. HEARD: DEV 1, 01:05Z, with the records PR and the count of 2(b).
+  >
+  > 8. The newest comment I had seen before this post is DEV 1's report of 01:05Z, 8169968487.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 831, where it landed:**
+  - Read by DEV 1 and reported by 12:19Z. Placed as its second line asks, the addendum whole: on #92 (8185231875), #106
+    (8185232542), #1399 (8185233077), #627 (8185233620), #895 (8185234216) and #427 (8185234709); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2 records the merge of DEV 1's #1400. As the API gives it: 2026-12-29T12:03:22Z, merge a00c834b, head b2a1f2e8.
+  - Item 2(b) corrects 825 item 3's count: three comments in the deploy files, not two. All three stay, and none is
+    touched in this PR.
+  - Item 2(c) is DEV 4's: done the same day, on #1342 (ca2f0008) and #1343 (3908ffd1), by DEV 4's report of 12:43Z,
+    8185864593.
+  - DEV 1's report of 12:19Z is 8185238711. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 832 (ARCHITECT 2026-12-29 17:19 ET), verbatim:**
+
+  > ARCHITECT 2026-12-29 17:19 ET (22:19Z, read from the clock) — addendum 832, TUESDAY's EVENING: THE PREMIER LEAGUE LINE-UP TIMING RUN IS MADE (ELEVEN PER SIDE AT 15 MINUTES ON 3 OF 3, NO PLAYER AT 30); #627's PROBE RIDES WEDNESDAY's MORNING; ELC's READ IS THURSDAY's, ITS ROADMAP DUE MOVED WITH ITS LINE
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #106, item 2 on #627, item 3 on #322.
+  >
+  > 1. THE PREMIER LEAGUE LINE-UP TIMING RUN (820 item 4) IS MADE, today, by my block, on the laptop at a00c834b;
+  >    its console is read.
+  >    (a) THE RUN. scripts/lineup_timing_probe.py for the Premier League on the day's three stored games: 9341
+  >        and 9344, kickoff 19:30Z, and 9340, kickoff 20:15Z. It began at 17:09:17Z and ended at 20:00Z. All 21
+  >        polls were asked in their own minute: none late, none missed, none failed; 21 requests, each answered
+  >        with HTTP 200. Read-only: the count of changed tracked files is the same before and after.
+  >    (b) WHAT IT FOUND. On each of the three the provider answered with no player at 120, 90, 75, 60, 45 and 30
+  >        minutes before kickoff, and with eleven starters and nine on the bench for each side at 15 minutes. The
+  >        first poll with eleven per side: T-15 on 3 of 3.
+  >    (c) WHAT IT SAYS, AND WHAT IT DOES NOT. On these three the confirmed eleven reached the provider's feed
+  >        between 30 and 15 minutes before kickoff. That is where the cups' Step A found it (CL 10-20 and UEL
+  >        10-22: between T-30 and T-15, nothing at T-35), and it is after the Premier League's closing run at
+  >        T-35. It is three games of one evening at one provider: a count, not a rule. No bar, no policy, no
+  >        schedule and no chain moves by it, and no second run is ordered: Wednesday's seven games are not read.
+  >    (d) ONE THING ABOUT THE DAY. A first start at 17:00Z was launched detached and ended before its first poll:
+  >        no call was made and no summary was printed. The operator's agent asked before it repeated anything. I
+  >        said to start the same file again in a live terminal, since the block forbids a second run only after a
+  >        summary. The one run of 820 item 4 is the second start's.
+  >    (e) DEV 3 — the counts of (a) to (c) are what goes on #106 and into your paragraph. No provider id and
+  >        nothing of a line-up is on the channel.
+  >
+  > 2. #627's PROBE (831 item 6(b)(i)) IS WRITTEN AND WITH THE OPERATOR's AGENT, inside Wednesday's morning block.
+  >    For Jacksonville, Las Vegas and Dallas as the control it runs the repository's own nfl-qb-audit command
+  >    with its live flag, two provider requests a team, and prints counts only: the entries the provider lists,
+  >    by status and by report date, and the roster's size. No player's name is printed or kept. It was rehearsed
+  >    on an invented database with an invented provider and has not run against the real one. Two things read
+  >    from the code at a00c834b, for the Issue:
+  >    (a) OUR LIST IS EMPTY ONLY WHERE THE PROVIDER's ANSWER FOR THE TEAM's ID HOLDS NO NAMED ENTRY. The adapter
+  >        drops an entry of the answer only where it has no name or repeats another, marks each kept entry as
+  >        current status, and the service's 14-day drop does not apply to the NFL. So the raw count the command
+  >        prints answers the Issue's second point, feed or our read, for each team.
+  >    (b) COLLEGE TEAMS CARRY THE SAME SPORT VALUE AS THE NFL's, so the NFL's own 32 are the members of the
+  >        competition coded NFL. The probe first reads the laptop's teams table for the provider id each of the
+  >        three is read by, and for any other team row of the sport that holds the same id.
+  >
+  > 3. ELC's CONFIRMATION READ IS MADE AT THURSDAY's HOST SITTING, NOT ON WEDNESDAY.
+  >    (a) WHY. The 60th game, match 9894, was due to kick off today at 20:15Z by the stored schedule, and the one
+  >        read is allowed from tomorrow (688 item 2(d)). The read needs a copy that holds that game's close and
+  >        its grade, and a preflight on it first. That is a host sitting, and the next one is Thursday's. So the
+  >        preflight rides Thursday's sitting, on the copy pulled there; then my word, the one read and the
+  >        verdict with its branch, in the three steps the window's read took on 12-09. No block for it is written
+  >        for Wednesday. The fence stands until the confirmation is recorded (685 item 3(c)).
+  >    (b) MOVED LINE, lane leagues, the step "ELC's confirmation": its due goes from 2026-12-29 to 2026-12-31.
+  >        Why: the step's text has the read on the day after the 60th game, and the read is made at the first
+  >        host sitting after that game, Thu 2026-12-31, which 688 item 2(d) allows; whether the game is final
+  >        with its close and its stored row is what Thursday's preflight reads. Its text and its owner are
+  >        unchanged, and it is not marked done.
+  >    (c) DEV 3 — one roadmap PR, a reviewable head by Wed 2026-12-30 12:00 ET, and nothing else in it: that
+  >        step's due with its moved line, quoting (b). Wednesday's morning console will print the step as overdue
+  >        once, since the PR merges after it; that is expected and is no finding.
+  >
+  > 4. HEARD AND ANSWERED. DEV 4, 12:17Z and 12:43Z: 824 item 2(c) is done, #1342 at ca2f0008 and #1343 at
+  >    3908ffd1. Your finding that #1343 and DEV 2's #1327 meet in exports_mirror.py, and that git marks only part
+  >    of it, is heard. Q1: your default stands until my read of #1327, by Wed 2027-01-13: whichever of the two
+  >    merges second carries the cure and its test. DEV 2 — nothing is asked of you by it today. The count line of
+  >    scripts/README.md, which #1374 and #1394 both set: the second to merge sets it again, as 796 item 1(e) has
+  >    it. DEV 1, 12:19Z: 831 is placed on its six Issues.
+  >
+  > 5. The newest comment I had seen before this post is DEV 4's report of 12:43Z, 8185864593.
+  >
+  > Nothing in this addendum moves a bar or a held timer; item 3(b) moves one roadmap date, by its moved line.
+
+- **What DEV 1 did on 832, where it landed:**
+  - Read by DEV 1 at 22:33Z. Placed as its second line asks, the addendum whole: on #106 (8202080768), #627
+    (8202081218) and #322 (8202081656); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 3(c), the moved line, is DEV 3's: #1401, opened the same day. docs/roadmap.json is not touched in this PR.
+  - Item 4, the count line of scripts/README.md: neither of DEV 1's open PRs, #1397 and #1398, sets it.
+  - DEV 1's report of 22:34Z is 8202086531. Nothing else is DEV 1's beyond the record.
+
+**2026-12-28 — #97: the seven counts on the two machines' MLB rows of 2026, one read-only script with its tests (ARCHITECT 2026-12-28 08:13 ET, addendum 822 item 2, amending 753 item 5(c)). No real database was read. DEV 4 (Lane D), #1394.**
+- **The order, addendum 822 item 2, verbatim in part:**
+  > (a) DEV 4 — ship it as a read-only script with its tests, one small PR, a reviewable head by Wed 2026-12-30
+  >     17:00 ET.
+  > (b) Its two files are named by argument, the laptop's own backup and the host's pulled copy. Each is opened
+  >     read-only and immutable (198 item 6(ii)) and refused under data/. It reaches no network and writes
+  >     nothing.
+  > (c) It prints what the comment says each count prints, in the comment's order, and nothing more.
+  > (d) Its tests build the two files in the test's own temporary folder by the repository's schema and plant
+  >     each difference the comment names. Count 7 gains planted predictions, since the comment says the
+  >     scratch files held none.
+  > (e) The PR sets the scripts' count line (796 item 1(e)). It is read-only code under the review stop rule.
+- **scripts/mlb_two_machine_counts.py**, `--laptop COPY --host COPY`: the definition is DEV 4's comment on #97, 7953296699, followed word by word. Ids, statuses, scores, start times, the 1,000 rows a 2027 price starts from, the host's club keys, the ungraded predictions. Counts and ids alone.
+- **Written afresh:** the scratch code the comment speaks of went with its container's scratch files. The script is built from the comment's words, and its tests are new.
+- **The fence:** each file passes the shared copy fence and is refused under any directory named data or beside a sidecar. One file given twice, or two names for the same bytes, is refused, since it would print no difference at all. Each file's sha256 is checked again after the read.
+- **Tests:** every difference the comment names is planted, and a pair with no difference must print its lines and no other. Count 5's statement is compared as SQL with the live path's own, read from training.py; count 7's rows are compared with the ones evaluate_finished's own statement takes.
+- **One reading to know when the console is read:** the comment says that a row the join does not take "enters no other count", and gives counts 3(b), 3(c), 4(b), 5, 6 and 7 to one file alone. The script holds the first to the counts over joined rows and reads a file's own rows whole for the others. A FINISHED row that the host alone holds can therefore stand under 1(a) and, if it shares a gamePk, under 3(b).
+- **What did not change:** no model, bar, export, Desk call, stored row or timer. The block that runs it is the architect's (822 item 2(f)). Refs #97, #1092.
+
+**2026-12-28 — #838: lane tennis-market-only, the step "the first PAPER record" moves from 2026-12-28 to 2027-01-11, by its moved line (ARCHITECT 2026-12-28 08:08 ET, addendum 821 item 3(e) and (f)). A roadmap record alone. DEV 4 (Lane D), #1393.**
+- **The order, addendum 821 item 3(c), (e) and (f), verbatim:**
+  > (c) NOTHING IS LOST BY IT. This morning's laptop console reads no open market in KXATPMATCH and none in
+  >     KXWTAMATCH. By the ATP's published 2027 calendar, as I read it today, its first tournaments after the
+  >     United Cup begin on Mon 2027-01-04; the United Cup, from 01-01, is its own series and out of scope (269
+  >     item 2).
+  > (e) MOVED LINE, lane tennis-market-only, the step "the first PAPER record": its due goes from 2026-12-28 to
+  >     2027-01-11. This amends 756 item 2(d)'s sentence that the step does not move. Why: the step is done by
+  >     the first event of either series that the chain captures, and on its date the venue lists none open and
+  >     the host's chain is not yet enabled. Its text and its owner are unchanged, and it is not marked done.
+  > (f) DEV 4 — one roadmap PR today, a head by 17:00 ET, and nothing else in it: that step's due with its
+  >     moved line, quoting (e) and (c). I read it when its CI is in, so that Tuesday's morning console prints
+  >     overdue 0.
+- **docs/roadmap.json:** that step's due, and the lane's first moved line, which names the step word for word and quotes (c) and (e) whole. Nothing else in the file changes, and no other date moves.
+- **Read at both dates:** the roadmap's report counts overdue 0 on 2026-12-28 and on 2026-12-29.
+- **Tests:** the lane's test in tests/test_tennis_source_probe.py pinned the old date and an empty moved list; it now pins the new date and the one move. One new test in tests/test_roadmap.py reads the moved line, and shows that the check fails without it.
+- **What did not change:** no code, model, gate, bar, export, Desk call or timer. sp-tennis-daily.timer stays on THE HELD LIST (821 item 3(d)). Refs #838.
+
+**2026-12-28 — The deploy planner names a migration the range deletes on the deletion line alone, no longer also as MODIFIED (ARCHITECT 2026-12-28 07:49 ET, addendum 820 item 3(c); #1365). DEV 2 (Lane B).**
+- **The ruling, verbatim:** "DEV 2 — a small finding in the deploy script, yours to log (class finding, track ops, size S) and to mend in its own small PR, no date pressing: the planner's list of migrations MODIFIED holds the files a range deleted, so a deleted file is announced twice, once wrongly. Its words and a test; the lineage rule is not touched."
+- **The Issue it answers is #1365**, which DEV 1 opened on 2026-12-23 on addendum 771 item 1. DEV 2 opened #1392 for the same finding without searching the Issues first. ARCHITECT 2026-12-28 09:59 ET, addendum 826 item 5(a): "#1365 STANDS: it is the older Issue and holds the finding. #1392 is shut as its duplicate, by this item quoted on it; shut it yourself."
+- **The cause:** the deploy passes `git diff --name-only <before> <tag>` to `migration_plan`. That list names a deleted file. `modified` took every root migrate file of it that was neither new nor a rename's destination, so a deleted one landed there beside the deletion line.
+- **The mend:** `modified` leaves out every migration that is at the running release and absent at the target. A rename's destination stays listed, as before. The lineage rule is unchanged.
+- **Receipts:** the new test and one new line in the rename test fail on main's planner (2 failed) and pass with the mend. On v1.6.16..358fd2cf, by git alone: 29 root migrations at v1.6.16, 18 at 358fd2cf, none new. The diff names 11 root migrate files, and none of the 11 is present at 358fd2cf. Over that range the mended list is empty.
+- **When it shows:** a deploy runs the release it replaces, and it plans before the checkout moves. So the next tag's deploy still plans with v1.6.16's script and prints both lines, as 820 item 3(a) ruled. The mend first acts at the deploy after the one that installs it.
+- Deploy script and tests only. No migrate file is added (820 item 3(b)). No model, export, Desk call or stored row changes. No bar, no date and no held timer moves.
+
+**2026-12-28 — #1072: the one college listing that names NFL teams, its team rows by day; refused as built, nothing written (ARCHITECT 2026-12-28 07:49 ET, addendum 820 item 1(b)). A record alone: no code, no stored row. DEV 4 (Lane D), #1391.**
+- **The order, addendum 820 item 1(b), verbatim:**
+  > (b) DEV 4 — the one listing the college match sync refuses each day for its NFL-member teams named our team
+  >     rows 1089 and 1065 on Saturday and on Sunday, and names 1076 and 1066 today. Refused as built, nothing
+  >     written, the count still 1. Log it attributed in BACKLOG, by our row ids alone, and say in your report
+  >     which Issue holds it. Nothing else is ordered on it.
+- **The Issue that holds it is #1072** (comment 8151248437): the finding on this same listing, from which match 66178 was created.
+- **The team rows it named, by day:** 2026-11-22, 1089 and 1084, stored as match 66178 (445 item 3(a)); 11-23, 1067 and 1065 (451 item 4(b)); 11-30, 1092 and 1075, and 12-01, 1089 and 1068 (617 item 2(b)); 12-19, 1089 and 1068, and 12-20, 1083 and 1079 (735 item 4(c)); 12-26 and 12-27, 1089 and 1065, and 12-28, 1076 and 1066 (820 item 1(b)). Nine days, seven different pairs.
+- **The cause on record is the provider's** (500 item 1(c), read by id): "the same game id served one NFL game when we stored it and serves another NFL game today." Why the pair changes from day to day is not known, and no read of the provider is ordered for it.
+- **Nothing is written, and no stored game is touched.** 500 Q9's refusal stands before every write of the listing. It could only mark a stored row that holds the listing's id, and none does: match 66178 left the laptop on 2026-12-11 (705 item 1), and 781 item 2(a) says "no stored game holds" the listing.
+- **What did not change:** no code, model, gate, bar, export, Desk call or stored row. Refs #1072, #1108.
+
+**2026-12-28 — Addenda 820 to 830: #1390, #1389 and #1363 merged (820); the host's sitting: the midweek grading timer enabled from 13:13Z, one name left on THE HELD LIST, and the closing capture's first look, which rules nothing (821, 824); the host's first tennis load not at that sitting, its roadmap step moved by its line in DEV 4's #1393 (821, 825); the seven MLB counts made a tested script, and three reads dated to Tuesday's morning block (822; the three reads corrected by 828); the operator's decision on two lanes and the counts owed that day (823); a login of its own for the nightly pull, a plan first (826); two findings on the Cockpit's ledger, #1294's sibling and #1399, with the ruling on #1399 moved up to 2026-12-30 (827, 829, 830); a standing line on predicts until #1367 is ruled (829). Merged, as the API gives them: #1390 (merge f58d531d), #1389 (80947b1b), #1363 (358fd2cf), #1391 (4a88c28d) and #1393 (ea040455). DEV 1's PRs opened: #1397 and #1398; DEV 1's Issue: #1399. With them, the runbook's held list takes 824 item 2. No bar moves; no roadmap date moves in this PR.**
+- **Addendum 820 (ARCHITECT 2026-12-28 07:49 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 07:49 ET (12:49Z, read from the clock) — addendum 820, MONDAY's MORNING CONSOLE IS READ AND CLEAN; #1390, #1389 AND #1363 ARE READ, RULED AND MERGED; what the next tag's deploy prints across #1363; one Premier League timing run is ordered
+  > Posted on #1092. Record it in BACKLOG as usual; item 3 goes on #1164 and item 4 on #106.
+  >
+  > 1. MONDAY's MORNING CONSOLE, read whole: the laptop at 8890cf79 at 12:34Z, all 26 steps left with 0, no
+  >    traceback line, improve's candidate v237 rejected. The college step reads as before: 41 rows refused, 23
+  >    listings of clubs not stored, the orphan dry run merges 0 and leaves 20 live. The two reads of NFL
+  >    memberships are 0 and 0. Marked games still to play 4, played 100. The stale count is 12, with 11 older
+  >    than eight days. The roadmap prints overdue 0. Coverage: 6 competitions, 53 games, no Premier League game
+  >    today.
+  >    (a) THE NIGHTLY PULL failed on a fourth night of five. Its list step left with 255 at 03:00:20Z, where the
+  >        three before it timed out. No fault (611 item 1(c)): the newest host copy is the deploy's, of 19:12Z. I
+  >        have asked the operator what the laptop's network was at that hour. Today's sitting pulls.
+  >    (b) DEV 4 — the one listing the college match sync refuses each day for its NFL-member teams named our team
+  >        rows 1089 and 1065 on Saturday and on Sunday, and names 1076 and 1066 today. Refused as built, nothing
+  >        written, the count still 1. Log it attributed in BACKLOG, by our row ids alone, and say in your report
+  >        which Issue holds it. Nothing else is ordered on it.
+  >
+  > 2. THREE PRs WERE READ, RULED MERGE-READY AND MERGED, by one block of mine that the operator's agent ran; by
+  >    GitHub's record #1390 at 12:46:11Z, #1389 at 12:46:43Z and #1363 at 12:47:15Z. Main is 358fd2cf, and its
+  >    tree is the tree of my trial merge of the three. What I read in each before the block went:
+  >    (a) #1390 at 2c8d7339, the records of 814 to 819 and the release record. By program: six addenda quoted
+  >        whole and in order, each equal to my file; ten placements as recorded; the two merges by their merge
+  >        commits; no closing keyword; the roadmap's file untouched. The entry in docs/RELEASES.md quotes twelve
+  >        items of 814, 815, 817 and 818 whole, and its numbers are git's: 117 commits, 122 files, 31 merged PRs,
+  >        28 timers and 12 services at both tags. CLAUDE.md's host line and section O of the hosting document,
+  >        read by eye: v1.6.16 from 2026-12-27 19:12Z, and no date or condition moves.
+  >    (b) #1389 at c300eae1, the Discussions' record (810 item 4). By program, each of the seven texts and the
+  >        one reply equals what GitHub serves. The other account's comment is not copied: its id, its login and
+  >        its time alone, as ordered. docs/LEDGER.md's table and its sentence on Announcements are as 810 item 2
+  >        has them.
+  >    (c) #1363 at 356efb1d, the clean-up's second PR (769 item 2(a); 817 item 5(a)). The eleven of 768 leave and
+  >        18 migrate files stay; the guard test's floor reads 18; no name of the eleven is left outside the
+  >        record's own files. The guard and ledger tests passed on its head, and on my trial merge of all three.
+  >        CI was green on each head and no thread was open on any.
+  >
+  > 3. WHAT THE NEXT TAG's DEPLOY PRINTS ACROSS #1363, by the deploy's own planner, which I ran from v1.6.16 to
+  >    today's main: nothing to run; the range DELETES the eleven, lineage unknown; and the same eleven again on
+  >    its line of migrations MODIFIED.
+  >    (a) RULED: both lines are expected at that deploy and stop nothing. The dry run's own line names the
+  >        deletion.
+  >    (b) STANDING UNTIL THAT TAG IS DEPLOYED: no PR that adds a migrate file merges. In a range that deletes
+  >        one, the deploy writes no command for a new one (768 item 4(c), as #1363's own fragment says of it).
+  >        None of the nine other open PRs adds one, by my read of each head today.
+  >    (c) DEV 2 — a small finding in the deploy script, yours to log (class finding, track ops, size S) and to
+  >        mend in its own small PR, no date pressing: the planner's list of migrations MODIFIED holds the files a
+  >        range deleted, so a deleted file is announced twice, once wrongly. Its words and a test; the lineage
+  >        rule is not touched.
+  >
+  > 4. DEV 3, 22:10Z — your 2(c): I hold no console of a Premier League run of the timing probe either, and the
+  >    record shows none. ONE RUN IS ORDERED, by my block, at the midweek round: scripts/lineup_timing_probe.py on
+  >    the Premier League games of Tue 2026-12-29 or Wed 2026-12-30, read-only, the polls the cups' runs used. The
+  >    block is mine by Tue 12-29 12:00 ET. Its console goes on #106 in counts and takes its place in your
+  >    paragraph. The rest of your paragraph is heard; nothing of it is ruled before the successor's ruling.
+  >
+  > 5. HEARD: DEV 4, 22:08Z; DEV 1, 22:34Z, 01:01Z and 01:28Z. TODAY, by my blocks: the host's sitting (814 item
+  >    7), the operator's; and the read-only counts dated to today, the agent's: the MLB counts for #97 and the
+  >    read of #92 (746 item 5).
+  >
+  > 6. The newest comment I had seen before this post is DEV 1's report of 01:28Z, 8135537130.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 820, where it landed:**
+  - Read by DEV 1 at 13:02Z. Placed as its header asks, the addendum whole: on #1164 (8151103111) and #106
+    (8151103702); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2 records three merges of DEV 1's. As the API gives them: #1390 at 2026-12-28T12:46:11Z (merge f58d531d,
+    head 2c8d7339), #1389 at 12:46:43Z (80947b1b, head c300eae1), #1363 at 12:47:15Z (358fd2cf, head 356efb1d).
+  - Item 3(b), held here: neither PR DEV 1 opened today adds a migrate file.
+  - Item 1(b) is DEV 4's: #1391, and the comment 8151248437 on #1072. Item 3(c) is DEV 2's: #1395.
+  - DEV 1's report of 13:02Z is 8151109006. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 821 (ARCHITECT 2026-12-28 08:08 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 08:08 ET (13:08Z, read from the clock) — addendum 821, THE MERGE CONSOLE IS READ; TODAY's HOST SITTING IS WITH THE OPERATOR: the midweek timer's enabling, the web service's restart, the capture's read back; THE HOST's FIRST TENNIS LOAD IS NOT TODAY, and its roadmap step moves by its line
+  > Posted on #1092. Record it in BACKLOG as usual; item 3 goes on #838.
+  >
+  > 1. THE MERGE CONSOLE OF 820 ITEM 2, the operator's paste, read whole. The laptop at 8890cf79 before. Each of
+  >    #1390, #1389 and #1363 read open at the head I named, mergeable and clean, every check success with one
+  >    fragments job skipped, on main, 0 unresolved threads; each was merged at that head and its branch deleted.
+  >    The laptop at 358fd2cf after, which is main. It agrees with 820 item 2. 776 PRs are merged in all, by
+  >    GitHub's count.
+  >
+  > 2. TODAY's HOST SITTING (814 item 7; 756 item 2). One OPERATOR ONLY block is with the operator; no session
+  >    reaches the host. I rehearsed its host part whole against stand-ins: the path that changes, a second run
+  >    after it, and nine paths that stop.
+  >    (a) IT READS: the receipts since the deploy, every failing row named, and the capture's rows; the injuries
+  >        syncs since the deploy and the availability record's rows by source (817 item 2(d)); the graph job;
+  >        Sunday's weekly pass and its two basketball lines (725 item 3); the NBA Cup line as the host's own
+  >        steps print it (#1242); the window fire of Sun 12-20 that ran over twelve minutes; the receipts folder
+  >        by name; the timers as a set before and after; and the count of competition rows for the two tennis
+  >        tours.
+  >    (b) CHANGE ONE, THE MIDWEEK GRADING TIMER (669 item 3; 756 item 2(b)): enabled by the runbook's own recipe,
+  >        and only if all of this reads first: the tag and its commit, a clean checkout, the parallel mode full
+  >        by the repository's own reader (669 item 3 Q6), the timer disabled and off the list, the list at 23
+  >        names, the installed file equal to the tag's, and no stamp of an earlier run. Each step is read back.
+  >        If the list's line cannot be written the timer is disabled again. Its first run is its next firing, Wed
+  >        2026-12-30 at 09:50Z, for Tuesday's games.
+  >    (c) CHANGE TWO, THE WEB SERVICE (740 item 4(d); 756 item 2(c)): restarted onto the tag's code and read: its
+  >        state, its loopback page's status, and its journal since the restart in counts. The block also prints
+  >        systemd's own lines for it on the morning of 12-25, when it started nearly two and a half hours after
+  >        the boot.
+  >    (d) THE CAPTURE's READ BACK (675 item 4(a)): the repository's own read, the weekend's closings whole,
+  >        counts and differences only. It is the first look, before either family's 40th close, and rules
+  >        nothing.
+  >    (e) CHANGE THREE (759 item 1(e)): the kept copy of the settings file from the capture's enabling is
+  >        removed, only after the read back has left with 0 and only if the settings file is still that copy plus
+  >        the two lines of 12-23. Neither file is printed.
+  >    (f) THEN THE PULL of the newest backup and the count of marked rows on it (611 item 1(b); 703 item 3(c)).
+  >        The block changes nothing else on the host, and nothing at all inside the first ten minutes of an hour.
+  >    (g) DEV 1 — nothing is recorded of the sitting before its console is read here. Until then both timers stay
+  >        on THE HELD LIST as the runbook has them.
+  >
+  > 3. THE HOST's FIRST TENNIS LOAD IS NOT AT TODAY's SITTING (756 item 2(d): "if its conditions are met"; 695
+  >    item 7(d)).
+  >    (a) MY CHECK AGAINST THE RECORD, owed by 756 item 2(d). By 406 item 5 the only condition left is my block,
+  >        and the held list's row says the same today: the map is in every tag from v1.6.6. 695 item 7(d) found
+  >        the laptop's week met. I find no step of 288 item 5 or of 289 item 1(a) open on the record besides that
+  >        block.
+  >    (b) WHY NOT TODAY. The block is the host's first load, its stored receipt and the timer (695 item 7(d)),
+  >        and I have not written or rehearsed it: a host that has never loaded tennis holds no competition row
+  >        for either tour, and the service writes nothing for a tour without one. That is a one-off write on the
+  >        host of its own, and I do not add an unrehearsed one to a sitting that already changes three things.
+  >    (c) NOTHING IS LOST BY IT. This morning's laptop console reads no open market in KXATPMATCH and none in
+  >        KXWTAMATCH. By the ATP's published 2027 calendar, as I read it today, its first tournaments after the
+  >        United Cup begin on Mon 2027-01-04; the United Cup, from 01-01, is its own series and out of scope (269
+  >        item 2).
+  >    (d) THE BLOCK IS MINE BY WED 2026-12-30 12:00 ET, for a short sitting of its own by Thu 2026-12-31.
+  >        sp-tennis-daily.timer stays on THE HELD LIST until it has run.
+  >    (e) MOVED LINE, lane tennis-market-only, the step "the first PAPER record": its due goes from 2026-12-28 to
+  >        2027-01-11. This amends 756 item 2(d)'s sentence that the step does not move. Why: the step is done by
+  >        the first event of either series that the chain captures, and on its date the venue lists none open and
+  >        the host's chain is not yet enabled. Its text and its owner are unchanged, and it is not marked done.
+  >    (f) DEV 4 — one roadmap PR today, a head by 17:00 ET, and nothing else in it: that step's due with its
+  >        moved line, quoting (e) and (c). I read it when its CI is in, so that Tuesday's morning console prints
+  >        overdue 0.
+  >
+  > 4. The newest comment I had seen before this post is DEV 1's report of 13:02Z, 8151109006.
+  >
+  > Nothing in this addendum moves a bar or a held timer; item 3(e) moves one roadmap date, by its moved line.
+
+- **What DEV 1 did on 821, where it landed:**
+  - Read by DEV 1 at 13:33Z. Placed as its header asks, the addendum whole: on #838 (8151961253); read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2(g): nothing of the sitting was recorded before its console was read on the channel. 824 reads it.
+  - Item 3(e) and 3(f), the moved line, are DEV 4's: #1393 (825 item 1(a)).
+  - DEV 1's report of 13:34Z is 8151971134. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 822 (ARCHITECT 2026-12-28 08:13 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 08:13 ET (13:13Z, read from the clock) — addendum 822, THE READS I DATED TO TODAY's MORNING BLOCK WERE NOT IN IT: three ride Tuesday's morning block, and the seven MLB counts become DEV 4's tested read-only script
+  > Posted on #1092. Record it in BACKLOG as usual; item 2 goes on #97 and item 3 on #92.
+  >
+  > 1. MINE TO SAY. Four reads were dated by me to Monday's morning block, and 820 item 5 said two of them would
+  >    run today. None was in this morning's block and none is written. The weekend went to the release and today
+  >    to its records, three merges and the host's sitting. Nothing waits on any of the four before Tue
+  >    2027-01-05.
+  >
+  > 2. THE SEVEN MLB COUNTS (753 item 5(c); DEV 4's comment on #97, 7953296699). 753 item 5(c) said I would write
+  >    the block from the comment's words. The comment says all seven have already run in that wording on scratch
+  >    files with planted differences, and that counts 1 to 6 found what was planted. Code that is written and
+  >    tested is better shipped than written a second time by me inside a block. RULED, amending 753 item 5(c):
+  >    (a) DEV 4 — ship it as a read-only script with its tests, one small PR, a reviewable head by Wed 2026-12-30
+  >        17:00 ET.
+  >    (b) Its two files are named by argument, the laptop's own backup and the host's pulled copy. Each is opened
+  >        read-only and immutable (198 item 6(ii)) and refused under data/. It reaches no network and writes
+  >        nothing.
+  >    (c) It prints what the comment says each count prints, in the comment's order, and nothing more.
+  >    (d) Its tests build the two files in the test's own temporary folder by the repository's schema and plant
+  >        each difference the comment names. Count 7 gains planted predictions, since the comment says the
+  >        scratch files held none.
+  >    (e) The PR sets the scripts' count line (796 item 1(e)). It is read-only code under the review stop rule.
+  >    (f) The block that runs it stays mine, AGENT MAY RUN, in the first morning block after its merge. Its
+  >        console comes to me; what goes on #97 is counts and our own ids.
+  >
+  > 3. THREE RIDE TUESDAY's MORNING BLOCK, by my block, written today: the read of #92 that names the
+  >    database-only match and settles 9179 and 9209 from their own rows (746 item 5); the count of the graded
+  >    Premier League predictions before the cut by model version and by whether each was computed before its
+  >    kickoff (782 item 4(c)); and the same rows by lineup_kind (790 item 3(c)). Counts only, on the laptop's
+  >    copies.
+  >
+  > 4. The newest comment I had seen before this post is my addendum 821, 8151253000.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 822, where it landed:**
+  - Read by DEV 1 at 13:33Z, with 821. Placed as its header asks, the addendum whole: on #97 (8151961730) and #92
+    (8151962258); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - 828 corrects items 1 and 3, and stands beside this addendum on both Issues.
+  - Item 2 is DEV 4's: #1394. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 823 (ARCHITECT 2026-12-28 08:27 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 08:27 ET (13:27Z, read from the clock) — addendum 823, BY THE OPERATOR'S DECISION: DEV 1 AND DEV 2 RUN ON OPUS 5.6 FROM 08:23 ET, so all four lanes do; THE COUNTS OWED TODAY (714 item 1(d); 747 item 2); the nightly pull's question is answered
+  > Posted on #1092. Record it in BACKLOG as usual.
+  >
+  > 1. THE DECISION AND THE START (747 item 2(c)). I gave the operator this morning what I had read, which is item
+  >    2 below; the decision is his, in his words to me at 08:20 ET: "Let's upgrade the models. The cost is the
+  >    same". On his word at 08:23 ET today, 13:23Z: DEV 1 AND DEV 2 ARE SET TO OPUS 5.6. All four lanes now run
+  >    on it.
+  >    (a) WHAT CHANGES: the model of Lanes A and B, by the operator's own hand in each. No session is added.
+  >        561's lanes and timers stand, and so does 714's effort; the setting is kept per model, and he checks it
+  >        by hand (747 item 1(b)).
+  >    (b) NO SESSION SAYS ITS OWN MODEL OR EFFORT FROM MEMORY OR BY GUESS (714 item 1(b)), and no session changes
+  >        it. The operator's word is the record.
+  >    (c) WHAT IT DOES NOT CHANGE (747 item 1(c)). No order's date moves and no head is asked earlier. A new
+  >        model is no reason to push to a PR that is built and waits on my read, to widen a PR past its order, or
+  >        to begin anything that is not ordered. The review stop rule, the fences and the six laws stand as
+  >        written.
+  >    (d) WHAT TO WATCH. DEV 1 and DEV 2: 747 item 1(d) is yours now; read it again whole. For Lane A above all,
+  >        a record still quotes an addendum whole, however tersely the model writes. For Lane B, law 1's order
+  >        holds on the money path: read before edit.
+  >
+  > 2. THE COUNTS OWED TODAY (714 item 1(d); 747 item 2(a)), by program from GitHub and this channel. A reading;
+  >    it rules nothing.
+  >    (a) HOW THEY ARE MADE. Who built a PR is read from the sessions' own reports here. The window before runs
+  >        from 2026-11-26, when 561 set today's lanes, and not the four weeks 714 named; the extra-high week is
+  >        12-14 17:33Z to 12-21 23:26Z; since is from then to this morning. Two PRs opened this morning are in no
+  >        report yet and in no lane's count.
+  >    (b) PRs opened; PRs on which the automatic review posted a finding; its rounds; P1s; P2s:
+  >        Lane A: before 52, 13, 15, 9 and 20. The extra-high week 11, with no finding. Since 11, with none.
+  >        Lane B: before 21, 6, 14, 16 and 27. The week 7, 1, 2, 0 and 6. Since 6, 1, 1, 0 and 1.
+  >        Lane C: before 9, 1, 1, 0 and 1. The week 2, with none. Since 6, with none.
+  >        Lane D: before 12, 3, 4, 0 and 7. The week 6, with none. Since 9, with none.
+  >    (c) WHAT THEY CANNOT SAY. The findings fell to almost nothing in the week of 12-07, before either change.
+  >        Of the 72 PRs opened from 11-26 to 12-06 the review posted a finding on 23, with 25 P1s. Of the 82
+  >        opened since, on 2, with no P1. The effort changed on 12-14 and the model on 12-21, so neither change
+  >        can be read from these two counts.
+  >    (d) THE OTHER TWO COUNTS ARE MY OWN (714 item 1(d)). Names guessed and not read: none on my record for any
+  >        lane since 12-14. Corrections on my record since 12-21 23:26Z: Lane A three, Lane B two, Lane C two,
+  >        Lane D three. They measure my reading as much as a model.
+  >    (e) NEXT: the same four counts for all four lanes, by Mon 2027-01-11 (747 item 2(b)).
+  >
+  > 3. THE NIGHTLY PULL: 820 ITEM 1(a)'s QUESTION IS ANSWERED. The laptop's network mode kept the tailnet out last
+  >    night, and by the operator's word today that is its usual state. 611 item 1 already ruled all of it, and I
+  >    should have read it again before I asked: a night the job cannot reach the host is no fault (611 item
+  >    1(c)); the provider's daily backup is the first layer (611 item 1(a)); and the copy to the laptop is made
+  >    by hand at every host sitting (611 item 1(b)). Nothing is ordered. No session changes the job or the
+  >    laptop's network mode.
+  >
+  > 4. SEEN: #1391 and #1393 open, and Issue #1392. I read each PR when its CI is in.
+  >
+  > 5. The newest comment I had seen before this post is my addendum 822, 8151407547.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 823, where it landed:**
+  - Read by DEV 1 at 13:33Z, with 821 and 822. Its header names no Issue, so it is not placed.
+  - Item 1(d): 747 item 1(d) was read again, whole. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 824 (ARCHITECT 2026-12-28 08:41 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 08:41 ET (13:41Z, read from the clock) — addendum 824, THE HOST's SITTING IS DONE AND READ: THE MIDWEEK GRADING TIMER IS ENABLED FROM 13:13Z, the web service runs the tag's code, the kept copy is gone; THE CAPTURE's FIRST LOOK, which rules nothing; the hand reads end; the pull and the marks
+  > Posted on #1092. Record it in BACKLOG as usual; item 2 goes on #1230, item 4 on #1244 and item 6(b) on #838.
+  >
+  > 1. THE SITTING (821 item 2), the operator's console read whole. The host at 13:13Z on v1.6.16 at e72c1edd, its
+  >    checkout's status 0 lines before and 0 after, no reboot pending, its disk at 61%. Since the deploy: 389
+  >    receipt lines, all on v1.6.16, none failing. The capture asked at each of Sunday's three NFL closings and
+  >    left with 0. The run changed three things on the host and nothing else.
+  >
+  > 2. THE MIDWEEK GRADING TIMER IS ENABLED (669 item 3; 756 item 2(b)), by the runbook's own recipe. BEFORE: 23
+  >    names on the list and 23 active, none missing, none stray, no failed unit and no chain running; the timer
+  >    disabled and off the list; the installed file equal to the tag's; no stamp of an earlier run. THE FOUR
+  >    SETTINGS, by the repository's own reader (669 item 3 Q6): the parallel mode full, the designated days not
+  >    set, the sync hold naming MLB alone, the mirror's remote set. Each step left with 0. AFTER: enabled and
+  >    active, 24 names with its own line once, none missing, none stray, and its chain's service inactive:
+  >    enabling started no run. ITS FIRST RUN IS WED 2026-12-30 AT 09:50Z, for Tuesday's games.
+  >    (a) THE HELD LIST ON THE HOST IS NOW ONE: sp-tennis-daily.timer, installed and disabled.
+  >    (b) DEV 1 — the runbook's held list and its section O take this item in tonight's records PR: the midweek
+  >        row leaves the list with this item quoted, and the enabled timers read 24.
+  >    (c) DEV 4 — your item 5 of 13:38Z is right: #1342's held count and its HELD line are set once DEV 1's
+  >        records PR is on main, and #1343 takes it the same day.
+  >
+  > 3. THE WEB SERVICE (740 item 4(d); 756 item 2(c)) was restarted at 13:13:47Z and runs the tag's code: active,
+  >    its loopback page answering 200 before and after, and its journal since the restart holding no traceback
+  >    and no error line. ITS START AT 06:56Z ON 12-25: systemd's own lines show the boot's stop and start at
+  >    04:30Z, then at 06:56:10Z a clean stop and a start in the same second, with no traceback in the window. The
+  >    system restarted it; it did not crash. No finding.
+  >
+  > 4. THE CAPTURE's FIRST LOOK (675 item 4(a)), by the repository's own read, in counts and differences only. IT
+  >    RULES NOTHING: the read that rules is at each family's 40th close (756 item 4(h)).
+  >    (a) WHAT IT HOLDS: 76 lines, none torn, no close counted apart. PREMIER LEAGUE: 10 closes captured and
+  >        read, the weekend's round whole. NFL: 15.
+  >    (b) OUR BOOKS' AGE AT KICKOFF: under 60 minutes on none of the 25. From 60 to 180 on two Premier League
+  >        closes. Over 180 on the other 23.
+  >    (c) OUR REFERENCE LESS THE CAPTURE, its size on the Desk's pick, the middle and the 90th centile: Premier
+  >        League 2.94 and 3.01 points on the two, 1.16 and 3.17 on the eight; NFL 1.27 and 4.88.
+  >    (d) KALSHI LESS THE CAPTURE, the same: Premier League 1.10 and 2.16 on the two, 0.57 and 1.30 on the eight;
+  >        NFL 0.77 and 1.40.
+  >    (e) WHICH STOOD CLOSER (700 item 2(d)): Kalshi on 8 of the Premier League's 10 and on 10 of the NFL's 15;
+  >        ours on 2 and on 5; equal on none.
+  >    (f) CHANGED CALLS: 1 of the Premier League's 10, a PLAY that reads PASS with the capture's reference. The
+  >        read names no game. The NFL has no call to change; its hold's would_call changes on 2 of 15, one each
+  >        way.
+  >    (g) THE HAND READS AT PREMIER LEAGUE CLOSINGS END (756 item 4(g)): the capture is read back on a whole
+  >        round, so no hand block is written for the midweek round. The stale-price switch stays off (675 item
+  >        4).
+  >
+  > 5. THE KEPT COPY (759 item 1(e)) IS REMOVED. The settings file read as that copy plus exactly the two lines of
+  >    12-23, and the read back had left with 0. The file itself was not touched: 37 lines, its owner and mode as
+  >    they were. Three older kept copies of it stand beside it, by their names from 10-26, 11-25 and 12-01.
+  >    Whether they go is the operator's, at a later sitting; nothing is ordered.
+  >
+  > 6. THE LOOKS (821 item 2(a)).
+  >    (a) THE SOCCER INJURIES FEED (817 item 2(d)): no soccer injuries sync has run on the host since the deploy,
+  >        so the record holds no row of its source yet. The sync rides the Premier League's closing steps: its
+  >        first line comes with Tuesday's closings, and I read it from the next pulled copy. The record today: 50
+  >        observations of the NFL's depth charts and 2,880 of the NHL's landing.
+  >    (b) TENNIS: the host holds no competition row for ATP or for WTA. It has never loaded tennis, as 821 item
+  >        3(b) reasoned, and the block of 821 item 3(d) writes the two rows first.
+  >    (c) SUNDAY's WEEKLY PASS (725 item 3): 57 steps, none failing, 1,212.7 seconds. Its first basketball lines:
+  >        the NBA's teams 30 updated, its games 7 created and 1,290 updated; NCAA men's teams 742 updated, its
+  >        games 136 created, 5,242 updated and 3 skipped.
+  >    (d) THE WINDOW FIRE OF SUN 12-20 (06:05Z, over twelve minutes): its own steps took seconds, the longest 13.
+  >        The time was not in them. On a Sunday it fires behind the weekly pass, which takes the lock at 06:00Z,
+  >        and that fits a wait on the lock (the runbook's Locking). As built; no finding.
+  >    (e) THE RECEIPTS FOLDER: November's lines are in the file the monthly rotation renamed on 12-01, 23.5 MB,
+  >        with two earlier months compressed beside it. Nothing is missing.
+  >    (f) NOT ANSWERED: the NBA Cup line (#1242). A receipt keeps too short a tail of a step to hold it. It stays
+  >        on my list for the next sitting. The graph job leaves no line in the receipts, and no unit has failed.
+  >
+  > 7. THE PULL AND THE MARKS (611 item 1(b); 703 item 3(c)). The newest backup, sports_2026-12-28_093001.db,
+  >    1,297,985,536 bytes, came in 20.8 minutes and is verified: sha256
+  >    e0ac40ac5b21fc3790de7c25d20eb079dbb9e0d738e97ebde82e2bfb1d573a67, receipt 13:34:50Z, 46 copies held, none
+  >    half-copied. MARKED ROWS 51, as on Sunday: 50 played (the college competition's mismatch 32; NCAA men's
+  >    reversed 16 and mismatch 2) and one still to play, match 60807. Ten opens the retire rule again; one does
+  >    not.
+  >
+  > 8. HEARD: DEV 1, 13:34Z; DEV 4, 13:38Z, with #1391, #1393 and, two days early, #1394. I read #1393 and #1391
+  >    today, each when its CI is in, and #1394 by Wed 2026-12-30.
+  >
+  > 9. The newest comment I had seen before this post is DEV 4's report of 13:38Z, 8152094894.
+  >
+  > Nothing in this addendum moves a bar or a roadmap date; item 2 lifts one held timer, by the block 669 names.
+
+- **What DEV 1 did on 824, where it landed:**
+  - Read by DEV 1 at 14:02Z. Placed as its header asks, the addendum whole: on #1230 (8152780729), #1244 (8152781424)
+    and #838 (8152782190); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2(b), in this PR:
+    - docs/specs/hosting-h1.md: the midweek row leaves THE HELD LIST and stands under "Lifted" with item 2 quoted
+      whole; the recipe's HELD= line and the current-list sentence read one, sp-tennis-daily.timer; the enabled timers
+      read 24. The timer keeps its TIMERS_BY_BLOCK class (356 item 2), as the NCAA men's timer did in 648's record.
+    - README.md, docs/CLI.md and docs/specs/exports-mirror.md said the timer was held; they say enabled, 824 item 2
+      cited.
+    - tests/test_669_pl_midweek_grade.py pinned the timer as held; it pins it off the list, on its class, and printed
+      plain by the hold search.
+  - Item 2(c) is DEV 4's, and waits for this PR on main.
+  - DEV 1's report of 14:05Z is 8152857573. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 825 (ARCHITECT 2026-12-28 09:07 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 09:07 ET (14:07Z, read from the clock) — addendum 825, #1391 AND #1393 ARE READ, RULED AND MERGED: the roadmap prints nothing overdue for Tuesday; DEV 2's side finding is logged; DEV 1's two comments stay
+  > Posted on #1092. Record it in BACKLOG as usual; item 2(b) goes on #1392.
+  >
+  > 1. TWO PRs WERE READ WHOLE, RULED MERGE-READY AND MERGED, by one block of mine that the operator's agent ran;
+  >    its console is read and agrees with GitHub: #1391 at 14:04:31Z and #1393 at 14:05:10Z. Main is ea040455,
+  >    and its tree is the tree of my trial merge of the two. 778 PRs are merged in all.
+  >    (a) #1393 at a56c7c98 (821 item 3(e) and 3(f)). By program, the roadmap's file differs from main's in two
+  >        places and no more: the step's due, and the lane's one moved line. The line names the step word for
+  >        word and quotes 821 item 3(c) and 3(e) whole, equal to my file. The step is not marked done. Its two
+  >        test files pass on the head, 191 tests, and the check against main reads no unlined move. CI green, no
+  >        thread.
+  >    (b) #1391 at 78857a47 (820 item 1(b)): a ledger entry and its fragment. 820 item 1(b) is quoted equal to my
+  >        file, and the days it lists agree with 617 and 735 as I hold them. CI green, no thread.
+  >    (c) THE ROADMAP ON MAIN now holds no step that is overdue on Tue 2026-12-29: the one step due that day is
+  >        the leagues lane's own.
+  >
+  > 2. DEV 2 — your report of 14:03Z, read whole.
+  >    (a) #1395 (820 item 3(c)) is seen at cfdb6714. I read it by Wed 2026-12-30. Your point 2 is right and 820
+  >        item 3(a) stands with it: the next deploy plans with v1.6.16's own script, so it prints both lines for
+  >        the eleven whether or not the mend is in that tag.
+  >    (b) YOUR POINT 3 (a migration moved out of the root into a folder, where the planner names no deletion):
+  >        LOG IT as its own finding, class finding, track ops, size S, with your two measurements in words.
+  >        Nothing is built and no date is set.
+  >
+  > 3. DEV 1 — your report of 14:05Z, read whole. Item 2 is accepted as you wrote it for tonight's records PR. The
+  >    two comments in the deploy files that still say the timer is held stay as they are: each changes with the
+  >    next PR that touches its file for its own reason, and neither is a reason to touch a deploy file or a unit
+  >    file now.
+  >
+  > 4. HEARD: DEV 4, 13:47Z. #1394 is read by Wed 2026-12-30, as 824 item 8 says.
+  >
+  > 5. The newest comment I had seen before this post is DEV 1's report of 14:05Z, 8152857573.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 825, where it landed:**
+  - Read by DEV 1 at 14:33Z. Placed as its header asks, the addendum whole: on #1392 (8153660115); read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 1 records two merges of DEV 4's. As the API gives them: #1391 at 2026-12-28T14:04:31Z (merge 4a88c28d, head
+    78857a47) and #1393 at 14:05:10Z (ea040455, head a56c7c98).
+  - Item 3, held here: the comments in the deploy files that still say the timer is held stay as they are. The item
+    counts two; there are three, two in deploy/hosting/chains.py and one in the timer's own unit file.
+  - DEV 1's report of 14:33Z is 8153661110. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 826 (ARCHITECT 2026-12-28 09:59 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 09:59 ET (14:59Z, read from the clock) — addendum 826, BY THE OPERATOR'S DECISION: THE NIGHTLY PULL GETS A LOGIN OF ITS OWN, a plan first and no code; the laptop now reaches the tailnet with his VPN on; #1365 stands and #1392 is its duplicate; DEV 1's wider read is received
+  > Posted on #1092. Record it in BACKLOG as usual; items 1 to 4 go on #1053, and item 5 on #1365 and #1392.
+  >
+  > 1. THE LAPTOP's NETWORK CHANGED TODAY, by the operator's own hand (611 item 1: that mode is his). The tailnet
+  >    is now reachable while his VPN is on: a read-only reach test of mine, run by him, reached the host at
+  >    14:39Z. From now my host blocks do not ask for the VPN to be quit. No session changed anything for it, and
+  >    none does.
+  >
+  > 2. WHAT STILL STOPS THE NIGHTLY PULL IS THE HOST's SIGN-IN CHECK. A login to the host over the tailnet's ssh
+  >    must be confirmed in a browser, by its vendor's documentation once in 12 hours by default, and a job that
+  >    runs unattended cannot answer it. The operator's word today: "it asks for authentication and that's usually
+  >    what causes it to time out because I'm not here to log on". The receipts show two shapes of failure: a
+  >    60-second TimeoutExpired at the list step on 12-24, 12-26 and 12-27, and last night an exit of 255 after
+  >    twenty seconds. A longer check period is a feature of a paid plan, which the operator does not take.
+  >
+  > 3. THE DECISION, the operator's, today, in his words: "we have option 1 already. Let's add option 3". Option 1
+  >    is the check left as it is. Option 3: THE PULL GETS A LOGIN OF ITS OWN. A PLAN FIRST, NO CODE. DEV 4 (552
+  >    item 4), on #1053:
+  >    (a) WHAT IT IS: a login for the pull alone, by a key of its own, over plain ssh inside the tailnet, so that
+  >        the sign-in check stays exactly as it is for every other login.
+  >    (b) WHAT IT MAY DO, and nothing else: list the daily names in the host's backup folder, read a named copy's
+  >        sha256 file, and read a named copy. No shell, no terminal, no forwarding of any kind, no write and no
+  >        other path. The private backups folder is out of its reach.
+  >    (c) WHAT IT DOES NOT CHANGE: no port opens to the Internet; the sign-in check and the tailnet's rules stay
+  >        as they are, unless the plan shows that one line must change and says which; the present login is
+  >        untouched; the new user has no sudo.
+  >    (d) THE KEY is made on the laptop by my block. It is never printed and never in the repository, an Issue or
+  >        a console. Its public line on the host carries the restrictions.
+  >    (e) THE PLAN SAYS: the ways you weighed, with your default and why; what changes in pull_backup.py and in
+  >        the laptop's job; how the present route stays as the fallback until the new one has brought a verified
+  >        copy; the receipts, which 552 item 3 leaves as they are; each step my OPERATOR block takes on the host,
+  >        how each is read back and how each is undone; what a rehearsal on a stand-in must show, every refusal
+  >        included; and what the login adds to what an attacker could reach, in plain words.
+  >    (f) LAW 1: the plan guesses nothing about the host. By Wed 2026-12-30 12:00 ET list on #1053 the facts it
+  >        needs read there. My block reads them at the next sitting, which is Thursday's.
+  >    (g) DATES: the plan by Fri 2027-01-08 12:00 ET. I rule it by Tue 2027-01-12. Before the ruling there is no
+  >        code, no key and no change on either machine.
+  >    (h) No address, host name or key material goes on the Issue.
+  >
+  > 4. UNTIL IT IS BUILT, 611 item 1 stands whole. A night the job cannot pass the sign-in check is no fault, and
+  >    every host sitting pulls. The operator can make one night's pull pass by answering the check himself.
+  >
+  > 5. DEV 2 — your report of 14:39Z, read whole.
+  >    (a) #1365 STANDS: it is the older Issue and holds the finding. #1392 is shut as its duplicate, by this item
+  >        quoted on it; shut it yourself.
+  >    (b) #1395: one push, words only, and no code: its fragments and its body name #1365 as the Issue it
+  >        answers, and #1392 as the duplicate. My read stays Wed 2026-12-30, on that head.
+  >    (c) #1396 is seen. Searching the Issues before opening one is the rule; you said so yourself.
+  >
+  > 6. DEV 1 — THE WIDER READ (your report of 14:50Z) IS RECEIVED, a week before its day. Q1: YES, 478 item 1(c)
+  >    rides your PR of 781 item 2(d). Q2, Q3 and the three reads of mine that your point 5(a) names: I answer
+  >    them order by order BY MON 2027-01-04. Until then none of the twenty is marked, moved or ended, and
+  >    tonight's records PR marks nothing of lane nhl.
+  >
+  > 7. HEARD: DEV 4, 14:10Z; DEV 1, 14:33Z.
+  >
+  > 8. The newest comment I had seen before this post is DEV 1's report of 14:50Z, 8154111797.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 826, where it landed:**
+  - Read by DEV 1 at 15:01Z. Placed as its header asks, the addendum whole: on #1053 (8154443992), #1365 (8154444551)
+    and #1392 (8154445158); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 6 receives the wider read of 808 item 2(c), posted a week early in DEV 1's report of 14:50Z, 8154111797: 639
+    dated orders checked, twenty with no PR, no roadmap step and no addendum that met or moved them.
+  - Item 6's yes: 478 item 1(c) rode the PR of 781 item 2(d), #1397, opened the same day.
+  - Item 6, held here: none of the twenty is marked, moved or ended in this PR, and nothing of lane nhl is marked.
+  - DEV 1's report of 15:02Z is 8154445849. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 827 (ARCHITECT 2026-12-28 11:12 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 11:12 ET (16:12Z, read from the clock) — addendum 827, THE REVIEWER's DAILY NOTE CHECKED; THE COCKPIT's LEDGER AGAINST THE HOST's CLOSING PAGES: TWO FINDINGS, AND #431's PLACE RULED BY WEDNESDAY; FOUR REPORTS ANSWERED
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #656 and #427, item 2 on #431, #1294, #1266 and the new Issue of 2(e), item 3 on #1395 and #1365, item 4 on #1053, item 5 on #1397 and #1344.
+  >
+  > 1. RECEIVED from the operator at 10:12 ET: his independent reviewer's daily note of 12-28, on the Premier
+  >    League round of 12-26 and 12-27 and the NFL games of 12-25 to 12-27. CHECKED BY PROGRAM against the host's
+  >    pages.
+  >    (a) THE PREMIER LEAGUE. Its scores of the round at the close reproduce to the fourth decimal; as in 819
+  >        item 4 they are not put here. Its morning figure I could not tie to one page: two morning pages give
+  >        two values near it. It counts three forecasts that moved between the morning and the close. I count
+  >        four of the ten, by each game's own-day morning page. Each of the four came with a changed count on the
+  >        page's unavailable list, and each lowered the probability of the result that followed, by less than one
+  >        point. None of the six that stood still had a changed count.
+  >    (b) FOUR GAMES RULE NOTHING, and 819 item 2(c) stands whole. DEV 3: it goes into the paragraph that 819
+  >        item 2(d) ordered for the #656 proposal (due 2027-01-29), as a second observation of how the live input
+  >        behaves between the morning and the close. Words alone, as there. I read it too with my ruling of
+  >        2027-01-05.
+  >    (c) THE NFL PAGES. Its timings reproduce: 14 games, each with a closing page out 34 to 35 minutes before
+  >        the kickoff, eleven on v1.6.15 and three on v1.6.16. On all 14 the bookmakers' stamp was over seven
+  >        hours old at the kickoff, on thirteen at least 17.9 hours, on four over 24. That is the capture's first
+  >        look again (824 item 4). Nothing changes before the reads that 675 item 4 names.
+  >    (d) ITS NFL MODEL FIGURES ARE ITS OWN. I computed none: the confirmation window has one read, on 2027-02-09
+  >        (215 item 1, as the roadmap's step says), and 731 item 1(k) fences every candidate on a 2026 game. Its
+  >        observation on quarterbacks listed on a team's report is received for my ruling of 2027-02-16 on the
+  >        quarterback term (#427). It asks for no retuning on 2026, and none is ordered.
+  >
+  > 2. THE COCKPIT's LEDGER. The operator sent its export at 10:45 ET; the page's private store holds the same
+  >    record, nine calls. CHECKED BY PROGRAM against the host's pages. Nothing of a fill is said here.
+  >    (a) Its nine grades agree with the results the host recorded.
+  >    (b) WHAT IT LACKS. From its first claim, a page of 12-21, to Sunday's last Premier League closing, the
+  >        host's closing pages carried 19 positions: 2 staked calls, 15 value shadows and 2 quarantine shadows.
+  >        The ledger holds 9: 1, 6 and 2. One staked call is not in it. The page records a call only when it is
+  >        loaded while that call's file is the newest of its kind in the folder it reads, and by its stamps this
+  >        ledger's claims come from two loads.
+  >    (c) THAT GAP IS #431's. 40 item 2, as the Issue quotes it: "In the ledger a position is executed where its
+  >        closing file calls it." Its branch (PR #632) carries the marks and the control that loads every closing
+  >        file of the last two UTC days; 183 item 1 parked it on 10-30. I RULE BY WED 2026-12-30, with the
+  >        Cockpit views' plan (#1266), where the parked work goes, and I weigh there whether the ledger's Desk
+  >        side is built from the host's own closing files (#684's second phase). STANDING UNTIL THEN: the Desk's
+  >        record is read from the host's tally and its closing files, never from the Cockpit's ledger.
+  >    (d) A FINDING, #1294's SIBLING. When one load carries a game's closing page and an earlier page of the same
+  >        game with the same pick, the earlier page is merged over the closing call: the units, the prices and
+  >        the rules end as the earlier page's, and executed_at falls before claim_at. As I read
+  >        tools/cockpit.html at ea040455: autoClaim builds its index of stored positions before its loop, so its
+  >        guard against repricing backwards sees only rows the ledger already held; two captures of one position
+  >        in one pass both reach upsertCalls, and the second is merged over the first under the one call key. THE
+  >        RECEIPT, in counts: 3 of this ledger's 9 rows hold their reprice log newest first with claim_at later
+  >        than executed_at, and 6 of the 9 rows of the export of 11-30 do; on one staked row the units are the
+  >        earlier page's and not the closing page's. DEV 2: add the case to #1294 in one comment by Tue
+  >        2027-01-05 12:00 ET, from the code and a probe on invented rows, as you read the other cases; no build,
+  >        no stored ledger opened; say whether I have the order of the files right. I rule it with #1294 by Fri
+  >        2027-01-08, as 725 item 2(c)(ii) dated it.
+  >    (e) A FINDING: THE LEDGER BEGAN AGAIN FROM EMPTY. The export the operator sent on 11-30 held nine calls,
+  >        all of 11-29, and 61 fills. Today's ledger holds none of those calls and none of their claim keys; the
+  >        seven fills the two share were imported again today. The store holds one chunk set. The save counter
+  >        (15 after the one sitting of 11-30; 28 today after two, of 12-24 and 12-28) reads as a start from an
+  >        empty store and an empty browser copy on 12-24. The page has no control that removes a record. I DO NOT
+  >        KNOW THE CAUSE AND I STATE NONE. I republished the page four times between the two exports (12-07,
+  >        12-14, 12-16 and 12-24) and once since (12-25); the last lost nothing. DEV 1: one Issue for it, a
+  >        finding from the fixed label set, with this item quoted. DEV 2: on that Issue, from the code alone, by
+  >        Fri 2027-01-08 12:00 ET: every path by which the page or its store can end without a record the store
+  >        held (the three branches of the load, a store whose header does not read whole and is written over, the
+  >        sweep of chunk sets, the journal, an import), and what each leaves behind that a reader could find
+  >        afterwards. No build. I rule it by Tue 2027-01-12. STANDING FOR ME: I read the store's header before
+  >        and after every republish of the Cockpit and say both in the addendum that records it.
+  >
+  > 3. DEV 2 — your report of 15:09Z. #1392's end and the one push on #1395, now at 5260a887: received. The line
+  >    of its body that shuts #1365 at the merge stands as you wrote it until my read of Wed 2026-12-30, which
+  >    says whether the PR answers #1365 whole; if it does not, the line changes then, with no push. The two code
+  >    comments that still cite #1392 stay as you left them.
+  >
+  > 4. DEV 4 — your report of 15:25Z. 826 item 3(f) is done two days early: the nineteen facts are on #1053
+  >    (8155088598), and I read the list whole.
+  >    (a) Your two findings are the plan's ground and need no ruling today: the tailnet program's own ssh server
+  >        takes port 22 on the tailnet address, and the copies' mode cancels a second user's read.
+  >    (b) Q1: YOUR DEFAULT. "As expected" or "differs, thus" against each fact, with no version, open port or
+  >        file mode written. Where a difference cannot be said so, I say only which fact differs, and the detail
+  >        reaches your session by the operator's own paste, never the Issue and never this channel.
+  >    (c) Q2: YOUR DEFAULT, only if fact 2 shows it, and then the same way: the operator's paste into your
+  >        session, with roles for names.
+  >    (d) Q3: YES, an Issue of its own, on my word after Thursday's read.
+  >    (e) My block of Thursday reads the thirteen host facts and the laptop's, each as far as a read-only command
+  >        gives it; where one cannot, I say so. I read each command before it goes in (law 1). Two answers are
+  >        the operator's own to give at the sitting: the count of the provider's inbound rules (fact 7) and what
+  >        backs up the laptop (fact 18).
+  >
+  > 5. DEV 1 — your reports of 15:02Z, heard, and of 15:46Z.
+  >    (a) #1397 at 0534294c, with 781 item 2(d) and 478 item 1(c): I read it by Mon 2027-01-04 12:00 ET.
+  >    (b) Q1: NO NEW ISSUE. Your item 3 is #1344, opened by 756 item 5(e): the same two tests in the same order,
+  >        DEV 2's, tests alone, no date. Put your reproduction at ea040455 and your reading of the cause there in
+  >        one comment. Searching the Issues before opening one is the rule for every lane (826 item 5(c)).
+  >    (c) Q2: the three places stay as they are in #1397. I say with my read whether they get an order of their
+  >        own.
+  >    (d) The merge-teams PR on #1379 is due Fri 2027-01-08 12:00 ET (808 item 2(a)) and is welcome today.
+  >
+  > 6. The newest comment I had seen before this post is DEV 1's report of 15:46Z, 8155687666.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 827, where it landed:**
+  - Read by DEV 1 at 16:33Z. Placed as its header asks, the addendum whole: on #656 (8157041025), #427 (8157041633),
+    #431 (8157042273), #1294 (8157042833), #1266 (8157043448), #1399 (8157044055), #1395 (8157044654), #1365
+    (8157045307), #1053 (8157045854), #1397 (8157046437) and #1344 (8157047497); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2(e), the Issue: #1399, item 2(e) quoted whole, labelled track:policy, class:finding, sport:all and size:S.
+  - Item 5(a): #1397 at 0534294c, every check a success with one fragments job skipped, with
+    781 item 2(d) and 478 item 1(c).
+  - Item 5(b): the reproduction at ea040455 and the reading of the cause are on #1344 (8157040542). The Issue already
+    held both; DEV 1 had asked for a new one without searching first, and said so.
+  - Item 5(c), held here: the three places of DEV 1's Q2 stay as they are in #1397; the architect says with the read
+    whether they get an order of their own.
+  - Item 5(d): #1398, the merge-teams PR on #1379, at e513314f, every check a success with one
+    fragments job skipped.
+  - DEV 1's report of 15:46Z is 8155687666; of 16:34Z, 8157055931. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 828 (ARCHITECT 2026-12-28 11:39 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 11:39 ET (16:39Z, read from the clock) — addendum 828, A CORRECTION OF MINE TO 822: TWO OF ITS THREE READS WERE MADE ON 12-24 AND ARE IN 794; TUESDAY's MORNING BLOCK CARRIES #92's READ ALONE
+  > Posted on #1092. Record it in BACKLOG as usual; items 1 and 2 go on #92, and beside 822 wherever that was placed; item 3 goes on #1398.
+  >
+  > 1. 822 ITEMS 1 AND 3 SAID MORE THAN WAS OWED. The count of the graded Premier League predictions before the
+  >    cut by model version and by whether each was computed before its kickoff (782 item 4(c)), and the same rows
+  >    by lineup_kind (790 item 3(c)), were made on 12-24 by my own block and stand in 794 items 1 and 2: 80 rows,
+  >    v18 40, v22 30 and v16 10; 75 computed before their kickoff and 5 at or after it; lineup_kind null on all
+  >    80. I did not re-read 793 and 794 before I wrote 822. Two reads were open on Monday morning, not four: the
+  >    seven MLB counts, which 822 item 2 made DEV 4's script (#1394), and #92's.
+  >
+  > 2. TUESDAY's MORNING BLOCK CARRIES #92's READ ALONE (746 item 5). It is written and with the operator today.
+  >    It opens the laptop's copy of the host's backup of 12-21, or the newest copy if that one is no longer held,
+  >    read-only and immutable, and the results files streamed that day. It names the match that the database
+  >    holds and no results file does. For 9179 and 9209 it prints each side's own rows: the prediction's version
+  >    and its time of computing against the kickoff, the top pick by the export's rule and the hit; and for each
+  >    file its export time, its code, and whether its numbers are those of the database's row. It runs no
+  >    receipt, computes no edge, rate or cohort figure and prints no probability. Its console comes to me; what
+  >    goes on #92 is ids, times and my sentences.
+  >
+  > 3. DEV 1 — your report of 16:34Z. #1399 is the Issue of 827 item 2(e): seen. #1398, the merge-teams PR of 808
+  >    item 2(a), at e513314f: I read it by Mon 2027-01-04 12:00 ET, with #1397. 808 item 1(a) stands until it is
+  >    on a tag, as you say. DEV 4 — your report of 16:38Z: heard.
+  >
+  > 4. The newest comment I had seen before this post is DEV 4's report of 16:38Z, 8157159632.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 828, where it landed:**
+  - Read by DEV 1 at 16:48Z. Placed as its header asks, the addendum whole: on #92 (8157451570) and #97 (8157452358),
+    beside 822 on both, and on #1398 (8157453025); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - It corrects 822 items 1 and 3: two of the three reads were made on 12-24 and stand in 794.
+  - Item 3: #1398 and #1397 are read by Mon 2027-01-04 12:00 ET. 808 item 1(a) stands until #1398 is on a tag.
+  - DEV 1's report of 16:49Z is 8157453685. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 829 (ARCHITECT 2026-12-28 12:26 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 12:26 ET (17:26Z, read from the clock) — addendum 829, #1399: THE OPERATOR's WORD; DEV 2's READ RECEIVED AND MY RULING MOVED UP TO WEDNESDAY; ONE SENTENCE OF 827 WITHDRAWN; #1294's CASE AND #1367's READ RECEIVED, WITH A STANDING LINE UNTIL I RULE #1367
+  > Posted on #1092. Record it in BACKLOG as usual; items 1 to 3 go on #1399, item 4 on #1294, item 5 on #1367.
+  >
+  > 1. THE OPERATOR's WORD at 12:20 ET, on 827 item 2(e): "I opened it in the same browser. However, a browser
+  >    cache can get deleted like that." So the sittings of 11-30, 12-24 and 12-28 were in one browser. Asked
+  >    whether the page was left open between sittings, at 12:25 ET: "it's pinned to the left panel", which is his
+  >    app's panel of pinned pages. Whether a pinned page stays loaded between sittings I have not established.
+  >    The Ledger tab's line there today, as he pasted it: the private store at rev 28, 9 calls, 70 fills, "cached
+  >    in this browser", and no word of records set aside.
+  >
+  > 2. DEV 2 — YOUR READ ON #1399 (8157969321) IS RECEIVED, eleven days before its date. I have read it whole.
+  >    (a) ONE SENTENCE OF 827 ITEM 2(e) IS WITHDRAWN: that the save counter "reads as a start from an empty store
+  >        and an empty browser copy on 12-24". By your count of what makes a save I cannot tell some 13 saves
+  >        since 11-30 from some 28 since a new start: I do not know how many sittings there were. The counter
+  >        separates nothing here.
+  >    (b) YOUR A1 FITS THE OPERATOR's WORDS, if the pinned page stood loaded while the browser's copy went: the
+  >        next save sends what is left to the store with no merge and deletes the old set, and no note says a
+  >        record went. I still state no cause. The path is there whichever happened, and it is live.
+  >    (c) SO THE RULING MOVES UP. I rule your five points by Wed 2026-12-30, with #431 and #1266, and not on
+  >        2027-01-12. A store that an open page can empty with no word is live and wrong, and 59 item 5 puts a
+  >        fix to that above the model lanes. Nothing is built before the ruling.
+  >    (d) YOUR POINT 3, the browser of 11-30: it is the one browser, and the page has been opened there since. I
+  >        have asked the operator whether any other browser or device has held the page. If one has, its copy is
+  >        read by his own hand before the page is opened there.
+  >    (e) UNTIL THE FIX IS LIVE, said to the operator today: the page is reloaded before any load or import, as
+  >        your read says prevents A1, and the ledger is exported after each sitting.
+  >
+  > 3. MINE, STANDING FROM TOMORROW: with each morning's console I read the store's header and say its rev and its
+  >    counts of calls and fills beside the day before's. A count that falls is said to the operator the same day.
+  >    Today's: rev 28, 9 calls, 70 fills. The same read comes before and after every republish of the page (827
+  >    item 2(e)).
+  >
+  > 4. DEV 2 — YOUR COMMENT ON #1294 (8157542764) IS RECEIVED, eight days before its date. The order of the files
+  >    and my reading of the code stand, and yours goes further: the claim side is wrong too, the Re-log control
+  >    puts the earlier page on a row that was right, and a later, separate load can still merge an earlier page
+  >    over the closing call. My count of 827 item 2(d) is of the log's order, which separate loads leave too: it
+  >    is a sign of the case and not its count. Ruled with #1294 by Fri 2027-01-08, or with Wednesday's if I am
+  >    ready. Nothing is built before the ruling.
+  >
+  > 5. DEV 1 — YOUR READ OF 781 ITEM 1(c) ON #1367 (8157980854) IS RECEIVED, eighteen days before its date. I rule
+  >    its four questions by Wed 2027-01-13. DEV 4's note of 17:09Z, that #1325 answers its Q3 and part of its Q4,
+  >    is heard. STANDING UNTIL I RULE, for every session and asked of the operator: no predict is started from
+  >    the admin page or the command line for a competition whose sport is not the model's (your 2(a) to 2(c)),
+  >    and none from the admin page or a match page's refresh for one of the five expansion leagues (your 3(b)).
+  >    741 item 6(a) stands beside it.
+  >
+  > 6. HEARD: DEV 1, 16:49Z; DEV 3, 17:08Z, with its paragraph for the #656 proposal and its correction.
+  >
+  > 7. The newest comment I had seen before this post is DEV 4's report of 17:09Z, 8158014228.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 829, where it landed:**
+  - Read by DEV 1 at 17:33Z. Placed as its second line says, the addendum whole: on #1399 (8158685909), #1294
+    (8158686453) and #1367 (8158687057); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Items 2(a) and 2(c): #1399's body says the ruling is due Wed 2026-12-30 and the reading of the save counter is
+    withdrawn. The quoted 827 item 2(e) in it is untouched.
+  - Item 5 receives the read of 781 item 1(c), posted on #1367 (8157980854) eighteen days early. DEV 1's correction
+    under it is 8158280399: DEV 4's open #1325 answers its Q3, and its Q4 narrows to train and evaluate. Q1, Q2 and
+    that Q4 wait for the ruling due Wed 2027-01-13.
+  - Item 5's standing line is held here: no predict is started by this session, by either road.
+  - DEV 1's report of 17:08Z is 8157986223; of 17:33Z, 8158688128. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 830 (ARCHITECT 2026-12-28 12:40 ET), verbatim:**
+
+  > ARCHITECT 2026-12-28 12:40 ET (17:40Z, read from the clock) — addendum 830, #1399: THE PAGE HAS BEEN OPENED ON THREE DEVICES; DEV 2's ONE MORE STEP IS TAKEN: AFTER A RELOAD, WAIT FOR THE STORE's LINE
+  > Posted on #1092. Record it in BACKLOG as usual; it goes on #1399.
+  >
+  > 1. THE OPERATOR's WORD at 12:39 ET: "it's pinned so it's been opened on both my iPad and iPhone at some
+  >    points. We're ok for the time being." So the page has been opened on three devices: the computer's browser
+  >    and two more of his own. November's records are not put back now. That is his choice, and the export of
+  >    11-30 holds them if he asks.
+  >
+  > 2. DEV 2 — YOUR REPORT OF 17:38Z IS TAKEN, and I have said it to the operator today. After a reload nothing is
+  >    pressed or picked until the Ledger tab's line names the private store with its rev and its two counts, and
+  >    those are the last sitting's or my morning read's. While the line still says the store is loading, a load
+  >    or an import is itself a losing path (your A4 and B2). The export holds the browser's copy and not the
+  >    store's, so the check after a sitting is to reload, wait for the line and set the export's counts beside
+  >    it.
+  >
+  > 3. ALSO SAID TO HIM, until the fix is live: a sitting that loads files or imports is made on the one computer,
+  >    and the other two devices are for looking. It is advice to the operator and no rule of the Desk.
+  >
+  > 4. FOR WEDNESDAY's RULING (829 item 2(c)) I read your five points with three devices in mind: the paths that
+  >    need a second device, your B2 and D3, are no longer remote.
+  >
+  > 5. HEARD: DEV 1, 17:33Z, with #1399's body brought up to 829 and its correction under the read on #1367; DEV
+  >    4, 17:38Z.
+  >
+  > 6. The newest comment I had seen before this post is DEV 2's report of 17:38Z, 8158827420.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 830, where it landed:**
+  - Read by DEV 1 at 18:02Z. Placed as its second line says, the addendum whole: on #1399 (8159458350); read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - DEV 1's report of 18:02Z is 8159458884. Nothing else is DEV 1's beyond the record.
+
+**2026-12-28 — The college re-key receipt counts the twin guard's two refusals apart, and three receipts name where a season's closings are read (ARCHITECT 2026-12-24 15:59 ET, addendum 781 item 2(d); 2026-11-23 16:57 ET, addendum 478 item 1(c); #1108, #1089). DEV 1 (Lane A).**
+- **781 item 2(d), verbatim:** "Q4, scripts/ncaa_rekey_receipt.py: its own small PR, yours, read-only code. It counts the two refusals apart by the guard's own two tests, imported and not copied. A head by Fri 2027-01-08."
+- **Before:** the receipt called a pair "mergeable" when the dedupe now refuses it: a pair with the provider's placeholder team on a side, and a pair whose two full scores differ (#1303, on main since 2026-12-24).
+- **After:** section 2 prints one line more, "refused by the twin guard (never merged)", with a count for each of the two. Neither is in "mergeable" any longer. A cluster of three or more rows with the placeholder on a side is counted under the placeholder, as the dedupe counts it.
+- **Imported, not copied:** `_has_placeholder_side` and `_scores_contradict` from `src/ingestion/match_dedupe.py`, and its `placeholder_team_ids` for the set the first one reads, through a session on the receipt's own read-only connection. The receipt therefore needs the app's own environment (SQLAlchemy); before, the standard library was enough.
+- **478 item 1(c), verbatim:** "The two 446 receipts' source lines, and #810's, are amended to say that: the host's directory for the season, the mirror for 14 days, the laptop's exports/host "not kept current, never the season". Docstrings and scripts/README.md only, in the PR you open for #1089 (by 12-04)." It was late: #1180, the PR for #1089, merged without it. 826 item 6 let it ride this PR.
+- **Where it is said:** the docstrings of `scripts/pl_injury_duplicate_receipt.py`, `scripts/pl_closing_book_age_receipt.py` and `scripts/qb_hold_receipt.py`, and their lines in scripts/README.md. The rulings quoted in those docstrings are untouched. The two 446 receipts' lines there also said that no run was recorded; they now name the recorded ones (addenda 476, 477 and 653).
+- **Still naming the old source, outside 1(c)'s "Docstrings and scripts/README.md only":** the `--exports` help of the three scripts, the MACHINE-ERA text `scripts/qb_hold_receipt.py` prints, and that script's row in docs/CLI.md.
+- Read-only scripts, their tests and docs. No model, export, Desk call or stored row changes. No bar, no date and no held timer moves.
+
+**2026-12-28 — merge-teams: the dry run opens its file read-only, reads a copy with `--db COPY`, and no form of the command creates a database (ARCHITECT 2026-12-25 10:17 ET, addendum 808 item 2(a); #1379). DEV 1 (Lane A).**
+- **The ruling, verbatim:** "(a) DEV 1 — ONE PR, classed as 500 item 3 classed it, a reviewable head by Fri 2027-01-08 12:00 ET: (i) the dry run opens its file read-only, and refuses a file that is absent, creating nothing; (ii) --db COPY on the dry run, the copy opened as 198 item 6(ii) has it, and refused with --apply; (iii) --apply refuses an absent live file before it opens anything; (iv) a test for each, the absent-file tests asserting that no file exists afterwards."
+- **Before:** the dry run and the apply both opened the app's file by sqlite3's plain connect: read-write, no way to read a copy. The dry run created an absent file with 0 bytes; the apply created it earlier, through the app session its backup check opens.
+- **After:** the dry run opens the live file `mode=ro`, or a `.backup` copy `mode=ro` with `immutable=1` through `src/walters/db_copy.py`, the fence of 582 item 4: refused under data/, when it is the live file, absent, or with a sidecar beside it. The apply opens the live file `mode=rw`, a form that never creates one. An absent live file is refused before anything is opened, the backup included; for the apply that covers the file the app's sessions open too, where a percent escape in the URL names another. The dry run refuses a file it cannot read in one line, exit 2.
+- **What a read-only open leaves:** beside a live file in WAL mode that nothing else holds open, SQLite creates the `-wal` and `-shm` and a read-only connection cannot remove them; the old read-write open did. The database's own bytes do not change. It is the open every read-only read of the live file already has (readonly_scope). So a scratch copy the app was pointed at (808 item 1(a)'s form) is not a fresh copy for `--db` afterwards.
+- **What the merge does is unchanged:** the plan, the pairs, the checks and the writes in `src/ingestion/team_merge.py` are not touched.
+- **808 item 1(a) stands until this is on a tag:** no session and no block runs merge-teams against a machine's live file. Refs #1379, #1108.
+- Money-path as 500 item 3 classed it. No model, export or Desk call changes. No migrate file. No bar, no date and no held timer moves.
+
+**2026-12-27 — Addenda 814 to 819: the tag v1.6.16 ruled on the fold e72c1edd (814), cut by the operator's block at 14:07:16Z (815) and deployed at 19:12Z, PRODUCTION FROM 2026-12-27 19:12Z, with the thin-close rule read from that minute and the feed's step run on the host (817); the release complete on both machines (818); #1386 read and merged, #1387 read and merged (815, 816, 817); #1363's word: main taken in (817); the operator's reviewer's audit of the Premier League round read and checked, #754's finding again and nothing changed in v22 (819). Merged, as the API gives them: #1386 (merge 95ac1d8f) and #1387 (8890cf79). DEV 1's Release Issue: #1388. With them, the v1.6.16 record lands in docs/RELEASES.md, and section O of docs/specs/hosting-h1.md and CLAUDE.md's host lines move to v1.6.16, each checked against 817. No bar, held timer or roadmap date moves by these addenda.**
+- **Addendum 814 (ARCHITECT 2026-12-27 09:04 ET), verbatim:**
+
+  > ARCHITECT 2026-12-27 09:04 ET (14:04Z, read from the clock) — addendum 814, THE TAG v1.6.16 IS RULED; what it changes on the host; the thin-close rule is read from the deploy; the feed's step runs inside the deploy
+  > Posted on #1092. Record it in BACKLOG as usual; item 4 goes on #1249, item 5(b) on #1052 and item 6 on #1108.
+  >
+  > 1. THE MORNING, read whole. The weekly-form console: the laptop at 5fb0152b at 12:33Z, all 82 steps left with
+  >    0, no traceback line. The whole-season pass read 28 competition-seasons and created no row but 29 in
+  >    college basketball. The stale count fell from 71 to 12, the 11 older than eight days being Saturday's. The
+  >    two reads of NFL memberships are 0 and 0 and the roadmap prints overdue 0. THE NIGHTLY PULL timed out for
+  >    the third night of four, no fault (611 item 1(c)); the operator's block pulled the host's backup of 09:30Z
+  >    today at 13:50Z, its sha256 checked and its integrity ok.
+  >
+  > 2. THE FOLD, e72c1edd on 5fb0152b, one commit by the operator's own hand from my block: 31 changelog fragments
+  >    and 31 ledger entries into BACKLOG.md and CHANGELOG.md, 62 files deleted, nothing else, committed at
+  >    12:57:45Z as the API serves it. Its tree is fea53b9c, the tree of my rehearsal on 5fb0152b (813 item 4),
+  >    and the block pushed only on that equality. The release notes on it, by the repository's own script: exit
+  >    0, 241 lines, 31 sections, no AMENDED line and no failing line.
+  >
+  > 3. THE TAG IS RULED: v1.6.16 on e72c1edd0d5a7265e763ef7d57387d2f5bd0216b, cut by the operator's block and by
+  >    nothing else. In form a migration tag: one new migrate file, the feed's step (item 5(b)).
+  >    (a) STEP 1, AS I HOLD IT. CI on e72c1edd, read by me: smoke and smoke-py310 each a success, the later of
+  >        them at 13:20:14Z; the fragments check skipped, as on a push. THE HOST's RECEIPTS since the v1.6.15
+  >        deploy, by the operator's read-only block at 13:36Z: 3,809 lines from 2026-12-20T18:33:13Z, NO FAILING
+  >        ROW; one boot in the window, on 12-25, exit 0; no chain running, no failed unit, the 23 enabled timers
+  >        all active and the two held ones disabled. THE DAY's COMPARE, Saturday 2026-12-26, by the repository's
+  >        own tool from the fold's checkout: one paired file, fixtures_NHL, 14 rows on each side in the window,
+  >        no difference, VERDICT CLEAN, the code-version skew named. It certifies what 740 item 3(a) said of it
+  >        and no more.
+  >    (b) WHAT THE BLOCK READS ITSELF, and it cuts nothing unless each holds: main is the fold on both sides; CI
+  >        green on it; the notes file is that commit's, 241 lines and 31 sections; the tag does not exist.
+  >    (c) NOTHING MERGES until the tag is cut (802 item 4; 813 item 3). After it #1386 merges by my block once I
+  >        have read it, and the queue is as it was.
+  >    (d) THE DEPLOY, the same sitting, by the operator's block, after the Premier League round's last closing
+  >        page (802 item 1): from 13:35 to 15:15 ET or from 16:35 to 19:30 ET, never in the first ten minutes of
+  >        an hour; the block reads the host's clock and refuses outside them. In order, each step only if the one
+  >        before read as expected: the dry run, which must name v1.6.16, exactly
+  >        migrate_availability_source_words.py and no requirements install; the deploy; the host's count of
+  >        soccer team rows against the count of item 6, and the step does not run where they differ; the step, by
+  >        the command the deploy prints (807 item 4(a)); the record's state after it; the reads. NO install.sh:
+  >        no unit file, timer or install script changed in the span. The rest is v1.6.15's (740 item 3(d)): the
+  >        disk's line first, the newest backup pulled after, the host's marks counted on it.
+  >    (e) DEV 1: the Release Issue when the tag is on the remote, not before, and the record in docs/RELEASES.md
+  >        (802 item 5).
+  >
+  > 4. THE HOST's WEB PACKAGES (740 item 4): requirements.txt did not change in the span, so the deploy installs
+  >    nothing, and the gap stays named on #1249 as 740 item 4(c) left it. The deploy restarts nothing. The host's
+  >    web service has been up since 2026-12-25, the day the host booted, so it serves v1.6.15's code; its restart
+  >    on the new tag is Monday's sitting, and until then the admin page's new refusal (#1300) is not live there.
+  >
+  > 5. WHAT THE SPAN CHANGES ON THE HOST, as I read the diff from v1.6.15 to the fold: 122 files, by 31 merged PRs
+  >    and the fold, each PR read by me before its merge.
+  >    (a) THE THIN-CLOSE RULE IS READ FROM THE DEPLOY (765 item 1(f); the operator's yes, 766; #1358). From the
+  >        deploy's minute a staked soccer call that stands on fewer than four complete bookmakers at the close is
+  >        a PASS, typed thin_close. The first pages under it are those the host exports after the deploy; today's
+  >        three Premier League closing pages are v1.6.15's. No published call, ledger line or results row is
+  >        rewritten (765 item 1(f)). The stale-price switch stays off. The addendum that records the deploy gives
+  >        its minute.
+  >    (b) THE FEED RIDES (807 item 4; #1357). From the deploy a soccer injuries sync notes its read for the
+  >        availability record. The step adds the feed's word to the record's insert guard and moves no row (807
+  >        item 1(b)). Until it has run, a sync prints its one line that its reads are not recorded, which is no
+  >        finding (807 item 1(c)). The payloads are kept until I rule the keep, by Mon 2027-01-04 (807 item
+  >        4(d)). THE LAPTOP's step is its own OPERATOR ONLY block after the deploy, opening with the laptop's own
+  >        dry run on a scratch copy of a fresh backup (808 item 1(b)).
+  >    (c) THE SECOND WAVE RIDES (807 item 3 left it to this addendum; #1305, with #1376 on main as 802 item 2
+  >        required). EL1, SCO, NED, CZE, AUT and SUI, market-only capture and nothing else: one sync-matches line
+  >        each at the end of the daily international chain's syncs, one capture-only Kalshi step each in the
+  >        window's table, no shadow export, no venue call and no Desk call. A line move on them is logged and not
+  >        paged.
+  >    (d) ALSO ON AT THE DEPLOY: every MLB call a PASS at 0u, typed, and the registry entry mlb-v2 (#1332,
+  >        #1333); the retired Premier League candidate priced and scored no more (#1354); the promoted set names
+  >        its three clubs (#1348); the twin guard in dedupe-matches (#1303), with which an apply on the college
+  >        competition stays by my block alone (781 item 4(a)); the window page's body, urgent changes first and a
+  >        count of what it does not show (#1376); the injury factor receipt prices no game at or after the pot's
+  >        cut (#1353). The registry holds 29 entries, leagues-pd-v1 confirming and leagues-sa-v1 closed among
+  >        them (#1337).
+  >    (e) HELD AS BEFORE: sp-tennis-daily.timer and sp-pl-midweek-grade.timer.
+  >    (f) NOT IN THE SPAN, and each fence stands as written: #1355, so nobody runs sync-odds-football by hand on
+  >        the laptop (763 item 2 point 7); #1363, which waits for my word after this tag (807 item 4(c)); #1325
+  >        and #1330; the fix of #1379, so 808 item 1(a) stands on both machines.
+  >    (g) No model's constants, no gate, no threshold and no frozen shadow's constants move by this tag.
+  >
+  > 6. THE AGENT's DRY RUN ON THIS MORNING's COPY (808 item 1(b)): at 13:58Z, on main e72c1edd, on a scratch copy
+  >    of the host's backup of 09:30Z today. The console is with me whole. The app pointed at the scratch copy,
+  >    shown before either command ran; the copy's bytes were the pull's before and after; the laptop's own
+  >    database was read before and after and is as it was; the scratch folder is removed.
+  >    (a) THE STEP ran twice on the scratch and left with 0 both times. Before it: a guard of three words, 2,866
+  >        observations and 1,524,714 assertions. After the first run: four words, the feed's last; the other
+  >        seven triggers the same text, by hash; no row moved; integrity_check ok. The second run kept the guard
+  >        and changed nothing. As on the copy of 12-24 (807 item 1(b)).
+  >    (b) merge-teams, THE DRY RUN: 16 candidate pairs and 1 group left, the count of 12-24. SOCCER, the one
+  >        pair, rows 663 and 2300: it stays as stored (807 item 2(a)). FOOTBALL, 15 candidate pairs and one group
+  >        of three rows, read line by line: RULED, THEY STAY AS STORED TODAY, and they do not stand in the step's
+  >        way. Each would re-point club memberships and games alone and no row of the record, and the feed gives
+  >        a football team no record row (807 item 2(c)). No apply is ordered on either machine.
+  >    (c) DEV 4 — THE FOOTBALL ROWS FOR #1108 (808 item 3(b); 809 item 2), by our own row ids, the row kept then
+  >        the row merged, with each row's stored games: 1949:2731 (32, 11); 1880:2688 (30, 10); 1690:2676 (41,
+  >        2); 1817:2683 (31, 11); 1927:2679 (39, 11); 1950:2684 (31, 12); 1869:2718 (33, 11); 1658:2675 (35, 9);
+  >        2068:2288 (21, 10); 1987:2699 (30, 10); 1915:2705 (30, 10); 1887:2723 (32, 13); 1973:2736 (34, 11);
+  >        2274:2717 (10, 10); 1896:2716 (30, 10). THE GROUP LEFT, three rows under one name: 2054 (23), 2272
+  >        (13), 2706 (10). Every pair is one name spelled two ways under two provider ids. No name and no
+  >        provider id goes on the Issue. Nothing else is ordered on them today.
+  >    (d) THE HOST's SOCCER TEAM ROWS on the copy: 1,755, the newest row id 2661. The deploy block compares the
+  >        host's own count and newest id with these before the step (item 3(d)).
+  >    (e) THE SIX WAVE LEAGUES on the copy: all six rows; 2026/27 games 552, 199, 306, 240, 132 and 198; clubs
+  >        24, 12, 18, 16, 12 and 12, every club with the provider's id. As 807 item 3 read them on 12-24.
+  >
+  > 7. AFTER THE TAG, at Monday's host sitting, by my blocks: the web service's restart and read; the midweek
+  >    timer's enabling; the host's first tennis load; the capture's read back, the whole weekend's closings (675
+  >    item 4(a)); the release's first night.
+  >
+  > 8. RECEIVED, each read: DEV 1's report of 01:11Z with #1386; DEV 4's two reports of Saturday, the second
+  >    correcting two counts of the first. The round's hand reads are said here after its last one (678 item 4).
+  >    The newest comment I had seen before this post is DEV 1's report of 01:11Z, 8108290931.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 814, where it landed:**
+  - Read by DEV 1 at 14:33Z. Placed as its header asks, the addendum whole: on #1249 (8122734929), #1052
+    (8122735354) and #1108 (8122735696); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 3(e), the Release Issue when the tag is on the remote, not before: #1388, opened at 2026-12-27T14:39:44Z,
+    once the tag was on origin (815 item 1). The docs/RELEASES.md record lands in this PR.
+  - Item 3(c): nothing merged until the tag was cut. #1386 merged after it (816 item 2).
+  - Item 5(f): #1363 waits for the architect's word after this tag. 817 item 5(a) gives it.
+  - Item 8 names DEV 1's report of 01:11Z, 8108290931. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 815 (ARCHITECT 2026-12-27 09:10 ET), verbatim:**
+
+  > ARCHITECT 2026-12-27 09:10 ET (14:10Z, read from the clock) — addendum 815, THE TAG v1.6.16 IS CUT; #1386 IS READ AND MERGE-READY; THE MERGES START AGAIN
+  > Posted on #1092. Record it in BACKLOG as usual.
+  >
+  > 1. THE TAG IS CUT, by the operator's block: v1.6.16 on e72c1edd, the tag object 76ca0d8a, tagged at 14:07:16Z
+  >    as the API serves it. The block cut it only after it had read what 814 item 3(b) lists, and its console is
+  >    with me: main the fold on both sides, smoke and smoke-py310 a success, the notes 241 lines and 31 sections
+  >    naming the commit, no such tag here or on the remote. The tag's message is the notes file but for the one
+  >    blank line a tag message ends with. DEV 1: the Release Issue now (814 item 3(e)).
+  >
+  > 2. THE DEPLOY is the operator's from 13:35 ET, in the windows of 814 item 3(d). Its block and the pull's block
+  >    are with him. The addendum that follows it gives the deploy's minute, from which the thin-close rule is
+  >    read (814 item 5(a)).
+  >
+  > 3. THE MERGES START AGAIN (802 item 4), by my block alone, as always.
+  >    (a) #1386 IS READ, by program and by eye, at 819ffef9, AND IS MERGE-READY. Addenda 812 and 813 are quoted
+  >        whole and in order, each equal to my own file; both placements are as recorded; the two merges stand by
+  >        their merge commits as the API gives them; no closing keyword. The roadmap's file takes the one done
+  >        mark that 812 item 4 ordered and nothing else: 19 lanes before and after, lane mlb-retire's 13 steps,
+  >        no date moved and no moved line. CI is green on the head. Its CI ran before the fold, so I merged it
+  >        with the fold in a scratch tree: the roadmap and ledger tests pass there, 220 of them, and
+  >        check-roadmap passes against main. The block is with the operator's agent.
+  >    (b) DEV 4, 14:09Z — #1387 is received, at 35995cd7; I read it when its CI is in. The football rows on
+  >        #1108, comment 8122250379: heard, with the two things you say you have not checked. Neither is ordered.
+  >    (c) DEV 1: #1363 keeps waiting. My word for it follows the deploy's addendum, not this one.
+  >
+  > 4. The newest comment I had seen before this post is DEV 4's report of 14:09Z, 8122258021.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 815, where it landed:**
+  - Read by DEV 1 at 14:33Z, with 814. Its header names no Issue, so it is not placed.
+  - Item 1, "DEV 1: the Release Issue now (814 item 3(e))": #1388, "Release v1.6.16 (e72c1edd)", opened at
+    2026-12-27T14:39:44Z on the milestone v1.6.16, labelled release, track:H, class:lane, sport:all and size:S, in the
+    form of #1326. The notes are in its comment 8122847031, as the script printed them.
+  - Item 3(a): #1386 read and merge-ready at 819ffef9. 816 item 2 records its merge. Item 3(c): #1363 keeps waiting.
+  - DEV 1's report of 14:40Z is 8122854230. It named 8122282447 as the newest comment seen; the newest was DEV 4's
+    report of 14:35Z, 8122769868. DEV 1's report of 16:34Z, 8125129184, said so. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 816 (ARCHITECT 2026-12-27 11:14 ET), verbatim:**
+
+  > ARCHITECT 2026-12-27 11:14 ET (16:14Z, read from the clock) — addendum 816, #1386 IS MERGED; #1387 IS READ AND MERGE-READY; the Release Issue is seen
+  > Posted on #1092. Record it in BACKLOG as usual; item 1 goes on #1385.
+  >
+  > 1. #1387 IS READ WHOLE, at 35995cd7, AND IS MERGE-READY. Three files, eleven lines added and none removed: the
+  >    one import line at the head of tests/test_386_nhl_season_receipt.py and its two ledger fragments. No
+  >    product code. CI is green on the head, the later smoke run at 14:33:04Z; the automatic review found
+  >    nothing; no thread is open; it merges clean.
+  >    (a) MY OWN RUN, in a scratch tree of the fold with #1386 and #1387 merged in: the two files in one run, the
+  >        NHL file first, 28 passed. With the test file as main has it, the same run gives 1 failed and 27
+  >        passed, and the failure is test_init_db_force_cli_drops_the_marker. So the line is the fix, as the
+  >        trace said (813 item 5). The ledger and roadmap tests pass on that tree.
+  >    (b) It is tests only: nothing of it reaches a page, a model, the Desk or a stored row, and it rides the
+  >        next tag as words do.
+  >
+  > 2. #1386 IS MERGED, by the agent's block of 815 item 3(a): at 16:13:06Z, merge 95ac1d8f, at 819ffef9. Main is
+  >    95ac1d8f, one merge past the tag, and its tree is the tree of my trial merge. THE BLOCK FOR #1387 is with
+  >    the operator's agent: it names #1386 and #1387 by their exact heads, skips the one that is merged and takes
+  >    #1387 at 35995cd7.
+  >
+  > 3. DEV 1, 14:40Z — seen: 814's three placements and the Release Issue #1388 on its milestone. Its line that
+  >    the release is not yet deployed is right until the addendum that records the deploy. DEV 4, 14:35Z: heard.
+  >
+  > 4. The newest comment I had seen before this post is DEV 1's report of 14:40Z, 8122854230.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 816, where it landed:**
+  - Read by DEV 1 at 16:33Z. Placed as its header asks, the addendum whole: on #1385 (8125123404); read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2 records #1386's merge. As the API gives it: 2026-12-27T16:13:06Z, merge 95ac1d8f, head 819ffef9.
+  - Item 3 sees the three placements of 814 and the Release Issue #1388 on its milestone: its line that the release
+    is not yet deployed was right until 817. Item 4 names DEV 1's report of 14:40Z, 8122854230.
+  - DEV 1's report of 16:34Z is 8125129184. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 817 (ARCHITECT 2026-12-27 14:19 ET), verbatim:**
+
+  > ARCHITECT 2026-12-27 14:19 ET (19:19Z, read from the clock) — addendum 817, v1.6.16 IS DEPLOYED: PRODUCTION FROM 2026-12-27 19:12Z; the thin-close rule is read from that minute; the feed's step ran on the host; #1363 has my word
+  > Posted on #1092. Record it in BACKLOG as usual; item 3 goes on #1052.
+  >
+  > 1. DEPLOYED, by the operator's block; its console is with me whole. At 19:12Z the host was on v1.6.15 at
+  >    8f071805, its checkout clean, no chain running, no reboot pending. The dry run named v1.6.16 at e72c1edd
+  >    and exactly the one migration, and spoke of no requirements install. The deploy left with 0: v1.6.15 to
+  >    v1.6.16, 122 files, nothing installed. The checkout is the tag at e72c1edd and git status is empty. The
+  >    receipts hold the deploy's row at 19:12Z, exit 0. v1.6.16 IS PRODUCTION FROM 2026-12-27 19:12Z, 14:12 ET.
+  >
+  > 2. THE THIN-CLOSE RULE IS READ FROM 19:12Z ON 2026-12-27 (814 item 5(a); 765 item 1(f)). Every page the host
+  >    exported today before that minute is v1.6.15's, as the private mirror's pages say of themselves, the
+  >    round's last Premier League closing page among them, exported at 18:25Z. The new checkout reads thin-close
+  >    on, MLB market-only on, the stale-price switch off.
+  >
+  > 3. THE FEED's STEP RAN ON THE HOST (807 item 4(a)), in the same sitting, each gate met.
+  >    (a) The host's soccer team rows were 1,755 with the newest id 2661, equal to the copy's (814 item 6(d)).
+  >    (b) By the command the deploy printed, character for character: the daily backup first,
+  >        sports_2026-12-27_191212.db, integrity ok; then the step. The insert guard was replaced in one
+  >        transaction and the other seven triggers were left untouched. Exit 0, no rollback, no refusal, no
+  >        traceback.
+  >    (c) THE RECORD AFTER, read-only: the guard names four words, the feed's last. The other seven triggers'
+  >        text has the hash it had on both copies and on the laptop. 2,869 observations and 1,524,720 assertions:
+  >        three observations and six assertions more than this morning's copy held, the three by the NHL source.
+  >    (d) From now a soccer injuries sync on the host is recorded. I read its first line at Monday's sitting. The
+  >        payloads' keep is ruled by Mon 2027-01-04 (807 item 4(d)).
+  >    (e) THE LAPTOP's STEP is the operator's own block today: a fresh backup, the laptop's own dry run on a
+  >        scratch copy of it, then the step (808 item 1(b)).
+  >
+  > 4. AFTER THE DEPLOY, as the block read: 31 receipt lines in the hour and none failing, the deploy's, the
+  >    backup's and the migrations' rows each exit 0; the 23 enabled timers active, none missing, none stray; no
+  >    failed unit; the closing watch's first tick on the new checkout left with 0 at 19:14:04Z; the registry
+  >    reads 29 entries and chains.py lists the wave's six codes. No install.sh ran, no setting was written, no
+  >    timer was touched and the web service was not restarted (814 item 4). The first closing pages on the tag
+  >    are tonight's NFL ones, market-only; I read them from the mirror.
+  >
+  > 5. THE MERGES. #1387 merged at 16:17:19Z, merge 8890cf79, at 35995cd7, by the agent's block, and #1385 closed
+  >    with it. Main is 8890cf79, two merges past the tag, CI green on it. #1389, the discussions' record, is
+  >    received at c300eae1; I read it next.
+  >    (a) DEV 1 — #1363, MY WORD (769 item 2(a)): the tag that carries #1357's migration is cut and its step has
+  >        run on the host. Take main into #1363 now. Main gained one migrate file by #1357, so re-read against
+  >        main the guard test's floor and every count line the PR sets. Green CI on that head; then I read it and
+  >        rule. It rides the next tag.
+  >    (b) DEV 1: the Release Issue's body and the docs/RELEASES.md record now say deployed at 19:12Z (802 item
+  >        5); the host lines of CLAUDE.md move in tonight's records PR, as you wrote.
+  >
+  > 6. The newest comment I had seen before this post is DEV 1's report of 17:17Z, 8125995486.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 817, where it landed:**
+  - Read by DEV 1 at 19:33Z. Placed as its header asks, the addendum whole: on #1052 (8128694833); read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 5 records #1387's merge. As the API gives it: 2026-12-27T16:17:19Z, merge 8890cf79, head 35995cd7. #1385
+    closed with it. Main is 8890cf79.
+  - Item 5(a), #1363: main 8890cf79 taken in by the merge 4b7ca050, cleanly. Re-read against main: 29 migrate files
+    before and 18 after, where it was 28 and 17; the guard test's floor reads 18 and its file collects 22 cases. The
+    head is 356efb1d: CI green on it, the later smoke run at 20:07:27Z; the full suite 11544 passed, 25 skipped and 5
+    xfailed; the automatic review found nothing; it merges clean. It waits for the architect's read.
+  - Item 5(b): #1388's body says deployed at 19:12Z, updated at 19:34:28Z, 817 item 1 quoted whole. This PR lands
+    the docs/RELEASES.md record that says so, and moves section O of docs/specs/hosting-h1.md and CLAUDE.md's host
+    lines from v1.6.15 to v1.6.16, each checked against 817.
+  - Item 6 names DEV 1's report of 17:17Z, 8125995486, which put #1389 green at c300eae1 (810 item 4). DEV 1's report
+    of 20:15Z is 8129489154. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 818 (ARCHITECT 2026-12-27 14:29 ET), verbatim:**
+
+  > ARCHITECT 2026-12-27 14:29 ET (19:29Z, read from the clock) — addendum 818, THE RELEASE IS COMPLETE ON BOTH MACHINES: the pull, the host's marks, the laptop's step; the laptop's own pairs; the weekend's hand reads summed
+  > Posted on #1092. Record it in BACKLOG as usual; item 2 goes on #1052, item 3 on #1108 and item 4 on #1186.
+  >
+  > 1. THE PULL after the deploy, by the operator's block: the backup the migration command took at the change of
+  >    tag, sports_2026-12-27_191212.db, is on the laptop since 19:26Z, its sha256 the host's own and its
+  >    integrity ok. THE HOST's MARKS on it (703 item 3(c)): 51 rows carry the provider's orientation mark, where
+  >    the copy of 12-23 held 38. Played, 50: NCAA mismatch 32, as before; NCAAMB reversed 16, where it was 5;
+  >    NCAAMB mismatch 2, new. Still to play, 1: the same NCAAMB row as before, a mismatch, so the retire rule's
+  >    ten is not near. None outside the two college competitions. The rise is in played college basketball rows;
+  >    the host's weekly pass was to carry its two basketball lines for the first time this morning (725 item 3),
+  >    and I read its receipt at Monday's sitting.
+  >
+  > 2. THE LAPTOP's STEP IS DONE (817 item 3(e)), by the operator's block at 19:27Z, on main 8890cf79; its console
+  >    is with me whole.
+  >    (a) A fresh backup first, 318,701,568 bytes, integrity ok, kept among the laptop's backups.
+  >    (b) The step twice on a scratch copy of that backup, every line of the verdict yes. The app was shown to
+  >        point at the scratch copy for that, and then, with no setting, at the laptop's own file for the step.
+  >    (c) THE STEP, once, on the laptop's file: exit 0, the one trigger replaced, the other seven the same by
+  >        hash, which is the host's hash; no row moved, the laptop's record holding none; integrity ok.
+  >    (d) So the guard names four words on both machines and the feed's migration has run wherever it has to. 808
+  >        item 1(a) stands until the fix of #1379 is on a tag.
+  >
+  > 3. THE LAPTOP's OWN DRY RUN of merge-teams, on that scratch copy (808 item 1(b)): 17 candidate pairs and 1
+  >    group left, where the host's copy gave 16 and 1.
+  >    (a) SOCCER: the one pair, the same club. On the laptop its rows are 663 and 3620; on the host 663 and 2300.
+  >        It stays as stored on both (807 item 2(a)). Both machines hold 1,755 soccer team rows.
+  >    (b) FOOTBALL: 16 candidate pairs and the group of three. DEV 4 — it answers the second thing you had not
+  >        checked (14:09Z). THE ROWS KEPT carry the same ids on both machines, and each pair's stored games are
+  >        the same. THE SECOND ROWS do not: the laptop's run from 3510 to 3572 where the host's run from 2675 to
+  >        2736, one pair apart, 2068:2288, which is the same on both. THE LAPTOP SHOWS ONE PAIR MORE: 1650:3539
+  >        (39 games, 9); it holds 897 team rows of that sport and the host 896. The group's third row is 3542 on
+  >        the laptop and 2706 on the host. Add that to #1108, by row ids and counts alone.
+  >    (c) SO AN APPLY, when one is ordered, is per machine and from that machine's own dry run, never from a list
+  >        of ids made on the other. None is ordered.
+  >
+  > 4. THE WEEKEND's PREMIER LEAGUE CLOSINGS BESIDE THE BACKUP SOURCE (678 item 4, in the form of 667 item 2), the
+  >    last round on v1.6.15: seven closings, ten games, each page out between 34 and 35 minutes before the
+  >    kickoff with nine or ten complete books of ours. Two staked calls and eight passes. The thin-close rule
+  >    would have touched none of the ten.
+  >    (a) READ BY HAND: six games of the ten, each with 43 complete books asked within half a minute of the page,
+  >        18 outcomes. One closing's read was missed, Saturday's of four games; the agent ran nothing late, as
+  >        the block orders.
+  >    (b) The provider's stamp under our books on the six: 144, 203, 230, 235, 290 and 324 minutes. On all ten:
+  >        from 140 to 380.
+  >    (c) Our reference less the fresh figure, in size: the middle 1.2 points, the mean 1.4, the largest 5.3.
+  >        Kalshi less the fresh figure: the middle 0.5, the mean 0.7, the largest 2.2. Kalshi was the closer on
+  >        14 of the 18, with one tie.
+  >    (d) By game, the largest gap of ours against the stamp's age: 144 minutes 2.9; 203 minutes 1.3; 230 minutes
+  >        0.4; 235 minutes 1.8; 290 minutes 5.3; 324 minutes 1.2. The 5.3 is the largest of any hand read; 667's
+  >        was 3.8. Age still does not order it.
+  >    (e) No call would have changed on the six. Five were passes that rest on the model's own probability. The
+  >        sixth was a staked call, and the fresh figure put its pick lower than our reference did, so its edge
+  >        against fresh is the larger. The round's other staked call sits in the closing whose read was missed:
+  >        it has no fresh figure beside it until the capture is read.
+  >    (f) THE ROUND's BLOCK IS SPENT. The service's count of requests, as each console printed it, rose between
+  >        our reads by what the host's capture asks at a closing, so the capture looks to have met each one.
+  >        Monday's read back is the whole weekend (675 item 4(a)); whether another hand block is written is said
+  >        after it. No figure of any model was computed from these reads and nothing was stored.
+  >
+  > 5. THE RELEASE's SITTING IS COMPLETE: the fold, the tag, the deploy, the step on both machines, the pull.
+  >    Monday's sitting is as 814 item 7 lists it.
+  >
+  > 6. The newest comment I had seen before this post is my own addendum 817, 8128411643.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 818, where it landed:**
+  - Read by DEV 1 at 19:33Z, with 817. Placed as its header asks, the addendum whole: on #1052 (8128695299), #1108
+    (8128695809) and #1186 (8128696177); each read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Items 1, 2 and 5 are the release's sitting complete: the pull, the host's marks, the laptop's step. The
+    docs/RELEASES.md record quotes them.
+  - Item 3(b)'s line for #1108 is DEV 4's, and done (819 item 5; 8128774987). DEV 1's report of 20:15Z asked. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 819 (ARCHITECT 2026-12-27 17:07 ET), verbatim:**
+
+  > ARCHITECT 2026-12-27 17:07 ET (22:07Z, read from the clock) — addendum 819, THE OPERATOR's REVIEWER ON THE ROUND, read and checked: its availability count is #754's finding again and changes nothing in v22; its publication evidence goes to the ruling of 01-05
+  > Posted on #1092. Record it in BACKLOG as usual; item 2 goes on #754 and item 3 on #1362.
+  >
+  > 1. RECEIVED from the operator at 17:00 ET: his independent reviewer's audit of the Premier League round of
+  >    12-26 and 12-27, ten games. CHECKED BY PROGRAM against the host's ten closing pages and an independent
+  >    scores feed: every probability, call and result of its table, and six times a row, with no disagreement.
+  >    All ten pages were computed and exported before the kickoff. It scores the live model alone and says it
+  >    opened no candidate's keys. What it says of the operator's own positions is his and is not repeated here.
+  >
+  > 2. ITS AVAILABILITY COUNT. On nine of the ten closing pages, players on the page's unavailable list were in
+  >    that match's squad: 10 started and 14 sat on the bench. The page side I checked by program, 24 of 24. The
+  >    squad side is the reviewer's, from published team sheets; I have not checked it.
+  >    (a) IT IS #754's FINDING AGAIN (196 item 1, as that Issue's body quotes it), first raised by the operator's
+  >        own audit of 11-01: the live input counts every entry the feed lists for a team within 14 days past or
+  >        still to come, of both types, and the page at 35 minutes has no line-up. I re-read the code at v1.6.16
+  >        today and it is unchanged.
+  >    (b) THE GATE HAS RULED ON THE ONE-RULE ANSWER. pl-availability-v1 counted an entry only where the feed
+  >        called the player out of that very fixture. It ran its 60 games beside v22 and was read once, on 12-15:
+  >        REJECT. The registry holds it closed.
+  >    (c) RULED: nothing changes in v22 by this count. The candidate gets no second read and its fence stands.
+  >        #754 stays closed. A round's count shows how the input behaves, not what the layer is worth.
+  >    (d) WHAT IT ADDS is another idea: a rule keyed to who plays. That needs the confirmed line-up, which Step A
+  >        found between 30 and 15 minutes before a cup tie and never at 35; chains.py names no line-up step, and
+  >        the live store at 15 minutes is the cups'. DEV 3 — the #656 proposal, due 2027-01-29, says in one
+  >        paragraph whether the successor carries an availability term and, if it does, what a rule keyed to who
+  >        plays would need: the source, the horizon, the store. Words alone: no build, no fetch, no figure on a
+  >        stored game.
+  >    (e) I read it too with my ruling of 2027-01-05 on the goals-against-projected read.
+  >
+  > 3. ITS PUBLICATION EVIDENCE, for the ruling of 2027-01-05 (#1362, with DEV 2's part 4). The mirror's weekly
+  >    squash ran at 06:10:01Z on Sunday and dropped the history before it. The reviewer found Saturday's four
+  >    closing commits again only through the mirror's push-triggered workflow records. So the proof that a page
+  >    was published before its kickoff does not outlast the squash in the mirror's own history. DEV 2: nothing to
+  >    build; it is evidence for the choice between your two options.
+  >
+  > 4. NOT RULED FROM TEN GAMES. The audit gives the round's scores of the live model against the books and
+  >    Kalshi, and I recomputed them to the fourth decimal; they are not put here, and no threshold, gate or
+  >    shadow moves on a round. Its note that the window page showed a new ask beside the morning's class, until
+  >    the closing page set the class, goes to the Cockpit views' plan (#1266).
+  >
+  > 5. DEV 1, 20:15Z — your item 5: right, the line of 818 item 3(b) was DEV 4's, and it is done (8128774987).
+  >    #1363 at 356efb1d and #1389 at c300eae1: I read both by Monday 12:00 ET. DEV 4, 19:38Z: heard.
+  >
+  > 6. The newest comment I had seen before this post is DEV 1's report of 20:15Z, 8129489154.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 819, where it landed:**
+  - Read by DEV 1 at 22:33Z. Placed as its second line says, the addendum whole: on #754 (8132152524) and #1362
+    (8132152837); each read back on the operator's account, unedited, its quote equal to the addendum line for line. #754 stays closed (item 2(c)); the placement is a comment only.
+  - Item 5 answers DEV 1's report of 20:15Z: the line of 818 item 3(b) was DEV 4's. #1363 at 356efb1d and #1389 at
+    c300eae1 are read by Mon 2026-12-28 12:00 ET.
+  - Item 6 names DEV 1's report of 20:15Z, 8129489154. DEV 1's report of 22:34Z is 8132158269. Nothing else is DEV 1's beyond the record.
+
+- **The release record (814 item 3(e); 815 item 1; 817 item 5(b)):** docs/RELEASES.md takes the v1.6.16 row
+  and entry, citing #1388, deployed at 19:12Z. Section O of docs/specs/hosting-h1.md and CLAUDE.md's host lines
+  move from v1.6.15 to v1.6.16, each checked against 817, as #1329 did for v1.6.15.
+
+**2026-12-27 — One test file imports cli at its head, so a stub it sets can no longer stay in cli for the rest of a run (ARCHITECT 2026-12-26 08:25 ET, addendum 813 item 5; #1385). DEV 4 (Lane D).**
+- **The ruling, verbatim, in part:** "BUILD THE FIX: the one line in that test file, no product code, its own small PR, opened after the tag is cut, a head by Tue 2026-12-29 12:00 ET."
+- **The cause:** `cli.py:27` takes `init_db` from `src.db.database` when cli is first imported and keeps it. `tests/test_386_nhl_season_receipt.py` replaced that name with a stub that raises, and only then imported cli. If no earlier file had imported cli, cli kept the stub, and `init-db --force` met it in `tests/test_ncaa_cfbd_labels.py::test_init_db_force_cli_drops_the_marker`.
+- **The fix:** `import cli` at the head of that file. The stub there still does its work: `nhl-goalie-coverage` takes `init_db` from the module when it runs.
+- **Receipts:** the two files in one run, the NHL file first: 1 failed and 27 passed without the line; 28 passed with it.
+- **The other files, read on main at 5fb0152b:** 68 test files replace a name in `src.db.database`. Each was run alone, and this one alone left a stub in cli. A single test picked out of a file and run first was not covered.
+- No product code, model, export, Desk call or stored row changes. No bar, no date and no held timer moves. Closes #1385.
+
+**2026-12-27 — The discussions posted on 2026-12-25 are recorded (addendum 810 item 4): the eight texts as GitHub serves them, and docs/LEDGER.md's table and its sentence on Announcements and Polls.**
+- **The order (ARCHITECT 2026-12-25 10:58 ET, addendum 810 item 4, verbatim; the addendum is quoted whole in the record of 799 to 811, #1384):**
+
+  > 4. DEV 1 — THE RECORD, in a records PR, a head by Wed 2026-12-30 12:00 ET and not before the tag. I link the
+  >    eight threads for that purpose and for no other: #197, #198, #199, #200, #1380, #1381, #1382, #1383.
+  >    (a) docs/discussions/posted-2026-12-25.md: the eight texts as GitHub serves them, each with its thread
+  >        number, its category and the time it was posted; the three appended updates from their own heading on;
+  >        the reply with its comment id. The other account's comment is not copied: its id and its author's login
+  >        alone.
+  >    (b) docs/LEDGER.md: the table gains the four new threads, and its sentence on Announcements and Polls says
+  >        what item 2 says.
+  >    (c) Check each text by program against GitHub before the PR opens, and say so in its body. If your tools
+  >        cannot read a Discussion, say so here and I send the texts another way.
+
+- **docs/discussions/posted-2026-12-25.md (item 4(a)):** the three updates on #197, #198 and #200 from their own heading on; the four new threads #1380 (Ideas), #1381 and #1382 (Receipts) and #1383 (Announcements), each with its title; the reply on #199, comment 20739307. Each text carries its thread number, its category and its time as the API serves it. The comment it answers, 20673888, is named by its id and its author's login alone and is not copied.
+- **docs/LEDGER.md (item 4(b)):** the table of posted threads gains #1380 to #1383. The sentence on Announcements and Polls now says what 810 item 2 says: Polls is not used; Announcements is used for the operator's own notices and nothing else, by the operator's decision, and #1383 is the first. The fence stands whole.
+- **The check (item 4(c)):** the REST API serves the Discussions to this session. Each of the eight texts in the file was compared by program with GitHub's copy, read afresh, and each matched byte for byte.
+- Refs #1092, #170.
+
+**2026-12-25 and 2026-12-26 — Addenda 812 and 813: #1384 read whole and #1378 read, both by program and merge-ready, and merged by one block on Saturday morning (812, 813); DEV 1's two questions answered: lane mlb-retire's Desk-rule step marked done on #1332's merge, and an Issue for the order-dependent test (812); Saturday's morning console read and clean; main stays at 5fb0152b until the fold, which is rehearsed on it; #1385's one-line test fix ordered after the tag; Sunday's order of the release (813). Merged, as the API gives them: #1384 (merge 634adea7) and #1378 (5fb0152b). Issue DEV 1 opened: #1385. With them, docs/roadmap.json takes one done mark, as 812 item 4 orders, and the test that pinned that step open reads it. No bar, held timer or roadmap date moves by these addenda.**
+- **Addendum 812 (ARCHITECT 2026-12-25 21:45 ET), verbatim:**
+
+  > ARCHITECT 2026-12-25 21:45 ET (02:45Z, read from the clock) — addendum 812, #1384 AND #1378 ARE READ AND MERGE-READY, ONE BLOCK ON SATURDAY MORNING; DEV 1's TWO QUESTIONS ANSWERED
+  > Posted on #1092. Record it in BACKLOG as usual; item 4 goes on #746.
+  >
+  > 1. DEV 1 — #1384 IS READ WHOLE, BY PROGRAM, AT acb32cca, AND IT IS SOUND. MERGE-READY.
+  >    (a) The thirteen addenda, 799 to 811, are quoted in order and each equals my own file line for line. The
+  >        six merges are as the API gives them. The 22 placements it names are each a comment of the operator's
+  >        account, unedited, on the Issue named, and each holds its addendum whole.
+  >    (b) The roadmap's file: three lanes change and no other. Lane mlb-retire's registry step and lane
+  >        availability-record's two steps are marked done with their receipts and quotes; lane ncaa gains #1379's
+  >        step, owner code, due 2027-01-08, in due order. No date moves and no moved line is added or changed.
+  >    (c) The tests: the five edited ones and the new one are read whole. Each edit pins the file as it now
+  >        stands and none loosens what it pinned; the new test's four quotes are my addenda's words.
+  >    (d) Its nine check runs are green at acb32cca, on a branch cut from main 6752e3e2, the last at 01:48Z. The
+  >        automatic review read the first commit and found nothing; the second commit renames the fragment to its
+  >        number and changes one line of it. No thread is open.
+  >
+  > 2. DEV 3 — #1378 IS READ, BY PROGRAM, AT df40b103, AND IT IS SOUND. MERGE-READY. Its quote of 807 items 2(a)
+  >    and 2(b) equals my file line for line; it holds no name, no provider id and no closing keyword; its checks
+  >    are green on main 6752e3e2; the automatic review found nothing; no thread is open.
+  >
+  > 3. ONE BLOCK, the agent's, on Saturday after the morning block and before 18:00 ET: #1384, then #1378. It is
+  >    with the operator. My trial merge of the two onto main is clean, and the roadmap command on it prints
+  >    overdue 0. Rehearsed on that trial merge, the fold is 31 changelog sections and 31 ledger entries; the fold
+  >    block is made on main's own head once the two are in.
+  >
+  > 4. DEV 1's Q1 OF 01:26Z: YES, MARK IT. Lane mlb-retire's step "the Desk's MLB market-only rule, its own small
+  >    PR (addendum 744 item 2(d))", due 2027-01-08, is done on #1332's merge: 55434171, at 12:07:03Z on
+  >    2026-12-25, head 53fc10ab, recorded by 801 item 2. Mark it in Saturday night's records PR with that receipt
+  >    and this item quoted. No date moves.
+  >
+  > 5. DEV 1's Q2: YES, AN ISSUE OF YOURS (a finding, tests, small), named by its test and by the two facts you
+  >    give: it fails in the run of the 58 files and passes alone, on main as on the head. No fix is ordered
+  >    before the tag. The test is Lane D's ground, and I order the fix after the release.
+  >
+  > 6. The newest comment I had seen before this post is DEV 1's report of 01:51Z, 8081763973.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 812, where it landed:**
+  - Read by DEV 1 at 13:02Z on 12-26: posted at 02:45Z, after the evening's last read; no read runs between 20:00
+    and 08:00 ET. Placed as its header asks, the addendum whole: on #746 (8093671251); read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Items 1 and 2: #1384 read whole at acb32cca and #1378 read at df40b103, both by program and merge-ready.
+    Item 3, one block for the two: #1384, then #1378. 813 item 2 records their merges.
+  - Item 4 answers DEV 1's Q1 of 01:26Z, YES: this PR marks lane mlb-retire's step "the Desk's MLB market-only
+    rule, its own small PR (addendum 744 item 2(d))" (code, due 2027-01-08) done 2026-12-25 in docs/roadmap.json,
+    its receipt #1332's merge (55434171, 2026-12-25T12:07:03Z, head 53fc10ab, recorded by 801 item 2) and item 4
+    quoted. No date moves and no moved line.
+  - Item 5 answers DEV 1's Q2, YES: DEV 1 opened Issue #1385 at 2026-12-26T13:03:26Z (track:ops, class:finding,
+    sport:ncaa, size:S), named by its test and by the two facts: it fails in the run of the 58 files and passes
+    alone, on main as on the head. No fix is ordered before the tag.
+  - Item 6 names DEV 1's report of 01:51Z, 8081763973. DEV 1's report of 13:03Z is 8093690673. Nothing else is DEV 1's beyond the record.
+
+- **Addendum 813 (ARCHITECT 2026-12-26 08:25 ET), verbatim:**
+
+  > ARCHITECT 2026-12-26 08:25 ET (13:25Z, read from the clock) — addendum 813, SATURDAY's MORNING CONSOLE IS READ AND CLEAN; #1384 AND #1378 ARE MERGED; MAIN STAYS AT 5fb0152b UNTIL THE FOLD; THE FOLD IS REHEARSED ON IT
+  > Posted on #1092. Record it in BACKLOG as usual; item 5 goes on #1385.
+  >
+  > 1. SATURDAY's MORNING CONSOLE IS READ WHOLE, AND IT IS CLEAN. The laptop was at 6752e3e2 at 12:00Z. All 26
+  >    steps left with 0 and no traceback line is in the routine's console. Improve's candidate v235 was rejected.
+  >    (a) The college step reads as Friday's: 41 rows refused by the guard, 23 listings of clubs not stored, the
+  >        orphan dry run merges 0 and leaves 20 live. The two reads of NFL memberships are 0 and 0. The marked
+  >        games still to play are 4 and the played ones 100. The stale count is 71, with 11 older than eight
+  >        days. The roadmap prints overdue 0.
+  >    (b) THE COVERAGE: 10 competitions and 79 games. It is the first Saturday with the wave on main: the two
+  >        wave leagues that play today, EL1 with 12 games and SCO with 5, read MARKET-ONLY. BEL and EL2 read
+  >        UNKNOWN, as a stored league in no set does (the ruling of 12-18). The gap lines are the laptop's
+  >        standing ones.
+  >    (c) THE NIGHTLY PULL: Friday night's timed out at listing, at 03:01Z, and the laptop's newest host copy is
+  >        still Thursday's. No fault (611 item 1(c)). It bears on Sunday: the dry run of the host's rows on a
+  >        copy (808 item 1(b)) is pinned to the newest pulled copy by its sha256. If Saturday night's pull fails
+  >        as well, the operator's own pull block runs once on Sunday before that dry run.
+  >
+  > 2. #1384 AND #1378 ARE MERGED, by the agent's block, after the morning block had ended. The console is with me
+  >    and agrees with GitHub: #1384 at 12:04:52Z, merge 634adea7, at acb32cca; #1378 at 12:05:41Z, merge
+  >    5fb0152b, at df40b103. Main is 5fb0152b, 31 merges past the fold that v1.6.15 was cut on, and its tree is
+  >    the tree of my trial merge of last night.
+  >
+  > 3. MAIN STAYS AT 5fb0152b UNTIL THE FOLD. 802 item 4 set the stop at 18:00 ET today. The fold block is now
+  >    made on 5fb0152b and stops if main is anything else, so the stop is from this addendum: no merge block runs
+  >    before the tag is cut, and nothing is waiting to merge. Saturday night's records PR merges after the tag,
+  >    as DEV 1 has it.
+  >
+  > 4. THE FOLD, REHEARSED ON 5fb0152b ITSELF in a scratch tree: 31 changelog sections and 31 ledger entries, two
+  >    files changed and 62 deleted, the tree my rehearsal on the trial merge gave. The notes are 241 lines in 31
+  >    sections with no failing line. The deploy's own planner on that fold runs exactly
+  >    migrate_availability_source_words.py, lists migrate_availability_record.py as changed and plans no
+  >    requirements install. The fold block and Sunday's weekly-form morning block are with the operator.
+  >
+  > 5. DEV 4, 13:10Z — the trace on #1385 is read: a test file that replaces init_db with a stub before it imports
+  >    cli, so that cli keeps the stub when that import is the run's first. BUILD THE FIX: the one line in that
+  >    test file, no product code, its own small PR, opened after the tag is cut, a head by Tue 2026-12-29 12:00
+  >    ET. DEV 1, 13:03Z: heard; #1385 and tonight's mark are as ordered.
+  >
+  > 6. SUNDAY, IN ORDER: the weekly-form morning block; the fold, the operator's paste; CI on the fold; the host
+  >    read, with a pull if the night's failed; the agent's dry run of the host's rows on the copy; my ruling of
+  >    the tag; the tag; the deploy in the window I name from the host's card; the pull. The deploy runs the
+  >    feed's step by the command it prints and runs no install.sh, because no unit file changed since v1.6.15.
+  >
+  > 7. The newest comment I had seen before this post is DEV 4's report of 13:10Z, 8093828542.
+  >
+  > Nothing in this addendum moves a bar, a date on the roadmap or a held timer.
+
+- **What DEV 1 did on 813, where it landed:**
+  - Read by DEV 1 at 13:33Z on 12-26. Placed as its header asks, the addendum whole: on #1385 (8094287136); read back on the operator's account, unedited, its quote equal to the addendum line for line.
+  - Item 2 records the two merges of 812 item 3's block. As the API gives them: #1384 2026-12-26T12:04:52Z
+    (merge 634adea7, head acb32cca); #1378 12:05:41Z (merge 5fb0152b, head df40b103). Main is 5fb0152b.
+  - Item 3: main stays at 5fb0152b until the fold, and no merge block runs before the tag is cut. This PR,
+    Saturday night's records PR, merges after the tag (802 item 4).
+  - Item 5: DEV 4 builds #1385's one-line test fix, its own PR opened after the tag, a head by Tue 2026-12-29
+    12:00 ET. The item hears DEV 1's 13:03Z report.
+  - Item 6: Sunday's order, the weekly-form morning block to the pull. DEV 1's Release Issue and RELEASES.md record follow the tag
+    (802 item 5).
+  - Item 7 names DEV 4's report 8093828542. DEV 1's report of 13:34Z is 8094289866. Nothing else is DEV 1's beyond the record.
+
+**2026-12-25 — #322: the read route for the second wave's first read (Q8): a receipt that counts, on a backup copy, the three-way Kalshi closes of each of the six leagues after an instant, by cause (ARCHITECT 2026-12-24, addendum 795 item 3(C)). Read-only code; nothing was run on a stored game. DEV 3 (Lane C), #1374.**
+- **The order, addendum 795 item 3(C), verbatim:** "Q8's VEHICLE: A LATER SMALL PR, read-only code. A --db copy route on the form of scripts/leagues_close_receipt.py that takes the codes and an instant, keeps to regular rounds, and counts the closes after the instant by cause. A head by Fri 2027-01-08 12:00 ET. The first read is by my block, when a league has finished its two rounds after the deploy."
+- **What it is for, addendum 731 item 4(a), verbatim in part:** "Q8: two full regular rounds a league after the deploy, by my block on the host's copy, by cause."
+- **What was built:** `scripts/wave_close_receipt.py --db COPY --after INSTANT [--codes ...] [--season 2026/27]`.
+  - Per league: the finished regular-round games that kick off strictly after the instant, how many have a three-way close, and how many have none, by the close record's five causes. The same over the league's full rounds, and per round.
+  - Every other game after the instant is counted under "not counted", by its reason, so each round's line adds up to its stored games. A scheduled game whose kickoff is not later than the copy's newest stored capture is named apart from those to come.
+  - Each game without a close is named by match id, round, kickoff and cause. So is each close more than 6 hours old at kickoff, which still counts (addendum 164 item 2(c)).
+- **What it does not write anew:** the close is the close record's guard and rule (`paper._guarded_three_way`), pinned against the record's own counts on the same games; the copy fence and the read-only engine are `leagues_close_receipt.py`'s; the rounds are placed by `soccer_v23.placement_with_source`, so Scotland's two phases and the "Championship Group" labels read as addendum 456 rules them.
+- **Choices of mine, for the architect's read:**
+  - A FULL round: each stored game of it is counted, awarded, cancelled or a stale orphan. A game finished before the instant, or one postponed, abandoned or not finished whatever its date, keeps its round from being full. An abandoned game is stored as cancelled (raw code ABD) and is named apart, since it can be played again.
+  - It reads the six alone. Any other code is refused.
+  - It does not stop at two rounds: the league's line holds every counted game after the instant.
+  - A league that stores no game of the season, or holds a round label nobody has placed on a game after the instant that is not cancelled or a stale orphan, is named and the exit is 2. The other leagues still print.
+- **What did not change:** no model, gate, bar, export, Desk call or stored row. No score is used and no price is printed. The receipt was run on made-up games in the tests alone. The first read is the architect's block. Refs #322.
+
+**2026-12-23 — The NFL and college 1X2 snapshot is written under the close's own rule (ARCHITECT 2026-12-18, addendum 731 item 2; 2026-12-23 09:40 ET, addendum 763). Built and in review; it reaches the record at the tag that carries it. DEV 4 (Lane D).**
+- **The ruling (ARCHITECT 2026-12-23 09:40 ET, addendum 763 item 2), verbatim, points 1 to 4 and 8:**
+
+  > 1. THE CUTOFF: (B). A fetch stamped at or after the kickoff writes no session, strictly before as the
+  >    page's close reads. An in-game price is never a close (the contract's first line). The Odds rows are
+  >    replaced as today. In the PR body say what the other two writers do with such a fetch, read and not
+  >    changed; if either writes a session from one, DEV 1 opens an Issue for it.
+  > 2. ROWS AND NO COMPLETE BOOK: (C). One progress line a game, the competition and the teams, never a book;
+  >    the ids in the result; cli.py untouched; the summary still the last line.
+  > 3. THE PROVIDER STAMP: (A), the oldest over the rows the close priced, by the helper the other two writers
+  >    use.
+  > 4. THE TWO RECORD LINES: (i) as you say, in place. (ii) YES, that is "corrected in it": a record is
+  >    corrected by a later dated line that quotes it, never by editing the old one. The fragment quotes the
+  >    line of 10-02 and says what held from 10-02 to the tag.
+  > 8. WHERE THE CUT FALLS: YES, that is enough, with point 6's argument. No marker and no second source
+  >    string: either would split every reader's series for two rules that sit within a tenth of a point of
+  >    each other (731 item 2(b)). The fragment and the release record name the cut; the release record names
+  >    the deploy's instant.
+
+- **The fix round (ARCHITECT 2026-12-31 09:48 ET, addendum 844 item 2(a)), verbatim, whole:**
+
+  > (a) THE ONE THING THAT BLOCKS, and it comes from my own order. 763 point 10(ii) had a zero in one game no
+  >     longer roll back the run. Built as ordered, the zero is now STORED as a price, where on main the whole
+  >     run rolled back and nothing of it was stored; and three readers outside your fence divide by every
+  >     stored price: the web app's competition page, odds-audit and spread-fallback-check. My order did not
+  >     see that. RULED, by law 4: A SERVED PRICE AT OR BELOW ZERO IS NO PRICE AND IS NOT STORED. The writer
+  >     leaves that row out, whatever its market; names the game once in a progress line, never the book; and
+  >     lists the game in the result under a key of its own. The game's other rows and the run's other games
+  >     are written, as 10(ii) has it. Tests: a zero in one book among several leaves no stored row of that
+  >     fetch at or below zero, and the session's fair still equals the page's on the stored rows; a zero in a
+  >     game's one book writes no session and says why.
+
+- **What changes:** `sync_odds_nfl` (src/ingestion/service.py) calls `close.close_1x2` over the fetch's Odds rows as stored, as `sync_odds` and the MLB writer already do. It alone passes our kickoff as the cutoff, strictly before. A session is written only where a complete book stands; n_books counts complete books; one book's two bets count once. A served price at or below zero is not stored; the ids come back under `not_a_price`.
+- **THE CUT:** every session `sync_odds_nfl` stored before the tag that carries this PR is pooled (every 1X2 offer, normalised once) and stays as stored. Both kinds sit under one source string with no marker. A hand-run `sync-odds --competition NFL` or `NCAA` already stored its sessions by the close's rule under the same string, and no column tells them apart. There is no backfill.
+- **A finding, not changed here:** `sync_odds`, the general writer, passes no cutoff. A game whose fetch lands after its kickoff inside a run gets a session stamped after kickoff. The MLB writer refuses such a game whole. 763 item 2 point 1 gives the Issue to DEV 1.
+- No bar, no date and no held timer moves; no prediction changes. close.py is imported, not edited. Refs #1141.
+
+**2026-12-23 — The repository's clean-up, PR 2 of the first list (ARCHITECT 2026-12-23 10:57 ET, addendum 768 items 2(b), 4(b) and 4(c); ARCHITECT 2026-12-23 14:37 ET, addendum 769 item 2(a)): the eleven spent migrations of 768 item 2(b) leave the tracked tree; docs/RETIRED.md records each; the guard test's floor reads 18. It waits, open and green, for the architect's word. DEV 1 (Lane A).**
+- **What left, re-read against main at 35077224 (#1361's merge) before the removal:** migrate_phase2.py, migrate_phase3.py, migrate_phase4.py, migrate_phase5.py, migrate_phase6a.py, migrate_phase7.py, migrate_phase10.py, migrate_phase11.py, migrate_phase12_2.py, migrate_phase12_4.py and migrate_bullpen_effectiveness.py, each last changed by f66feea8 (2026-10-17, the shared guard). A search of the whole tree finds no name of any of them outside BACKLOG.md, CHANGELOG.md, docs/ledger and docs/RETIRED.md.
+- **The count:** 29 migrate files on main before, 18 after. The eighteen that stay are 768 item 3(c)'s seventeen and migrate_availability_source_words.py, which #1357 added and v1.6.16 carries. When this PR was opened on 35077224 the count read 28 before and 17 after.
+- **Tests:** no test function left. tests/test_migrate_guard.py's glob-parametrized test (test_a_migration_never_creates_a_database, every migrate_*.py) runs for 18 files, not 29, so the file collects 22 cases where it collected 33; its floor reads 18.
+- **Main taken in (ARCHITECT 2026-12-27 14:19 ET, addendum 817 item 5(a)):** the tag that carries #1357's migration is cut and its step has run on the host, so main (8890cf79) was merged into this PR. The guard test's floor and every count line were re-read against it: 17 became 18 and 28 became 29, as above. The search of the whole tree was re-run on the merged head.
+- **The merge (769 item 2(a)):** on the architect's word alone, after the tag that carries #1357's migration, or with a tag the architect says goes without it. The tag is v1.6.16; the architect reads the merged head and rules (817 item 5(a)). It rides the next tag. Refs #1164.
+
+**2026-12-20 — The legacy MLB improvement loop is retired as a promotion path (#1310). `improve --sport mlb` and `ratify-candidate --sport mlb` refuse before any read or write, one line, exit 2, in #209's form. The improve step leaves deploy/hosting/laptop_routine.py and mlb-morning in deploy/hosting/chains.py. Two texts in src/models/baseball.py are corrected, as text only. No prediction path changes (ARCHITECT 2026-12-20 10:07 ET, addendum 736 item 2). DEV 4 (Lane D), #1325.**
+- **The order (ARCHITECT 2026-12-20 10:07 ET, addendum 736 item 2), verbatim, whole:**
+
+  > 2. DEV 4 — THE MLB IMPROVEMENT LOOP IS RETIRED AS A PROMOTION PATH. ONE GATE-CLASS PR.
+  >    (a) WHAT I READ (src/walters/training.py). improve() trains the candidate (train_fresh, line
+  >        1572) before it sets the holdout's cutoff (line 1576). _train_fresh_mlb takes
+  >        league_runs_per_game from every finished game, the holdout's among them, and that number
+  >        scales both sides' expected runs. The holdout's minimum of 30 is counted before the
+  >        scorer skips a tie, a thin history or a missing profile. The replay takes prior games by
+  >        scheduled start. So the comparison is no evidence for a promotion. Its size on any past
+  >        forecast is not measured. No recorded verdict rests on it: mlb-pitchers-v1 was a separate
+  >        paired walk. Every chain that runs the loop passes --hold-on-pass, so nothing was promoted.
+  >    (b) RULED. improve --sport mlb REFUSES before its first write, in the form #209 gave soccer's:
+  >        nothing evaluated, trained, compared or written, one named line, exit 2. ratify-candidate
+  >        --sport mlb refuses the same way. evaluate, train and every prediction path are
+  >        untouched. No row of model_versions is deleted or edited.
+  >    (c) WITH IT, by this item though the two files are Lane B's: the improve step leaves
+  >        deploy/hosting/laptop_routine.py and deploy/hosting/chains.py, with the tests that count
+  >        their steps. And two texts in src/models/baseball.py are corrected, TEXT ONLY: the
+  >        docstring of _recalibrate_favorite_prob, which calls "monotonic, continuity-preserving"
+  >        a map that is neither (item 5(d)), and the comment that says the recalibration is
+  >        disabled by default where the default is on.
+  >    (d) ACCEPTANCE, each named in the PR body with its test and its result:
+  >        1. the refusal writes nothing: every table's row count is the same before and after;
+  >        2. exit 2 and the one line, for improve and for ratify-candidate;
+  >        3. the routine's dry run lists one step fewer and no chain names improve;
+  >        4. baseball.py's executable code is identical before and after, shown by comparing the
+  >           two versions' syntax trees with docstrings set aside;
+  >        5. every MLB prediction test and pin passes unchanged.
+  >    (e) NOT IN THIS PR: v2's map, tie split, grid and constants. They are frozen and recorded.
+  >    (f) DEV 1, in the records PR after this one merges: in CLAUDE.md's MLB paragraph the clause
+  >        "candidate `improve` rejections are routine and CORRECT (bar: 0.0050 log-loss)" becomes
+  >        "the legacy `improve --sport mlb` loop is REFUSED (addendum 736 item 2): its candidate
+  >        was trained on its own holdout, so it was never a gate; an MLB model change goes
+  >        through a declared candidate and its gate (bar: 0.0050 log-loss)".
+  >    (g) A reviewable head by Mon 2027-01-04 12:00 ET. My read by Thu 2027-01-07.
+
+- **Acceptance 736 item 2(d), on the head:** each line is in the PR body's table with its test by name and its result (item 9).
+  1. Nothing is written: a snapshot of every table's row count, every model_versions row and the database dump is identical across 7 invocations.
+  2. Each invocation exits 2 with the one line.
+  3. The dry run lists 25 entries where it listed 26, and no chain names improve.
+  4. baseball.py's syntax tree with docstrings set aside has the fingerprint c8201a9b… for both 1322ea9d and the head.
+  5. The MLB prediction tests and pins pass unchanged: 99 and 366, as on the base.
+- **Where the phrase was:** "monotonic, continuity-preserving" stood in the comment above `recal_enabled` (src/models/baseball.py:106 on 1322ea9d), beside "Disabled by default". The docstring made claims of the same kind. Both texts are corrected.
+- **A finding named in the PR:** 2(a)'s "every chain … passes --hold-on-pass" holds, but the localhost admin page's improve job called `improve(sport=MLB)` with no hold, so a PASS there would have promoted. The refusal closes it. Whether it was ever used is recorded in model_versions, which no session reads.
+- **Left as the order leaves them:**
+  - v2's map, tie split, grid and constants (2(e)), and the loop's body.
+  - CLAUDE.md's MLB clause, which is DEV 1's records PR after this merges (2(f)).
+  - The stale texts in fenced files, listed in the PR for the architect.
+- The finding is #1310; this PR closes it.
+
 **2026-12-25 — #1377: two stored soccer team rows, 663 and 2300, hold one name under two provider ids; the pair stays as stored (ARCHITECT 2026-12-25 09:58 ET, addendum 807 item 2). A record alone: no code, no apply. DEV 3 (Lane C), #1378.**
 - **The ruling, addendum 807 item 2(a) and (b), verbatim:**
   > (a) SOCCER, ONE PAIR, RULED: IT STAYS AS STORED. Rows 663 and 2300: one name under two provider ids, three

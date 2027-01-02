@@ -1,0 +1,60 @@
+# One connection at the backup pull's own door (#1053; ARCHITECT 2026-12-31, addendum 845): OpenSSH's own file
+# transfer, read-only, held in the offer folder. The walls empty the folders that hold the host's own files (/etc, /run,
+# /var, /opt, /srv, /mnt, /media and the homes) and put back by name what a connection needs: the list of user names,
+# this door's own settings and the offer. The system's programs stay visible, and so would a folder made elsewhere at
+# the top of the disk.
+[Unit]
+Description=sports-predictor: one connection of the backup pull's own login
+# Requires and not Wants: an offer step that fails, is missing or hangs refuses the connection, so an old list is never
+# served as a new one
+Requires=sp-pull-offer.service
+After=sp-pull-offer.service
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=-/usr/sbin/sshd -i -e -f /etc/sp-pull/sshd_config
+StandardInput=socket
+# where a connection is recorded: the host's journal, under this unit's name (the key, the address, the end)
+StandardError=journal
+# sshd will not start without its run-time folder; the service manager makes it and leaves it standing
+RuntimeDirectory=sshd
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# above the pull's two hours
+RuntimeMaxSec=3h
+MemoryMax=256M
+TasksMax=16
+UMask=0077
+# The inferred layer's private stores and their backups are out of this unit's view (ARCHITECT 2026-12-03,
+# addendum 642 item 3 Q1, the form of 634 item 2(l)'s masking line): the "-" lets the unit start whether or
+# not the folders exist yet.
+InaccessiblePaths=-/var/lib/sports-predictor/private -/var/backups/sports-predictor-private
+InaccessiblePaths=-/proc -/boot
+TemporaryFileSystem=/etc:ro /run:ro /var:ro /opt:ro /srv:ro /mnt:ro /media:ro
+BindReadOnlyPaths=/etc/passwd /etc/group /etc/nsswitch.conf /etc/ld.so.cache /etc/sp-pull /run/sshd /srv/sp-pull
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# the connection is handed in by the socket, so it needs no network and no socket of its own
+PrivateNetwork=yes
+PrivateIPC=yes
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_CHROOT
+NoNewPrivileges=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=~@debug @module @raw-io @reboot @swap @obsolete @clock @cpu-emulation
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM

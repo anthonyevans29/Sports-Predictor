@@ -116,6 +116,7 @@ The governing texts: 375 item 1(ii), 368 item 3(a), and 368 item 5(ii).
   - A source's first `store.db` is made by an explicit `cli.py private-init --source <name>`. That is not a migration (368 item 5(iv); §1.4).
 - **Outside every carrier.** The folders are outside the checkout and outside `/var/backups/sports-predictor`. Each carrier is pinned by its own test, so a later change that would carry a private file off the host fails CI:
   - `deploy/hosting/pull_backup.py`: its `REMOTE_DIR` and the daily pattern `^sports_\d{4}-\d{2}-\d{2}(_\d{6})?\.db$`;
+  - `deploy/hosting/sp_pull_offer.py` (the pull's own login, #1053; addendum 845): it offers from that same folder, by that same pattern, and its two folders neither hold a private one nor lie in one; the door's unit and the offer's unit mask both private folders;
   - `deploy/hosting/pull_exports.py`: its `REMOTE_DIR` and its top-level-only listing (`find … -maxdepth 1`). The `--remote-dir` override, which defaults to `SP_HOST_EXPORTS`, is pinned too, so a changed override cannot point it under `SP_PRIVATE_DIR`;
   - `deploy/hosting/exports_mirror.py`: top-level `exports/*.json|*.md`, plus the one kept subtree `bulletins/**` (and §8's second, if ruled);
   - `deploy/hosting/sp_migrate.py pack`: it copies `exports/` RECURSIVELY. It is a laptop-side tool, but nothing refuses it on the host, so a pack would carry `exports/inferred/**` (§8). The design pins it: the pack leaves out `exports/inferred/` and refuses any path under `SP_PRIVATE_DIR`.

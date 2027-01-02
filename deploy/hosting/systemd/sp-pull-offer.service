@@ -1,0 +1,34 @@
+# The backup pull's offer (#1053; ARCHITECT 2026-12-31, addendum 845): the newest three dailies and their sums, as
+# second names, in the one folder the pull's own login can see. Every connection at the pull's door starts it first
+# (sp-pull-ssh@.service) and is refused if it fails, is missing or hangs. No timer.
+[Unit]
+Description=sports-predictor: offer the newest dailies to the backup pull's own login
+# four tries in a night, and a sitting's, must never meet a start limit: a refused start is a refused connection
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=sp
+Group=sp
+# by what authority a copy is given the login's group: sp owns the copies, and this line puts this one process in the
+# group; the user sp is not a member of it
+SupplementaryGroups=sp-pull
+ExecStart=/usr/bin/python3 -I /opt/sports-predictor/deploy/hosting/sp_pull_offer.py
+# below the 15 seconds the laptop waits for a connection
+TimeoutStartSec=8
+NoNewPrivileges=yes
+# full and not strict with writable paths: a second name cannot be made from one mount to another
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+# walls that cost nothing and do not part the two folders (addendum 859 item 1(c))
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# The inferred layer's private stores and their backups are out of this unit's view (ARCHITECT 2026-12-03,
+# addendum 642 item 3 Q1, the form of 634 item 2(l)'s masking line): the "-" lets the unit start whether or
+# not the folders exist yet.
+InaccessiblePaths=-/var/lib/sports-predictor/private -/var/backups/sports-predictor-private

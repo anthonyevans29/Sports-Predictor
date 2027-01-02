@@ -199,8 +199,10 @@ become MORE binding under an income goal, never less."
 
 ## Current production state (maintained; last 2026-11-07)
 - **MLB**: model v2 live; ~57% sides over 400+ graded (the 2026 form:
-  with the pitcher layer and the blend); candidate `improve` rejections
-  are routine and CORRECT (bar: 0.0050 log-loss).
+  with the pitcher layer and the blend); the legacy `improve --sport mlb`
+  loop is REFUSED (addendum 736 item 2): its candidate was trained on its
+  own holdout, so it was never a gate; an MLB model change goes through a
+  declared candidate and its gate (bar: 0.0050 log-loss).
   Predictions are a LAPTOP duty (PHASE B negative, 2026-09-29); the host
   keeps MLB history from the api-sports fallback (PHASE A).
   mlb-pitchers-v1 (the as-of pitcher layer) ran once 11-06 and was

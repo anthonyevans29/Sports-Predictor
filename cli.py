@@ -1443,6 +1443,117 @@ def dedupe_mlb_twins_cmd(apply, backup_path, gamepks):
         click.echo(ln)
 
 
+@cli.command("repair-mlb-fallback")
+@click.option("--season", required=True, help="The season as stored, e.g. 2026.")
+@click.option("--db", "db_path", default=None,
+              help="The dry run's file: a fresh .backup copy of the host's database outside data/, opened mode=ro + "
+                   "immutable=1.")
+@click.option("--record", "record_path", default=None,
+              help="The dry run's second file: a fresh .backup copy of the laptop's database, opened the same way. "
+                   "Each row's receipt is read from it.")
+@click.option("--apply", is_flag=True, help="WRITE the named rows to the live DB (default: dry run, writes nothing).")
+@click.option("--backup", "backup_path", default=None,
+              help="Required with --apply: a .backup file taken just before, checked as dedupe-matches checks it.")
+@click.option("--match-ids", "match_ids", default=None,
+              help="Required with --apply: the rows to retire, comma-separated, as the dry run printed them.")
+@click.option("--fingerprint", default=None, help="Required with --apply: the 64 hex characters the dry run printed.")
+def repair_mlb_fallback_cmd(season, db_path, record_path, apply, backup_path, match_ids, fingerprint):
+    """THE FALLBACK'S MISPAIRED TWINS (ARCHITECT 2027-01-01, addendum 873 item 3(b)-(c); #727): on the host, a stored
+    copy of a game took the api-sports number and the score of the same clubs' other game. The number goes to the row of
+    its own game, the copy is retired as dedupe-mlb-twins' class 2 is, and the postseason games never played are
+    retired on retire-orphans' two receipts. The dry run (--db and --record, two copies) prints the plan by our own row
+    ids and writes nothing. --apply writes the live DB in one transaction under the chains' DB lock, for the rows and
+    the fingerprint the dry run printed. Nothing is deleted. Exit 0: planned, written, or nothing to repair; 2: refused,
+    or a twin was refused and left while the named rows were written (the last line says APPLIED); 1: rolled back. The
+    readings: src/ingestion/mlb_fallback_repair.py."""
+    import hashlib
+    import re
+    from pathlib import Path
+
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.orm import Session
+
+    from src.db.database import get_engine as _get_engine
+    from src.db.migrate_guard import refuse_missing_db as _refuse_missing_db
+    from src.db.schema import Match as _M
+    from src.ingestion import mlb_fallback_repair as fr
+    from src.timeutil import utc_now_naive
+    from src.walters import db_copy
+
+    season = str(season).strip()
+    if not season.isdigit():
+        raise click.UsageError(f"--season takes the stored MLB season, e.g. 2026 (got {season!r})")
+    named = _match_ids_opt(match_ids)
+
+    def refuse(opt, why):
+        click.echo(f"{fr.COMMAND} REFUSED: " + str(why).removeprefix("REFUSED: ").replace("--db ", f"{opt} "))
+        raise SystemExit(2)
+
+    if apply:
+        if db_path or record_path:
+            raise click.UsageError("REFUSED: --db and --record are the dry run's; --apply writes the live DB.")
+        if not named or not fingerprint:
+            raise click.UsageError("REFUSED: --apply needs --match-ids and --fingerprint, as the dry run printed them.")
+        if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+            raise click.UsageError("REFUSED: --fingerprint is not the 64 lower-case hex characters the dry run prints.")
+        if _refuse_missing_db(_get_engine(), fr.COMMAND):                    # law 5: never creates a DB
+            raise SystemExit(2)
+        from src.ingestion.service import _db_lock
+        url = _get_engine().url
+        if url.get_backend_name() != "sqlite":
+            refuse("--apply", f"the live DB is not a SQLite file ({url.get_backend_name()}); nothing read")
+        live = Path(url.database).resolve()
+        with _db_lock():
+            _verify_backup(backup_path, "matches", _M)
+            click.echo(f"{fr.COMMAND} · APPLY · live {live} (one transaction, under the DB lock)")
+            rc = fr.repair(live, season, named, fingerprint, utc_now_naive().isoformat(timespec="seconds"), click.echo)
+        raise SystemExit(rc)
+    if named or fingerprint or backup_path:
+        raise click.UsageError("REFUSED: --match-ids, --fingerprint and --backup are read only with --apply.")
+    if not db_path or not record_path:
+        raise click.UsageError("REFUSED: the dry run reads two copies: --db (the host's file) and --record (the "
+                               "laptop's).")
+
+    got = {}
+    for opt, given in (("--db", db_path), ("--record", record_path)):
+        try:
+            path = db_copy.check_copy(given)
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+        except (db_copy.CopyRefused, OSError) as e:
+            refuse(opt, e)
+        got[opt] = (path, h.hexdigest())
+    if got["--db"][1] == got["--record"][1]:
+        refuse("--record", "--db and --record are the same file or two copies of it: the record is the laptop's")
+
+    def read(opt, fn):
+        eng = db_copy.copy_engine(got[opt][0])
+        s = Session(eng, autoflush=False, expire_on_commit=False)
+        try:
+            return fn(s)
+        except (DBAPIError, db_copy.CopyRefused, fr.RecordUnreadable) as e:
+            refuse(opt, f"{opt} {got[opt][0]}: {str(getattr(e, 'orig', None) or e)[:200]}; nothing written")
+        finally:
+            s.close()
+            eng.dispose()
+
+    record = read("--record", lambda s: fr.read_record(s, season))
+    plan = read("--db", lambda s: fr.find(s, season, record=record))
+    click.echo(f"{fr.COMMAND} · DRY RUN (nothing written) · mode=ro + immutable=1")
+    for opt, (path, sha) in got.items():
+        click.echo(f"  {opt} {path} (sha256 {sha})")
+    for ln in fr.lines(plan):
+        click.echo(ln)
+    if plan["items"]:
+        click.echo("  to apply, after the architect's read: --apply --backup PATH --match-ids "
+                   + ",".join(str(it["id"]) for it in plan["items"]) + f" --fingerprint {fr.fingerprint(plan)}")
+    click.echo(fr.last_line(plan, "DRY RUN (nothing written)"))
+    if plan["refused"]:
+        raise SystemExit(2)
+
+
 @cli.command("clv-restate")
 @click.option("--apply", is_flag=True, help="WRITE the restated CLV (default: dry-run, writes nothing).")
 @click.option("--backup", "backup_path", default=None,

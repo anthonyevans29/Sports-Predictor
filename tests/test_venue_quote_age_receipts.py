@@ -408,9 +408,10 @@ def test_every_excluded_row_is_listed():
 
 
 def test_an_nfl_session_is_verified_from_its_odds_rows_with_the_exports_formula():
-    """Codex on #340: sync-odds-football de-vigs the snapshot by average-then-normalise; the export's fair is per-book
-    normalise-then-average (close_1x2). With books of different overround they differ at 4dp, so a mismatched
-    snapshot is re-derived from the same session's odds rows with the export's formula before it is excluded."""
+    """Codex on #340: before v1.6.17 (2027-01-02, #1355) sync-odds-football de-vigged the snapshot by
+    average-then-normalise; the export's fair is per-book normalise-then-average (close_1x2). With books of different
+    overround they differ at 4dp, so a mismatched snapshot is re-derived from the same session's odds rows with the
+    export's formula before it is excluded. The sessions stored before that tag stay, unmarked."""
     from src.db.schema import Odds
     ids = _seed()
     t = KO - timedelta(hours=8)                                  # the nfl game's last pre-as_of session

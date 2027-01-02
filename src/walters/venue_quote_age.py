@@ -929,8 +929,9 @@ def venue_receipt(s, calls: list[dict]) -> dict:
         sessions = match_sessions(s, m)
         r = receipt_row(c, sessions)
         if r["verdict"] == "ANCHOR MISMATCH: NOT MEASURED" and r.get("anchor"):
-            # Codex on #340: the NCAA / NFL snapshot formula differs from the export's (close_1x2); re-derive the
-            # SAME session from its odds rows with the export's formula before calling the anchor a mismatch
+            # Codex on #340: an NCAA / NFL snapshot stored before v1.6.17 (2027-01-02, #1355) has another formula than
+            # the export's (close_1x2), and no column tells the two apart; re-derive the SAME session from its odds rows
+            # with the export's formula before calling the anchor a mismatch
             ok, by = session_matches_by_odds(s, m, r["anchor"], c.get("file_fair"))
             if ok:
                 r = receipt_row(c, sessions, anchor_verified_by=by)
@@ -1203,10 +1204,11 @@ def age_report(s, docs, since: datetime, mirrored=()) -> dict:
              "kickoff": r["kickoff"] or m.utc_date}
         x = age_row(r, match_sessions(s, m))
         if x.get("ref") is not None and x["file_matches"] is False:
-            # Codex on #340: the NFL snapshot is de-vigged by average-then-normalise (sync-odds-football), the file's
-            # fair by per-book normalise-then-average (close_1x2): they differ whenever books' overrounds differ.
-            # Re-derive the SAME session from its stored odds rows with the file's own formula before calling it
-            # unverified.
+            # Codex on #340: before v1.6.17 (2027-01-02) sync-odds-football de-vigged the NFL snapshot by
+            # average-then-normalise, the file's fair being per-book normalise-then-average (close_1x2): they differ
+            # whenever books' overrounds differ. From that tag on it writes close_1x2's own fair (#1355); the sessions
+            # stored before it stay as they are and no column marks them. Re-derive the SAME session from its stored
+            # odds rows with the file's own formula before calling it unverified.
             ok, why = session_matches_by_odds(s, m, x["ref"], x["file_fair"])
             # Codex on #340: file_matches stays LITERAL snapshot equality; the re-derivation is tracked apart
             x["rederived"] = ok

@@ -1,8 +1,9 @@
 """Addendum 544 item 2, ruled by 545 item 3 (Refs #1141): the NFL snapshot de-vig receipt, read-only.
 
 A throwaway SQLite copy under tmp_path (never data/), built through the ORM. Every value is synthetic. The pooled NFL
-snapshot is written as service.sync_odds_nfl writes it (MarketSnapshot.average_implied over every offer, over the sum);
-the close's own fair is close_1x2's. A sentinel book name and price must never reach the console."""
+snapshot is written as service.sync_odds_nfl wrote it before v1.6.17 of 2027-01-02 (MarketSnapshot.average_implied over
+every offer, over the sum); from that tag on it writes the close's own fair, which is close_1x2's (#1355). A sentinel
+book name and price must never reach the console."""
 import hashlib
 import importlib.util
 import json

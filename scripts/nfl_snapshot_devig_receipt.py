@@ -17,12 +17,17 @@ window and not at the bell ... The book venue's own flag, with the combined flag
 AWAY-only end counted apart." and "P2, P3, P5 (the New York month), P6, P7 (said beside the count), P8 and P9: yes."
 
 WHAT IT READS (law 1: every name read from the code at origin/main 66b4e86c):
+- THE CUT: v1.6.17 (2027-01-02) carries #1355 (addenda 731 item 2 and 763 item 2), which changed the writer this
+  receipt measures. Below, BEFORE THE CUT is a session stored by the writer of an earlier tag, FROM THE CUT ON one
+  stored by v1.6.17's or a later one's. A machine stores under it from its own move to that tag. No column marks it:
+  --since is what reads the new sessions alone.
 - THE SESSIONS: odds_snapshots rows with source "api_american_football" (api_american_football.py:145) and market
-  "1X2", grouped by captured_at: one fetch, one stamp (service.sync_odds_nfl, service.py:3059, :3120, :3126-3128). The
-  writer POOLS every 1X2 offer: MarketSnapshot(...).average_implied() over the summed implied (service.py:3112-3128,
-  value.py:71-79), a one-sided book and both of one book's bets ("Home/Away", "Moneyline": api_american_football.py:
-  396-397) among them, so a fetch that prices one side alone is written as that leg alone at exactly 1.0. Kalshi rows
-  share the table (source "kalshi") and are never a session here.
+  "1X2", grouped by captured_at: one fetch, one stamp (service.sync_odds_nfl). Before the cut the writer POOLED every
+  1X2 offer: MarketSnapshot(...).average_implied() over the summed implied (value.py:71-79), a one-sided book and both
+  of one book's bets ("Home/Away", "Moneyline": api_american_football.py:396-397) among them, so a fetch that priced
+  one side alone was written as that leg alone at exactly 1.0. From the cut on it writes close_1x2's own fair: each
+  complete book de-vigged, then averaged, one book's two bets once; and no session where no book is complete or the
+  fetch is at or after kickoff. Kalshi rows share the table (source "kalshi") and are never a session here.
 - THE MATCHES: Sport.NFL (Match.sport, schema.py:178, stored by member name, schema.py:57-59), told apart by Competition.code "NFL" and "NCAA"
   (nfl_backtest.nfl_scoped; ncaa_cfbd.py:18); any other code under Sport.NFL is counted apart (545 P6). A preseason game
   (nfl_backtest.is_preseason on the stage) is counted apart and printed. Every status is read: sessions are written only
@@ -39,7 +44,8 @@ THE MEASURES (545 item 3, P1 to P9):
   the last fetch, P3); HOME-only and AWAY-only by the legs present; a session with another selection, or two values for
   one leg, is counted apart. "A leg at exactly 1" and "a leg at exactly 0" are counted by value, apart from the legs
   present. No 0 is expected: every implied value is above 0 (value.py:71-79), and a one-sided session's other leg is an
-  absent row, not a 0. Sessions at exactly kickoff, and after it, are counted apart (P8).
+  absent row, not a 0. From the cut on this writer stores no leg at 1, no one-sided session and none at or after
+  kickoff. Sessions at exactly kickoff, and after it, are counted apart (P8).
 - (b) A match's FIRST session is its first with captured_at strictly before kickoff (the closes' rule, P8;
   nfl_predict._book_anchor reads <=).
 - (c) A match's LAST session is its last strictly before kickoff. It is compared only where the match's 1X2 odds rows
@@ -47,13 +53,16 @@ THE MEASURES (545 item 3, P1 to P9):
   odds stored (never written, or wiped by a later fetch that returned no 1X2 rows: the writer wipes every market of the
   match, service.py:3090-3091); a 1X2 odds row's captured_at unreadable; the odds stamped at a session at or after
   kickoff (545 P1's third cause, before the next); no session before kickoff; the odds stamped at a fetch that wrote no
-  session, or at mixed stamps (the general path's unpriced close, or a pooled sum not above 0). On those rows: (i) the pooled
-  value is re-derived as the writer does, over every stored 1X2 offer with a price, and checked against the stored
-  devig_prob (agree to 1e-9, else counted apart from the causes, on the compared and the unpriced alike);
-  (ii) the close's own fair is close.close_1x2(rows, kickoff, BINARY), as nfl_predict computes the page's
-  (nfl_predict.py:265-275), with no stale-book switch. The stored pooled HOME leg (else AWAY) against the fair's same
-  leg: AGREE when equal at 4 places; else |difference| in pp, bucketed (P2). "Written where no complete book stood" is
-  close_1x2 unpriced while a session exists.
+  session, or at mixed stamps (the general path's unpriced close; before the cut a pooled sum not above 0; from the cut
+  on no complete book, or a fetch at or after kickoff). On those rows: (i) the pooled value is re-derived as the
+  writer formed it before the cut, over every stored 1X2 offer with a price, and checked against the stored devig_prob
+  (agree to 1e-9, else counted apart from the causes, on the compared and the unpriced alike); (ii) the close's own
+  fair is close.close_1x2(rows, kickoff, BINARY), as nfl_predict computes the page's (nfl_predict.py:265-275), with no
+  stale-book switch. The stored HOME leg (else AWAY) against the fair's same leg: AGREE when equal at 4 places; else
+  |difference| in pp, bucketed (P2). "Written where no complete book stood" is close_1x2 unpriced while a session
+  exists: none is expected from the cut on. From the cut on (i) is no check of the writer: a session of books whose
+  overrounds differ does not re-derive by the pooled rule and is counted so. --since is the read that says which rule
+  a session follows.
 - (d) At the BELL, now = kickoff less 1 microsecond; and EVER FLAGGED, at each stored snapshot stamp inside
   [kickoff - 3 h, kickoff) (P4). The book venue's own alarm, the combined flag (the one the pager and the freshen
   read) and the Kalshi venue's alarm, each counted. Of the book-flagged matches, those with a one-sided session at
@@ -64,10 +73,10 @@ THE MEASURES (545 item 3, P1 to P9):
   session, once stored, never changes.
 - (e) Months are America/New_York calendar months (P5): a session's by its captured_at, a match's by its kickoff.
 - THE SECOND WRITER (P7): IngestionService.sync_odds (a manual sync-odds --competition NFL|NCAA) writes the same source
-  string with close_1x2's own fair (service.py:1610-1663); no column tells it from the pooled writer, so its sessions,
-  if any, are counted in, and the console says so.
-- n_books is never used or printed (it counts offers on this writer, service.py:3121; P9); the ORM's load of the
-  snapshot rows for line_move carries it with the row.
+  string with close_1x2's own fair; no column tells it from this writer, so its sessions, if any, are counted in, and
+  the console says so. From the cut on the two write by one rule.
+- n_books is never used or printed (on this writer it counted offers before the cut and counts complete books from it
+  on; P9); the ORM's load of the snapshot rows for line_move carries it with the row.
 
 --since INSTANT (ARCHITECT 2026-12-23 09:40 ET, addendum 763 item 2 point 6, verbatim: "One argument that limits the
 receipt's comparison to sessions fetched at or after a given instant, so that the read after the tag counts the new
@@ -128,15 +137,18 @@ C_ODDS_UNREADABLE = "a 1X2 odds row's captured_at unreadable"
 C_NO_PRE = "no session before kickoff"
 C_POST = "the odds stamped at a session at or after kickoff"
 C_OTHER = ("the odds stamped at a fetch that wrote no session, or at mixed stamps (the general path's unpriced "
-           "close, or a pooled sum not above 0)")
+           "close; before v1.6.17, 2027-01-02, a pooled sum not above 0; from that tag on no complete book, or a fetch "
+           "at or after kickoff)")
 C_UNPRICED = "written where no complete book stood (close_1x2 unpriced)"
-C_NOT_REDERIVED = "the stored devig_prob does not re-derive from the stored offers"
+C_NOT_REDERIVED = ("the stored devig_prob does not re-derive from the stored offers by the pooled rule (the writer's "
+                   "before v1.6.17, 2027-01-02)")
 C_BEFORE_SINCE = "the last session before kickoff captured before --since"
 RULES = ("close", "pooled", "both", "neither")      # --since's groups: by the close's rule alone, the pooled alone, ...
 HIDDEN = "the hidden end (the last pre-kickoff book stamp holds no HOME leg, so line_move skips it)"
 SECOND_WRITER = ("THE SECOND WRITER (545 P7): IngestionService.sync_odds, a manual sync-odds --competition NFL|NCAA, "
-                 "writes the same source with close_1x2's own fair (service.py:1610-1663); no column tells its sessions "
-                 "from the pooled writer's, so any it wrote are counted in here, unlabelled")
+                 "writes the same source with close_1x2's own fair; no column tells its sessions from "
+                 "sync-odds-football's, which pooled every offer before v1.6.17 (2027-01-02) and writes the same fair "
+                 "from that tag on, so any it wrote are counted in here, unlabelled")
 
 
 def _reads(t: str) -> set:
@@ -474,8 +486,9 @@ def compare_last(sessions: dict, pre: list, rows: list, ko: datetime):
     if any(len(set(v)) > 1 for v in legs.values()):
         return "the last session holds two values for one leg", None
     stored = {k: _num(v[0]) for k, v in legs.items()}
-    # (i) the pooled value as the writer forms it (service.py:3112-3128): every stored 1X2 offer with a price,
-    # unfiltered as the writer pools them (a price of 0 cannot be stored: 1/0 raises in the writer's own pass)
+    # (i) the pooled value as the writer formed it before v1.6.17 (2027-01-02): every stored 1X2 offer with a price,
+    # unfiltered as it pooled them (this writer stores no price of 0: 1/0 raised in its own pass before that tag, and
+    # from it on a price at or below zero is left out, addendum 844 item 2(a))
     by_sel = defaultdict(list)
     for r in rows:
         if isinstance(r.price_decimal, (int, float)) and not isinstance(r.price_decimal, bool) \
